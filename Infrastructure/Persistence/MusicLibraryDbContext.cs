@@ -1,0 +1,58 @@
+using Microsoft.EntityFrameworkCore;
+using MusicLibrary.Domain.Entities;
+using MusicLibrary.Domain.Enums;
+
+namespace MusicLibrary.Infrastructure.Persistence;
+
+public sealed class MusicLibraryDbContext : DbContext
+{
+    public MusicLibraryDbContext(DbContextOptions<MusicLibraryDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<Disc> Discs => Set<Disc>();
+
+    public DbSet<Track> Tracks => Set<Track>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var discBuilder = modelBuilder.Entity<Disc>();
+        discBuilder.ToTable("Discs");
+        discBuilder.HasKey(disc => disc.Id);
+        discBuilder.Property(disc => disc.DiscIndex).IsRequired();
+        discBuilder.Property(disc => disc.Title).HasMaxLength(256).IsRequired();
+        discBuilder.Property(disc => disc.Label).HasMaxLength(256).IsRequired();
+        discBuilder.Property(disc => disc.Quality)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(DiscQuality.Unknown);
+        discBuilder.Property(disc => disc.NotesMarkdown).IsRequired();
+        discBuilder.HasIndex(disc => disc.DiscIndex).IsUnique();
+        discBuilder.HasMany(disc => disc.Tracks)
+            .WithOne(track => track.Disc)
+            .HasForeignKey(track => track.DiscId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        var trackBuilder = modelBuilder.Entity<Track>();
+        trackBuilder.ToTable("Tracks");
+        trackBuilder.HasKey(track => track.Id);
+        trackBuilder.Property(track => track.Genre)
+            .HasConversion<string>()
+            .HasMaxLength(64)
+            .IsRequired()
+            .HasDefaultValue(TrackGenre.Unknown);
+        trackBuilder.Property(track => track.Composer).HasMaxLength(256).IsRequired();
+        trackBuilder.Property(track => track.Opus).HasMaxLength(128);
+        trackBuilder.Property(track => track.Title).HasMaxLength(256).IsRequired();
+        trackBuilder.Property(track => track.Conductor).HasMaxLength(256);
+        trackBuilder.Property(track => track.Orchestra).HasMaxLength(256);
+        trackBuilder.Property(track => track.Artist).HasMaxLength(512);
+        trackBuilder.Property(track => track.FiledUnder).HasMaxLength(256);
+        trackBuilder.Property(track => track.PerformedBy).HasMaxLength(1024);
+        trackBuilder.Property(track => track.NotesMarkdown).IsRequired();
+
+        base.OnModelCreating(modelBuilder);
+    }
+}

@@ -1,0 +1,15 @@
+namespace MusicLibrary.Application.Models;
+
+public enum LibraryViewMode
+{
+    AllDiscs = 0,
+    ByGenre = 1,
+    ByComposer = 2,
+    ByArtist = 3,
+    ByDiscTitle = 4,
+    ByMusicTitle = 5,
+    ByComposerTitle = 6,
+    ByConductor = 7,
+    ByOrchestra = 8,
+    ByInstrument = 9
+}
