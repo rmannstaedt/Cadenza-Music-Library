@@ -3,82 +3,45 @@ using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Presentation.ViewModels;
 
-public sealed class DiscEditViewModel : ObservableObject
+public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
 {
-    private readonly DiscEditorModel model;
-
     public DiscEditViewModel(DiscEditorModel model)
+        : base(model)
     {
-        this.model = model;
         Tracks = new ObservableCollection<TrackEditViewModel>(
             model.Tracks.Select(track => new TrackEditViewModel(track)));
     }
 
-    public int Id => model.Id;
+    public int Id => Model.Id;
 
     public int DiscIndex
     {
-        get => model.DiscIndex;
-        set
-        {
-            if (model.DiscIndex != value)
-            {
-                model.DiscIndex = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.DiscIndex;
+        set => SetModelProperty(Model.DiscIndex, value, newValue => Model.DiscIndex = newValue);
     }
 
     public string Title
     {
-        get => model.Title;
-        set
-        {
-            if (model.Title != value)
-            {
-                model.Title = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Title;
+        set => SetModelProperty(Model.Title, value, newValue => Model.Title = newValue);
     }
 
     public string Label
     {
-        get => model.Label;
-        set
-        {
-            if (model.Label != value)
-            {
-                model.Label = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Label;
+        set => SetModelProperty(Model.Label, value, newValue => Model.Label = newValue);
     }
 
     public string Quality
     {
-        get => model.Quality;
-        set
-        {
-            if (model.Quality != value)
-            {
-                model.Quality = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Quality;
+        set => SetModelProperty(Model.Quality, value, newValue => Model.Quality = newValue);
     }
 
     public string NotesMarkdown
     {
-        get => model.NotesMarkdown;
-        set
-        {
-            if (model.NotesMarkdown != value)
-            {
-                model.NotesMarkdown = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.NotesMarkdown;
+        set => SetModelProperty(Model.NotesMarkdown, value, newValue => Model.NotesMarkdown = newValue);
     }
 
     public ObservableCollection<TrackEditViewModel> Tracks { get; }
@@ -87,12 +50,12 @@ public sealed class DiscEditViewModel : ObservableObject
     {
         var result = new DiscEditorModel
         {
-            Id = model.Id,
-            DiscIndex = model.DiscIndex,
-            Title = model.Title,
-            Label = model.Label,
-            Quality = model.Quality,
-            NotesMarkdown = model.NotesMarkdown
+            Id = Model.Id,
+            DiscIndex = Model.DiscIndex,
+            Title = Model.Title,
+            Label = Model.Label,
+            Quality = Model.Quality,
+            NotesMarkdown = Model.NotesMarkdown
         };
 
         foreach (var track in Tracks)

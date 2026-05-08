@@ -1,0 +1,229 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using MusicLibrary.Application.Models;
+
+namespace MusicLibrary.Presentation.ViewModels;
+
+public static class LibraryViewCatalog
+{
+    public static ObservableCollection<LibraryViewOption> BuildViewOptions()
+    {
+        var options = new ObservableCollection<LibraryViewOption>();
+
+        AddViewOptions(options, "Music", null, new[]
+        {
+            ("index", LibraryViewMode.AllDiscs),
+            ("artist", LibraryViewMode.ByArtist),
+            ("conductor", LibraryViewMode.ByConductor),
+            ("orchestra", LibraryViewMode.ByOrchestra)
+        });
+
+        AddClassicalViewOptions(options, "Music: Baroque", "Baroque");
+        AddClassicalViewOptions(options, "Music: Classic", "Classic");
+        AddClassicalViewOptions(options, "Music: Classic Compilations", "ClassicCompilations");
+        AddClassicalViewOptions(options, "Music: Gregorian", "Gregorian");
+
+        AddModernViewOptions(options, "Music: Christmas", "Christmas");
+        AddModernViewOptions(options, "Music: Compilations", "Compilations");
+        AddModernViewOptions(options, "Music: Ethnic", "Ethnic");
+        AddModernViewOptions(options, "Music: Folk", "Folk");
+        AddModernViewOptions(options, "Music: Heavy Metal", "HeavyMetal");
+        AddModernViewOptions(options, "Music: Jazz & Neo", "JazzNeo");
+        AddModernViewOptions(options, "Music: Modern", "Modern");
+        AddModernViewOptions(options, "Music: Musical & Plays", "MusicalPlays");
+        AddModernViewOptions(options, "Music: Neoclassical", "Neoclassical");
+        AddModernViewOptions(options, "Music: New Age", "NewAge");
+        AddModernViewOptions(options, "Music: Russian", "Russian");
+        AddModernViewOptions(options, "Music: Singer-Songwriter", "SingerSongwriter");
+        AddModernViewOptions(options, "Music: Sounds & Other", "SoundsOther");
+        AddModernViewOptions(options, "Music: Techno", "Techno");
+
+        return options;
+    }
+
+    public static ObservableCollection<LibraryNavigationItem> BuildNavigationItems(
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        PropertyChangedEventHandler itemPropertyChangedHandler)
+    {
+        var rootItems = new ObservableCollection<LibraryNavigationItem>();
+
+        AddGeneralMusicCategory(rootItems, viewOptions, isExpanded: true);
+        AddClassicalCategory(rootItems, viewOptions, "Music: Baroque", "Baroque");
+        AddClassicalCategory(rootItems, viewOptions, "Music: Classic", "Classic");
+        AddClassicalCategory(rootItems, viewOptions, "Music: Classic Compilations", "ClassicCompilations");
+        AddClassicalCategory(rootItems, viewOptions, "Music: Gregorian", "Gregorian");
+
+        AddModernCategory(rootItems, viewOptions, "Music: Christmas", "Christmas");
+        AddModernCategory(rootItems, viewOptions, "Music: Compilations", "Compilations");
+        AddModernCategory(rootItems, viewOptions, "Music: Ethnic", "Ethnic");
+        AddModernCategory(rootItems, viewOptions, "Music: Folk", "Folk");
+        AddModernCategory(rootItems, viewOptions, "Music: Heavy Metal", "HeavyMetal");
+        AddModernCategory(rootItems, viewOptions, "Music: Jazz & Neo", "JazzNeo");
+        AddModernCategory(rootItems, viewOptions, "Music: Modern", "Modern");
+        AddModernCategory(rootItems, viewOptions, "Music: Musical & Plays", "MusicalPlays");
+        AddModernCategory(rootItems, viewOptions, "Music: Neoclassical", "Neoclassical");
+        AddModernCategory(rootItems, viewOptions, "Music: New Age", "NewAge");
+        AddModernCategory(rootItems, viewOptions, "Music: Russian", "Russian");
+        AddModernCategory(rootItems, viewOptions, "Music: Singer-Songwriter", "SingerSongwriter");
+        AddModernCategory(rootItems, viewOptions, "Music: Sounds & Other", "SoundsOther");
+        AddModernCategory(rootItems, viewOptions, "Music: Techno", "Techno");
+
+        foreach (var item in Flatten(rootItems))
+        {
+            item.PropertyChanged += itemPropertyChangedHandler;
+        }
+
+        return rootItems;
+    }
+
+    public static bool IsClassicalCategory(string categoryName)
+    {
+        return categoryName is "Music: Baroque"
+            or "Music: Classic"
+            or "Music: Classic Compilations"
+            or "Music: Gregorian";
+    }
+
+    public static bool ContainsView(LibraryNavigationItem item, LibraryViewOption viewOption)
+    {
+        return item.ViewOption == viewOption
+            || item.Children.Any(child => ContainsView(child, viewOption));
+    }
+
+    public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
+    {
+        foreach (var item in items)
+        {
+            yield return item;
+
+            foreach (var child in Flatten(item.Children))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    private static void AddClassicalViewOptions(
+        ICollection<LibraryViewOption> options,
+        string categoryName,
+        string genreFilter)
+    {
+        AddViewOptions(options, categoryName, genreFilter, new[]
+        {
+            ("index", LibraryViewMode.AllDiscs),
+            ("composer", LibraryViewMode.ByComposer),
+            ("conductor", LibraryViewMode.ByConductor),
+            ("orchestra", LibraryViewMode.ByOrchestra),
+            ("artist", LibraryViewMode.ByArtist),
+            ("instrument", LibraryViewMode.ByInstrument),
+            ("composer - opus", LibraryViewMode.ByComposer),
+            ("composer - disc title", LibraryViewMode.ByComposer),
+            ("composer - track title", LibraryViewMode.ByComposerTitle)
+        });
+    }
+
+    private static void AddModernViewOptions(
+        ICollection<LibraryViewOption> options,
+        string categoryName,
+        string? genreFilter)
+    {
+        AddViewOptions(options, categoryName, genreFilter, new[]
+        {
+            ("index", LibraryViewMode.AllDiscs),
+            ("artist", LibraryViewMode.ByArtist)
+        });
+    }
+
+    private static void AddViewOptions(
+        ICollection<LibraryViewOption> options,
+        string categoryName,
+        string? genreFilter,
+        IEnumerable<(string Name, LibraryViewMode Mode)> views)
+    {
+        foreach (var view in views)
+        {
+            options.Add(new LibraryViewOption(view.Name, view.Mode, categoryName, genreFilter));
+        }
+    }
+
+    private static void AddGeneralMusicCategory(
+        ICollection<LibraryNavigationItem> rootItems,
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        bool isExpanded = false)
+    {
+        AddCategory(rootItems, viewOptions, "Music", null, isExpanded, new[]
+        {
+            "index",
+            "artist",
+            "conductor",
+            "orchestra"
+        });
+    }
+
+    private static void AddClassicalCategory(
+        ICollection<LibraryNavigationItem> rootItems,
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        string categoryName,
+        string genreFilter,
+        bool isExpanded = false)
+    {
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[]
+        {
+            "index",
+            "composer",
+            "conductor",
+            "orchestra",
+            "artist",
+            "instrument",
+            "composer - opus",
+            "composer - disc title",
+            "composer - track title"
+        });
+    }
+
+    private static void AddModernCategory(
+        ICollection<LibraryNavigationItem> rootItems,
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        string categoryName,
+        string? genreFilter = null,
+        bool isExpanded = false)
+    {
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "artist" });
+    }
+
+    private static void AddCategory(
+        ICollection<LibraryNavigationItem> rootItems,
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        string categoryName,
+        string? genreFilter,
+        bool isExpanded,
+        IEnumerable<string> viewNames)
+    {
+        var category = new LibraryNavigationItem(categoryName)
+        {
+            IsExpanded = isExpanded
+        };
+
+        foreach (var viewName in viewNames)
+        {
+            AddView(category, viewOptions, categoryName, genreFilter, viewName);
+        }
+
+        rootItems.Add(category);
+    }
+
+    private static void AddView(
+        LibraryNavigationItem parent,
+        IReadOnlyCollection<LibraryViewOption> viewOptions,
+        string categoryName,
+        string? genreFilter,
+        string viewName)
+    {
+        var viewOption = viewOptions.Single(option =>
+            option.CategoryName == categoryName
+            && option.GenreFilter == genreFilter
+            && option.Name == viewName);
+
+        parent.Children.Add(new LibraryNavigationItem(viewName, viewOption));
+    }
+}

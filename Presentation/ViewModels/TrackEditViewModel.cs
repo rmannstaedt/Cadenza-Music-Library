@@ -2,165 +2,93 @@ using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Presentation.ViewModels;
 
-public sealed class TrackEditViewModel : ObservableObject
+public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 {
-    private readonly TrackEditorModel model;
-
     public TrackEditViewModel(TrackEditorModel model)
+        : base(model)
     {
-        this.model = model;
     }
 
-    public int Id => model.Id;
+    public int Id => Model.Id;
 
-    public int DiscId => model.DiscId;
+    public int DiscId => Model.DiscId;
 
     public string Genre
     {
-        get => model.Genre;
-        set
-        {
-            if (model.Genre != value)
-            {
-                model.Genre = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Genre;
+        set => SetModelProperty(Model.Genre, value, newValue => Model.Genre = newValue);
     }
 
     public string Composer
     {
-        get => model.Composer;
-        set
-        {
-            if (model.Composer != value)
-            {
-                model.Composer = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Composer;
+        set => SetModelProperty(Model.Composer, value, newValue => Model.Composer = newValue);
     }
 
     public string? Opus
     {
-        get => model.Opus;
-        set
-        {
-            if (model.Opus != value)
-            {
-                model.Opus = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Opus;
+        set => SetModelProperty(Model.Opus, value, newValue => Model.Opus = newValue);
     }
 
     public string Title
     {
-        get => model.Title;
-        set
-        {
-            if (model.Title != value)
-            {
-                model.Title = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Title;
+        set => SetModelProperty(Model.Title, value, newValue => Model.Title = newValue);
     }
 
     public string? Conductor
     {
-        get => model.Conductor;
-        set
-        {
-            if (model.Conductor != value)
-            {
-                model.Conductor = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Conductor;
+        set => SetModelProperty(Model.Conductor, value, newValue => Model.Conductor = newValue);
     }
 
     public string? Orchestra
     {
-        get => model.Orchestra;
-        set
-        {
-            if (model.Orchestra != value)
-            {
-                model.Orchestra = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Orchestra;
+        set => SetModelProperty(Model.Orchestra, value, newValue => Model.Orchestra = newValue);
     }
 
     public string? Artist
     {
-        get => model.Artist;
-        set
-        {
-            if (model.Artist != value)
-            {
-                model.Artist = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.Artist;
+        set => SetModelProperty(Model.Artist, value, newValue => Model.Artist = newValue);
     }
 
     public string? FiledUnder
     {
-        get => model.FiledUnder;
-        set
-        {
-            if (model.FiledUnder != value)
-            {
-                model.FiledUnder = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.FiledUnder;
+        set => SetModelProperty(Model.FiledUnder, value, newValue => Model.FiledUnder = newValue);
     }
 
     public string? PerformedBy
     {
-        get => model.PerformedBy;
-        set
-        {
-            if (model.PerformedBy != value)
-            {
-                model.PerformedBy = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.PerformedBy;
+        set => SetModelProperty(Model.PerformedBy, value, newValue => Model.PerformedBy = newValue);
     }
 
     public string NotesMarkdown
     {
-        get => model.NotesMarkdown;
-        set
-        {
-            if (model.NotesMarkdown != value)
-            {
-                model.NotesMarkdown = value;
-                OnPropertyChanged();
-            }
-        }
+        get => Model.NotesMarkdown;
+        set => SetModelProperty(Model.NotesMarkdown, value, newValue => Model.NotesMarkdown = newValue);
     }
 
     public TrackEditorModel ToModel()
     {
         return new TrackEditorModel
         {
-            Id = model.Id,
-            DiscId = model.DiscId,
-            Genre = model.Genre,
-            Composer = model.Composer,
-            Opus = model.Opus,
-            Title = model.Title,
-            Conductor = model.Conductor,
-            Orchestra = model.Orchestra,
-            Artist = model.Artist,
-            FiledUnder = model.FiledUnder,
-            PerformedBy = model.PerformedBy,
-            NotesMarkdown = model.NotesMarkdown
+            Id = Model.Id,
+            DiscId = Model.DiscId,
+            Genre = Model.Genre,
+            Composer = Model.Composer,
+            Opus = Model.Opus,
+            Title = Model.Title,
+            Conductor = Model.Conductor,
+            Orchestra = Model.Orchestra,
+            Artist = Model.Artist,
+            FiledUnder = Model.FiledUnder,
+            PerformedBy = Model.PerformedBy,
+            NotesMarkdown = Model.NotesMarkdown
         };
     }
 }

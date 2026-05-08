@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary
@@ -10,12 +11,16 @@ namespace MusicLibrary
     public partial class MainWindow : Window
     {
         private readonly MainWindowViewModel viewModel;
+        private readonly IUserSettingsStore userSettingsStore;
 
-        public MainWindow(MainWindowViewModel viewModel)
+        public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
             this.viewModel = viewModel;
+            this.userSettingsStore = userSettingsStore;
             DataContext = viewModel;
             InitializeComponent();
+            ApplyLibraryRowsGridColumnLayout();
+            viewModel.ColumnLayout.PropertyChanged += OnColumnLayoutPropertyChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -35,9 +40,14 @@ namespace MusicLibrary
             SaveWindowBounds();
         }
 
+        private void OnColumnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            ApplyLibraryRowsGridColumnLayout();
+        }
+
         private void RestoreWindowBounds()
         {
-            var bounds = MainWindowViewModel.LoadUiState()?.WindowBounds;
+            var bounds = userSettingsStore.LoadUiState()?.WindowBounds;
 
             if (bounds is null || !IsVisibleOnCurrentScreens(bounds))
             {
@@ -61,22 +71,22 @@ namespace MusicLibrary
             try
             {
                 var restoreBounds = RestoreBounds;
-                var state = MainWindowViewModel.LoadUiState() ?? new MainWindowViewModel.StoredUiState();
-                state.WindowBounds = new MainWindowViewModel.StoredWindowBounds(
+                var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
+                state.WindowBounds = new StoredWindowBounds(
                     restoreBounds.Left,
                     restoreBounds.Top,
                     restoreBounds.Width,
                     restoreBounds.Height,
                     WindowState == WindowState.Maximized);
 
-                MainWindowViewModel.SaveUiState(state);
+                userSettingsStore.SaveUiState(state);
             }
             catch
             {
             }
         }
 
-        private static bool IsVisibleOnCurrentScreens(MainWindowViewModel.StoredWindowBounds bounds)
+        private static bool IsVisibleOnCurrentScreens(StoredWindowBounds bounds)
         {
             if (bounds.Width < 1060 || bounds.Height < 640)
             {
@@ -127,7 +137,7 @@ namespace MusicLibrary
 
             if (TryGetColumnName(header.Column, out var columnName))
             {
-                viewModel.SaveColumnWidth(columnName, header.Column.Width);
+                viewModel.ColumnLayout.SaveColumnWidth(columnName, header.Column.Width);
             }
         }
 
@@ -138,13 +148,13 @@ namespace MusicLibrary
 
         private void SaveVisibleColumnWidths()
         {
-            SaveColumnWidth(LibraryRowsGrid.Columns[0], "DiscIndex");
-            SaveColumnWidth(LibraryRowsGrid.Columns[1], "Title");
-            SaveColumnWidth(LibraryRowsGrid.Columns[2], "Opus");
-            SaveColumnWidth(LibraryRowsGrid.Columns[3], "Conductor");
-            SaveColumnWidth(LibraryRowsGrid.Columns[4], "Orchestra");
-            SaveColumnWidth(LibraryRowsGrid.Columns[5], "Artist");
-            SaveColumnWidth(LibraryRowsGrid.Columns[6], "Genre");
+            foreach (var column in LibraryRowsGrid.Columns)
+            {
+                if (TryGetColumnName(column, out var columnName))
+                {
+                    SaveColumnWidth(column, columnName);
+                }
+            }
         }
 
         private void SaveColumnWidth(DataGridColumn column, string columnName)
@@ -154,65 +164,56 @@ namespace MusicLibrary
                 return;
             }
 
-            viewModel.SaveColumnWidth(columnName, column.Width);
+            viewModel.ColumnLayout.SaveColumnWidth(columnName, column.Width);
         }
 
         private bool TryGetColumnName(DataGridColumn column, out string columnName)
         {
-            if (column == LibraryRowsGrid.Columns[0])
+            columnName = column.SortMemberPath;
+            return !string.IsNullOrWhiteSpace(columnName);
+        }
+
+        private void ApplyLibraryRowsGridColumnLayout()
+        {
+            var namedColumns = LibraryRowsGrid.Columns
+                .Select(column => new
+                {
+                    Column = column,
+                    HasName = TryGetColumnName(column, out var columnName),
+                    ColumnName = columnName
+                })
+                .Where(column => column.HasName)
+                .OrderBy(column => viewModel.ColumnLayout.GetDisplayIndex(column.ColumnName))
+                .ToArray();
+
+            foreach (var namedColumn in namedColumns)
             {
-                columnName = "DiscIndex";
-                return true;
+                namedColumn.Column.DisplayIndex = viewModel.ColumnLayout.GetDisplayIndex(namedColumn.ColumnName);
+                namedColumn.Column.Visibility = viewModel.ColumnLayout.IsColumnVisible(namedColumn.ColumnName)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                namedColumn.Column.CanUserResize = true;
             }
 
-            if (column == LibraryRowsGrid.Columns[1])
+            foreach (var namedColumn in namedColumns)
             {
-                columnName = "Title";
-                return true;
-            }
+                if (namedColumn.Column.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
 
-            if (column == LibraryRowsGrid.Columns[2])
-            {
-                columnName = "Opus";
-                return true;
+                namedColumn.Column.Width = viewModel.ColumnLayout.GetWidth(namedColumn.ColumnName);
             }
-
-            if (column == LibraryRowsGrid.Columns[3])
-            {
-                columnName = "Conductor";
-                return true;
-            }
-
-            if (column == LibraryRowsGrid.Columns[4])
-            {
-                columnName = "Orchestra";
-                return true;
-            }
-
-            if (column == LibraryRowsGrid.Columns[5])
-            {
-                columnName = "Artist";
-                return true;
-            }
-
-            if (column == LibraryRowsGrid.Columns[6])
-            {
-                columnName = "Genre";
-                return true;
-            }
-
-            columnName = string.Empty;
-            return false;
         }
 
         private bool ExecuteEditSelectionCommand()
         {
-            if (!viewModel.EditSelectionCommand.CanExecute(null))
+            if (!viewModel.Editor.EditSelectionCommand.CanExecute(null))
             {
                 return false;
             }
 
-            viewModel.EditSelectionCommand.Execute(null);
+            viewModel.Editor.EditSelectionCommand.Execute(null);
             return true;
         }
 

@@ -1,4 +1,4 @@
-namespace MusicLibrary.Infrastructure.Options;
+namespace MusicLibrary.Application.Options;
 
 public sealed class MusicLibraryImportOptions
 {

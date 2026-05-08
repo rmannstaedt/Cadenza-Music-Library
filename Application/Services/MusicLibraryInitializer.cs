@@ -1,7 +1,7 @@
 using System.IO;
 using Microsoft.Extensions.Options;
 using MusicLibrary.Application.Abstractions;
-using MusicLibrary.Infrastructure.Options;
+using MusicLibrary.Application.Options;
 
 namespace MusicLibrary.Application.Services;
 

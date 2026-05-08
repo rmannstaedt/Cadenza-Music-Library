@@ -6,10 +6,11 @@ using Microsoft.Extensions.Options;
 using System.IO;
 using System.Windows;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Infrastructure.Import;
-using MusicLibrary.Infrastructure.Options;
 using MusicLibrary.Infrastructure.Persistence;
+using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary
@@ -47,6 +48,7 @@ namespace MusicLibrary
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
                     services.AddScoped<IMusicLibraryQueryService, MusicLibraryQueryService>();
                     services.AddScoped<IMusicLibraryEditingService, MusicLibraryEditingService>();
+                    services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();
                 })

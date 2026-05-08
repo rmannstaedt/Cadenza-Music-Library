@@ -9,10 +9,39 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Application\**\*.cs" />
+    <Compile Remove="Domain\**\*.cs" />
+    <Compile Remove="Infrastructure\**\*.cs" />
+    <Compile Remove="Presentation\**\*.cs" />
+    <None Remove="Application\**\*" />
+    <None Remove="Domain\**\*" />
+    <None Remove="Infrastructure\**\*" />
+    <None Remove="Presentation\**\*" />
+    <Content Remove="Application\**\*" />
+    <Content Remove="Domain\**\*" />
+    <Content Remove="Infrastructure\**\*" />
+    <Content Remove="Presentation\**\*" />
+    <EmbeddedResource Remove="Application\**\*" />
+    <EmbeddedResource Remove="Domain\**\*" />
+    <EmbeddedResource Remove="Infrastructure\**\*" />
+    <EmbeddedResource Remove="Presentation\**\*" />
+    <Page Remove="Application\**\*" />
+    <Page Remove="Domain\**\*" />
+    <Page Remove="Infrastructure\**\*" />
+    <Page Remove="Presentation\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Application\MusicLibrary.Application.csproj" />
+    <ProjectReference Include="Infrastructure\MusicLibrary.Infrastructure.csproj" />
+    <ProjectReference Include="Presentation\MusicLibrary.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
       <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <IncludeAssets>runtime; build; native; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.0" />

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:viewModels="clr-namespace:MusicLibrary.Presentation.ViewModels"
+        xmlns:viewModels="clr-namespace:MusicLibrary.Presentation.ViewModels;assembly=MusicLibrary.Presentation"
         mc:Ignorable="d"
         Title="Music Library"
         MinHeight="640"
@@ -30,31 +30,31 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedRowText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowTitleMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowTitleMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedDiscIndexText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowDiscIndexMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowDiscIndexMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedOpusText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowOpusMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowOpusMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedConductorText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowConductorMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowConductorMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedOrchestraText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowOrchestraMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowOrchestraMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedArtistText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowArtistMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowArtistMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedGenreText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.RowGenreMargin, Source={StaticResource ViewModelProxy}}" />
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowGenreMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style TargetType="TextBox">
@@ -107,7 +107,7 @@
                           Background="#F8FAFC"
                           FontSize="12"
                           Padding="4,0"
-                          ItemsSource="{Binding NavigationItems}" />
+                          ItemsSource="{Binding Browser.NavigationItems}" />
             </DockPanel>
         </Border>
 
@@ -137,22 +137,22 @@
                         IsEnabled="False" />
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
-                        Command="{Binding EditSelectionCommand}"
+                        Command="{Binding Editor.EditSelectionCommand}"
                         Content="Edit Selection..." />
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
-                        Command="{Binding EditSelectionCommand}"
+                        Command="{Binding Editor.EditSelectionCommand}"
                         Content="Edit CD..." />
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
                         Content="CD Sound Quality..." />
                 <Button DockPanel.Dock="Right"
                         Style="{StaticResource ToolbarButton}"
-                        Command="{Binding SaveCommand}"
+                        Command="{Binding Editor.SaveCommand}"
                         Content="Save" />
                 <Button DockPanel.Dock="Right"
                         Style="{StaticResource ToolbarButton}"
-                        Command="{Binding CancelCommand}"
+                        Command="{Binding Editor.CancelCommand}"
                         Content="Cancel" />
             </DockPanel>
 
@@ -173,7 +173,7 @@
                            Grid.ColumnSpan="2"
                            FontWeight="Bold"
                            FontSize="13"
-                           Text="{Binding SelectedView.SearchCaption}" />
+                           Text="{Binding Browser.SelectedView.SearchCaption}" />
                 <TextBlock Grid.Row="1"
                            Grid.Column="0"
                            Text="Search for"
@@ -181,10 +181,10 @@
                            Margin="0,0,8,0" />
                 <TextBox Grid.Row="1"
                          Grid.Column="1"
-                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                         Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
-                        Command="{Binding SearchCommand}"
+                        Command="{Binding Browser.SearchCommand}"
                         Content="Search"
                         Margin="8,0,0,0"
                         Padding="8,3" />
@@ -200,8 +200,8 @@
 
                 <DataGrid Grid.Row="0"
                           x:Name="LibraryRowsGrid"
-                          ItemsSource="{Binding LibraryRowsView}"
-                          SelectedItem="{Binding SelectedRow}"
+                          ItemsSource="{Binding Browser.LibraryRowsView}"
+                          SelectedItem="{Binding Browser.SelectedRow}"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
                           PreviewMouseLeftButtonUp="OnLibraryRowsGridPreviewMouseLeftButtonUp"
                           PreviewKeyDown="OnLibraryRowsGridPreviewKeyDown"
@@ -209,6 +209,7 @@
                           CanUserAddRows="False"
                           CanUserDeleteRows="False"
                           CanUserReorderColumns="False"
+                          CanUserResizeColumns="True"
                           IsReadOnly="True"
                           SelectionMode="Single"
                           SelectionUnit="FullRow"
@@ -275,54 +276,40 @@
                     </DataGrid.GroupStyle>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="CD"
+                                            SortMemberPath="DiscIndex"
                                             Binding="{Binding DiscIndex}"
-                                            DisplayIndex="{Binding Data.DiscIndexColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedDiscIndexText}"
-                                            Width="{Binding Data.DiscIndexColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="56"
-                                            Visibility="{Binding Data.ShowDiscIndexColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="56" />
                         <DataGridTextColumn Binding="{Binding Title}"
-                                            DisplayIndex="{Binding Data.TitleColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
+                                            SortMemberPath="Title"
                                             ElementStyle="{StaticResource IndentedRowText}"
-                                            Width="{Binding Data.TitleColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
                                             MinWidth="220"
-                                            Header="{Binding Data.TitleColumnHeader, Source={StaticResource ViewModelProxy}}"
-                                            Visibility="{Binding Data.ShowTitleColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            Header="{Binding Data.ColumnLayout.TitleColumnHeader, Source={StaticResource ViewModelProxy}}" />
                         <DataGridTextColumn Header="opus"
+                                            SortMemberPath="Opus"
                                             Binding="{Binding Opus}"
-                                            DisplayIndex="{Binding Data.OpusColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedOpusText}"
-                                            Width="{Binding Data.OpusColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="70"
-                                            Visibility="{Binding Data.ShowOpusColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="70" />
                         <DataGridTextColumn Header="conductor"
+                                            SortMemberPath="Conductor"
                                             Binding="{Binding Conductor}"
-                                            DisplayIndex="{Binding Data.ConductorColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedConductorText}"
-                                            Width="{Binding Data.ConductorColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="110"
-                                            Visibility="{Binding Data.ShowConductorColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="110" />
                         <DataGridTextColumn Header="orchestra"
+                                            SortMemberPath="Orchestra"
                                             Binding="{Binding Orchestra}"
-                                            DisplayIndex="{Binding Data.OrchestraColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedOrchestraText}"
-                                            Width="{Binding Data.OrchestraColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="150"
-                                            Visibility="{Binding Data.ShowOrchestraColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="150" />
                         <DataGridTextColumn Header="artist"
+                                            SortMemberPath="Artist"
                                             Binding="{Binding Artist}"
-                                            DisplayIndex="{Binding Data.ArtistColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedArtistText}"
-                                            Width="{Binding Data.ArtistColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="160"
-                                            Visibility="{Binding Data.ShowArtistColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="160" />
                         <DataGridTextColumn Header="genre"
+                                            SortMemberPath="Genre"
                                             Binding="{Binding Genre}"
-                                            DisplayIndex="{Binding Data.GenreColumnDisplayIndex, Source={StaticResource ViewModelProxy}}"
                                             ElementStyle="{StaticResource IndentedGenreText}"
-                                            Width="{Binding Data.GenreColumnWidth, Source={StaticResource ViewModelProxy}, Mode=OneWay}"
-                                            MinWidth="90"
-                                            Visibility="{Binding Data.ShowGenreColumn, Source={StaticResource ViewModelProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            MinWidth="90" />
                     </DataGrid.Columns>
                 </DataGrid>
 
@@ -330,12 +317,12 @@
                               Height="5"
                               HorizontalAlignment="Stretch"
                               Background="#D1D5DB"
-                              Visibility="{Binding IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                              Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                 <TabControl Grid.Row="2"
                             Height="260"
                             FontSize="12"
-                            Visibility="{Binding IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TabItem Header="CD">
                         <Grid Margin="8">
                             <Grid.ColumnDefinitions>
@@ -355,21 +342,21 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Editor.SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Disc id" />
-                            <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding SelectedDisc.DiscIndex, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding Editor.SelectedDisc.DiscIndex, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Row="0" Grid.Column="6" Style="{StaticResource FieldLabel}" Text="Quality" />
                             <ComboBox Grid.Row="0"
                                       Grid.Column="7"
-                                      ItemsSource="{Binding DiscQualities}"
-                                      SelectedItem="{Binding SelectedDisc.Quality}" />
+                                      ItemsSource="{Binding Editor.DiscQualities}"
+                                      SelectedItem="{Binding Editor.SelectedDisc.Quality}" />
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Label" />
                             <TextBox Grid.Row="1"
                                      Grid.Column="1"
                                      Grid.ColumnSpan="7"
                                      Margin="0,6,0,0"
-                                     Text="{Binding SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
+                                     Text="{Binding Editor.SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="CD Notes" />
                             <TextBox Grid.Row="2"
@@ -379,12 +366,12 @@
                                      AcceptsReturn="True"
                                      TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto"
-                                     Text="{Binding SelectedDisc.NotesMarkdown, UpdateSourceTrigger=PropertyChanged}" />
+                                     Text="{Binding Editor.SelectedDisc.NotesMarkdown, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
                     </TabItem>
 
                     <TabItem Header="Music">
-                        <DataGrid ItemsSource="{Binding SelectedDisc.Tracks}"
+                        <DataGrid ItemsSource="{Binding Editor.SelectedDisc.Tracks}"
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
                                   CanUserDeleteRows="False"
@@ -402,7 +389,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                     <DataGridTemplateColumn.CellEditingTemplate>
                                         <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding DataContext.TrackGenres, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            <ComboBox ItemsSource="{Binding DataContext.Editor.TrackGenres, RelativeSource={RelativeSource AncestorType=Window}}"
                                                       SelectedItem="{Binding Genre, UpdateSourceTrigger=PropertyChanged}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellEditingTemplate>
