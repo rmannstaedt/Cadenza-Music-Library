@@ -51,6 +51,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler<LibraryViewRow?>? SelectedRowChanged;
 
+    public event EventHandler? RowsLoaded;
+
     public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
@@ -116,6 +118,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 SelectedView.GenreFilter);
             ConfigureGrouping();
 
+            SelectedRow = null;
             LibraryRows.Clear();
 
             foreach (var row in rows)
@@ -124,6 +127,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
 
             setStatusMessage($"{LibraryRows.Count} rows loaded");
+            RowsLoaded?.Invoke(this, EventArgs.Empty);
         });
     }
 
@@ -230,13 +234,27 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private void OnNavigationItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(LibraryNavigationItem.IsSelected)
-            || sender is not LibraryNavigationItem { IsSelected: true, ViewOption: not null } item)
+            || sender is not LibraryNavigationItem { IsSelected: true } item)
         {
             return;
         }
 
-        SelectedNavigationItem = item;
-        SelectedView = item.ViewOption;
+        if (item.ViewOption is not null)
+        {
+            SelectedNavigationItem = item;
+            SelectedView = item.ViewOption;
+            return;
+        }
+
+        var defaultView = item.Children
+            .Select(child => child.ViewOption)
+            .SingleOrDefault(viewOption => viewOption?.Name == "index");
+
+        if (defaultView is not null)
+        {
+            item.IsExpanded = true;
+            SelectedView = defaultView;
+        }
     }
 
     private void SelectNavigationItemForView(LibraryViewOption viewOption)

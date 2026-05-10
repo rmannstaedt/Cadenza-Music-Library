@@ -107,6 +107,7 @@
                           Background="#F8FAFC"
                           FontSize="12"
                           Padding="4,0"
+                          PreviewKeyDown="OnNavigationTreePreviewKeyDown"
                           ItemsSource="{Binding Browser.NavigationItems}" />
             </DockPanel>
         </Border>

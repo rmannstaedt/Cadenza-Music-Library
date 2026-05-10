@@ -13,6 +13,7 @@ namespace MusicLibrary
     {
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
+        private bool isLibraryRowSelectionMode;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
@@ -22,6 +23,7 @@ namespace MusicLibrary
             InitializeComponent();
             ApplyLibraryRowsGridColumnLayout();
             viewModel.ColumnLayout.PropertyChanged += OnColumnLayoutPropertyChanged;
+            viewModel.Browser.RowsLoaded += OnBrowserRowsLoaded;
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -49,6 +51,13 @@ namespace MusicLibrary
         private void OnColumnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             ApplyLibraryRowsGridColumnLayout();
+        }
+
+        private async void OnBrowserRowsLoaded(object? sender, EventArgs e)
+        {
+            await Dispatcher.InvokeAsync(
+                FocusLibraryRowsGrid,
+                DispatcherPriority.ContextIdle);
         }
 
         private void RestoreWindowBounds()
@@ -116,11 +125,17 @@ namespace MusicLibrary
                 return;
             }
 
+            isLibraryRowSelectionMode = true;
             ExecuteEditSelectionCommand();
         }
 
         private void OnLibraryRowsGridPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (HandleLibraryRowsNavigationKey(e))
+            {
+                return;
+            }
+
             if (e.Key != Key.Enter)
             {
                 return;
@@ -132,8 +147,26 @@ namespace MusicLibrary
             }
         }
 
+        private void OnNavigationTreePreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (!IsLibraryRowsNavigationKey(e))
+            {
+                return;
+            }
+
+            LibraryRowsGrid.Focus();
+            Keyboard.Focus(LibraryRowsGrid);
+            HandleLibraryRowsNavigationKey(e);
+        }
+
         private void OnLibraryRowsGridPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is not null)
+            {
+                isLibraryRowSelectionMode = true;
+                return;
+            }
+
             var header = FindAncestor<DataGridColumnHeader>(e.OriginalSource as DependencyObject);
 
             if (header?.Column is null)
@@ -214,6 +247,142 @@ namespace MusicLibrary
             }
         }
 
+        private void FocusLibraryRowsGrid()
+        {
+            if (LibraryRowsGrid.Items.Count == 0)
+            {
+                return;
+            }
+
+            isLibraryRowSelectionMode = false;
+            LibraryRowsGrid.SelectedItem = null;
+            LibraryRowsGrid.CurrentCell = new DataGridCellInfo();
+
+            var scrollViewer = FindDescendant<ScrollViewer>(LibraryRowsGrid);
+            scrollViewer?.ScrollToTop();
+            scrollViewer?.ScrollToLeftEnd();
+
+            LibraryRowsGrid.Focus();
+            Keyboard.Focus(LibraryRowsGrid);
+        }
+
+        private bool HandleLibraryRowsNavigationKey(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            var scrollViewer = FindDescendant<ScrollViewer>(LibraryRowsGrid);
+
+            if (scrollViewer is null)
+            {
+                return false;
+            }
+
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                if (key == Key.Home)
+                {
+                    scrollViewer.ScrollToTop();
+                    scrollViewer.ScrollToLeftEnd();
+                    e.Handled = true;
+                    return true;
+                }
+
+                if (key == Key.End)
+                {
+                    scrollViewer.ScrollToBottom();
+                    scrollViewer.ScrollToLeftEnd();
+                    e.Handled = true;
+                    return true;
+                }
+            }
+
+            switch (key)
+            {
+                case Key.Up:
+                    if (isLibraryRowSelectionMode)
+                    {
+                        SelectAdjacentLibraryRow(-1);
+                    }
+                    else
+                    {
+                        scrollViewer.LineUp();
+                    }
+
+                    e.Handled = true;
+                    return true;
+                case Key.Down:
+                    if (isLibraryRowSelectionMode)
+                    {
+                        SelectAdjacentLibraryRow(1);
+                    }
+                    else
+                    {
+                        scrollViewer.LineDown();
+                    }
+
+                    e.Handled = true;
+                    return true;
+                case Key.Left:
+                    ScrollLibraryRowsHorizontally(scrollViewer, -1);
+                    e.Handled = true;
+                    return true;
+                case Key.Right:
+                    ScrollLibraryRowsHorizontally(scrollViewer, 1);
+                    e.Handled = true;
+                    return true;
+                case Key.PageUp:
+                    scrollViewer.PageUp();
+                    e.Handled = true;
+                    return true;
+                case Key.PageDown:
+                    scrollViewer.PageDown();
+                    e.Handled = true;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsLibraryRowsNavigationKey(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            return key is Key.Up
+                or Key.Down
+                or Key.Left
+                or Key.Right
+                or Key.PageUp
+                or Key.PageDown
+                or Key.Home
+                or Key.End;
+        }
+
+        private void SelectAdjacentLibraryRow(int offset)
+        {
+            if (LibraryRowsGrid.Items.Count == 0)
+            {
+                return;
+            }
+
+            var currentIndex = LibraryRowsGrid.SelectedIndex < 0
+                ? 0
+                : LibraryRowsGrid.SelectedIndex;
+            var nextIndex = Math.Clamp(currentIndex + offset, 0, LibraryRowsGrid.Items.Count - 1);
+
+            LibraryRowsGrid.SelectedIndex = nextIndex;
+            LibraryRowsGrid.ScrollIntoView(LibraryRowsGrid.SelectedItem);
+        }
+
+        private void ScrollLibraryRowsHorizontally(ScrollViewer scrollViewer, int direction)
+        {
+            var step = LibraryRowsGrid.Columns
+                .Where(column => column.Visibility == Visibility.Visible)
+                .Select(column => column.ActualWidth)
+                .FirstOrDefault(width => width > 0);
+
+            scrollViewer.ScrollToHorizontalOffset(
+                scrollViewer.HorizontalOffset + (direction * Math.Max(step, 80)));
+        }
+
         private bool ExecuteEditSelectionCommand()
         {
             if (!viewModel.Editor.EditSelectionCommand.CanExecute(null))
@@ -236,6 +405,29 @@ namespace MusicLibrary
                 }
 
                 dependencyObject = VisualTreeHelper.GetParent(dependencyObject);
+            }
+
+            return null;
+        }
+
+        private static T? FindDescendant<T>(DependencyObject dependencyObject)
+            where T : DependencyObject
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)
+            {
+                var child = VisualTreeHelper.GetChild(dependencyObject, index);
+
+                if (child is T match)
+                {
+                    return match;
+                }
+
+                var descendant = FindDescendant<T>(child);
+
+                if (descendant is not null)
+                {
+                    return descendant;
+                }
             }
 
             return null;
