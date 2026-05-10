@@ -69,7 +69,10 @@
         </Style>
         <HierarchicalDataTemplate DataType="{x:Type viewModels:LibraryNavigationItem}"
                                   ItemsSource="{Binding Children}">
-            <TextBlock Text="{Binding Name}">
+            <TextBlock Text="{Binding Name}"
+                       Background="Transparent"
+                       HorizontalAlignment="Stretch"
+                       Padding="0,1">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="Black" />
@@ -86,6 +89,7 @@
             </TextBlock>
         </HierarchicalDataTemplate>
         <Style TargetType="TreeViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
         </Style>
@@ -111,7 +115,9 @@
                 <TreeView BorderThickness="0"
                           Background="#F8FAFC"
                           FontSize="12"
+                          HorizontalContentAlignment="Stretch"
                           Padding="4,0"
+                          PreviewMouseLeftButtonDown="OnNavigationTreePreviewMouseLeftButtonDown"
                           PreviewKeyDown="OnNavigationTreePreviewKeyDown"
                           ItemsSource="{Binding Browser.NavigationItems}" />
             </DockPanel>
@@ -216,6 +222,7 @@
                           CanUserDeleteRows="False"
                           CanUserReorderColumns="False"
                           CanUserResizeColumns="True"
+                          CanUserSortColumns="False"
                           IsReadOnly="True"
                           SelectionMode="Single"
                           SelectionUnit="FullRow"
@@ -231,6 +238,12 @@
                           FontSize="12"
                           RowHeight="20"
                           AlternationCount="2">
+                    <DataGrid.CellStyle>
+                        <Style TargetType="{x:Type DataGridCell}">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        </Style>
+                    </DataGrid.CellStyle>
                     <DataGrid.GroupStyle>
                         <GroupStyle>
                             <GroupStyle.HeaderTemplate>

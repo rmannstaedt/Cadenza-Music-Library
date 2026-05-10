@@ -153,6 +153,27 @@ namespace MusicLibrary
             HandleLibraryRowsNavigationKey(e);
         }
 
+        private void OnNavigationTreePreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not TreeView treeView
+                || FindAncestor<ToggleButton>(e.OriginalSource as DependencyObject) is not null)
+            {
+                return;
+            }
+
+            var position = e.GetPosition(treeView);
+            var treeViewItem = FindTreeViewItemAtRowPosition(treeView, position);
+
+            if (treeViewItem is null)
+            {
+                return;
+            }
+
+            treeViewItem.IsSelected = true;
+            treeViewItem.Focus();
+            e.Handled = true;
+        }
+
         private void OnLibraryRowsGridPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is not null)
@@ -458,6 +479,51 @@ namespace MusicLibrary
             }
 
             return null;
+        }
+
+        private static TreeViewItem? FindTreeViewItemAtRowPosition(TreeView treeView, Point position)
+        {
+            return EnumerateDescendants<TreeViewItem>(treeView)
+                .Where(item => item.IsVisible)
+                .Select(item => new { Item = item, Bounds = GetTreeViewItemHeaderBounds(treeView, item) })
+                .FirstOrDefault(item => position.Y >= item.Bounds.Top && position.Y <= item.Bounds.Bottom)
+                ?.Item;
+        }
+
+        private static Rect GetTreeViewItemHeaderBounds(TreeView treeView, TreeViewItem item)
+        {
+            item.ApplyTemplate();
+
+            if (item.Template.FindName("PART_Header", item) is FrameworkElement header)
+            {
+                return new Rect(
+                    header.TransformToAncestor(treeView).Transform(new Point(0, 0)),
+                    new Size(treeView.ActualWidth, header.ActualHeight));
+            }
+
+            var topLeft = item.TransformToAncestor(treeView).Transform(new Point(0, 0));
+            var headerHeight = Math.Min(item.ActualHeight, 20);
+
+            return new Rect(topLeft, new Size(treeView.ActualWidth, headerHeight));
+        }
+
+        private static IEnumerable<T> EnumerateDescendants<T>(DependencyObject dependencyObject)
+            where T : DependencyObject
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)
+            {
+                var child = VisualTreeHelper.GetChild(dependencyObject, index);
+
+                if (child is T match)
+                {
+                    yield return match;
+                }
+
+                foreach (var descendant in EnumerateDescendants<T>(child))
+                {
+                    yield return descendant;
+                }
+            }
         }
     }
 }

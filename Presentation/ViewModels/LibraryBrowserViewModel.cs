@@ -108,6 +108,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task LoadRowsAsync()
     {
+        ClearRowsForPendingLoad();
+
         await runBusyAsync(async () =>
         {
             isLoadRowsRequested = false;
@@ -128,7 +130,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             ConfigureGrouping(view);
 
             SelectedRow = null;
-            LibraryRows.Clear();
 
             foreach (var row in rows)
             {
@@ -158,6 +159,15 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
 
         SearchCommand.Execute(null);
+    }
+
+    private void ClearRowsForPendingLoad()
+    {
+        SelectedRow = null;
+        LibraryRows.Clear();
+        LibraryRowsView.GroupDescriptions.Clear();
+        LibraryRowsView.SortDescriptions.Clear();
+        setStatusMessage("Loading rows...");
     }
 
     private void ConfigureGrouping(LibraryViewOption view)
@@ -271,6 +281,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         if (defaultView is not null)
         {
             item.IsExpanded = true;
+            SelectNavigationItemForView(defaultView);
             SelectedView = defaultView;
         }
     }
