@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -26,13 +27,18 @@ namespace MusicLibrary
             Closing += OnClosing;
             LibraryRowsGrid.AddHandler(
                 Thumb.DragCompletedEvent,
-                new DragCompletedEventHandler(OnLibraryRowsGridColumnResizeCompleted));
+                new DragCompletedEventHandler(OnLibraryRowsGridColumnResizeCompleted),
+                true);
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             Loaded -= OnLoaded;
             await viewModel.InitializeAsync();
+            ApplyLibraryRowsGridColumnLayout();
+            await Dispatcher.InvokeAsync(
+                ApplyLibraryRowsGridColumnLayout,
+                DispatcherPriority.ContextIdle);
         }
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -137,13 +143,15 @@ namespace MusicLibrary
 
             if (TryGetColumnName(header.Column, out var columnName))
             {
-                viewModel.ColumnLayout.SaveColumnWidth(columnName, header.Column.Width);
+                viewModel.ColumnLayout.SaveColumnWidth(columnName, header.Column.ActualWidth);
             }
         }
 
-        private void OnLibraryRowsGridColumnResizeCompleted(object sender, DragCompletedEventArgs e)
+        private async void OnLibraryRowsGridColumnResizeCompleted(object sender, DragCompletedEventArgs e)
         {
-            SaveVisibleColumnWidths();
+            await Dispatcher.InvokeAsync(
+                SaveVisibleColumnWidths,
+                DispatcherPriority.ContextIdle);
         }
 
         private void SaveVisibleColumnWidths()
@@ -164,7 +172,7 @@ namespace MusicLibrary
                 return;
             }
 
-            viewModel.ColumnLayout.SaveColumnWidth(columnName, column.Width);
+            viewModel.ColumnLayout.SaveColumnWidth(columnName, column.ActualWidth);
         }
 
         private bool TryGetColumnName(DataGridColumn column, out string columnName)

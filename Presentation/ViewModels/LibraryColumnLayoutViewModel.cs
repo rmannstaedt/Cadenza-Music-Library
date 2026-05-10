@@ -106,7 +106,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
         return GetColumnWidth(columnName);
     }
 
-    public void SaveColumnWidth(string columnName, DataGridLength width)
+    public void SaveColumnWidth(string columnName, double width)
     {
         if (!DefaultColumnOrder.Contains(columnName) || CurrentColumnOrder.LastOrDefault() == columnName)
         {
@@ -118,7 +118,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
             return;
         }
 
-        GetColumnWidthsForCurrentView()[columnName] = new DataGridLength(width.DisplayValue);
+        GetColumnWidthsForCurrentView()[columnName] = new DataGridLength(width);
         SaveColumnWidths();
     }
 
@@ -142,11 +142,11 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
         return LibraryGridLayout.GetDefaultColumnWidth(columnName, CurrentColumnOrder);
     }
 
-    private static bool IsSavableColumnWidth(DataGridLength width)
+    private static bool IsSavableColumnWidth(double width)
     {
-        return !double.IsNaN(width.DisplayValue)
-            && !double.IsInfinity(width.DisplayValue)
-            && width.DisplayValue >= MinimumStoredColumnWidth;
+        return !double.IsNaN(width)
+            && !double.IsInfinity(width)
+            && width >= MinimumStoredColumnWidth;
     }
 
     private static bool IsUsableStoredColumnWidth(DataGridLength width)

@@ -66,9 +66,11 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             viewWidths => viewWidths.Key,
             viewWidths => viewWidths.Value.ToDictionary(
                 columnWidth => columnWidth.Key,
-                columnWidth => new StoredColumnWidth(
-                    columnWidth.Value.Value,
-                    columnWidth.Value.UnitType)));
+                columnWidth => new StoredColumnWidth
+                {
+                    Value = columnWidth.Value.Value,
+                    UnitType = columnWidth.Value.UnitType
+                }));
 
         WriteJson(ColumnWidthsPath, storedWidths);
     }
@@ -112,5 +114,10 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         File.WriteAllText(path, json);
     }
 
-    private sealed record StoredColumnWidth(double Value, DataGridLengthUnitType UnitType);
+    private sealed class StoredColumnWidth
+    {
+        public double Value { get; set; }
+
+        public DataGridLengthUnitType UnitType { get; set; }
+    }
 }
