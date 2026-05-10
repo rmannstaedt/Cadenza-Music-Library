@@ -20,6 +20,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private LibraryViewOption selectedView;
     private LibraryViewRow? selectedRow;
     private LibraryNavigationItem? selectedNavigationItem;
+    private bool isLoadRowsRequested;
 
     public LibraryBrowserViewModel(
         IMusicLibraryQueryService queryService,
@@ -51,8 +52,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler<LibraryViewRow?>? SelectedRowChanged;
 
-    public event EventHandler? RowsLoaded;
-
     public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
@@ -79,7 +78,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 SelectNavigationItemForView(selectedView);
                 SaveCurrentView();
                 SelectedViewChanged?.Invoke(this, selectedView);
-                SearchCommand.Execute(null);
+                RequestLoadRows();
             }
         }
     }
@@ -111,12 +110,22 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     {
         await runBusyAsync(async () =>
         {
+            isLoadRowsRequested = false;
+            var view = SelectedView;
+            var search = SearchText;
             var rows = await queryService.SearchRowsAsync(
-                SearchText,
-                SelectedView.Mode,
-                SelectedView.Name,
-                SelectedView.GenreFilter);
-            ConfigureGrouping();
+                search,
+                view.Mode,
+                view.Name,
+                view.GenreFilter);
+
+            if (SelectedView != view || SearchText != search)
+            {
+                isLoadRowsRequested = true;
+                return;
+            }
+
+            ConfigureGrouping(view);
 
             SelectedRow = null;
             LibraryRows.Clear();
@@ -127,8 +136,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
 
             setStatusMessage($"{LibraryRows.Count} rows loaded");
-            RowsLoaded?.Invoke(this, EventArgs.Empty);
         });
+
+        if (isLoadRowsRequested && canRunCommand())
+        {
+            await LoadRowsAsync();
+        }
     }
 
     public void RefreshCommands()
@@ -136,42 +149,53 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SearchCommand.RaiseCanExecuteChanged();
     }
 
-    private void ConfigureGrouping()
+    private void RequestLoadRows()
+    {
+        if (!canRunCommand())
+        {
+            isLoadRowsRequested = true;
+            return;
+        }
+
+        SearchCommand.Execute(null);
+    }
+
+    private void ConfigureGrouping(LibraryViewOption view)
     {
         using (LibraryRowsView.DeferRefresh())
         {
             LibraryRowsView.GroupDescriptions.Clear();
             LibraryRowsView.SortDescriptions.Clear();
 
-            if (IsCategorizedIndexView)
+            if (LibraryGridLayout.IsCategorizedIndexView(view))
             {
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Category)));
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Subcategory)));
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
             }
-            else if (ShouldGroupByCategory)
+            else if (LibraryGridLayout.ShouldGroupByCategory(view))
             {
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Category)));
 
-                if (ShouldGroupBySubcategory)
+                if (LibraryGridLayout.ShouldGroupBySubcategory(view))
                 {
                     LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Subcategory)));
                 }
 
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Category), ListSortDirection.Ascending));
 
-                if (ShouldGroupBySubcategory)
+                if (LibraryGridLayout.ShouldGroupBySubcategory(view))
                 {
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
                 }
 
-                if (SelectedView.Name == "composer - track title")
+                if (view.Name == "composer - track title")
                 {
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Title), ListSortDirection.Ascending));
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Opus), ListSortDirection.Ascending));
                 }
-                else if (SelectedView.Name == "composer - opus")
+                else if (view.Name == "composer - opus")
                 {
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Opus), ListSortDirection.Ascending));
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Title), ListSortDirection.Ascending));
@@ -185,12 +209,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
         }
     }
-
-    private bool ShouldGroupByCategory => LibraryGridLayout.ShouldGroupByCategory(SelectedView);
-
-    private bool ShouldGroupBySubcategory => LibraryGridLayout.ShouldGroupBySubcategory(SelectedView);
-
-    private bool IsCategorizedIndexView => LibraryGridLayout.IsCategorizedIndexView(SelectedView);
 
     private LibraryViewOption? LoadSavedView()
     {

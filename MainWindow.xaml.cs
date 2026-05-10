@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -22,8 +23,7 @@ namespace MusicLibrary
             DataContext = viewModel;
             InitializeComponent();
             ApplyLibraryRowsGridColumnLayout();
-            viewModel.ColumnLayout.PropertyChanged += OnColumnLayoutPropertyChanged;
-            viewModel.Browser.RowsLoaded += OnBrowserRowsLoaded;
+            viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -48,15 +48,11 @@ namespace MusicLibrary
             SaveWindowBounds();
         }
 
-        private void OnColumnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        private async void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
         {
-            ApplyLibraryRowsGridColumnLayout();
-        }
-
-        private async void OnBrowserRowsLoaded(object? sender, EventArgs e)
-        {
+            isLibraryRowSelectionMode = false;
             await Dispatcher.InvokeAsync(
-                FocusLibraryRowsGrid,
+                ApplyLibraryRowsGridColumnLayout,
                 DispatcherPriority.ContextIdle);
         }
 
@@ -154,8 +150,6 @@ namespace MusicLibrary
                 return;
             }
 
-            LibraryRowsGrid.Focus();
-            Keyboard.Focus(LibraryRowsGrid);
             HandleLibraryRowsNavigationKey(e);
         }
 
@@ -216,54 +210,87 @@ namespace MusicLibrary
 
         private void ApplyLibraryRowsGridColumnLayout()
         {
-            var namedColumns = LibraryRowsGrid.Columns
-                .Select(column => new
-                {
-                    Column = column,
-                    HasName = TryGetColumnName(column, out var columnName),
-                    ColumnName = columnName
-                })
-                .Where(column => column.HasName)
-                .OrderBy(column => viewModel.ColumnLayout.GetDisplayIndex(column.ColumnName))
-                .ToArray();
+            LibraryRowsGrid.Columns.Clear();
 
-            foreach (var namedColumn in namedColumns)
+            foreach (var columnName in viewModel.ColumnLayout.GetVisibleColumnNames())
             {
-                namedColumn.Column.DisplayIndex = viewModel.ColumnLayout.GetDisplayIndex(namedColumn.ColumnName);
-                namedColumn.Column.Visibility = viewModel.ColumnLayout.IsColumnVisible(namedColumn.ColumnName)
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-                namedColumn.Column.CanUserResize = true;
+                LibraryRowsGrid.Columns.Add(CreateLibraryRowsGridColumn(columnName));
             }
 
-            foreach (var namedColumn in namedColumns)
-            {
-                if (namedColumn.Column.Visibility != Visibility.Visible)
-                {
-                    continue;
-                }
-
-                namedColumn.Column.Width = viewModel.ColumnLayout.GetWidth(namedColumn.ColumnName);
-            }
+            Dispatcher.InvokeAsync(
+                ResetLibraryRowsGridViewport,
+                DispatcherPriority.Loaded);
         }
 
-        private void FocusLibraryRowsGrid()
+        private DataGridTextColumn CreateLibraryRowsGridColumn(string columnName)
         {
-            if (LibraryRowsGrid.Items.Count == 0)
+            var column = new DataGridTextColumn
+            {
+                Binding = new Binding(columnName),
+                CanUserResize = true,
+                Header = GetColumnHeader(columnName),
+                MinWidth = LibraryGridLayout.MinimumStoredColumnWidth,
+                SortMemberPath = columnName,
+                Width = viewModel.ColumnLayout.GetWidth(columnName)
+            };
+
+            if (TryGetColumnElementStyle(columnName, out var elementStyle))
+            {
+                column.ElementStyle = elementStyle;
+            }
+
+            return column;
+        }
+
+        private string GetColumnHeader(string columnName)
+        {
+            return columnName switch
+            {
+                LibraryGridLayout.DiscIndexColumnName => "CD",
+                LibraryGridLayout.TitleColumnName => viewModel.ColumnLayout.TitleColumnHeader,
+                LibraryGridLayout.OpusColumnName => "opus",
+                LibraryGridLayout.ConductorColumnName => "conductor",
+                LibraryGridLayout.OrchestraColumnName => "orchestra",
+                LibraryGridLayout.ArtistColumnName => "artist",
+                LibraryGridLayout.GenreColumnName => "genre",
+                _ => columnName
+            };
+        }
+
+        private bool TryGetColumnElementStyle(string columnName, out Style? style)
+        {
+            var resourceKey = columnName switch
+            {
+                LibraryGridLayout.DiscIndexColumnName => "IndentedDiscIndexText",
+                LibraryGridLayout.TitleColumnName => "IndentedRowText",
+                LibraryGridLayout.OpusColumnName => "IndentedOpusText",
+                LibraryGridLayout.ConductorColumnName => "IndentedConductorText",
+                LibraryGridLayout.OrchestraColumnName => "IndentedOrchestraText",
+                LibraryGridLayout.ArtistColumnName => "IndentedArtistText",
+                LibraryGridLayout.GenreColumnName => "IndentedGenreText",
+                _ => null
+            };
+
+            style = resourceKey is null
+                ? null
+                : TryFindResource(resourceKey) as Style;
+
+            return style is not null;
+        }
+
+        private void ResetLibraryRowsGridViewport()
+        {
+            LibraryRowsGrid.UpdateLayout();
+
+            var scrollViewer = FindDescendant<ScrollViewer>(LibraryRowsGrid);
+
+            if (scrollViewer is null)
             {
                 return;
             }
 
-            isLibraryRowSelectionMode = false;
-            LibraryRowsGrid.SelectedItem = null;
-            LibraryRowsGrid.CurrentCell = new DataGridCellInfo();
-
-            var scrollViewer = FindDescendant<ScrollViewer>(LibraryRowsGrid);
-            scrollViewer?.ScrollToTop();
-            scrollViewer?.ScrollToLeftEnd();
-
-            LibraryRowsGrid.Focus();
-            Keyboard.Focus(LibraryRowsGrid);
+            scrollViewer.ScrollToLeftEnd();
+            scrollViewer.ScrollToTop();
         }
 
         private bool HandleLibraryRowsNavigationKey(KeyEventArgs e)

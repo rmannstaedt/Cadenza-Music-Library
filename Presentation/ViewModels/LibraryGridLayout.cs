@@ -164,11 +164,6 @@ public static class LibraryGridLayout
 
     public static DataGridLength GetDefaultColumnWidth(string columnName, string[] currentColumnOrder)
     {
-        if (currentColumnOrder.LastOrDefault() == columnName)
-        {
-            return new DataGridLength(1, DataGridLengthUnitType.Star);
-        }
-
         return columnName switch
         {
             DiscIndexColumnName => new DataGridLength(72),

@@ -40,11 +40,11 @@ internal static class LibraryViewProjector
         string viewName,
         string? genreFilter)
     {
-        if (IsModernGenreFilter(genreFilter) && IsModernGenre(disc))
+        if (IsModernGenreFilter(genreFilter))
         {
-            if (ShouldIncludeModernRow(disc, viewMode))
+            if (viewMode == LibraryViewMode.AllDiscs || ShouldIncludeModernRow(disc, viewMode, genreFilter))
             {
-                yield return BuildModernRow(disc, viewMode);
+                yield return BuildModernRow(disc, viewMode, genreFilter);
             }
 
             yield break;
@@ -75,9 +75,9 @@ internal static class LibraryViewProjector
         }
     }
 
-    private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode)
+    private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
-        var firstTrack = disc.Tracks.OrderBy(track => track.Id).FirstOrDefault();
+        var firstTrack = GetRepresentativeModernTrack(disc, genreFilter);
         var artist = firstTrack?.Artist;
 
         return new LibraryViewRow(
@@ -95,11 +95,24 @@ internal static class LibraryViewProjector
             firstTrack is null ? string.Empty : FormatGenre(firstTrack.Genre));
     }
 
-    private static bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode)
+    private static bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
-        var row = BuildModernRow(disc, viewMode);
+        var row = BuildModernRow(disc, viewMode, genreFilter);
         return !RequiresCategory(viewMode)
             || !string.IsNullOrWhiteSpace(row.Category);
+    }
+
+    private static Track? GetRepresentativeModernTrack(Disc disc, string? genreFilter)
+    {
+        var orderedTracks = disc.Tracks.OrderBy(track => track.Id).ToArray();
+
+        if (Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre))
+        {
+            return orderedTracks.FirstOrDefault(track => track.Genre == parsedGenre)
+                ?? orderedTracks.FirstOrDefault();
+        }
+
+        return orderedTracks.FirstOrDefault();
     }
 
     private static bool ShouldIncludeTrack(Track track, LibraryViewMode viewMode, string category)

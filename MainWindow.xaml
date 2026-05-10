@@ -13,6 +13,8 @@
         Background="White">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#0078D7" />
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="White" />
         <viewModels:BindingProxy x:Key="ViewModelProxy" Data="{Binding}" />
         <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="MinWidth" Value="86" />
@@ -74,6 +76,9 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsView}" Value="True">
                                 <Setter Property="Foreground" Value="#0F4C81" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
+                                <Setter Property="Foreground" Value="White" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -215,7 +220,9 @@
                           SelectionMode="Single"
                           SelectionUnit="FullRow"
                           EnableRowVirtualization="True"
-                          EnableColumnVirtualization="True"
+                          EnableColumnVirtualization="False"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
                           VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingPanel.VirtualizationMode="Recycling"
                           GridLinesVisibility="None"
@@ -280,37 +287,37 @@
                                             SortMemberPath="DiscIndex"
                                             Binding="{Binding DiscIndex}"
                                             ElementStyle="{StaticResource IndentedDiscIndexText}"
-                                            MinWidth="56" />
+                                            MinWidth="40" />
                         <DataGridTextColumn Binding="{Binding Title}"
                                             SortMemberPath="Title"
                                             ElementStyle="{StaticResource IndentedRowText}"
-                                            MinWidth="220"
+                                            MinWidth="40"
                                             Header="{Binding Data.ColumnLayout.TitleColumnHeader, Source={StaticResource ViewModelProxy}}" />
                         <DataGridTextColumn Header="opus"
                                             SortMemberPath="Opus"
                                             Binding="{Binding Opus}"
                                             ElementStyle="{StaticResource IndentedOpusText}"
-                                            MinWidth="70" />
+                                            MinWidth="40" />
                         <DataGridTextColumn Header="conductor"
                                             SortMemberPath="Conductor"
                                             Binding="{Binding Conductor}"
                                             ElementStyle="{StaticResource IndentedConductorText}"
-                                            MinWidth="110" />
+                                            MinWidth="40" />
                         <DataGridTextColumn Header="orchestra"
                                             SortMemberPath="Orchestra"
                                             Binding="{Binding Orchestra}"
                                             ElementStyle="{StaticResource IndentedOrchestraText}"
-                                            MinWidth="150" />
+                                            MinWidth="40" />
                         <DataGridTextColumn Header="artist"
                                             SortMemberPath="Artist"
                                             Binding="{Binding Artist}"
                                             ElementStyle="{StaticResource IndentedArtistText}"
-                                            MinWidth="160" />
+                                            MinWidth="40" />
                         <DataGridTextColumn Header="genre"
                                             SortMemberPath="Genre"
                                             Binding="{Binding Genre}"
                                             ElementStyle="{StaticResource IndentedGenreText}"
-                                            MinWidth="90" />
+                                            MinWidth="40" />
                     </DataGrid.Columns>
                 </DataGrid>
 

@@ -106,9 +106,14 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
         return GetColumnWidth(columnName);
     }
 
+    public IReadOnlyList<string> GetVisibleColumnNames()
+    {
+        return CurrentColumnOrder;
+    }
+
     public void SaveColumnWidth(string columnName, double width)
     {
-        if (!DefaultColumnOrder.Contains(columnName) || CurrentColumnOrder.LastOrDefault() == columnName)
+        if (!DefaultColumnOrder.Contains(columnName))
         {
             return;
         }
