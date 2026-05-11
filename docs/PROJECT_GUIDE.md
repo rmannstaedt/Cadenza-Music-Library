@@ -2,9 +2,11 @@
 
 ## Architecture Overview
 
-MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture.
+MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
 
-For the current architecture decision summary, see `documentation/architecture.md`.
+These are project requirements. Keep the design simple, explicit, and resistant to drift. Classes should have clear responsibilities, dependencies should point inward, and WPF mechanics should not become business logic.
+
+For the current architecture decision summary, see `.ai/context/architecture.md`.
 
 Projects:
 
@@ -31,9 +33,23 @@ Dependency direction:
 - Put WPF-specific types and view behavior in Presentation or the WPF executable.
 - Prefer small, bounded classes with one clear reason to change.
 - Prefer composition over inheritance unless shared behavior is concrete and narrow.
+- Keep interfaces narrow and use-case focused.
+- Add abstractions only when they clarify ownership, isolate dependencies, or remove real duplication.
+- Before adding or moving code, identify which layer owns the responsibility.
 - Use base classes sparingly. Current accepted base classes:
   - `ObservableObject` for property change notification.
   - `ModelBackedViewModel<TModel>` for editor view models that wrap Application edit models.
+
+## Design Drift Checks
+
+Before accepting a change, check:
+
+- Does each changed class still have one clear reason to change?
+- Did any dependency start pointing outward across the intended layer boundary?
+- Did WPF code-behind gain business, validation, persistence, or projection logic?
+- Did repositories gain UI grouping/display behavior?
+- Did Application gain EF, SQL Server, WPF, or file-system UI state details?
+- Did a new abstraction make the code simpler, or only more indirect?
 
 ## Important Invariants
 

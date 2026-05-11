@@ -1,107 +1,31 @@
-Please review the current project state and carefully update our project documentation.
+# Skill: Documentation Refresh
 
-Documentation structure:
+Use when asked to update project documentation.
 
-* Root-level files:
+## Read First
 
-  * README.md
-  * AGENTS.md
+- `AGENTS.md`
+- `.ai/context/architecture.md`
+- `.ai/context/decisions.md`
+- `.ai/context/progress.md`
+- `docs/PROJECT_GUIDE.md`
 
-* Documentation folder:
+## Workflow
 
-  * docs/
+1. Inspect existing markdown before editing.
+2. Search for stale paths and names.
+3. Preserve useful existing content.
+4. Remove obsolete or misleading references.
+5. Keep human-facing docs in `docs/`.
+6. Keep AI support docs in `.ai/`.
+7. Avoid bloated prose and unsupported project claims.
+8. Update related context files together when architecture, decisions, or progress changed.
 
-Tasks:
+## Output
 
-1. Review the entire current codebase and session context
-   Identify:
+Summarize:
 
-* important architectural decisions
-* subsystem responsibilities
-* domain model structure
-* important workflows
-* constraints and invariants
-* implementation progress
-* unresolved questions
-* technical debt
-* important discoveries from this session
-
-2. Update existing markdown files where appropriate
-
-* Preserve valuable existing human-written content
-* Avoid unnecessary rewrites
-* Remove obsolete or misleading information
-* Prefer concise, high-signal technical summaries
-* Avoid generic AI-style filler text
-* Keep documentation practical and engineering-focused
-
-3. Update docs/architecture.md
-   Include:
-
-* high-level system overview
-* subsystem responsibilities
-* data flow and object hierarchy
-* architectural patterns in use
-* important abstractions and boundaries
-* integration points
-* persistence strategy
-* concurrency/state considerations if relevant
-* constraints and invariants
-* known risks and future refactor candidates
-* unresolved architectural questions
-
-4. Update AGENTS.md
-   Include:
-
-* references to important documentation files
-* coding conventions
-* project workflow expectations
-* architectural guardrails
-* important project-specific rules
-* preferred development patterns
-* build/test/lint commands where relevant
-* guidance for future agent sessions
-
-5. Create or update docs/progress.md
-   Include:
-
-* work completed during this session
-* current implementation status
-* important discoveries
-* blockers or open questions
-* recommended next steps
-* files or modules currently in focus
-
-6. Create or update docs/decisions.md
-   Record important architectural and implementation decisions.
-   For each decision include:
-
-* decision summary
-* rationale
-* tradeoffs
-* alternatives considered if relevant
-* implications for future development
-
-7. Create or update docs/HANDOFF.md
-   Write a concise but information-dense handoff for future Codex sessions.
-
-Include:
-
-* current project state
-* active goals
-* important architectural context
-* files/modules that matter most right now
-* unresolved issues
-* recommended immediate next actions
-* warnings or pitfalls future sessions should know about
-
-Important guidelines:
-
-* Be concrete and technically precise
-* Prefer durable architectural knowledge over transient conversational details
-* Do not invent requirements, features, or intentions unsupported by the project
-* Keep documentation structured and easy to scan
-* Use stable terminology consistently
-* Favor clarity over verbosity
-* When uncertain, explicitly mark uncertainty instead of guessing
-* Maintain alignment with the actual codebase and current implementation reality
+- files changed
+- stale references removed or updated
+- important content moved
+- anything intentionally left unchanged
