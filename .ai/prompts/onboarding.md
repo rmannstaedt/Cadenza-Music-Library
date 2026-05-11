@@ -1,17 +1,34 @@
 # Onboarding Prompt
 
-Read:
+Use this prompt at the start of a new Codex session for MusicLibrary.
 
-- `AGENTS.md`
-- `.ai/context/architecture.md`
-- `.ai/context/decisions.md`
-- `.ai/context/progress.md`
-- `.ai/context/HANDOFF.md`
-- `docs/PROJECT_GUIDE.md`
+Read first:
 
-Then:
+* `AGENTS.md`
+* `README.md`
+* `.ai/context/architecture.md`
+* `.ai/context/decisions.md`
+* `.ai/context/progress.md`
+* `.ai/context/HANDOFF.md`
+* `docs/PROJECT_GUIDE.md`
 
-1. Summarize current architecture.
-2. Identify current active work.
-3. Identify architectural risks or drift.
-4. Wait for further instructions before editing.
+Also read these standards before making design or code changes:
+
+* `.ai/standards/architecture-principles.md`
+* `.ai/standards/coding-standards.md`
+
+If the upcoming work may touch WPF result-grid behavior, navigation tree behavior, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
+
+* `.ai/standards/ui-mechanics.md`
+
+Then report:
+
+1. Current architecture summary.
+2. Current active work.
+3. Important project invariants.
+4. Architectural risks or drift, if any.
+5. Immediate questions or uncertainties.
+
+Wait for further instructions before editing.
+
+Do not change files during onboarding.

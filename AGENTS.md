@@ -2,60 +2,94 @@
 
 Read this file before making changes.
 
+This repository uses AI-support files under `.ai/` to preserve architecture, standards, workflow skills, and current project context.
+
+Do not edit files before reading the relevant context.
+
 ## Read First
 
-- `.ai/context/architecture.md`
-- `.ai/context/decisions.md`
-- `.ai/context/progress.md`
-- `.ai/context/HANDOFF.md`
-- `docs/PROJECT_GUIDE.md`
+Always read:
+
+* `README.md`
+* `.ai/context/architecture.md`
+* `.ai/context/decisions.md`
+* `.ai/context/progress.md`
+* `.ai/context/HANDOFF.md`
+* `.ai/standards/architecture-principles.md`
+* `.ai/standards/coding-standards.md`
+* `docs/PROJECT_GUIDE.md`
+
+If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
+
+* `.ai/standards/ui-mechanics.md`
 
 ## Skills
 
 Use the skill files in `.ai/skills/` when the task matches:
 
-- `.ai/skills/documentation-refresh.md`
-- `.ai/skills/architecture-review.md`
-- `.ai/skills/code-review.md`
-- `.ai/skills/refactor-planning.md`
-- `.ai/skills/handoff-generation.md`
+* `.ai/skills/documentation-refresh.md` — update project documentation and context files.
+* `.ai/skills/architecture-review.md` — assess architecture, layering, ownership, or design drift.
+* `.ai/skills/code-review.md` — review changed code for bugs, regressions, edge cases, and verification gaps.
+* `.ai/skills/refactor-planning.md` — evaluate and plan a refactor before editing.
+* `.ai/skills/handoff-generation.md` — prepare continuation context for a later session.
 
 ## Guardrails
 
-- Preserve MVVM + Clean/Layered Architecture and SOLID design principles as hard requirements.
-- Prefer simple, small classes with one clear reason to change.
-- Keep responsibilities explicit; do not let convenience code blur layer boundaries.
-- Do not add abstractions for ceremony. Add them only when they clarify ownership, isolate dependencies, or remove real duplication.
-- Domain depends on nothing.
-- Application depends only on Domain.
-- Infrastructure and Presentation may depend on Application and Domain.
-- The WPF executable owns composition and WPF-specific mechanics.
-- Do not put business logic or persistence logic in `MainWindow.xaml.cs`.
-- Do not move EF, SQL Server, CSV import, or migrations out of Infrastructure.
-- Do not move WPF/UI types into Domain or Application.
-- Keep view/category names stable unless the user explicitly approves a rename; UI state and column widths use those names.
+* Preserve MVVM + Clean/Layered Architecture and SOLID design principles as hard requirements.
+* Preserve existing user-visible behaviour unless the user explicitly asks to change it.
+* Prefer simple, small classes with one clear reason to change.
+* Keep responsibilities explicit; do not let convenience code blur layer boundaries.
+* Do not add abstractions for ceremony. Add them only when they clarify ownership, isolate dependencies, or remove real duplication.
+* Prefer composition over inheritance.
+* Keep comments selective and useful; explain non-obvious intent, framework pitfalls, invariants, and boundaries rather than obvious code.
+
+## Layer Rules
+
+* Domain depends on nothing.
+* Application depends only on Domain.
+* Infrastructure and Presentation may depend on Application and Domain.
+* The WPF executable owns composition and WPF-specific mechanics.
+* Do not put business logic or persistence logic in `MainWindow.xaml.cs`.
+* Do not move EF, SQL Server, CSV import, or migrations out of Infrastructure.
+* Do not move WPF/UI types into Domain or Application.
+* Keep repositories persistence-focused.
+* Keep view projection rules out of repositories.
 
 ## Critical Invariants
 
-- `Disc.Id` is the internal database primary key.
-- `Disc.DiscIndex` is the required unique user-visible catalog identifier.
-- Tracks reference `Disc.Id`, never `Disc.DiscIndex`.
-- CSV import is seed/import input only; SQL Server is the persistence store.
-- CSV source encoding is Windows-1252.
+* `Disc.Id` is the internal database primary key.
+* `Disc.DiscIndex` is the required unique user-visible catalog identifier.
+* Tracks reference `Disc.Id`, never `Disc.DiscIndex`.
+* CSV import is seed/import input only; SQL Server is the persistence store.
+* CSV source encoding is Windows-1252.
+* CSV rows are semicolon-delimited and quoted.
+* Unknown enum values are internal-only; UI should display blank instead of `Unknown` where appropriate.
+* View/category names are persisted keys for UI state and column widths; rename only with explicit approval.
 
 ## Workflow
 
-- Inspect current files before editing.
-- Keep changes scoped.
-- Prefer existing patterns over new abstractions.
-- Before adding or moving code, identify which layer owns the responsibility.
-- After changing code, check for design drift: dependency direction, class responsibility, MVVM boundaries, and business logic in WPF mechanics.
-- Use `rg` for searching.
-- Run `dotnet build MusicLibrary.slnx` after meaningful code changes.
-- If the app is running and locks output DLLs, use:
+* Inspect current files before editing.
+* Keep changes scoped.
+* Prefer existing patterns over new abstractions.
+* Before adding or moving code, identify which layer owns the responsibility.
+* After changing code, check for design drift: dependency direction, class responsibility, MVVM boundaries, and business logic in WPF mechanics.
+* Use `rg` for searching.
+* Do not modify generated build output.
+* Do not change C# source code during documentation-only tasks unless explicitly asked.
+* Run `dotnet build MusicLibrary.slnx` after meaningful code changes.
+* Documentation-only changes do not require a build unless source files or project files were changed.
+
+If the app is running and locks output DLLs, use:
 
 ```powershell
 dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
 ```
 
-Documentation-only changes do not require a build.
+## Output Expectations
+
+When completing work, summarize:
+
+* what changed
+* why it changed
+* verification performed or skipped
+* risks or follow-up work, if any

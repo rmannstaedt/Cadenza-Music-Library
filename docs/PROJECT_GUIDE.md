@@ -6,6 +6,16 @@ MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered 
 
 These are project requirements. Keep the design simple, explicit, and resistant to drift. Classes should have clear responsibilities, dependencies should point inward, and WPF mechanics should not become business logic.
 
+## Documentation Map
+
+- `README.md`: short repository overview, structure, and build command.
+- `AGENTS.md`: concise entry point for coding agents.
+- `docs/PROJECT_GUIDE.md`: human-facing project guide.
+- `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
+- `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
+- `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
+- `.ai/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+
 For the current architecture decision summary, see `.ai/context/architecture.md`.
 
 Projects:
@@ -131,29 +141,14 @@ Code-behind is acceptable for WPF-only view mechanics. It should not contain app
 
 The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row.
 
-The result grid is row-oriented:
+The result grid is a row-oriented browsing surface:
 
-- Selection unit is full row.
-- Cell focus rectangles and row headers are suppressed.
+- Selection is full-row, not cell-based.
 - Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
-- Keyboard navigation scrolls or moves row selection depending on whether row-selection mode has started.
-- Typed category jump is available at the window level unless focus is in a text-entry control.
+- Keyboard navigation and typed jump support browsing without an extra click inside the grid.
+- Columns are view-specific and remember user-resized widths.
 
-Typed jump rules:
-
-- Typed letters/digits are buffered until the user pauses for `max(500ms, Windows keyboard repeat delay)`.
-- Grouped views match against `LibraryViewRow.Category`.
-- Flat views match against the first visible column according to `LibraryColumnLayoutViewModel`.
-- Grouped views position by anchoring the previous displayed data row, aligning it to the top through measured WPF visuals, then scrolling down by that row's measured height. This keeps category and subcategory headers visible.
-- Flat views align the matched row itself.
-
-Column behavior:
-
-- Result grid columns are rebuilt for each selected view instead of mutating one long-lived set of WPF columns.
-- Column order, visibility, default widths, row indentation, and title header text are Presentation concerns.
-- Column width persistence uses `%APPDATA%\MusicLibrary\column-widths.json`.
-- Saved widths below `LibraryGridLayout.MinimumStoredColumnWidth` are ignored.
-- Column virtualization is disabled for the result grid because dynamically rebuilt view-specific columns are few and stale virtualized column visuals caused blank-grid bugs.
+Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.ai/standards/ui-mechanics.md`.
 
 ## Build Commands
 
