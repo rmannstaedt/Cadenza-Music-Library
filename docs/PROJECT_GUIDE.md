@@ -2,7 +2,21 @@
 
 ## Architecture Overview
 
-MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture.
+MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+
+These are project requirements. Keep the design simple, explicit, and resistant to drift. Classes should have clear responsibilities, dependencies should point inward, and WPF mechanics should not become business logic.
+
+## Documentation Map
+
+- `README.md`: short repository overview, structure, and build command.
+- `AGENTS.md`: concise entry point for coding agents.
+- `docs/PROJECT_GUIDE.md`: human-facing project guide.
+- `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
+- `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
+- `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
+- `.ai/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+
+For the current architecture decision summary, see `.ai/context/architecture.md`.
 
 Projects:
 
@@ -29,9 +43,23 @@ Dependency direction:
 - Put WPF-specific types and view behavior in Presentation or the WPF executable.
 - Prefer small, bounded classes with one clear reason to change.
 - Prefer composition over inheritance unless shared behavior is concrete and narrow.
+- Keep interfaces narrow and use-case focused.
+- Add abstractions only when they clarify ownership, isolate dependencies, or remove real duplication.
+- Before adding or moving code, identify which layer owns the responsibility.
 - Use base classes sparingly. Current accepted base classes:
   - `ObservableObject` for property change notification.
   - `ModelBackedViewModel<TModel>` for editor view models that wrap Application edit models.
+
+## Design Drift Checks
+
+Before accepting a change, check:
+
+- Does each changed class still have one clear reason to change?
+- Did any dependency start pointing outward across the intended layer boundary?
+- Did WPF code-behind gain business, validation, persistence, or projection logic?
+- Did repositories gain UI grouping/display behavior?
+- Did Application gain EF, SQL Server, WPF, or file-system UI state details?
+- Did a new abstraction make the code simpler, or only more indirect?
 
 ## Important Invariants
 
@@ -108,6 +136,19 @@ Contains:
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
 
 Code-behind is acceptable for WPF-only view mechanics. It should not contain application logic.
+
+## Current Result View Behavior
+
+The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row.
+
+The result grid is a row-oriented browsing surface:
+
+- Selection is full-row, not cell-based.
+- Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
+- Keyboard navigation and typed jump support browsing without an extra click inside the grid.
+- Columns are view-specific and remember user-resized widths.
+
+Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.ai/standards/ui-mechanics.md`.
 
 ## Build Commands
 

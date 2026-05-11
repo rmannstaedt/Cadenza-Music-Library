@@ -1,0 +1,159 @@
+# Coding Standards
+
+Use this file for day-to-day implementation standards, local code quality, comments, verification, and safe editing habits.
+
+For architecture and layer ownership rules, also read:
+
+* `.ai/standards/architecture-principles.md`
+
+## General Editing Rules
+
+* Inspect current files before editing.
+* Keep changes scoped to the user request.
+* Preserve existing behavior unless the user explicitly asks to change it.
+* Prefer existing patterns and names.
+* Keep classes small and bounded.
+* Add abstractions only when they remove real duplication or clarify ownership.
+* Prefer composition over inheritance.
+* Use structured APIs/parsers instead of ad hoc string manipulation where reasonable.
+* Use `rg` for searching.
+* Do not modify generated build output.
+* Do not change C# code during documentation-only tasks.
+* Do not perform broad formatting churn unrelated to the requested change.
+* Do not rename symbols, files, views, or categories casually.
+* Avoid speculative rewrites.
+* Prefer small, reviewable diffs.
+
+## C# Style
+
+* Prefer clear names over clever names.
+* Prefer straightforward control flow.
+* Prefer explicit types when they improve readability.
+* Use `var` where the type is obvious from the right-hand side or existing project style already does so.
+* Keep methods focused and reasonably short, but do not split methods mechanically.
+* Extract helpers when they clarify intent, isolate repeated logic, or separate responsibilities.
+* Avoid hidden side effects.
+* Avoid global mutable state unless there is a clear ownership reason.
+* Avoid broad base classes unless there is a concrete repeated behavior and a valid “is a” relationship.
+* Prefer focused services/collaborators over large utility classes.
+* Keep nullable handling explicit and safe.
+* Do not silence warnings without understanding why they occur.
+
+## MVVM And WPF Practices
+
+* Keep ViewModels responsible for presentation state, commands, selected state, and coordination.
+* Keep WPF code-behind limited to WPF mechanics.
+* Do not move business rules into `MainWindow.xaml.cs`.
+* Do not move WPF controls or UI framework types into Domain or Application.
+* Prefer binding-friendly properties and commands over direct view manipulation, unless the work is truly WPF mechanics.
+* Treat result-grid mechanics, typed jump, scrolling, keyboard routing, and visual-tree measurement as sharp-edged WPF areas.
+* When changing WPF mechanics, preserve current user-visible behavior unless explicitly asked to change it.
+
+## Error Handling And Validation
+
+* Prefer explicit validation where invalid user or import data is expected.
+* Do not hide exceptions silently unless there is a deliberate user-facing fallback.
+* Keep validation rules in the appropriate layer.
+* Do not let persistence exceptions become normal control flow.
+* When adding error handling, consider the user-visible result and whether logging or feedback is needed.
+
+## Persistence And Import
+
+* Keep EF Core, SQL Server, migrations, repository implementations, CSV import, and database migration in Infrastructure.
+* Keep repositories persistence-focused.
+* Do not put UI grouping, display, column layout, or WPF mechanics into repositories.
+* Preserve import assumptions unless explicitly changing import requirements.
+* Be careful with catalog identifiers and persisted UI keys.
+
+## Comments
+
+Use comments selectively and sparingly.
+
+Prefer comments that explain:
+
+* why code exists
+* non-obvious intent
+* non-obvious framework behavior
+* WPF mechanics and pitfalls
+* architectural boundaries
+* domain invariants
+* intentional workarounds
+* assumptions future changes must preserve
+
+Avoid comments that merely repeat what the code says.
+
+Good comments are especially useful near:
+
+* typed-jump behavior
+* WPF scrolling and virtualization
+* dynamic `DataGridColumn` rebuilding
+* column-width persistence
+* tree hit testing
+* cross-layer contracts
+* import/parsing edge cases
+* domain identifiers such as `Disc.Id` versus `Disc.DiscIndex`
+
+Keep comments short and maintain them with code changes.
+
+A stale comment is a bug.
+
+When changing code near an existing comment, verify that the comment is still accurate.
+
+When introducing non-obvious logic, add a short explanatory comment.
+
+Do not add decorative comments, obvious comments, or line-by-line narration.
+
+Use XML documentation comments for important public interfaces, cross-layer contracts, and services whose ownership could otherwise be misunderstood.
+
+Do not add boilerplate XML comments to obvious classes, properties, or methods.
+
+## Verification
+
+Run after meaningful code changes:
+
+```powershell
+dotnet build MusicLibrary.slnx
+```
+
+If the running app locks normal output DLLs, use:
+
+```powershell
+dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
+```
+
+For documentation-only changes:
+
+* do not run a build unless source files or project files were changed
+* check for stale documentation paths and references instead
+
+For WPF result-grid, typed-jump, scrolling, navigation, or column-width changes, also manually consider:
+
+* grouped views
+* flat views
+* upward typed jump
+* downward typed jump
+* first-category jumps
+* nested grouped views
+* user column resizing
+* persisted column widths
+* startup/restored UI state
+
+## Review Expectations
+
+Before finishing, check:
+
+* whether the change stayed within the requested scope
+* whether existing behavior was preserved
+* whether layer boundaries remain valid
+* whether new abstractions are justified
+* whether comments remain accurate
+* whether verification was run or explicitly skipped with a reason
+* whether documentation or `.ai/context/*` should be updated
+
+If the change reveals broader architecture drift, recommend:
+
+* `.ai/skills/architecture-review.md`
+
+If the change reveals structural friction that may justify refactoring, recommend:
+
+* `.ai/skills/refactor-planning.md`

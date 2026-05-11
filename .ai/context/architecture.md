@@ -1,0 +1,149 @@
+# Architecture
+
+MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+
+These are hard design requirements, not preferences. The project should stay simple, explicit, and resistant to design drift.
+
+This file records the current architecture and ownership map. Stable architectural rules and detailed WPF mechanics are maintained separately.
+
+## Related Standards
+
+For stable architecture rules, see:
+
+* `.ai/standards/architecture-principles.md`
+
+For coding conventions, comments, safe editing habits, and verification expectations, see:
+
+* `.ai/standards/coding-standards.md`
+
+For detailed WPF result-grid, navigation tree, scrolling, column-width, and typed-jump mechanics, see:
+
+* `.ai/standards/ui-mechanics.md`
+
+## Architectural Direction
+
+MusicLibrary uses:
+
+* MVVM
+* Clean/Layered Architecture
+* SOLID design principles
+* explicit ownership
+* inward-pointing dependencies
+* WPF code-behind only for WPF-specific mechanics
+
+Practical rule: before adding or moving code, ask which layer owns the responsibility. If the answer is unclear, stop and clarify the design before implementing.
+
+## Layers
+
+* `MusicLibrary.Domain`: domain entities and enums only. No dependencies on other solution projects.
+* `MusicLibrary.Application`: use-case services, abstractions, DTOs/edit models, validation, options, and view projection rules. Depends on Domain.
+* `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, repository implementations, and database migration. Depends on Application and Domain.
+* `MusicLibrary.Presentation`: WPF/MVVM view models, commands, navigation catalog, result-grid layout rules, and UI state persistence. Depends on Application and Domain.
+* `MusicLibrary`: WPF executable and composition root. Wires all layers and owns `App.xaml`, `MainWindow.xaml`, and WPF-only view mechanics in code-behind.
+
+Dependency direction:
+
+* Domain -> nothing
+* Application -> Domain
+* Infrastructure -> Application, Domain
+* Presentation -> Application, Domain
+* WPF executable -> all layers for composition
+
+## Ownership
+
+* `LibraryViewProjector` in Application owns persisted-domain to `LibraryViewRow` projection and user-visible view/filtering rules.
+* `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
+* `LibraryBrowserViewModel` owns selected view, navigation tree state, search text, row loading, grouping, sorting, and selected row.
+* `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
+* `LibraryGridLayout` centralizes result-grid layout policy.
+* `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
+* `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
+* `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
+
+## Anti-Drift Rules
+
+* Do not use code-behind as a shortcut for business behavior.
+* Do not put UI display rules in repositories.
+* Do not put persistence details in Application.
+* Do not put WPF types in Domain or Application.
+* Do not create broad base view models for convenience.
+* Do not split code into new services unless the service has a clear responsibility and stable boundary.
+* Do not hide important behavior behind generic helpers when a small explicit class is clearer.
+* Do not introduce abstractions unless they clarify ownership, isolate dependencies, or remove real duplication.
+
+## View Model Shape
+
+Current main view model split:
+
+* `MainWindowViewModel`: coordination shell.
+* `LibraryBrowserViewModel`: navigation, selected view, search, rows, grouping/sorting, selected row.
+* `LibraryColumnLayoutViewModel`: result-grid column layout and persisted widths.
+* `DiscEditorWorkspaceViewModel`: editor open/close, selected disc loading, edit/save/cancel commands.
+* `DiscEditViewModel` and `TrackEditViewModel`: model-backed editor view models.
+
+Accepted base classes:
+
+* `ObservableObject`
+* `ModelBackedViewModel<TModel>`
+
+Prefer composition over broad base classes.
+
+## UI Mechanics Summary
+
+The result grid is row-oriented, not cell-oriented.
+
+Current result-grid direction:
+
+* full-row selection
+* suppressed cell focus rectangles
+* hidden row headers
+* disabled header-click sorting
+* ViewModel-owned sorting/grouping
+* rebuilt columns per selected view
+* persisted per-view column widths
+
+The navigation tree is the source of selected views. Selecting a category opens its default `index` child view.
+
+Typed jump is handled at window level, ignores text-entry controls, buffers letters/digits, supports grouped and flat views, and uses measured WPF positioning in grouped views so category/subcategory headers remain visible.
+
+For detailed WPF mechanics, pitfalls, and manual test cases, see:
+
+* `.ai/standards/ui-mechanics.md`
+
+## Persistence And Import
+
+SQL Server is the persistence store.
+
+CSV import is seed/import input only.
+
+CSV source files are:
+
+* Windows-1252 encoded
+* semicolon-delimited
+* quoted
+
+Important identity rules:
+
+* `Disc.Id` is the internal primary key.
+* `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
+* Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
+
+Important display/state rules:
+
+* Unknown enum values are internal-only.
+* UI should display blank instead of `Unknown` where appropriate.
+* View/category names are persisted in UI state and column-width settings, so renaming them requires care.
+
+## Verification
+
+Preferred build after meaningful code changes:
+
+```powershell
+dotnet build MusicLibrary.slnx
+```
+
+If the running app locks output DLLs:
+
+```powershell
+dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
+```
