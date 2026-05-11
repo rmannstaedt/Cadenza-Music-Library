@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -14,7 +15,9 @@ namespace MusicLibrary
     {
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
+        private readonly DispatcherTimer categoryJumpTimer = new();
         private bool isLibraryRowSelectionMode;
+        private string categoryJumpText = string.Empty;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
@@ -22,6 +25,8 @@ namespace MusicLibrary
             this.userSettingsStore = userSettingsStore;
             DataContext = viewModel;
             InitializeComponent();
+            categoryJumpTimer.Interval = GetKeyboardRepeatDelay();
+            categoryJumpTimer.Tick += OnCategoryJumpTimerTick;
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             RestoreWindowBounds();
@@ -51,6 +56,7 @@ namespace MusicLibrary
         private async void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
         {
             isLibraryRowSelectionMode = false;
+            ClearCategoryJumpText();
             await Dispatcher.InvokeAsync(
                 ApplyLibraryRowsGridColumnLayout,
                 DispatcherPriority.ContextIdle);
@@ -172,6 +178,27 @@ namespace MusicLibrary
             treeViewItem.IsSelected = true;
             treeViewItem.Focus();
             e.Handled = true;
+        }
+
+        private void OnViewNavigationPreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            if (IsTextEntryControl(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (!TryHandleCategoryJumpText(e.Text))
+            {
+                return;
+            }
+
+            e.Handled = true;
+        }
+
+        private static bool IsTextEntryControl(DependencyObject? dependencyObject)
+        {
+            return FindAncestor<TextBoxBase>(dependencyObject) is not null
+                || FindAncestor<ComboBox>(dependencyObject) is not null;
         }
 
         private void OnLibraryRowsGridPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -440,6 +467,229 @@ namespace MusicLibrary
 
             viewModel.Editor.EditSelectionCommand.Execute(null);
             return true;
+        }
+
+        private bool TryHandleCategoryJumpText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.Any(character => !char.IsLetterOrDigit(character)))
+            {
+                return false;
+            }
+
+            categoryJumpText += text;
+            categoryJumpTimer.Stop();
+            categoryJumpTimer.Start();
+            return true;
+        }
+
+        private bool TrySelectCategory(string prefix)
+        {
+            var row = FindCategoryJumpRow(prefix);
+
+            if (row is null)
+            {
+                return false;
+            }
+
+            SelectLibraryRow(row);
+            return true;
+        }
+
+        private void SelectLibraryRow(LibraryViewRow row)
+        {
+            Dispatcher.InvokeAsync(
+                () => PositionLibraryRowsGridForCategoryJump(row),
+                DispatcherPriority.Loaded);
+        }
+
+        private void PositionLibraryRowsGridForCategoryJump(LibraryViewRow row)
+        {
+            var shouldPreserveGroupHeaders = ShouldJumpPreserveGroupHeaders();
+
+            if (shouldPreserveGroupHeaders)
+            {
+                PositionGroupedLibraryRowsGridForCategoryJump(row);
+                return;
+            }
+
+            LibraryRowsGrid.ScrollIntoView(row);
+            LibraryRowsGrid.UpdateLayout();
+
+            if (FindDescendant<ScrollViewer>(LibraryRowsGrid) is not { } scrollViewer)
+            {
+                LibraryRowsGrid.SelectedItem = row;
+                return;
+            }
+
+            AlignRowToTop(scrollViewer, row);
+            LibraryRowsGrid.UpdateLayout();
+            LibraryRowsGrid.SelectedItem = row;
+        }
+
+        private void PositionGroupedLibraryRowsGridForCategoryJump(LibraryViewRow row)
+        {
+            var displayedRows = viewModel.Browser.LibraryRowsView
+                .Cast<LibraryViewRow>()
+                .ToArray();
+            var rowIndex = Array.IndexOf(displayedRows, row);
+
+            if (FindDescendant<ScrollViewer>(LibraryRowsGrid) is not { } scrollViewer)
+            {
+                LibraryRowsGrid.SelectedItem = row;
+                return;
+            }
+
+            if (rowIndex <= 0)
+            {
+                scrollViewer.ScrollToTop();
+                LibraryRowsGrid.UpdateLayout();
+                LibraryRowsGrid.SelectedItem = row;
+                return;
+            }
+
+            var anchorRow = displayedRows[rowIndex - 1];
+            LibraryRowsGrid.SelectedItem = anchorRow;
+            LibraryRowsGrid.ScrollIntoView(anchorRow);
+            Dispatcher.InvokeAsync(
+                () => CompleteGroupedLibraryRowsGridPosition(row, anchorRow),
+                DispatcherPriority.ContextIdle);
+        }
+
+        private void CompleteGroupedLibraryRowsGridPosition(LibraryViewRow row, LibraryViewRow anchorRow)
+        {
+            LibraryRowsGrid.UpdateLayout();
+
+            if (FindDescendant<ScrollViewer>(LibraryRowsGrid) is not { } scrollViewer)
+            {
+                LibraryRowsGrid.SelectedItem = row;
+                return;
+            }
+
+            var anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow;
+
+            if (anchorDataGridRow is null)
+            {
+                LibraryRowsGrid.ScrollIntoView(anchorRow);
+                LibraryRowsGrid.UpdateLayout();
+                anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow;
+            }
+
+            if (anchorDataGridRow is null)
+            {
+                LibraryRowsGrid.SelectedItem = row;
+                return;
+            }
+
+            AlignRowToTop(scrollViewer, anchorRow);
+            LibraryRowsGrid.UpdateLayout();
+            AlignRowToTop(scrollViewer, anchorRow);
+            LibraryRowsGrid.UpdateLayout();
+
+            anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow
+                ?? anchorDataGridRow;
+            var rowHeight = anchorDataGridRow.ActualHeight > 0
+                ? anchorDataGridRow.ActualHeight
+                : LibraryRowsGrid.RowHeight;
+            scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset + rowHeight);
+            LibraryRowsGrid.UpdateLayout();
+            var targetOffset = scrollViewer.VerticalOffset;
+            LibraryRowsGrid.SelectedItem = row;
+            Dispatcher.InvokeAsync(
+                () => scrollViewer.ScrollToVerticalOffset(targetOffset),
+                DispatcherPriority.ContextIdle);
+        }
+
+        private void AlignRowToTop(ScrollViewer scrollViewer, LibraryViewRow row)
+        {
+            if (LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
+            {
+                return;
+            }
+
+            var rowTop = dataGridRow.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+            var targetOffset = scrollViewer.VerticalOffset + rowTop - GetRowsViewportTop(scrollViewer);
+
+            scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
+        }
+
+        private double GetRowsViewportTop(ScrollViewer scrollViewer)
+        {
+            if (FindDescendant<DataGridColumnHeadersPresenter>(LibraryRowsGrid) is FrameworkElement headersPresenter)
+            {
+                var headerTop = headersPresenter.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+                return headerTop + headersPresenter.ActualHeight;
+            }
+
+            return 0;
+        }
+
+        private LibraryViewRow? FindCategoryJumpRow(string prefix)
+        {
+            return viewModel.Browser.LibraryRowsView
+                .Cast<LibraryViewRow>()
+                .FirstOrDefault(row => StartsWith(GetCategoryJumpText(row), prefix));
+        }
+
+        private string GetCategoryJumpText(LibraryViewRow row)
+        {
+            if (ShouldJumpUseCategory())
+            {
+                return row.Category;
+            }
+
+            return GetRowColumnValue(row, viewModel.ColumnLayout.GetVisibleColumnNames().FirstOrDefault());
+        }
+
+        private bool ShouldJumpUseCategory()
+        {
+            return LibraryGridLayout.IsCategorizedIndexView(viewModel.Browser.SelectedView)
+                || LibraryGridLayout.ShouldGroupByCategory(viewModel.Browser.SelectedView);
+        }
+
+        private bool ShouldJumpPreserveGroupHeaders()
+        {
+            return ShouldJumpUseCategory();
+        }
+
+        private static string GetRowColumnValue(LibraryViewRow row, string? columnName)
+        {
+            return columnName switch
+            {
+                LibraryGridLayout.DiscIndexColumnName => row.DiscIndex.ToString(),
+                LibraryGridLayout.TitleColumnName => row.Title,
+                LibraryGridLayout.OpusColumnName => row.Opus ?? string.Empty,
+                LibraryGridLayout.ConductorColumnName => row.Conductor ?? string.Empty,
+                LibraryGridLayout.OrchestraColumnName => row.Orchestra ?? string.Empty,
+                LibraryGridLayout.ArtistColumnName => row.Artist ?? string.Empty,
+                LibraryGridLayout.GenreColumnName => row.Genre,
+                _ => string.Empty
+            };
+        }
+
+        private static bool StartsWith(string value, string prefix)
+        {
+            return value.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase);
+        }
+
+        private void OnCategoryJumpTimerTick(object? sender, EventArgs e)
+        {
+            if (!string.IsNullOrWhiteSpace(categoryJumpText) && TrySelectCategory(categoryJumpText))
+            {
+                isLibraryRowSelectionMode = true;
+            }
+
+            ClearCategoryJumpText();
+        }
+
+        private void ClearCategoryJumpText()
+        {
+            categoryJumpTimer.Stop();
+            categoryJumpText = string.Empty;
+        }
+
+        private static TimeSpan GetKeyboardRepeatDelay()
+        {
+            return TimeSpan.FromMilliseconds(Math.Max(500, (SystemParameters.KeyboardDelay + 1) * 250));
         }
 
         private static T? FindAncestor<T>(DependencyObject? dependencyObject)

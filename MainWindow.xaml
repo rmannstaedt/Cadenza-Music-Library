@@ -10,7 +10,8 @@
         MinWidth="1060"
         Height="780"
         Width="1280"
-        Background="White">
+        Background="White"
+        PreviewTextInput="OnViewNavigationPreviewTextInput">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#0078D7" />
@@ -232,9 +233,10 @@
                           VerticalScrollBarVisibility="Auto"
                           VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Pixel"
                           GridLinesVisibility="None"
                           HeadersVisibility="Column"
-                          RowHeaderWidth="24"
+                          RowHeaderWidth="0"
                           FontSize="12"
                           RowHeight="20"
                           AlternationCount="2">
