@@ -29,9 +29,18 @@ internal static class LibraryViewProjector
         string viewName,
         string? genreFilter)
     {
-        return ApplyViewOrdering(discs, viewMode)
-            .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter))
+        return EnumerateRows(discs, viewMode, viewName, genreFilter)
             .ToArray();
+    }
+
+    public static IEnumerable<LibraryViewRow> EnumerateRows(
+        IEnumerable<Disc> discs,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        return ApplyViewOrdering(discs, viewMode)
+            .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter));
     }
 
     private static IEnumerable<LibraryViewRow> BuildRows(

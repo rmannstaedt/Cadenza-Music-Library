@@ -16,6 +16,11 @@ public interface IDiscRepository
         string? genreFilter,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
+        string? genreFilter,
+        int discCount,
+        CancellationToken cancellationToken = default);
+
     Task<DiscEditorModel?> GetForEditingAsync(
         int discId,
         CancellationToken cancellationToken = default);

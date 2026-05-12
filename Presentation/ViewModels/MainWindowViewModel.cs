@@ -28,7 +28,7 @@ public sealed class MainWindowViewModel : ObservableObject
             editingService,
             RunBusyAsync,
             CanRunCommand,
-            Browser.LoadRowsAsync,
+            Browser.ReloadRowsAsync,
             SetStatusMessage);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;

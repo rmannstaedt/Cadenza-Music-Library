@@ -16,6 +16,7 @@ namespace MusicLibrary
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
         private readonly DispatcherTimer categoryJumpTimer = new();
+        private DispatcherOperation? pendingLibraryRowsGridViewportReset;
         private bool isLibraryRowSelectionMode;
         private string categoryJumpText = string.Empty;
 
@@ -265,9 +266,7 @@ namespace MusicLibrary
                 LibraryRowsGrid.Columns.Add(CreateLibraryRowsGridColumn(columnName));
             }
 
-            Dispatcher.InvokeAsync(
-                ResetLibraryRowsGridViewport,
-                DispatcherPriority.Loaded);
+            ScheduleLibraryRowsGridViewportReset();
         }
 
         private DataGridTextColumn CreateLibraryRowsGridColumn(string columnName)
@@ -328,6 +327,7 @@ namespace MusicLibrary
 
         private void ResetLibraryRowsGridViewport()
         {
+            pendingLibraryRowsGridViewportReset = null;
             LibraryRowsGrid.UpdateLayout();
 
             var scrollViewer = FindDescendant<ScrollViewer>(LibraryRowsGrid);
@@ -341,6 +341,24 @@ namespace MusicLibrary
             scrollViewer.ScrollToTop();
         }
 
+        private void ScheduleLibraryRowsGridViewportReset()
+        {
+            CancelPendingLibraryRowsGridViewportReset();
+            pendingLibraryRowsGridViewportReset = Dispatcher.InvokeAsync(
+                ResetLibraryRowsGridViewport,
+                DispatcherPriority.Loaded);
+        }
+
+        private void CancelPendingLibraryRowsGridViewportReset()
+        {
+            if (pendingLibraryRowsGridViewportReset?.Status == DispatcherOperationStatus.Pending)
+            {
+                pendingLibraryRowsGridViewportReset.Abort();
+            }
+
+            pendingLibraryRowsGridViewportReset = null;
+        }
+
         private bool HandleLibraryRowsNavigationKey(KeyEventArgs e)
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -350,6 +368,8 @@ namespace MusicLibrary
             {
                 return false;
             }
+
+            CancelPendingLibraryRowsGridViewportReset();
 
             if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
@@ -491,6 +511,7 @@ namespace MusicLibrary
                 return false;
             }
 
+            CancelPendingLibraryRowsGridViewportReset();
             SelectLibraryRow(row);
             return true;
         }
@@ -528,75 +549,50 @@ namespace MusicLibrary
 
         private void PositionGroupedLibraryRowsGridForCategoryJump(LibraryViewRow row)
         {
-            var displayedRows = viewModel.Browser.LibraryRowsView
-                .Cast<LibraryViewRow>()
-                .ToArray();
-            var rowIndex = Array.IndexOf(displayedRows, row);
-
             if (FindDescendant<ScrollViewer>(LibraryRowsGrid) is not { } scrollViewer)
             {
                 LibraryRowsGrid.SelectedItem = row;
                 return;
             }
 
-            if (rowIndex <= 0)
-            {
-                scrollViewer.ScrollToTop();
-                LibraryRowsGrid.UpdateLayout();
-                LibraryRowsGrid.SelectedItem = row;
-                return;
-            }
-
-            var anchorRow = displayedRows[rowIndex - 1];
-            LibraryRowsGrid.SelectedItem = anchorRow;
-            LibraryRowsGrid.ScrollIntoView(anchorRow);
+            LibraryRowsGrid.SelectedItem = row;
+            LibraryRowsGrid.ScrollIntoView(row);
+            LibraryRowsGrid.UpdateLayout();
             Dispatcher.InvokeAsync(
-                () => CompleteGroupedLibraryRowsGridPosition(row, anchorRow),
+                () => CompleteGroupedLibraryRowsGridPosition(row, scrollViewer),
                 DispatcherPriority.ContextIdle);
         }
 
-        private void CompleteGroupedLibraryRowsGridPosition(LibraryViewRow row, LibraryViewRow anchorRow)
+        private void CompleteGroupedLibraryRowsGridPosition(LibraryViewRow row, ScrollViewer scrollViewer)
         {
+            LibraryRowsGrid.ScrollIntoView(row);
             LibraryRowsGrid.UpdateLayout();
-
-            if (FindDescendant<ScrollViewer>(LibraryRowsGrid) is not { } scrollViewer)
-            {
-                LibraryRowsGrid.SelectedItem = row;
-                return;
-            }
-
-            var anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow;
-
-            if (anchorDataGridRow is null)
-            {
-                LibraryRowsGrid.ScrollIntoView(anchorRow);
-                LibraryRowsGrid.UpdateLayout();
-                anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow;
-            }
-
-            if (anchorDataGridRow is null)
-            {
-                LibraryRowsGrid.SelectedItem = row;
-                return;
-            }
-
-            AlignRowToTop(scrollViewer, anchorRow);
+            AlignGroupedRowBelowHeaders(scrollViewer, row);
             LibraryRowsGrid.UpdateLayout();
-            AlignRowToTop(scrollViewer, anchorRow);
-            LibraryRowsGrid.UpdateLayout();
-
-            anchorDataGridRow = LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) as DataGridRow
-                ?? anchorDataGridRow;
-            var rowHeight = anchorDataGridRow.ActualHeight > 0
-                ? anchorDataGridRow.ActualHeight
-                : LibraryRowsGrid.RowHeight;
-            scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset + rowHeight);
-            LibraryRowsGrid.UpdateLayout();
-            var targetOffset = scrollViewer.VerticalOffset;
             LibraryRowsGrid.SelectedItem = row;
-            Dispatcher.InvokeAsync(
-                () => scrollViewer.ScrollToVerticalOffset(targetOffset),
-                DispatcherPriority.ContextIdle);
+        }
+
+        private void AlignGroupedRowBelowHeaders(ScrollViewer scrollViewer, LibraryViewRow row)
+        {
+            if (LibraryRowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
+            {
+                return;
+            }
+
+            var rowTop = dataGridRow.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+            var targetOffset = scrollViewer.VerticalOffset
+                + rowTop
+                - GetRowsViewportTop(scrollViewer)
+                - GetGroupedHeaderReserve(row);
+
+            scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
+        }
+
+        private static double GetGroupedHeaderReserve(LibraryViewRow row)
+        {
+            return string.IsNullOrWhiteSpace(row.Subcategory)
+                ? 22
+                : 38;
         }
 
         private void AlignRowToTop(ScrollViewer scrollViewer, LibraryViewRow row)

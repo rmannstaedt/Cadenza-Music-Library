@@ -65,6 +65,11 @@ public sealed class DiscRepository : IDiscRepository
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(searchText) && string.IsNullOrWhiteSpace(genreFilter))
+        {
+            return await GetAllDiscsWithTracksAsync(cancellationToken);
+        }
+
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var query = ApplyFilters(dbContext.Discs.AsNoTracking(), searchText, genreFilter);
@@ -73,6 +78,91 @@ public sealed class DiscRepository : IDiscRepository
             .ThenBy(disc => disc.Id)
             .Include(disc => disc.Tracks)
             .ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
+        string? genreFilter,
+        int discCount,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var query = dbContext.Discs.AsNoTracking();
+        var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
+
+        if (hasGenreFilter)
+        {
+            query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
+        }
+
+        var discs = await query
+            .OrderBy(disc => disc.Title)
+            .ThenBy(disc => disc.Id)
+            .Take(discCount)
+            .ToArrayAsync(cancellationToken);
+
+        var discIds = discs
+            .Select(disc => disc.Id)
+            .ToArray();
+
+        var tracksByDiscId = (await dbContext.Tracks
+                .AsNoTracking()
+                .Where(track => discIds.Contains(track.DiscId))
+                .OrderBy(track => track.DiscId)
+                .ThenBy(track => track.Id)
+                .ToArrayAsync(cancellationToken))
+            .GroupBy(track => track.DiscId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+
+        foreach (var disc in discs)
+        {
+            if (!tracksByDiscId.TryGetValue(disc.Id, out var tracks))
+            {
+                continue;
+            }
+
+            foreach (var track in tracks)
+            {
+                disc.Tracks.Add(track);
+            }
+        }
+
+        return discs;
+    }
+
+    private async Task<IReadOnlyCollection<Disc>> GetAllDiscsWithTracksAsync(
+        CancellationToken cancellationToken)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var discs = await dbContext.Discs
+            .AsNoTracking()
+            .OrderBy(disc => disc.DiscIndex)
+            .ThenBy(disc => disc.Id)
+            .ToArrayAsync(cancellationToken);
+
+        var tracksByDiscId = (await dbContext.Tracks
+                .AsNoTracking()
+                .OrderBy(track => track.DiscId)
+                .ThenBy(track => track.Id)
+                .ToArrayAsync(cancellationToken))
+            .GroupBy(track => track.DiscId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+
+        foreach (var disc in discs)
+        {
+            if (!tracksByDiscId.TryGetValue(disc.Id, out var tracks))
+            {
+                continue;
+            }
+
+            foreach (var track in tracks)
+            {
+                disc.Tracks.Add(track);
+            }
+        }
+
+        return discs;
     }
 
     public async Task<DiscEditorModel?> GetForEditingAsync(

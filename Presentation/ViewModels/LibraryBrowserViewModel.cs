@@ -10,16 +10,24 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class LibraryBrowserViewModel : ObservableObject
 {
+    private const int InitialRowBatchSize = 150;
+    private const int RowBatchSize = 500;
+    private const int PreviewDiscCount = 60;
+
     private readonly IMusicLibraryQueryService queryService;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly Func<Func<Task>, Task> runBusyAsync;
     private readonly Func<bool> canRunCommand;
     private readonly Action<string> setStatusMessage;
     private readonly Action<string> setErrorMessage;
+    private readonly object rowsCacheLock = new();
+    private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
     private LibraryViewRow? selectedRow;
     private LibraryNavigationItem? selectedNavigationItem;
+    private ObservableCollection<LibraryViewRow> libraryRows;
+    private ICollectionView libraryRowsView;
     private bool isLoadRowsRequested;
 
     public LibraryBrowserViewModel(
@@ -42,8 +50,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
             option.CategoryName == "Music"
             && option.Name == "index");
-        LibraryRows = new ObservableCollection<LibraryViewRow>();
-        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
+        libraryRows = new ObservableCollection<LibraryViewRow>();
+        libraryRowsView = CollectionViewSource.GetDefaultView(libraryRows);
         SearchCommand = new AsyncRelayCommand(LoadRowsAsync, canRunCommand);
         SelectNavigationItemForView(selectedView);
     }
@@ -56,9 +64,17 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
 
-    public ObservableCollection<LibraryViewRow> LibraryRows { get; }
+    public ObservableCollection<LibraryViewRow> LibraryRows
+    {
+        get => libraryRows;
+        private set => SetProperty(ref libraryRows, value);
+    }
 
-    public ICollectionView LibraryRowsView { get; }
+    public ICollectionView LibraryRowsView
+    {
+        get => libraryRowsView;
+        private set => SetProperty(ref libraryRowsView, value);
+    }
 
     public AsyncRelayCommand SearchCommand { get; }
 
@@ -101,42 +117,43 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
-        return LoadRowsAsync();
+        await LoadRowsAsync();
+        StartCatalogPreload();
     }
 
     public async Task LoadRowsAsync()
     {
-        ClearRowsForPendingLoad();
-
         await runBusyAsync(async () =>
         {
             isLoadRowsRequested = false;
             var view = SelectedView;
             var search = SearchText;
-            var rows = await queryService.SearchRowsAsync(
+            var cacheKey = LibraryRowsCacheKey.From(view, search);
+
+            if (TryGetCachedRows(cacheKey, out var cachedRows))
+            {
+                ReplaceRows(cachedRows, view);
+                setStatusMessage($"{cachedRows.Count} rows loaded");
+                return;
+            }
+
+            ClearRowsForPendingLoad(view);
+
+            SelectedRow = null;
+            var hasPreviewRows = await TryLoadPreviewRowsAsync(view, search);
+
+            var rows = queryService.StreamRowsAsync(
                 search,
                 view.Mode,
                 view.Name,
                 view.GenreFilter);
 
-            if (SelectedView != view || SearchText != search)
+            if (!await AddRowsInBatchesAsync(rows, view, search, hasPreviewRows))
             {
-                isLoadRowsRequested = true;
                 return;
             }
-
-            ConfigureGrouping(view);
-
-            SelectedRow = null;
-
-            foreach (var row in rows)
-            {
-                LibraryRows.Add(row);
-            }
-
-            setStatusMessage($"{LibraryRows.Count} rows loaded");
         });
 
         if (isLoadRowsRequested && canRunCommand())
@@ -150,6 +167,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SearchCommand.RaiseCanExecuteChanged();
     }
 
+    public async Task ReloadRowsAsync()
+    {
+        queryService.InvalidateCatalog();
+        ClearRowsCache();
+        await LoadRowsAsync();
+        StartCatalogPreload();
+    }
+
     private void RequestLoadRows()
     {
         if (!canRunCommand())
@@ -161,12 +186,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SearchCommand.Execute(null);
     }
 
-    private void ClearRowsForPendingLoad()
+    private void ClearRowsForPendingLoad(LibraryViewOption view)
     {
         SelectedRow = null;
-        LibraryRows.Clear();
-        LibraryRowsView.GroupDescriptions.Clear();
-        LibraryRowsView.SortDescriptions.Clear();
+        LibraryRows = new ObservableCollection<LibraryViewRow>();
+        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
+        ConfigureGrouping(view);
         setStatusMessage("Loading rows...");
     }
 
@@ -217,6 +242,174 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             {
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
             }
+        }
+    }
+
+    private async Task<bool> AddRowsInBatchesAsync(
+        IAsyncEnumerable<LibraryViewRow> rows,
+        LibraryViewOption view,
+        string search,
+        bool replaceExistingRowsBeforeFirstBatch)
+    {
+        var loadedRows = new List<LibraryViewRow>();
+        var batchSize = InitialRowBatchSize;
+        var rowBatch = new List<LibraryViewRow>(batchSize);
+        var rowCount = 0;
+        var isFirstBatch = true;
+
+        await foreach (var row in rows)
+        {
+            if (SelectedView != view || SearchText != search)
+            {
+                isLoadRowsRequested = true;
+                return false;
+            }
+
+            rowBatch.Add(row);
+            loadedRows.Add(row);
+
+            if (rowBatch.Count < batchSize)
+            {
+                continue;
+            }
+
+            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
+            {
+                LibraryRows.Clear();
+            }
+
+            isFirstBatch = false;
+            AddRowBatch(rowBatch);
+            rowCount += rowBatch.Count;
+            rowBatch.Clear();
+
+            setStatusMessage($"{rowCount} rows loaded...");
+            await Task.Yield();
+            batchSize = RowBatchSize;
+        }
+
+        if (rowBatch.Count > 0)
+        {
+            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
+            {
+                LibraryRows.Clear();
+            }
+
+            AddRowBatch(rowBatch);
+            rowCount += rowBatch.Count;
+        }
+
+        setStatusMessage($"{rowCount} rows loaded");
+        CacheRows(LibraryRowsCacheKey.From(view, search), loadedRows);
+
+        return true;
+    }
+
+    private async Task<bool> TryLoadPreviewRowsAsync(LibraryViewOption view, string search)
+    {
+        if (!CanLoadPreviewRows(view, search))
+        {
+            return false;
+        }
+
+        var rows = await queryService.SearchPreviewRowsAsync(
+            view.Mode,
+            view.Name,
+            view.GenreFilter,
+            PreviewDiscCount);
+
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        AddRowBatch(rows);
+        setStatusMessage($"Showing first {rows.Count} rows while loading...");
+        await Task.Yield();
+        return true;
+    }
+
+    private static bool CanLoadPreviewRows(LibraryViewOption view, string search)
+    {
+        return string.IsNullOrWhiteSpace(search);
+    }
+
+    private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
+    {
+        SelectedRow = null;
+        LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
+        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
+        ConfigureGrouping(view);
+    }
+
+    private void AddRowBatch(IEnumerable<LibraryViewRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            LibraryRows.Add(row);
+        }
+    }
+
+    private void StartCatalogPreload()
+    {
+        var musicViews = ViewOptions
+            .Where(option => option.CategoryName == "Music")
+            .OrderBy(option => option.Name == "index" ? 0 : 1)
+            .ThenBy(option => option.Name, StringComparer.Ordinal)
+            .ToArray();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await queryService.PreloadCatalogAsync();
+
+                foreach (var view in musicViews)
+                {
+                    await PreloadRowsCacheAsync(view, string.Empty);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+    }
+
+    private async Task PreloadRowsCacheAsync(LibraryViewOption view, string search)
+    {
+        var cacheKey = LibraryRowsCacheKey.From(view, search);
+
+        if (TryGetCachedRows(cacheKey, out _))
+        {
+            return;
+        }
+
+        CacheRows(
+            cacheKey,
+            (await queryService.SearchRowsAsync(search, view.Mode, view.Name, view.GenreFilter)).ToArray());
+    }
+
+    private bool TryGetCachedRows(LibraryRowsCacheKey cacheKey, out IReadOnlyList<LibraryViewRow> rows)
+    {
+        lock (rowsCacheLock)
+        {
+            return rowsCache.TryGetValue(cacheKey, out rows!);
+        }
+    }
+
+    private void CacheRows(LibraryRowsCacheKey cacheKey, IReadOnlyList<LibraryViewRow> rows)
+    {
+        lock (rowsCacheLock)
+        {
+            rowsCache[cacheKey] = rows;
+        }
+    }
+
+    private void ClearRowsCache()
+    {
+        lock (rowsCacheLock)
+        {
+            rowsCache.Clear();
         }
     }
 
@@ -296,6 +489,22 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         foreach (var item in NavigationItems)
         {
             item.IsExpanded = LibraryViewCatalog.ContainsView(item, viewOption);
+        }
+    }
+
+    private sealed record LibraryRowsCacheKey(
+        string CategoryName,
+        string ViewName,
+        string? GenreFilter,
+        string SearchText)
+    {
+        public static LibraryRowsCacheKey From(LibraryViewOption view, string? searchText)
+        {
+            return new LibraryRowsCacheKey(
+                view.CategoryName,
+                view.Name,
+                view.GenreFilter,
+                searchText?.Trim() ?? string.Empty);
         }
     }
 }
