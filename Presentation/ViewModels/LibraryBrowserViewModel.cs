@@ -20,6 +20,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private readonly Func<bool> canRunCommand;
     private readonly Action<string> setStatusMessage;
     private readonly Action<string> setErrorMessage;
+    private readonly SynchronizationContext? uiSynchronizationContext;
     private readonly object rowsCacheLock = new();
     private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
     private string searchText = string.Empty;
@@ -44,6 +45,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.canRunCommand = canRunCommand;
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
+        uiSynchronizationContext = SynchronizationContext.Current;
 
         ViewOptions = LibraryViewCatalog.BuildViewOptions();
         NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
@@ -369,10 +371,24 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                     await PreloadRowsCacheAsync(view, string.Empty);
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                SetErrorMessageOnUiContext($"Could not preload catalog: {exception.Message}");
             }
         });
+    }
+
+    private void SetErrorMessageOnUiContext(string message)
+    {
+        var context = uiSynchronizationContext;
+
+        if (context is null)
+        {
+            setErrorMessage(message);
+            return;
+        }
+
+        context.Post(_ => setErrorMessage(message), null);
     }
 
     private async Task PreloadRowsCacheAsync(LibraryViewOption view, string search)

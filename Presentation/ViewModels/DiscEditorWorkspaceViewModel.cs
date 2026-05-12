@@ -104,17 +104,28 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task LoadSelectedDiscAsync()
     {
-        if (selectedRow is null)
+        var row = selectedRow;
+
+        if (row is null)
         {
             SelectedDisc = null;
             return;
         }
 
+        var discId = row.DiscId;
+        var displayTitle = row.DiscTitle;
+
         await runBusyAsync(async () =>
         {
-            var disc = await editingService.GetDiscForEditingAsync(selectedRow.DiscId);
+            var disc = await editingService.GetDiscForEditingAsync(discId);
+
+            if (!IsEditorOpen || selectedRow?.DiscId != discId)
+            {
+                return;
+            }
+
             SelectedDisc = disc is null ? null : new DiscEditViewModel(disc);
-            setStatusMessage(SelectedDisc is null ? "Disc not found" : $"Editing {SelectedDisc.Title}");
+            setStatusMessage(SelectedDisc is null ? "Disc not found" : $"Editing {displayTitle}");
         });
     }
 

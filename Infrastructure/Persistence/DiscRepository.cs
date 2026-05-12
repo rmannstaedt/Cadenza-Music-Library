@@ -257,14 +257,17 @@ public sealed class DiscRepository : IDiscRepository
         {
             query = query.Where(disc =>
                 disc.DiscIndex.ToString().Contains(trimmedSearchText)
-                || disc.Title.Contains(trimmedSearchText)
-                || disc.Label.Contains(trimmedSearchText)
+                || EF.Functions.Collate(disc.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                || EF.Functions.Collate(disc.Label, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
                 || disc.Tracks.Any(track =>
-                    track.Title.Contains(trimmedSearchText)
-                    || track.Composer.Contains(trimmedSearchText)
-                    || (track.Artist != null && track.Artist.Contains(trimmedSearchText))
-                    || (track.FiledUnder != null && track.FiledUnder.Contains(trimmedSearchText))
-                    || (track.PerformedBy != null && track.PerformedBy.Contains(trimmedSearchText))));
+                    EF.Functions.Collate(track.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                    || EF.Functions.Collate(track.Composer, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                    || (track.Artist != null
+                        && EF.Functions.Collate(track.Artist, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
+                    || (track.FiledUnder != null
+                        && EF.Functions.Collate(track.FiledUnder, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
+                    || (track.PerformedBy != null
+                        && EF.Functions.Collate(track.PerformedBy, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))));
         }
 
         return query;

@@ -59,7 +59,9 @@ internal static class LibraryViewProjector
             yield break;
         }
 
-        foreach (var track in disc.Tracks.OrderBy(track => track.Id))
+        var tracks = ApplyTrackGenreFilter(disc.Tracks.OrderBy(track => track.Id), genreFilter);
+
+        foreach (var track in tracks)
         {
             var category = BuildCategory(disc, track, viewMode);
 
@@ -164,6 +166,19 @@ internal static class LibraryViewProjector
     {
         return Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre)
             && IsModernGenre(parsedGenre);
+    }
+
+    private static IEnumerable<Track> ApplyTrackGenreFilter(
+        IEnumerable<Track> tracks,
+        string? genreFilter)
+    {
+        if (!Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre)
+            || IsModernGenre(parsedGenre))
+        {
+            return tracks;
+        }
+
+        return tracks.Where(track => track.Genre == parsedGenre);
     }
 
     private static bool IsModernGenre(TrackGenre genre)

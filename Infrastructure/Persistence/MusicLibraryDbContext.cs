@@ -6,6 +6,8 @@ namespace MusicLibrary.Infrastructure.Persistence;
 
 public sealed class MusicLibraryDbContext : DbContext
 {
+    public const string CaseInsensitiveCollation = "Latin1_General_100_CI_AS";
+
     public MusicLibraryDbContext(DbContextOptions<MusicLibraryDbContext> options)
         : base(options)
     {
@@ -17,18 +19,29 @@ public sealed class MusicLibraryDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.UseCollation(CaseInsensitiveCollation);
+
         var discBuilder = modelBuilder.Entity<Disc>();
         discBuilder.ToTable("Discs");
         discBuilder.HasKey(disc => disc.Id);
         discBuilder.Property(disc => disc.DiscIndex).IsRequired();
-        discBuilder.Property(disc => disc.Title).HasMaxLength(256).IsRequired();
-        discBuilder.Property(disc => disc.Label).HasMaxLength(256).IsRequired();
+        discBuilder.Property(disc => disc.Title)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256)
+            .IsRequired();
+        discBuilder.Property(disc => disc.Label)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256)
+            .IsRequired();
         discBuilder.Property(disc => disc.Quality)
+            .UseCollation(CaseInsensitiveCollation)
             .HasConversion<string>()
             .HasMaxLength(32)
             .IsRequired()
             .HasDefaultValue(DiscQuality.Unknown);
-        discBuilder.Property(disc => disc.NotesMarkdown).IsRequired();
+        discBuilder.Property(disc => disc.NotesMarkdown)
+            .UseCollation(CaseInsensitiveCollation)
+            .IsRequired();
         discBuilder.HasIndex(disc => disc.DiscIndex).IsUnique();
         discBuilder.HasMany(disc => disc.Tracks)
             .WithOne(track => track.Disc)
@@ -39,19 +52,40 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.ToTable("Tracks");
         trackBuilder.HasKey(track => track.Id);
         trackBuilder.Property(track => track.Genre)
+            .UseCollation(CaseInsensitiveCollation)
             .HasConversion<string>()
             .HasMaxLength(64)
             .IsRequired()
             .HasDefaultValue(TrackGenre.Unknown);
-        trackBuilder.Property(track => track.Composer).HasMaxLength(256).IsRequired();
-        trackBuilder.Property(track => track.Opus).HasMaxLength(128);
-        trackBuilder.Property(track => track.Title).HasMaxLength(256).IsRequired();
-        trackBuilder.Property(track => track.Conductor).HasMaxLength(256);
-        trackBuilder.Property(track => track.Orchestra).HasMaxLength(256);
-        trackBuilder.Property(track => track.Artist).HasMaxLength(512);
-        trackBuilder.Property(track => track.FiledUnder).HasMaxLength(256);
-        trackBuilder.Property(track => track.PerformedBy).HasMaxLength(1024);
-        trackBuilder.Property(track => track.NotesMarkdown).IsRequired();
+        trackBuilder.Property(track => track.Composer)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256)
+            .IsRequired();
+        trackBuilder.Property(track => track.Opus)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(128);
+        trackBuilder.Property(track => track.Title)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256)
+            .IsRequired();
+        trackBuilder.Property(track => track.Conductor)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256);
+        trackBuilder.Property(track => track.Orchestra)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256);
+        trackBuilder.Property(track => track.Artist)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(512);
+        trackBuilder.Property(track => track.FiledUnder)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256);
+        trackBuilder.Property(track => track.PerformedBy)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(1024);
+        trackBuilder.Property(track => track.NotesMarkdown)
+            .UseCollation(CaseInsensitiveCollation)
+            .IsRequired();
 
         base.OnModelCreating(modelBuilder);
     }
