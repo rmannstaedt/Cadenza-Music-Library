@@ -87,6 +87,7 @@ Include:
 
 * executive summary
 * findings grouped by severity, with concrete file/symbol references where possible
+* for each finding, identify whether it should be: documented only, tested, code-reviewed, refactor-planned, or fixed immediately
 * concrete file/symbol references
 * rationale
 * recommended next changes
