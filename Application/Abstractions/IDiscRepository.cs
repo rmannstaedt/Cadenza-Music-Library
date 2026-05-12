@@ -1,5 +1,4 @@
 using MusicLibrary.Domain.Entities;
-using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Application.Abstractions;
 
@@ -21,11 +20,16 @@ public interface IDiscRepository
         int discCount,
         CancellationToken cancellationToken = default);
 
-    Task<DiscEditorModel?> GetForEditingAsync(
+    Task<Disc?> GetDiscWithTracksByIdAsync(
         int discId,
         CancellationToken cancellationToken = default);
 
+    Task<bool> DiscIndexExistsAsync(
+        int discIndex,
+        int? excludingDiscId = null,
+        CancellationToken cancellationToken = default);
+
     Task UpdateDiscAsync(
-        DiscEditorModel disc,
+        Disc disc,
         CancellationToken cancellationToken = default);
 }

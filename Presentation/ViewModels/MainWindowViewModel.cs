@@ -24,7 +24,6 @@ public sealed class MainWindowViewModel : ObservableObject
             SetErrorMessage);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
         Editor = new DiscEditorWorkspaceViewModel(
-            queryService,
             editingService,
             RunBusyAsync,
             CanRunCommand,

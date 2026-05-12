@@ -16,6 +16,8 @@ namespace MusicLibrary
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
         private readonly DispatcherTimer categoryJumpTimer = new();
+        private const double SingleGroupedHeaderReserve = 22;
+        private const double NestedGroupedHeaderReserve = 38;
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
         private bool isLibraryRowSelectionMode;
         private string categoryJumpText = string.Empty;
@@ -590,9 +592,12 @@ namespace MusicLibrary
 
         private static double GetGroupedHeaderReserve(LibraryViewRow row)
         {
+            // Group headers are not data rows, so they are not always available as realized containers.
+            // Keep these measured fallback reserves local to typed-jump positioning until a broader
+            // grouped-header measurement pass is justified.
             return string.IsNullOrWhiteSpace(row.Subcategory)
-                ? 22
-                : 38;
+                ? SingleGroupedHeaderReserve
+                : NestedGroupedHeaderReserve;
         }
 
         private void AlignRowToTop(ScrollViewer scrollViewer, LibraryViewRow row)

@@ -34,8 +34,4 @@ public interface IMusicLibraryQueryService
     Task PreloadCatalogAsync(CancellationToken cancellationToken = default);
 
     void InvalidateCatalog();
-
-    Task<DiscEditorModel?> GetDiscForEditingAsync(
-        int discId,
-        CancellationToken cancellationToken = default);
 }

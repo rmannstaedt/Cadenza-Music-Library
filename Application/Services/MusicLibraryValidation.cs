@@ -18,7 +18,7 @@ internal static class MusicLibraryValidation
         MaxLength(disc.Label, 256, "Disc label", errors);
 
         if (!string.IsNullOrWhiteSpace(disc.Quality)
-            && !Enum.TryParse<DiscQuality>(disc.Quality, ignoreCase: true, out _))
+            && !TryParseDefined(disc.Quality, out DiscQuality _))
         {
             errors.Add("Disc quality is invalid.");
         }
@@ -37,7 +37,7 @@ internal static class MusicLibraryValidation
             MaxLength(track.FiledUnder, 256, $"{trackName} filed under", errors);
             MaxLength(track.PerformedBy, 1024, $"{trackName} performed by", errors);
 
-            if (!Enum.TryParse<TrackGenre>(track.Genre, ignoreCase: true, out var parsedGenre)
+            if (!TryParseDefined(track.Genre, out TrackGenre parsedGenre)
                 || parsedGenre == TrackGenre.Unknown)
             {
                 errors.Add($"{trackName} genre is required.");
@@ -48,6 +48,13 @@ internal static class MusicLibraryValidation
         {
             throw new MusicLibraryValidationException(errors);
         }
+    }
+
+    private static bool TryParseDefined<TEnum>(string? value, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        return Enum.TryParse(value, ignoreCase: true, out result)
+            && Enum.IsDefined(result);
     }
 
     private static void Require(string? value, string message, ICollection<string> errors)

@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Abstractions;
-using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -165,56 +164,33 @@ public sealed class DiscRepository : IDiscRepository
         return discs;
     }
 
-    public async Task<DiscEditorModel?> GetForEditingAsync(
+    public async Task<Disc?> GetDiscWithTracksByIdAsync(
         int discId,
         CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var disc = await dbContext.Discs
+        return await dbContext.Discs
             .AsNoTracking()
             .Include(candidate => candidate.Tracks)
             .SingleOrDefaultAsync(candidate => candidate.Id == discId, cancellationToken);
+    }
 
-        if (disc is null)
-        {
-            return null;
-        }
+    public async Task<bool> DiscIndexExistsAsync(
+        int discIndex,
+        int? excludingDiscId = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var model = new DiscEditorModel
-        {
-            Id = disc.Id,
-            DiscIndex = disc.DiscIndex,
-            Title = disc.Title,
-            Label = disc.Label,
-            Quality = EnumDisplay.FromDiscQuality(disc.Quality),
-            NotesMarkdown = disc.NotesMarkdown
-        };
-
-        foreach (var track in disc.Tracks.OrderBy(track => track.Id))
-        {
-            model.Tracks.Add(new TrackEditorModel
-            {
-                Id = track.Id,
-                DiscId = track.DiscId,
-                Genre = EnumDisplay.FromTrackGenre(track.Genre),
-                Composer = track.Composer,
-                Opus = track.Opus,
-                Title = track.Title,
-                Conductor = track.Conductor,
-                Orchestra = track.Orchestra,
-                Artist = track.Artist,
-                FiledUnder = track.FiledUnder,
-                PerformedBy = track.PerformedBy,
-                NotesMarkdown = track.NotesMarkdown
-            });
-        }
-
-        return model;
+        return await dbContext.Discs.AnyAsync(
+            candidate => candidate.DiscIndex == discIndex
+                && (!excludingDiscId.HasValue || candidate.Id != excludingDiscId.Value),
+            cancellationToken);
     }
 
     public async Task UpdateDiscAsync(
-        DiscEditorModel disc,
+        Disc disc,
         CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -228,38 +204,31 @@ public sealed class DiscRepository : IDiscRepository
             throw new InvalidOperationException("The selected disc no longer exists.");
         }
 
-        if (await dbContext.Discs.AnyAsync(
-                candidate => candidate.Id != disc.Id && candidate.DiscIndex == disc.DiscIndex,
-                cancellationToken))
-        {
-            throw new MusicLibraryValidationException(new[] { "Disc id must be unique." });
-        }
-
         entity.DiscIndex = disc.DiscIndex;
         entity.Title = disc.Title.Trim();
         entity.Label = disc.Label.Trim();
-        entity.Quality = EnumDisplay.ToDiscQuality(disc.Quality);
+        entity.Quality = disc.Quality;
         entity.NotesMarkdown = disc.NotesMarkdown;
 
-        foreach (var trackModel in disc.Tracks)
+        foreach (var sourceTrack in disc.Tracks)
         {
-            var track = entity.Tracks.SingleOrDefault(candidate => candidate.Id == trackModel.Id);
+            var track = entity.Tracks.SingleOrDefault(candidate => candidate.Id == sourceTrack.Id);
 
             if (track is null)
             {
                 continue;
             }
 
-            track.Genre = EnumDisplay.ToTrackGenre(trackModel.Genre);
-            track.Composer = trackModel.Composer.Trim();
-            track.Opus = NormalizeOptional(trackModel.Opus);
-            track.Title = trackModel.Title.Trim();
-            track.Conductor = NormalizeOptional(trackModel.Conductor);
-            track.Orchestra = NormalizeOptional(trackModel.Orchestra);
-            track.Artist = NormalizeOptional(trackModel.Artist);
-            track.FiledUnder = NormalizeOptional(trackModel.FiledUnder);
-            track.PerformedBy = NormalizeOptional(trackModel.PerformedBy);
-            track.NotesMarkdown = trackModel.NotesMarkdown;
+            track.Genre = sourceTrack.Genre;
+            track.Composer = sourceTrack.Composer.Trim();
+            track.Opus = NormalizeOptional(sourceTrack.Opus);
+            track.Title = sourceTrack.Title.Trim();
+            track.Conductor = NormalizeOptional(sourceTrack.Conductor);
+            track.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
+            track.Artist = NormalizeOptional(sourceTrack.Artist);
+            track.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
+            track.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
+            track.NotesMarkdown = sourceTrack.NotesMarkdown;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -288,14 +257,17 @@ public sealed class DiscRepository : IDiscRepository
         {
             query = query.Where(disc =>
                 disc.DiscIndex.ToString().Contains(trimmedSearchText)
-                || disc.Title.Contains(trimmedSearchText)
-                || disc.Label.Contains(trimmedSearchText)
+                || EF.Functions.Collate(disc.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                || EF.Functions.Collate(disc.Label, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
                 || disc.Tracks.Any(track =>
-                    track.Title.Contains(trimmedSearchText)
-                    || track.Composer.Contains(trimmedSearchText)
-                    || (track.Artist != null && track.Artist.Contains(trimmedSearchText))
-                    || (track.FiledUnder != null && track.FiledUnder.Contains(trimmedSearchText))
-                    || (track.PerformedBy != null && track.PerformedBy.Contains(trimmedSearchText))));
+                    EF.Functions.Collate(track.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                    || EF.Functions.Collate(track.Composer, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
+                    || (track.Artist != null
+                        && EF.Functions.Collate(track.Artist, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
+                    || (track.FiledUnder != null
+                        && EF.Functions.Collate(track.FiledUnder, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
+                    || (track.PerformedBy != null
+                        && EF.Functions.Collate(track.PerformedBy, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))));
         }
 
         return query;

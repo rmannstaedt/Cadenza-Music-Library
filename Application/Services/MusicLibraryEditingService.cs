@@ -12,9 +12,23 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         this.discRepository = discRepository;
     }
 
+    public async Task<DiscEditorModel?> GetDiscForEditingAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        var disc = await discRepository.GetDiscWithTracksByIdAsync(discId, cancellationToken);
+        return disc is null ? null : DiscEditorMapper.ToEditorModel(disc);
+    }
+
     public async Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
     {
         MusicLibraryValidation.Validate(disc);
-        await discRepository.UpdateDiscAsync(disc, cancellationToken);
+
+        if (await discRepository.DiscIndexExistsAsync(disc.DiscIndex, disc.Id, cancellationToken))
+        {
+            throw new MusicLibraryValidationException(new[] { "Disc id must be unique." });
+        }
+
+        await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
     }
 }

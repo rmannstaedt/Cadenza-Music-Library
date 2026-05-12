@@ -43,11 +43,11 @@ namespace MusicLibrary
                     });
 
                     services.AddScoped<IMusicDatabaseMigrator, EfCoreMusicDatabaseMigrator>();
-                    services.AddScoped<IDiscRepository, DiscRepository>();
+                    services.AddSingleton<IDiscRepository, DiscRepository>();
                     services.AddScoped<IMusicImportService, CsvMusicImportService>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
-                    services.AddScoped<IMusicLibraryQueryService, MusicLibraryQueryService>();
-                    services.AddScoped<IMusicLibraryEditingService, MusicLibraryEditingService>();
+                    services.AddSingleton<IMusicLibraryQueryService, MusicLibraryQueryService>();
+                    services.AddSingleton<IMusicLibraryEditingService, MusicLibraryEditingService>();
                     services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();
