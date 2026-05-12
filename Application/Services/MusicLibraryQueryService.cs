@@ -77,13 +77,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         }
     }
 
-    public Task<DiscEditorModel?> GetDiscForEditingAsync(
-        int discId,
-        CancellationToken cancellationToken = default)
-    {
-        return discRepository.GetForEditingAsync(discId, cancellationToken);
-    }
-
     private async Task<IReadOnlyCollection<Disc>> GetDiscsForQueryAsync(
         string? searchText,
         string? genreFilter,
