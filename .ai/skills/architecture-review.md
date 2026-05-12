@@ -1,6 +1,6 @@
 # Skill: Architecture Review
 
-Use this skill to assess architecture, boundaries, layering, ownership, and design drift.
+Use this skill to assess architecture, boundaries, layering, ownership, dependency direction, and possible design drift.
 
 This skill is diagnostic. It should identify architectural risks and recommend next steps, but it should not edit code unless the user explicitly asks for implementation work.
 
@@ -86,9 +86,12 @@ If something is acceptable but worth monitoring, mark it as Medium or Low.
 Include:
 
 * executive summary
-* findings grouped by severity
+* findings grouped by severity, with concrete file/symbol references where possible
 * concrete file/symbol references
 * rationale
 * recommended next changes
 * whether refactor planning is warranted
+* whether the architecture is currently acceptable
 * open questions
+
+Do not edit any files yet.
