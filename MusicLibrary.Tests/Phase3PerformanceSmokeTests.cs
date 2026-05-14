@@ -63,9 +63,7 @@ public sealed class Phase3PerformanceSmokeTests
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
-        WaitForGridText(window, "Concerto for Orchestra").Click();
-        var editButton = FindByAutomationId(window, "EditSelectionButton").AsButton();
-        WaitUntil(() => editButton.IsEnabled);
+        var editButton = SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra");
 
         var stopwatch = Stopwatch.StartNew();
         editButton.Invoke();
@@ -83,8 +81,7 @@ public sealed class Phase3PerformanceSmokeTests
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
-        WaitForGridText(window, "Concerto for Orchestra").Click();
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
         var cancelButton = FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton();
 
@@ -104,8 +101,7 @@ public sealed class Phase3PerformanceSmokeTests
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
-        WaitForGridText(window, "Concerto for Orchestra").Click();
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
         var doneButton = FindByAutomationId(automation.GetDesktop(), "EditorDoneButton").AsButton();
 
@@ -181,6 +177,25 @@ public sealed class Phase3PerformanceSmokeTests
             var grid = FindByAutomationId(window, "LibraryRowsGrid");
             return grid.FindFirstDescendant(condition => condition.ByText(text));
         });
+    }
+
+    private static Button SelectGridTextAndWaitForEditButton(Window window, string text)
+    {
+        var editButton = FindByAutomationId(window, "EditSelectionButton").AsButton();
+
+        WaitUntil(() =>
+        {
+            if (editButton.IsEnabled)
+            {
+                return true;
+            }
+
+            window.Focus();
+            WaitForGridText(window, text).Click();
+            return editButton.IsEnabled;
+        });
+
+        return editButton;
     }
 
     private static bool GridContainsText(AutomationElement window, string text)

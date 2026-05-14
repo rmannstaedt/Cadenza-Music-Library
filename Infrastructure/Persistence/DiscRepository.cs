@@ -60,18 +60,17 @@ public sealed class DiscRepository : IDiscRepository
     }
 
     public async Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
-        string? searchText,
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(searchText) && string.IsNullOrWhiteSpace(genreFilter))
+        if (string.IsNullOrWhiteSpace(genreFilter))
         {
             return await GetAllDiscsWithTracksAsync(cancellationToken);
         }
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var query = ApplyFilters(dbContext.Discs.AsNoTracking(), searchText, genreFilter);
+        var query = ApplyGenreFilter(dbContext.Discs.AsNoTracking(), genreFilter);
         return await query
             .OrderBy(disc => disc.DiscIndex)
             .ThenBy(disc => disc.Id)
@@ -340,34 +339,15 @@ public sealed class DiscRepository : IDiscRepository
         track.PerformedBy = NormalizeOptional(track.PerformedBy);
     }
 
-    private static IQueryable<Disc> ApplyFilters(
+    private static IQueryable<Disc> ApplyGenreFilter(
         IQueryable<Disc> query,
-        string? searchText,
         string? genreFilter)
     {
-        var trimmedSearchText = searchText?.Trim();
         var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
 
         if (hasGenreFilter)
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
-        }
-
-        if (!string.IsNullOrWhiteSpace(trimmedSearchText))
-        {
-            query = query.Where(disc =>
-                disc.DiscIndex.ToString().Contains(trimmedSearchText)
-                || EF.Functions.Collate(disc.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
-                || EF.Functions.Collate(disc.Label, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
-                || disc.Tracks.Any(track =>
-                    EF.Functions.Collate(track.Title, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
-                    || EF.Functions.Collate(track.Composer, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText)
-                    || (track.Artist != null
-                        && EF.Functions.Collate(track.Artist, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
-                    || (track.FiledUnder != null
-                        && EF.Functions.Collate(track.FiledUnder, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))
-                    || (track.PerformedBy != null
-                        && EF.Functions.Collate(track.PerformedBy, MusicLibraryDbContext.CaseInsensitiveCollation).Contains(trimmedSearchText))));
         }
 
         return query;

@@ -40,6 +40,7 @@ The solution is split into:
 * `MusicLibrary.Infrastructure`
 * `MusicLibrary.Presentation`
 * `MusicLibrary`
+* `MusicLibrary.Tests`
 
 Preserve dependency direction and ownership:
 
@@ -48,6 +49,7 @@ Preserve dependency direction and ownership:
 * Infrastructure owns EF Core SQL Server persistence, migrations, CSV import, repository implementations, and database migration.
 * Presentation owns WPF/MVVM view models, navigation catalog, result-grid layout policy, commands, and UI settings storage.
 * The WPF executable owns composition and WPF-only mechanics in `App.xaml`, `MainWindow.xaml`, and `MainWindow.xaml.cs`.
+* The test project owns xUnit, FluentAssertions, FlaUI UI automation, and performance smoke coverage.
 
 ## Current Working State
 
@@ -61,26 +63,14 @@ The project has been reorganized to use a clearer AI-support structure:
 * `AGENTS.md` remains the concise agent entry point.
 * `README.md` remains the human-facing repository entry point.
 
-Current important context files:
+Current important implementation state:
 
-* `.ai/context/architecture.md`
-* `.ai/context/decisions.md`
-* `.ai/context/progress.md`
-* `.ai/context/HANDOFF.md`
-
-Current important standards:
-
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
-* `.ai/standards/ui-mechanics.md`
-
-Current skills:
-
-* `.ai/skills/documentation-refresh.md`
-* `.ai/skills/architecture-review.md`
-* `.ai/skills/code-review.md`
-* `.ai/skills/refactor-planning.md`
-* `.ai/skills/handoff-generation.md`
+* `MusicLibrary.Tests` is part of `MusicLibrary.slnx` and is runnable with `dotnet test MusicLibrary.slnx`.
+* Business validation, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke tests are in place.
+* Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
+* The editor is a detached window with New CD, New Music, and Edit Music modes.
+* `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
+* WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
 
 ## Current View-Handling State
 
@@ -94,6 +84,8 @@ Important points:
 * Result-grid column widths persist per view in `%APPDATA%\MusicLibrary\column-widths.json`.
 * Header-click sorting is disabled; ViewModel sorting/grouping is authoritative.
 * Result grid is row-selection oriented: full-row selection, no cell focus rectangle, no row headers.
+* Live search should keep text input responsive before result updates complete.
+* Preview rows must not be cleared to an empty grid while full rows are still loading.
 * Keyboard navigation and typed jump are WPF mechanics in `MainWindow.xaml.cs`.
 * Typed jump is handled at window level, except in text-entry controls.
 * Typed jump buffers letters/digits and jumps after `max(500ms, Windows keyboard repeat delay)`.
@@ -115,6 +107,8 @@ Preserve these lessons:
 * Avoid hardcoded header heights; measure realized WPF visuals where possible.
 * Treat view/category names as persisted keys.
 * Do not move business rules, filtering, projection, persistence, import, or validation into WPF code-behind.
+* `LibraryBrowserViewModel` still owns navigation, search text/debounce, grouping/sorting, selection memory, and status. Row loading/cache/preload has moved to `LibraryRowsLoader`.
+* Repository-level text search has been removed; keep live search semantics in Application/Presentation unless a future SQL-side search design is introduced deliberately.
 
 ## Immediate Next Actions
 
@@ -125,12 +119,10 @@ Before editing:
 3. Confirm whether the requested task is documentation, review, refactor planning, code review, or implementation.
 4. Use the matching skill file from `.ai/skills/` when appropriate.
 
-If continuing documentation cleanup, likely next checks are:
+Current recommended next actions:
 
-* ensure `AGENTS.md`, `README.md`, and `docs/PROJECT_GUIDE.md` reference the new `.ai/` structure consistently
-* ensure stale references to `documentation/` or old handoff paths are removed
-* ensure `.ai/context/progress.md` reflects current state
-* ensure `.ai/context/HANDOFF.md` remains concise and does not become a history dump
+* Use `.ai/skills/refactor-planning.md` before another major row loading, live search, or navigation change.
+* Continue keeping `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md` aligned with automated test coverage as behaviour changes.
 
 ## Verification
 
@@ -138,6 +130,12 @@ After meaningful code changes, run:
 
 ```powershell
 dotnet build MusicLibrary.slnx
+```
+
+After behaviour or test changes, run:
+
+```powershell
+dotnet test MusicLibrary.slnx
 ```
 
 If the app is running and locks output DLLs, use:

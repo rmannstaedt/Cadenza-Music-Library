@@ -11,6 +11,7 @@ The project is being developed toward MVVM + Clean/Layered Architecture with cle
 * `Infrastructure/` / `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, and repositories.
 * `Presentation/` / `MusicLibrary.Presentation`: MVVM view models, commands, navigation/layout helpers, and UI settings storage.
 * Root WPF executable / `MusicLibrary`: `App.xaml`, `MainWindow.xaml`, composition root, and WPF-only mechanics.
+* `MusicLibrary.Tests/`: xUnit, FluentAssertions, FlaUI UI automation, and performance smoke tests.
 * `.ai/`: AI-assisted development context, decisions, progress, skills, prompts, and standards.
 * `docs/`: human-facing project documentation.
 
@@ -36,6 +37,12 @@ Agents and AI coding tools should read `AGENTS.md` before making changes.
 
 ```powershell
 dotnet build MusicLibrary.slnx
+```
+
+## Test
+
+```powershell
+dotnet test MusicLibrary.slnx
 ```
 
 ## Run

@@ -17,11 +17,16 @@ public sealed class MainWindowViewModel : ObservableObject
         IMusicLibraryQueryService queryService,
         IMusicLibraryEditingService editingService,
         IUserSettingsStore userSettingsStore,
-        IEditorSelectionChangePrompt? editorSelectionChangePrompt = null)
+        IEditorSelectionChangePrompt? editorSelectionChangePrompt = null,
+        IUiRenderScheduler? uiRenderScheduler = null,
+        LibraryRowsLoader? rowsLoader = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
-        Browser = new LibraryBrowserViewModel(
+        rowsLoader ??= new LibraryRowsLoader(
             queryService,
+            uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
+        Browser = new LibraryBrowserViewModel(
+            rowsLoader,
             userSettingsStore,
             RunBusyAsync,
             CanRunCommand,

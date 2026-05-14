@@ -40,6 +40,7 @@ Practical rule: before adding or moving code, ask which layer owns the responsib
 * `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, repository implementations, and database migration. Depends on Application and Domain.
 * `MusicLibrary.Presentation`: WPF/MVVM view models, commands, navigation catalog, result-grid layout rules, and UI state persistence. Depends on Application and Domain.
 * `MusicLibrary`: WPF executable and composition root. Wires all layers and owns `App.xaml`, `MainWindow.xaml`, and WPF-only view mechanics in code-behind.
+* `MusicLibrary.Tests`: automated test project. It may reference the application layers and WPF executable for verification, but production projects must not depend on it.
 
 Dependency direction:
 
@@ -53,12 +54,17 @@ Dependency direction:
 
 * `LibraryViewProjector` in Application owns persisted-domain to `LibraryViewRow` projection and user-visible view/filtering rules.
 * `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
-* `LibraryBrowserViewModel` owns selected view, navigation tree state, search text, row loading, grouping, sorting, and selected row.
+* `LibraryBrowserViewModel` owns selected view, navigation tree state, live search text/debounce, result `ICollectionView` grouping/sorting, and selected row.
+* `LibraryRowsLoader` owns preview/full row loading, streaming batches, row cache, and background preload.
 * `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
 * `LibraryGridLayout` centralizes result-grid layout policy.
+* `IUiRenderScheduler` in Presentation abstracts render/background yielding for view models that coordinate progressive row loading.
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
+* `EditorWindow.xaml` is the detached editor surface for New CD, New Music, and Edit Music workflows.
+* `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
+* `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
 
 ## Anti-Drift Rules
 
@@ -76,9 +82,10 @@ Dependency direction:
 Current main view model split:
 
 * `MainWindowViewModel`: coordination shell.
-* `LibraryBrowserViewModel`: navigation, selected view, search, rows, grouping/sorting, selected row.
+* `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping/sorting, selected row.
+* `LibraryRowsLoader`: preview/full row loading, batching, cache, and preload.
 * `LibraryColumnLayoutViewModel`: result-grid column layout and persisted widths.
-* `DiscEditorWorkspaceViewModel`: editor open/close, selected disc loading, edit/save/cancel commands.
+* `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, new/edit modes, save/cancel commands.
 * `DiscEditViewModel` and `TrackEditViewModel`: model-backed editor view models.
 
 Accepted base classes:
@@ -101,6 +108,8 @@ Current result-grid direction:
 * ViewModel-owned sorting/grouping
 * rebuilt columns per selected view
 * persisted per-view column widths
+* live search with responsive typing and Clear-to-restore behaviour
+* preview rows remain visible while full result loading continues in larger batches
 
 The navigation tree is the source of selected views. Selecting a category opens its default `index` child view.
 
@@ -140,6 +149,12 @@ Preferred build after meaningful code changes:
 
 ```powershell
 dotnet build MusicLibrary.slnx
+```
+
+Preferred test run after behaviour changes:
+
+```powershell
+dotnet test MusicLibrary.slnx
 ```
 
 If the running app locks output DLLs:

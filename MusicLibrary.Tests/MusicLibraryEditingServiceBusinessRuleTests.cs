@@ -181,7 +181,6 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         }
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
-            string? searchText,
             string? genreFilter,
             CancellationToken cancellationToken = default)
         {
