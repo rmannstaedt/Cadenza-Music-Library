@@ -198,6 +198,29 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
     {
         return Task.CompletedTask;
     }
+
+    public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
+        DiscEditorModel disc,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(100, 10001));
+    }
+
+    public Task<SavedTrackIdentity> AddTrackAsync(
+        int discId,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(discId, 10002));
+    }
+
+    public Task<SavedTrackIdentity> UpdateTrackAsync(
+        int discId,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+    }
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

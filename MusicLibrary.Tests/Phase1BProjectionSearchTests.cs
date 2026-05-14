@@ -181,6 +181,14 @@ public sealed class Phase1BProjectionSearchTests
             DiscIndex = selectedRow.DiscIndex,
             Title = selectedRow.DiscTitle
         });
+        editingService.Disc.Tracks.Add(new TrackEditorModel
+        {
+            Id = selectedRow.TrackId!.Value,
+            DiscId = selectedRow.DiscId,
+            Genre = "Baroque",
+            Title = selectedRow.Title,
+            Composer = selectedRow.Category
+        });
         var viewModel = new MainWindowViewModel(queryService, editingService, new FakeUserSettingsStore());
 
         await viewModel.Browser.LoadRowsAsync();
@@ -375,6 +383,28 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(false);
         }
 
+        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(1);
+        }
+
+        public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(disc);
+        }
+
+        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default)
@@ -468,23 +498,46 @@ public sealed class Phase1BProjectionSearchTests
 
     private sealed class FakeEditingService : IMusicLibraryEditingService
     {
-        private readonly DiscEditorModel disc;
-
         public FakeEditingService(DiscEditorModel disc)
         {
-            this.disc = disc;
+            Disc = disc;
         }
+
+        public DiscEditorModel Disc { get; }
 
         public Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<DiscEditorModel?>(disc.Id == discId ? disc : null);
+            return Task.FromResult<DiscEditorModel?>(Disc.Id == discId ? Disc : null);
         }
 
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
+        }
+
+        public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
+            DiscEditorModel disc,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, disc.Tracks.First().Id));
+        }
+
+        public Task<SavedTrackIdentity> AddTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
     }
 

@@ -78,7 +78,7 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public async Task Save_success_updates_rows_and_keeps_editor_open_validation_failure_keeps_editor_open()
+    public async Task Done_updates_track_and_closes_editor_validation_failure_keeps_editor_open()
     {
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
@@ -96,23 +96,26 @@ public sealed class Phase1DEditorViewModelTests
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
 
-        workspace.SelectedDisc!.Title = "Saved Title";
+        workspace.SelectedTrack!.Title = "Saved Title";
         workspace.SaveCommand.Execute(null);
-        await WaitUntilAsync(() => editingService.SavedDiscs.Count == 1);
+        await WaitUntilAsync(() => editingService.UpdatedTracks.Count == 1);
 
-        workspace.IsEditorOpen.Should().BeTrue();
-        workspace.SelectedDisc.Should().NotBeNull();
-        workspace.SelectedDisc!.Title.Should().Be("Saved Title");
+        workspace.IsEditorOpen.Should().BeFalse();
+        workspace.SelectedDisc.Should().BeNull();
         reloadCount.Should().Be(1);
 
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
         editingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Disc title is required." });
-        workspace.SelectedDisc.Title = "";
+        workspace.SelectedTrack!.Title = "";
         workspace.SaveCommand.Execute(null);
         await WaitUntilAsync(() => errors.Count == 1);
 
         workspace.IsEditorOpen.Should().BeTrue();
         workspace.SelectedDisc.Should().NotBeNull();
-        workspace.SelectedDisc!.Title.Should().Be("");
+        workspace.SelectedTrack.Should().NotBeNull();
+        workspace.SelectedTrack!.Title.Should().Be("");
         reloadCount.Should().Be(1);
         errors.Should().ContainSingle().Which.Should().Be("Disc title is required.");
     }
@@ -141,6 +144,7 @@ public sealed class Phase1DEditorViewModelTests
             },
             () => true,
             reloadRowsAsync ?? (() => Task.CompletedTask),
+            (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
             _ => { });
     }
 
@@ -205,6 +209,8 @@ public sealed class Phase1DEditorViewModelTests
 
         public List<DiscEditorModel> SavedDiscs { get; } = new();
 
+        public List<TrackEditorModel> UpdatedTracks { get; } = new();
+
         public Exception? ThrowOnSave { get; set; }
 
         public Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -224,6 +230,46 @@ public sealed class Phase1DEditorViewModelTests
 
             SavedDiscs.Add(Clone(disc));
             return Task.CompletedTask;
+        }
+
+        public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
+            DiscEditorModel disc,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            SavedDiscs.Add(Clone(disc));
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, disc.Tracks.First().Id));
+        }
+
+        public Task<SavedTrackIdentity> AddTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            UpdatedTracks.Add(track);
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
         private static DiscEditorModel Clone(DiscEditorModel source)
@@ -309,6 +355,28 @@ public sealed class Phase1DEditorViewModelTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(false);
+        }
+
+        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(1);
+        }
+
+        public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(disc);
+        }
+
+        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
         }
 
         public Task UpdateDiscAsync(

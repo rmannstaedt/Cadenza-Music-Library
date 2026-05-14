@@ -28,6 +28,7 @@ public sealed class MainWindowViewModel : ObservableObject
             RunBusyAsync,
             CanRunCommand,
             Browser.ReloadRowsAsync,
+            Browser.ReloadRowsAndSelectAsync,
             SetStatusMessage);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
@@ -87,7 +88,6 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption viewOption)
     {
-        Editor.CloseEditor();
         ColumnLayout.SelectView(viewOption);
     }
 

@@ -56,9 +56,16 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForGridText(window, "Concerto for Orchestra").Click();
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
-        var titleBox = WaitForAutomationId(window, "DiscTitleBox").AsTextBox();
+        window.FindFirstDescendant(condition => condition.ByAutomationId("EditorTabs")).Should().BeNull();
+        var desktop = automation.GetDesktop();
+        var titleBox = WaitForAutomationId(desktop, "DiscTitleBox").AsTextBox();
         titleBox.Text.Should().Be("Bela Bartok");
-        FindByAutomationId(window, "EditorTabs").Should().NotBeNull();
+        FindByAutomationId(desktop, "TrackTitleBox").Should().NotBeNull();
+
+        FindByAutomationId(window, "SearchBox").AsTextBox().Text = "beethoven";
+
+        WaitForGridText(window, "Symphony No. 5");
+        titleBox.Text.Should().Be("Bela Bartok");
     }
 
     private static UiTestApplication LaunchApplication()

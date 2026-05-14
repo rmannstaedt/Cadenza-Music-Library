@@ -28,6 +28,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
     private LibraryViewRow? selectedRow;
+    private LibraryViewRow? rowToSelectAfterReload;
     private LibraryViewRow? rowToRestoreAfterViewLoad;
     private LibraryNavigationItem? selectedNavigationItem;
     private ObservableCollection<LibraryViewRow> libraryRows;
@@ -217,6 +218,24 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         ClearRowsCache();
         await LoadRowsAsync();
         StartCatalogPreload();
+    }
+
+    public async Task ReloadRowsAndSelectAsync(int discId, int trackId)
+    {
+        rowToSelectAfterReload = new LibraryViewRow(
+            discId,
+            trackId,
+            0,
+            string.Empty,
+            string.Empty,
+            null,
+            string.Empty,
+            null,
+            null,
+            null,
+            null,
+            string.Empty);
+        await ReloadRowsAsync();
     }
 
     private void RequestLoadRows()
@@ -484,6 +503,17 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void RestoreSelectedRowAfterRowsLoaded()
     {
+        if (rowToSelectAfterReload is not null)
+        {
+            var rowToSelect = rowToSelectAfterReload;
+            rowToSelectAfterReload = null;
+
+            if (TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true))
+            {
+                return;
+            }
+        }
+
         if (!shouldRestoreSelectionAfterViewLoad)
         {
             RestoreSelectedRowIfVisible();

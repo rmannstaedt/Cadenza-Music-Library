@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -19,6 +20,7 @@ namespace MusicLibrary
         private const double SingleGroupedHeaderReserve = 22;
         private const double NestedGroupedHeaderReserve = 38;
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
+        private EditorWindow? editorWindow;
         private bool isLibraryRowSelectionMode;
         private string categoryJumpText = string.Empty;
 
@@ -32,6 +34,7 @@ namespace MusicLibrary
             categoryJumpTimer.Tick += OnCategoryJumpTimerTick;
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
+            viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -53,7 +56,68 @@ namespace MusicLibrary
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
             SaveWindowBounds();
+            CloseEditorWindowFromViewModel();
+        }
+
+        private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen))
+            {
+                UpdateEditorWindowState();
+            }
+        }
+
+        private void UpdateEditorWindowState()
+        {
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                ShowEditorWindow();
+                return;
+            }
+
+            CloseEditorWindowFromViewModel();
+        }
+
+        private void ShowEditorWindow()
+        {
+            if (editorWindow is not null)
+            {
+                editorWindow.Activate();
+                return;
+            }
+
+            editorWindow = new EditorWindow(viewModel.Editor)
+            {
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            editorWindow.Closed += OnEditorWindowClosed;
+            editorWindow.Show();
+        }
+
+        private void CloseEditorWindowFromViewModel()
+        {
+            if (editorWindow is null)
+            {
+                return;
+            }
+
+            var window = editorWindow;
+            editorWindow = null;
+            window.Closed -= OnEditorWindowClosed;
+            window.CloseFromViewModel();
+        }
+
+        private void OnEditorWindowClosed(object? sender, EventArgs e)
+        {
+            editorWindow = null;
+
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                viewModel.Editor.CloseEditor();
+            }
         }
 
         private async void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)

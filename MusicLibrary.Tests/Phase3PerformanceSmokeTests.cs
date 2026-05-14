@@ -69,7 +69,7 @@ public sealed class Phase3PerformanceSmokeTests
 
         var stopwatch = Stopwatch.StartNew();
         editButton.Invoke();
-        var titleBox = WaitForAutomationId(window, "DiscTitleBox").AsTextBox();
+        var titleBox = WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox();
         WaitUntil(() => titleBox.Text == "Bela Bartok");
         stopwatch.Stop();
 

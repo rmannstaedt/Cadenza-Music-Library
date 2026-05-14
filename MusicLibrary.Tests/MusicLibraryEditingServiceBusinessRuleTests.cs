@@ -189,6 +189,36 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             return Task.FromResult(DuplicateDiscIndexExists);
         }
 
+        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(101);
+        }
+
+        public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
+        {
+            disc.Id = disc.Id == 0 ? 11 : disc.Id;
+            foreach (var track in disc.Tracks.Where(track => track.Id == 0))
+            {
+                track.Id = 1100;
+                track.DiscId = disc.Id;
+            }
+
+            return Task.FromResult(disc);
+        }
+
+        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.Id = 1100;
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default)

@@ -153,8 +153,7 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-19 — Search focus behaviour
 
 - UI-19.1 While the user is typing in the search box, keyboard focus remains in the search box.
-- UI-19.2 Pressing Enter in the search box accepts the current search text and moves keyboard focus to the view pane.
-- UI-19.3 Pressing Escape in the search box clears the search text and moves keyboard focus to the view pane.
+- UI-19.2 Pressing either the Clear button or the Escape key, while in the search box, clears the search text and moves keyboard focus to the view pane.
 
 ## UI-20 — Keyboard navigation while search is active
 
