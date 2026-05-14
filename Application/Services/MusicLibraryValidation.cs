@@ -17,6 +17,11 @@ internal static class MusicLibraryValidation
         MaxLength(disc.Title, 256, "Disc title", errors);
         MaxLength(disc.Label, 256, "Disc label", errors);
 
+        if (disc.Tracks.Count == 0)
+        {
+            errors.Add("At least one track is required.");
+        }
+
         if (!string.IsNullOrWhiteSpace(disc.Quality)
             && !TryParseDefined(disc.Quality, out DiscQuality _))
         {
@@ -30,6 +35,7 @@ internal static class MusicLibraryValidation
 
             MaxLength(track.Composer, 256, $"{trackName} composer", errors);
             MaxLength(track.Opus, 128, $"{trackName} opus", errors);
+            Require(track.Title, $"{trackName} title is required.", errors);
             MaxLength(track.Title, 256, $"{trackName} title", errors);
             MaxLength(track.Conductor, 256, $"{trackName} conductor", errors);
             MaxLength(track.Orchestra, 256, $"{trackName} orchestra", errors);

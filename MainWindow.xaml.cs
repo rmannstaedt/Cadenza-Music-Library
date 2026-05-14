@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -19,7 +20,7 @@ namespace MusicLibrary
         private const double SingleGroupedHeaderReserve = 22;
         private const double NestedGroupedHeaderReserve = 38;
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
-        private bool isLibraryRowSelectionMode;
+        private EditorWindow? editorWindow;
         private string categoryJumpText = string.Empty;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
@@ -32,6 +33,8 @@ namespace MusicLibrary
             categoryJumpTimer.Tick += OnCategoryJumpTimerTick;
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
+            viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
+            viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -53,23 +56,93 @@ namespace MusicLibrary
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
+            viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             SaveWindowBounds();
+            CloseEditorWindowFromViewModel();
+        }
+
+        private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen))
+            {
+                UpdateEditorWindowState();
+            }
+        }
+
+        private void UpdateEditorWindowState()
+        {
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                ShowEditorWindow();
+                return;
+            }
+
+            CloseEditorWindowFromViewModel();
+        }
+
+        private void ShowEditorWindow()
+        {
+            if (editorWindow is not null)
+            {
+                editorWindow.Activate();
+                return;
+            }
+
+            editorWindow = new EditorWindow(viewModel.Editor)
+            {
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            editorWindow.Closed += OnEditorWindowClosed;
+            editorWindow.Show();
+        }
+
+        private void CloseEditorWindowFromViewModel()
+        {
+            if (editorWindow is null)
+            {
+                return;
+            }
+
+            var window = editorWindow;
+            editorWindow = null;
+            window.Closed -= OnEditorWindowClosed;
+            window.CloseFromViewModel();
+        }
+
+        private void OnEditorWindowClosed(object? sender, EventArgs e)
+        {
+            editorWindow = null;
+
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                viewModel.Editor.CloseEditor();
+            }
         }
 
         private async void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
         {
-            isLibraryRowSelectionMode = false;
             ClearCategoryJumpText();
             await Dispatcher.InvokeAsync(
                 ApplyLibraryRowsGridColumnLayout,
                 DispatcherPriority.ContextIdle);
         }
 
+        private void OnBrowserSelectedRowRestored(object? sender, LibraryViewRow row)
+        {
+            Dispatcher.InvokeAsync(
+                () => PositionLibraryRowsGridForCategoryJump(row),
+                DispatcherPriority.Loaded);
+        }
+
         private void RestoreWindowBounds()
         {
-            var bounds = userSettingsStore.LoadUiState()?.WindowBounds;
+            var bounds = WindowBoundsPlacement.FitToVirtualScreen(
+                userSettingsStore.LoadUiState()?.WindowBounds,
+                GetVirtualScreen());
 
-            if (bounds is null || !IsVisibleOnCurrentScreens(bounds))
+            if (bounds is null)
             {
                 return;
             }
@@ -91,36 +164,23 @@ namespace MusicLibrary
             try
             {
                 var restoreBounds = RestoreBounds;
-                var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
-                state.WindowBounds = new StoredWindowBounds(
-                    restoreBounds.Left,
-                    restoreBounds.Top,
-                    restoreBounds.Width,
-                    restoreBounds.Height,
-                    WindowState == WindowState.Maximized);
-
-                userSettingsStore.SaveUiState(state);
+                userSettingsStore.SaveUiState(WindowBoundsPlacement.CaptureWindowBounds(
+                    userSettingsStore.LoadUiState(),
+                    restoreBounds,
+                    WindowState == WindowState.Maximized));
             }
             catch
             {
             }
         }
 
-        private static bool IsVisibleOnCurrentScreens(StoredWindowBounds bounds)
+        private static Rect GetVirtualScreen()
         {
-            if (bounds.Width < 1060 || bounds.Height < 640)
-            {
-                return false;
-            }
-
-            var virtualScreen = new Rect(
+            return new Rect(
                 SystemParameters.VirtualScreenLeft,
                 SystemParameters.VirtualScreenTop,
                 SystemParameters.VirtualScreenWidth,
                 SystemParameters.VirtualScreenHeight);
-            var savedBounds = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
-
-            return virtualScreen.Contains(savedBounds);
         }
 
         private void OnLibraryRowsGridMouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -130,7 +190,6 @@ namespace MusicLibrary
                 return;
             }
 
-            isLibraryRowSelectionMode = true;
             ExecuteEditSelectionCommand();
         }
 
@@ -183,6 +242,57 @@ namespace MusicLibrary
             e.Handled = true;
         }
 
+        private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (IsTextEntryControl(e.OriginalSource as DependencyObject)
+                || Keyboard.Modifiers is not ModifierKeys.None
+                || !TryGetTypedJumpText(e.Key == Key.System ? e.SystemKey : e.Key, out var text))
+            {
+                return;
+            }
+
+            if (TryHandleCategoryJumpText(text))
+            {
+                e.Handled = true;
+            }
+        }
+
+        private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape)
+            {
+                return;
+            }
+
+            if (viewModel.Browser.ClearSearchCommand.CanExecute(null))
+            {
+                viewModel.Browser.ClearSearchCommand.Execute(null);
+            }
+
+            FocusLibraryRowsGrid();
+            e.Handled = true;
+        }
+
+        private void OnClearSearchButtonClick(object sender, RoutedEventArgs e)
+        {
+            FocusLibraryRowsGrid();
+        }
+
+        private void FocusLibraryRowsGrid()
+        {
+            Dispatcher.InvokeAsync(
+                () =>
+                {
+                    LibraryRowsGrid.Focus();
+
+                    if (LibraryRowsGrid.SelectedItem is not null)
+                    {
+                        LibraryRowsGrid.ScrollIntoView(LibraryRowsGrid.SelectedItem);
+                    }
+                },
+                DispatcherPriority.ContextIdle);
+        }
+
         private void OnViewNavigationPreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             if (IsTextEntryControl(e.OriginalSource as DependencyObject))
@@ -208,7 +318,6 @@ namespace MusicLibrary
         {
             if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is not null)
             {
-                isLibraryRowSelectionMode = true;
                 return;
             }
 
@@ -377,6 +486,7 @@ namespace MusicLibrary
             {
                 if (key == Key.Home)
                 {
+                    SelectLibraryRowAt(0);
                     scrollViewer.ScrollToTop();
                     scrollViewer.ScrollToLeftEnd();
                     e.Handled = true;
@@ -385,6 +495,7 @@ namespace MusicLibrary
 
                 if (key == Key.End)
                 {
+                    SelectLibraryRowAt(LibraryRowsGrid.Items.Count - 1);
                     scrollViewer.ScrollToBottom();
                     scrollViewer.ScrollToLeftEnd();
                     e.Handled = true;
@@ -395,27 +506,19 @@ namespace MusicLibrary
             switch (key)
             {
                 case Key.Up:
-                    if (isLibraryRowSelectionMode)
-                    {
-                        SelectAdjacentLibraryRow(-1);
-                    }
-                    else
-                    {
-                        scrollViewer.LineUp();
-                    }
-
+                    SelectAdjacentLibraryRow(-1);
                     e.Handled = true;
                     return true;
                 case Key.Down:
-                    if (isLibraryRowSelectionMode)
-                    {
-                        SelectAdjacentLibraryRow(1);
-                    }
-                    else
-                    {
-                        scrollViewer.LineDown();
-                    }
-
+                    SelectAdjacentLibraryRow(1);
+                    e.Handled = true;
+                    return true;
+                case Key.Home:
+                    SelectLibraryRowAt(0);
+                    e.Handled = true;
+                    return true;
+                case Key.End:
+                    SelectLibraryRowAt(LibraryRowsGrid.Items.Count - 1);
                     e.Handled = true;
                     return true;
                 case Key.Left:
@@ -427,11 +530,11 @@ namespace MusicLibrary
                     e.Handled = true;
                     return true;
                 case Key.PageUp:
-                    scrollViewer.PageUp();
+                    SelectAdjacentLibraryRow(-GetVisibleRowPageSize(scrollViewer));
                     e.Handled = true;
                     return true;
                 case Key.PageDown:
-                    scrollViewer.PageDown();
+                    SelectAdjacentLibraryRow(GetVisibleRowPageSize(scrollViewer));
                     e.Handled = true;
                     return true;
                 default:
@@ -460,13 +563,53 @@ namespace MusicLibrary
                 return;
             }
 
-            var currentIndex = LibraryRowsGrid.SelectedIndex < 0
-                ? 0
-                : LibraryRowsGrid.SelectedIndex;
+            var currentIndex = GetDisplayedSelectedRowIndex();
             var nextIndex = Math.Clamp(currentIndex + offset, 0, LibraryRowsGrid.Items.Count - 1);
+
+            SelectLibraryRowAt(nextIndex);
+        }
+
+        private void SelectLibraryRowAt(int index)
+        {
+            if (LibraryRowsGrid.Items.Count == 0)
+            {
+                return;
+            }
+
+            var nextIndex = Math.Clamp(index, 0, LibraryRowsGrid.Items.Count - 1);
 
             LibraryRowsGrid.SelectedIndex = nextIndex;
             LibraryRowsGrid.ScrollIntoView(LibraryRowsGrid.SelectedItem);
+        }
+
+        private int GetDisplayedSelectedRowIndex()
+        {
+            if (viewModel.Browser.SelectedRow is null)
+            {
+                return 0;
+            }
+
+            for (var index = 0; index < LibraryRowsGrid.Items.Count; index++)
+            {
+                if (LibraryRowsGrid.Items[index] is LibraryViewRow row
+                    && HasSameRowIdentity(row, viewModel.Browser.SelectedRow))
+                {
+                    return index;
+                }
+            }
+
+            return 0;
+        }
+
+        private static bool HasSameRowIdentity(LibraryViewRow left, LibraryViewRow right)
+        {
+            return left.DiscId == right.DiscId
+                && left.TrackId == right.TrackId;
+        }
+
+        private int GetVisibleRowPageSize(ScrollViewer scrollViewer)
+        {
+            return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / Math.Max(1, LibraryRowsGrid.RowHeight)));
         }
 
         private void ScrollLibraryRowsHorizontally(ScrollViewer scrollViewer, int direction)
@@ -489,6 +632,30 @@ namespace MusicLibrary
 
             viewModel.Editor.EditSelectionCommand.Execute(null);
             return true;
+        }
+
+        private static bool TryGetTypedJumpText(Key key, out string text)
+        {
+            if (key is >= Key.A and <= Key.Z)
+            {
+                text = key.ToString();
+                return true;
+            }
+
+            if (key is >= Key.D0 and <= Key.D9)
+            {
+                text = ((char)('0' + key - Key.D0)).ToString();
+                return true;
+            }
+
+            if (key is >= Key.NumPad0 and <= Key.NumPad9)
+            {
+                text = ((char)('0' + key - Key.NumPad0)).ToString();
+                return true;
+            }
+
+            text = string.Empty;
+            return false;
         }
 
         private bool TryHandleCategoryJumpText(string text)
@@ -626,19 +793,12 @@ namespace MusicLibrary
 
         private LibraryViewRow? FindCategoryJumpRow(string prefix)
         {
-            return viewModel.Browser.LibraryRowsView
-                .Cast<LibraryViewRow>()
-                .FirstOrDefault(row => StartsWith(GetCategoryJumpText(row), prefix));
-        }
-
-        private string GetCategoryJumpText(LibraryViewRow row)
-        {
-            if (ShouldJumpUseCategory())
-            {
-                return row.Category;
-            }
-
-            return GetRowColumnValue(row, viewModel.ColumnLayout.GetVisibleColumnNames().FirstOrDefault());
+            return LibraryRowTypedJump.FindNextMatch(
+                viewModel.Browser.LibraryRowsView.Cast<LibraryViewRow>(),
+                viewModel.Browser.SelectedRow,
+                prefix,
+                ShouldJumpUseCategory(),
+                viewModel.ColumnLayout.GetVisibleColumnNames().FirstOrDefault());
         }
 
         private bool ShouldJumpUseCategory()
@@ -652,31 +812,10 @@ namespace MusicLibrary
             return ShouldJumpUseCategory();
         }
 
-        private static string GetRowColumnValue(LibraryViewRow row, string? columnName)
-        {
-            return columnName switch
-            {
-                LibraryGridLayout.DiscIndexColumnName => row.DiscIndex.ToString(),
-                LibraryGridLayout.TitleColumnName => row.Title,
-                LibraryGridLayout.OpusColumnName => row.Opus ?? string.Empty,
-                LibraryGridLayout.ConductorColumnName => row.Conductor ?? string.Empty,
-                LibraryGridLayout.OrchestraColumnName => row.Orchestra ?? string.Empty,
-                LibraryGridLayout.ArtistColumnName => row.Artist ?? string.Empty,
-                LibraryGridLayout.GenreColumnName => row.Genre,
-                _ => string.Empty
-            };
-        }
-
-        private static bool StartsWith(string value, string prefix)
-        {
-            return value.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase);
-        }
-
         private void OnCategoryJumpTimerTick(object? sender, EventArgs e)
         {
             if (!string.IsNullOrWhiteSpace(categoryJumpText) && TrySelectCategory(categoryJumpText))
             {
-                isLibraryRowSelectionMode = true;
             }
 
             ClearCategoryJumpText();

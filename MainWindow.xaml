@@ -4,13 +4,15 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewModels="clr-namespace:MusicLibrary.Presentation.ViewModels;assembly=MusicLibrary.Presentation"
+        xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
         mc:Ignorable="d"
         Title="Music Library"
-        MinHeight="640"
-        MinWidth="1060"
+        MinHeight="{x:Static services:WindowBoundsPlacement.MinimumHeight}"
+        MinWidth="{x:Static services:WindowBoundsPlacement.MinimumWidth}"
         Height="780"
         Width="1280"
         Background="White"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         PreviewTextInput="OnViewNavigationPreviewTextInput">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
@@ -90,6 +92,7 @@
             </TextBlock>
         </HierarchicalDataTemplate>
         <Style TargetType="TreeViewItem">
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding Name}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
@@ -114,6 +117,7 @@
                            Margin="10,6,8,2" />
 
                 <TreeView BorderThickness="0"
+                          AutomationProperties.AutomationId="NavigationTree"
                           Background="#F8FAFC"
                           FontSize="12"
                           HorizontalContentAlignment="Stretch"
@@ -143,12 +147,13 @@
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
                         Content="New CD"
-                        IsEnabled="False" />
+                        Command="{Binding Editor.StartNewDiscCommand}" />
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
                         Content="New Music"
-                        IsEnabled="False" />
+                        Command="{Binding Editor.StartNewTrackCommand}" />
                 <Button DockPanel.Dock="Left"
+                        AutomationProperties.AutomationId="EditSelectionButton"
                         Style="{StaticResource ToolbarButton}"
                         Command="{Binding Editor.EditSelectionCommand}"
                         Content="Edit Selection..." />
@@ -159,14 +164,6 @@
                 <Button DockPanel.Dock="Left"
                         Style="{StaticResource ToolbarButton}"
                         Content="CD Sound Quality..." />
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource ToolbarButton}"
-                        Command="{Binding Editor.SaveCommand}"
-                        Content="Save" />
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource ToolbarButton}"
-                        Command="{Binding Editor.CancelCommand}"
-                        Content="Cancel" />
             </DockPanel>
 
             <Grid Grid.Row="1"
@@ -184,6 +181,7 @@
                 <TextBlock Grid.Row="0"
                            Grid.Column="0"
                            Grid.ColumnSpan="2"
+                           AutomationProperties.AutomationId="SearchCaption"
                            FontWeight="Bold"
                            FontSize="13"
                            Text="{Binding Browser.SelectedView.SearchCaption}" />
@@ -194,25 +192,24 @@
                            Margin="0,0,8,0" />
                 <TextBox Grid.Row="1"
                          Grid.Column="1"
+                         x:Name="SearchBox"
+                         AutomationProperties.AutomationId="SearchBox"
+                         PreviewKeyDown="OnSearchBoxPreviewKeyDown"
                          Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
-                        Command="{Binding Browser.SearchCommand}"
-                        Content="Search"
+                        AutomationProperties.AutomationId="ClearSearchButton"
+                        Command="{Binding Browser.ClearSearchCommand}"
+                        Click="OnClearSearchButtonClick"
+                        Content="Clear"
                         Margin="8,0,0,0"
                         Padding="8,3" />
             </Grid>
 
-            <Grid Grid.Row="2"
-                  Margin="8,0,8,4">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="260" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <DataGrid Grid.Row="0"
-                          x:Name="LibraryRowsGrid"
+            <DataGrid Grid.Row="2"
+                      x:Name="LibraryRowsGrid"
+                      Margin="8,0,8,4"
+                          AutomationProperties.AutomationId="LibraryRowsGrid"
                           ItemsSource="{Binding Browser.LibraryRowsView}"
                           SelectedItem="{Binding Browser.SelectedRow}"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
@@ -349,108 +346,14 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <GridSplitter Grid.Row="1"
-                              Height="5"
-                              HorizontalAlignment="Stretch"
-                              Background="#D1D5DB"
-                              Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}" />
-
-                <TabControl Grid.Row="2"
-                            Height="260"
-                            FontSize="12"
-                            Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TabItem Header="CD">
-                        <Grid Margin="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="76" />
-                                <ColumnDefinition Width="2*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="76" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="76" />
-                                <ColumnDefinition Width="150" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Editor.SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Disc id" />
-                            <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding Editor.SelectedDisc.DiscIndex, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Grid.Row="0" Grid.Column="6" Style="{StaticResource FieldLabel}" Text="Quality" />
-                            <ComboBox Grid.Row="0"
-                                      Grid.Column="7"
-                                      ItemsSource="{Binding Editor.DiscQualities}"
-                                      SelectedItem="{Binding Editor.SelectedDisc.Quality}" />
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Label" />
-                            <TextBox Grid.Row="1"
-                                     Grid.Column="1"
-                                     Grid.ColumnSpan="7"
-                                     Margin="0,6,0,0"
-                                     Text="{Binding Editor.SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="CD Notes" />
-                            <TextBox Grid.Row="2"
-                                     Grid.Column="1"
-                                     Grid.ColumnSpan="7"
-                                     Margin="0,6,0,0"
-                                     AcceptsReturn="True"
-                                     TextWrapping="Wrap"
-                                     VerticalScrollBarVisibility="Auto"
-                                     Text="{Binding Editor.SelectedDisc.NotesMarkdown, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
-                    </TabItem>
-
-                    <TabItem Header="Music">
-                        <DataGrid ItemsSource="{Binding Editor.SelectedDisc.Tracks}"
-                                  AutoGenerateColumns="False"
-                                  CanUserAddRows="False"
-                                  CanUserDeleteRows="False"
-                                  GridLinesVisibility="All"
-                                  HeadersVisibility="Column"
-                                  RowHeaderWidth="24"
-                                  FontSize="12"
-                                  RowHeight="22">
-                            <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="genre" Width="95">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Genre}" Margin="4,0" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                    <DataGridTemplateColumn.CellEditingTemplate>
-                                        <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding DataContext.Editor.TrackGenres, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                      SelectedItem="{Binding Genre, UpdateSourceTrigger=PropertyChanged}" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellEditingTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="opus" Binding="{Binding Opus, UpdateSourceTrigger=PropertyChanged}" Width="80" />
-                                <DataGridTextColumn Header="title" Binding="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Width="260" />
-                                <DataGridTextColumn Header="composed by" Binding="{Binding Composer, UpdateSourceTrigger=PropertyChanged}" Width="150" />
-                                <DataGridTextColumn Header="conductor" Binding="{Binding Conductor, UpdateSourceTrigger=PropertyChanged}" Width="140" />
-                                <DataGridTextColumn Header="orchestra" Binding="{Binding Orchestra, UpdateSourceTrigger=PropertyChanged}" Width="190" />
-                                <DataGridTextColumn Header="artist" Binding="{Binding Artist, UpdateSourceTrigger=PropertyChanged}" Width="190" />
-                                <DataGridTextColumn Header="filed under" Binding="{Binding FiledUnder, UpdateSourceTrigger=PropertyChanged}" Width="170" />
-                                <DataGridTextColumn Header="performed by" Binding="{Binding PerformedBy, UpdateSourceTrigger=PropertyChanged}" Width="260" />
-                                <DataGridTextColumn Header="music notes" Binding="{Binding NotesMarkdown, UpdateSourceTrigger=PropertyChanged}" Width="220" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </TabItem>
-                </TabControl>
-            </Grid>
-
             <DockPanel Grid.Row="3"
                        Margin="8,0,8,6">
                 <TextBlock DockPanel.Dock="Left"
+                           AutomationProperties.AutomationId="StatusMessage"
                            Text="{Binding StatusMessage}"
                            Foreground="#374151" />
                 <TextBlock DockPanel.Dock="Right"
+                           AutomationProperties.AutomationId="ErrorMessage"
                            Text="{Binding ErrorMessage}"
                            Foreground="#B42318"
                            TextWrapping="Wrap" />

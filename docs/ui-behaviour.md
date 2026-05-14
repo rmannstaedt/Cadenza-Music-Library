@@ -1,0 +1,215 @@
+# MusicLibrary UI Behaviour
+
+This document describes user-visible behaviour in the WPF application.
+
+For this document, “view navigation tree” means the navigation control used to select views and categories.
+
+For this document, “view pane” means the main row-based data display area of the application, regardless of the specific WPF control used to implement it.
+
+For this document, “editor window” means the separate window used to edit the selected disc and its tracks.
+
+## UI-01 — The application window is resizable
+
+- UI-01.1 The application window can be resized by the user to fit their screen and preferences.
+- UI-01.2 The application window cannot be resized smaller than a defined minimum size to ensure usability.
+
+## UI-02 — The application window state is persisted
+
+- UI-02.1 The application window state (size, position, and maximised state) is saved on close and restored on startup.
+- UI-02.2 If the restored window is wholly or partially off-screen, the application must adjust the window position to ensure it is visible on the current display configuration.
+
+## UI-03 — Startup restores the previous selected view when possible
+
+- UI-03.1 On startup, the application restores the previously selected view if that view still exists.
+- UI-03.2 If no saved view exists, or the saved view is no longer available, the application selects the default `Music > index` view.
+
+## UI-04 — The navigation tree determines the selected view
+
+- UI-04.1 The selected library view is determined by the view navigation tree.
+- UI-04.2 Selecting a category node in the view navigation tree expands that category.
+- UI-04.3 Selecting a category node in the view navigation tree opens that category’s default/index child view.
+- UI-04.4 Selecting a view node selects the exact view for that node.
+
+## UI-05 — Parent navigation categories expand for the selected view
+
+- UI-05.1 When a child view is selected, by any means, its parent categories in the view navigation tree are expanded so the selected view is visible in the navigation tree.
+
+## UI-06 — The view pane is a row browser
+
+- UI-06.1 The view pane displays the data for the view.
+- UI-06.2 The view pane is row-based and will generally display multiple columns of data for each row.
+- UI-06.3 The view pane supports selecting rows, but not individual cells.
+- UI-06.4 Empty categories and rows are not displayed in the view pane.
+
+## UI-07 — The selected view determines the grouping (categories shown) of the displayed rows
+
+- UI-07.1 The selected view determines the categories displayed for the data displayed.
+- UI-07.2 The view pane always displays all categories expanded.
+- UI-07.3 It is not possible to collapse categories in the view pane.
+
+## UI-08 — The selected view determines which rows are included in the view pane
+
+- UI-08.1 The view definition determines which rows are included in the view pane based on the underlying data and any filters defined for the view.
+- UI-08.2 The view pane only displays rows that match the selected view definition and filters.
+- UI-08.3 If a disc or track does not match the selected view definition or filters, it is not included in the view pane.
+- UI-08.4 In track-based views, if only some tracks on a disc match the selected view definition or filters, only those matching tracks are included.
+- UI-08.5 In disc-based views, a disc is included if at least one of its tracks matches the selected view definition or filters.
+
+## UI-09 — Sorting is controlled by the application
+
+- UI-09.1 Header-click sorting is disabled.
+- UI-09.2 The application determines sorting for each view.
+
+## UI-10 — The view determines columns to display
+
+- UI-10.1 The visible columns and their order depend on the selected view.
+- UI-10.2 The view does not enable changing column visibility or order.
+
+## UI-11 — The user may change column widths
+
+- UI-11.1 Column widths are saved and restored per view.
+- UI-11.2 Only known visible columns have their widths saved.
+- UI-11.3 Stored column widths below the application-defined minimum restored column width are ignored to avoid restoring unusable column sizes.
+
+## UI-12 — The selected row context is remembered per view within the user session
+- UI-12.1 When the selected view changes, the application remembers the currently selected row for the previously selected view.
+- UI-12.2 When the user returns to a view during the same application session, the application restores the row that was last selected in that view, if that row still exists in the view’s current result set.
+- UI-12.3 Remembered row selection is based on the row’s underlying stable data identity, not its visual row index.
+- UI-12.4 When a remembered row is restored in a flat view, the view pane scrolls as needed to make the selected row visible.
+- UI-12.5 When a remembered row is restored in a grouped view, the view pane scrolls as needed to make the selected row visible together with its relevant group context, where possible.
+- UI-12.6 The relevant group context consists of the selected row’s category header and, where applicable, subcategory header.
+- UI-12.7 In grouped views, the restored selected row should be positioned near the top of the view pane while keeping its category and subcategory visible above it, where possible.
+- UI-12.8 If the selected row is too close to the beginning of the result set, or if the group context cannot fully fit above the selected row, the application displays as much of the relevant context as possible.
+- UI-12.9 If the previously selected row no longer exists in the view’s current result set, the application selects the first available row in that view as a restoration fallback.
+- UI-12.10 The restoration fallback in UI-12.9 applies only when returning to a view. It does not change the general no-selection keyboard navigation behaviour defined in UI-14 and UI-15.
+- UI-12.11 If the view has no rows, no row is selected.
+- UI-12.12 The remembered selected row is not persisted across application sessions.
+- UI-12.13 UI-12 applies to per-view selected-row context restoration. It does not define persistence of arbitrary vertical scroll offset, horizontal scroll position, window size, or window position.
+
+## UI-13 — The application distinguishes browsing focus from editing focus
+
+- UI-13.1 The application supports browsing interactions in the view pane and editing interactions in the editor window.
+- UI-13.2 Browsing interactions apply when keyboard focus is in the view pane or view navigation tree.
+- UI-13.3 Browsing interactions do not apply when keyboard focus is in the editor window, search box, text box, combo box, or other text-entry control.
+- UI-13.4 Editing interactions apply when keyboard focus is in the editor window.
+
+## UI-14 — Keyboard navigation supports row browsing in view pane while in browsing mode
+
+- UI-14.1 While in browsing mode, the application supports keyboard navigation in the view pane.
+- UI-14.2 While in browsing mode, navigation keys affect the selected row in the view pane, not the view navigation tree.
+- UI-14.3 If no row is currently selected, the use of any navigation key acts as if the current selection is the topmost data row shown in the view pane.
+- UI-14.4 Using any vertical navigation key moves the selection to a new row in the view pane and scrolls the view pane to ensure the selected row is visible.
+- UI-14.5 Key mapping:
+  * Up            Previous row
+  * Down          Next row
+  * PageUp        Previous page of rows
+  * PageDown      Next page of rows
+  * Home          First row in the current view pane result set, preserving the current horizontal scroll position
+  * End           Last row in the current view pane result set, preserving the current horizontal scroll position
+  * Ctrl+Home     First row in the current view pane result set, with leftmost horizontal scroll position
+  * Ctrl+End      Last row in the current view pane result set, with leftmost horizontal scroll position
+  * Left/Right    Horizontal scroll, one column per key press where possible.
+
+## UI-15 — Typed jump
+
+- UI-15.1 Typing while the application is in browsing mode moves the selection to the next row, from the current selection, matching the typed prefix.
+- UI-15.2 Typed jump accepts letters and digits.
+- UI-15.3 In grouped views, typed jump matches row category.
+- UI-15.4 In flat views, typed jump matches the first visible column.
+- UI-15.5 Typed jump searches forward from the current selection to the end of the current result set.
+- UI-15.6 Typed jump does not wrap to the beginning of the result set when no further match is found.
+- UI-15.7 If there are no further rows matching the typed prefix, the selection does not change.
+- UI-15.8 If there is no row selected in the view pane, typed jump acts as if the current selection is the top row shown in the view pane.
+
+## UI-16 — Search input and matching
+
+- UI-16.1 The application supports data search by means of a search box.
+- UI-16.2 Placing keyboard focus in the search box does not change the currently selected row.
+- UI-16.3 Search is a free-text match against the searchable display fields defined for the current view.
+- UI-16.4 Search is always case-insensitive.
+- UI-16.5 Words in the search input are treated as separate search terms.
+- UI-16.6 A data row matches the search only if its searchable display fields match all search terms, in any order.
+- UI-16.7 Words are defined as sequences of letters and digits; punctuation and whitespace are treated as separators.
+- UI-16.8 Displayed search results update as the search text changes.
+
+## UI-17 — Search result scope and searchable fields
+
+- UI-17.1 Search is applied to all rows belonging to the currently selected view in the view navigation tree.
+- UI-17.2 Search applies to the selected view as a whole, regardless of the currently selected category within that view.
+- UI-17.3 Search narrows the current view data that are displayed; it does not change the selected view or the data available to the view.
+- UI-17.4 Search does not change the view navigation tree selection.
+- UI-17.5 When the search box is cleared, the unfiltered data for the current view is displayed again.
+- UI-17.6 Searchable fields are the disc index plus user-editable disc and track fields exposed by the editor form.
+- UI-17.7 Search does not include internal database identities, technical keys, or fields that are not exposed for editing in the editor form (except for the disc index, which is searchable but not editable).
+- UI-17.8 For editor fields with predefined choices, search matches the user-visible display text of the selected value, not any internal stored enum/key value.
+
+## UI-18 — Search, selection, and editor state
+
+- UI-18.1 Performing a search does not change the active selected row.
+- UI-18.2 The active selected row may remain selected even if it is not part of the displayed search result set.
+- UI-18.3 If the active selected row is not part of the displayed search result set, it is not used as the keyboard navigation anchor while the search result is displayed.
+- UI-18.4 Performing a search does not open, close, save, discard, or reload the editor window.
+- UI-18.5 If the editor window is open, it continues to display the same disc after search results change.
+
+## UI-19 — Search focus behaviour
+
+- UI-19.1 While the user is typing in the search box, keyboard focus remains in the search box.
+- UI-19.2 Pressing either the Clear button or the Escape key, while in the search box, clears the search text and moves keyboard focus to the view pane.
+
+## UI-20 — Keyboard navigation while search is active
+
+- UI-20.1 When search text is active, keyboard navigation in the view pane operates on the displayed search result set.
+- UI-20.2 If the active selected row is part of the displayed search result set, keyboard navigation starts from that row.
+- UI-20.3 If the active selected row is not part of the displayed search result set, keyboard navigation starts from the topmost visible row in the displayed search result set.
+- UI-20.4 If keyboard navigation changes the selected row, the newly selected row becomes the active selected row.
+- UI-20.5 If the displayed search result set is empty, keyboard navigation does not change selection.
+
+## UI-21 — Search-result navigation and unsaved editor window changes
+
+- UI-21.1 Search does not trigger unsaved-change handling by itself.
+- UI-21.2 If keyboard navigation while search is active would change the selected disc, navigation is first resolved according to UI-20.
+- UI-21.3 If the resolved navigation would change the selected disc while the editor window contains unsaved changes, the selection-change rules in UI-26 apply.
+
+## UI-22 — The editor window is closed by default
+
+- UI-22.1 The editor window is closed when the application starts.
+
+## UI-23 — Activating the editor window
+
+- UI-23.1 Double-clicking a view pane row opens the editor window for that row.
+- UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row.
+- UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
+
+## UI-24 — Opening the editor window loads the selected disc
+
+- UI-24.1 When the editor window opens, it loads the disc associated with the selected view pane row.
+- UI-24.2 The editor window never opens unless a row is selected in the view pane.
+
+## UI-25 — Text field length limits and formats are enforced
+
+- UI-25.1 Disc title, label, and track text fields must respect the maximum lengths defined by the application/database model.
+- UI-25.2 The application prevents users from entering values exceeding those limits where practical. 
+- UI-25.3 Save validation rejects values that exceed those limits.
+
+## UI-26 — Changing selection while editing
+
+- UI-26.1 If the selected result row changes while the editor window is open, and the current disc has been edited but not saved, the application prompts the user to save or discard changes before reloading the newly selected disc.
+- UI-26.2 If the user chooses to save and validation succeeds, the changes are persisted and the editor window displays data for the newly selected disc.
+- UI-26.3 If the user chooses to discard changes, the editor window displays data for the newly selected disc.
+- UI-26.4 If the user cancels the prompt, the selection change is cancelled and the current selection and editor window contents remain unchanged.
+- UI-26.5 If save fails validation, the editor window remains open with the current disc loaded, the view pane selection remains on the current disc, and the attempted selection change is cancelled.
+
+## UI-27 — Cancelling the editor window discards edits and closes the editor window
+
+- UI-27.1 Cancelling an editor window session discards unsaved changes, closes the editor window, and reports cancellation.
+
+## UI-28 — Edit save validation and feedback
+
+- UI-28.1 Saving from the editor window validates the edited disc aggregate.
+- UI-28.2 If validation succeeds, the changes are persisted in the database, success is reported, and the view pane is updated with the latest data.
+- UI-28.3 If validation fails, the save is rejected and validation feedback is shown.
+- UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
+
+## UI-29 — Application save behaviour when editing data
+
+- UI-29.1 Saving does not close the editor window.

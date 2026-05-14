@@ -1,0 +1,260 @@
+using System.Runtime.CompilerServices;
+using System.Windows.Controls;
+using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
+using MusicLibrary.Presentation.Services;
+
+namespace MusicLibrary;
+
+internal sealed class UiTestMusicLibraryInitializer : IMusicLibraryInitializer
+{
+    public Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class UiTestMusicLibraryQueryService : IMusicLibraryQueryService
+{
+    private readonly IReadOnlyList<LibraryViewRow> rows =
+    [
+        new LibraryViewRow(
+            5,
+            501,
+            5,
+            "Bela Bartok",
+            "Bartok, Bela",
+            "Orchestral",
+            "Concerto for Orchestra",
+            "Sz. 116",
+            "Fritz Reiner",
+            "Chicago Symphony Orchestra",
+            null,
+            "baroque"),
+        new LibraryViewRow(
+            20,
+            2001,
+            20,
+            "Beethoven Symphonies",
+            "Beethoven, Ludwig van",
+            "Symphony",
+            "Symphony No. 5",
+            "Op. 67",
+            "Carlos Kleiber",
+            "Vienna Philharmonic",
+            null,
+            "classic"),
+        new LibraryViewRow(
+            21,
+            2101,
+            21,
+            "Beethoven Piano Sonatas",
+            "Beethoven, Ludwig van",
+            "Piano",
+            "Moonlight Sonata",
+            "Op. 27 No. 2",
+            null,
+            null,
+            "Wilhelm Kempff",
+            "classic")
+    ];
+
+    public Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string? genreFilter,
+        CancellationToken cancellationToken = default)
+    {
+        var summaries = FilterRows(searchText)
+            .GroupBy(row => row.DiscId)
+            .Select(group => group.First())
+            .Select(row => new DiscSummary(
+                row.DiscId,
+                row.DiscIndex,
+                row.DiscTitle,
+                "UI Test Label",
+                string.Empty,
+                row.Title,
+                1))
+            .ToArray();
+
+        return Task.FromResult<IReadOnlyCollection<DiscSummary>>(summaries);
+    }
+
+    public Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(FilterRows(searchText).ToArray());
+    }
+
+    public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        int discCount,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(rows.Take(discCount).ToArray());
+    }
+
+    public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        foreach (var row in FilterRows(searchText))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return row;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    public Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.CompletedTask;
+    }
+
+    public void InvalidateCatalog()
+    {
+    }
+
+    private IEnumerable<LibraryViewRow> FilterRows(string? searchText)
+    {
+        var terms = (searchText ?? string.Empty)
+            .Split(' ', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+        if (terms.Length == 0)
+        {
+            return rows;
+        }
+
+        return rows.Where(row => terms.All(term => SearchableText(row).Contains(term, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string SearchableText(LibraryViewRow row)
+    {
+        return string.Join(
+            " ",
+            row.DiscIndex,
+            row.DiscTitle,
+            row.Category,
+            row.Subcategory,
+            row.Title,
+            row.Opus,
+            row.Conductor,
+            row.Orchestra,
+            row.Artist,
+            row.Genre);
+    }
+}
+
+internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingService
+{
+    public Task<DiscEditorModel?> GetDiscForEditingAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        var title = discId switch
+        {
+            5 => "Bela Bartok",
+            20 => "Beethoven Symphonies",
+            21 => "Beethoven Piano Sonatas",
+            _ => null
+        };
+
+        if (title is null)
+        {
+            return Task.FromResult<DiscEditorModel?>(null);
+        }
+
+        var disc = new DiscEditorModel
+        {
+            Id = discId,
+            DiscIndex = discId,
+            Title = title,
+            Label = "UI Test Label"
+        };
+        disc.Tracks.Add(new TrackEditorModel
+        {
+            Id = discId * 100,
+            DiscId = discId,
+            Genre = "Classic",
+            Title = discId == 5 ? "Concerto for Orchestra" : "Symphony No. 5",
+            Composer = discId == 5 ? "Bela Bartok" : "Ludwig van Beethoven"
+        });
+
+        return Task.FromResult<DiscEditorModel?>(disc);
+    }
+
+    public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
+    {
+        return Task.CompletedTask;
+    }
+
+    public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
+        DiscEditorModel disc,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(100, 10001));
+    }
+
+    public Task<SavedTrackIdentity> AddTrackAsync(
+        int discId,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(discId, 10002));
+    }
+
+    public Task<SavedTrackIdentity> UpdateTrackAsync(
+        int discId,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+    }
+}
+
+internal sealed class UiTestUserSettingsStore : IUserSettingsStore
+{
+    private StoredUiState? uiState;
+    private Dictionary<string, Dictionary<string, DataGridLength>> columnWidths = new();
+
+    public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
+    {
+        return CloneColumnWidths(columnWidths);
+    }
+
+    public void SaveColumnWidths(Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
+    {
+        this.columnWidths = CloneColumnWidths(columnWidths);
+    }
+
+    public StoredUiState? LoadUiState()
+    {
+        return uiState;
+    }
+
+    public void SaveUiState(StoredUiState state)
+    {
+        uiState = state;
+    }
+
+    private static Dictionary<string, Dictionary<string, DataGridLength>> CloneColumnWidths(
+        Dictionary<string, Dictionary<string, DataGridLength>> source)
+    {
+        return source.ToDictionary(
+            viewWidths => viewWidths.Key,
+            viewWidths => viewWidths.Value.ToDictionary(
+                columnWidth => columnWidth.Key,
+                columnWidth => columnWidth.Value));
+    }
+}

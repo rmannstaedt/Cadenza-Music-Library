@@ -1,0 +1,395 @@
+using FluentAssertions;
+using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
+using MusicLibrary.Domain.Entities;
+using MusicLibrary.Presentation.ViewModels;
+
+namespace MusicLibrary.Tests;
+
+public sealed class Phase1DEditorViewModelTests
+{
+    [Fact]
+    public async Task Editor_workspace_loads_selected_disc_only_when_row_selected()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Selected Disc");
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.EditSelectionCommand.CanExecute(null).Should().BeFalse();
+        workspace.EditSelectionCommand.Execute(null);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        workspace.IsEditorOpen.Should().BeFalse();
+        workspace.SelectedDisc.Should().BeNull();
+        editingService.LoadedDiscIds.Should().BeEmpty();
+
+        workspace.SelectRow(Row(10, 100, "Selected Disc"));
+        workspace.EditSelectionCommand.CanExecute(null).Should().BeTrue();
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.IsEditorOpen.Should().BeTrue();
+        workspace.SelectedDisc!.Id.Should().Be(10);
+        workspace.SelectedDisc.Title.Should().Be("Selected Disc");
+        editingService.LoadedDiscIds.Should().Equal(10);
+    }
+
+    [Fact]
+    public async Task Editor_save_validation_rejects_field_limit_and_required_field_violations()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateDisc();
+        disc.Title = "";
+        disc.Label = new string('L', 257);
+        disc.Tracks[0].Title = "";
+        disc.Tracks[0].Artist = new string('A', 513);
+
+        var act = () => service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+
+        var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
+        exception.Which.Errors.Should().Contain(new[]
+        {
+            "Disc title is required.",
+            "Disc label must be 256 characters or fewer.",
+            "Track 1 title is required.",
+            "Track 1 artist must be 512 characters or fewer."
+        });
+        repository.UpdatedDisc.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cancel_discards_unsaved_editor_changes_and_closes_editor()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
+        var statusMessages = new List<string>();
+        var workspace = CreateWorkspace(editingService, setStatusMessage: statusMessages.Add);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.SelectedDisc!.Title = "Unsaved Title";
+        workspace.CancelCommand.Execute(null);
+        await WaitUntilAsync(() => !workspace.IsEditorOpen);
+
+        workspace.SelectedDisc.Should().BeNull();
+        editingService.SavedDiscs.Should().BeEmpty();
+        statusMessages.Should().Contain("Editing cancelled");
+    }
+
+    [Fact]
+    public async Task Done_updates_track_and_keeps_editor_open_validation_failure_keeps_editor_open()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
+        var reloadCount = 0;
+        var errors = new List<string>();
+        var statusMessages = new List<string>();
+        var workspace = CreateWorkspace(
+            editingService,
+            reloadRowsAsync: () =>
+            {
+                reloadCount++;
+                return Task.CompletedTask;
+            },
+            handleError: errors.Add,
+            setStatusMessage: statusMessages.Add);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.SelectedTrack!.Title = "Saved Title";
+        workspace.SaveCommand.Execute(null);
+        await WaitUntilAsync(() => editingService.UpdatedTracks.Count == 1);
+
+        workspace.IsEditorOpen.Should().BeTrue();
+        workspace.SelectedDisc.Should().NotBeNull();
+        workspace.SelectedTrack.Should().NotBeNull();
+        workspace.HasUnsavedChanges.Should().BeFalse();
+        reloadCount.Should().Be(1);
+        statusMessages.Should().Contain("Saved Saved Title");
+
+        editingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Disc title is required." });
+        workspace.SelectedTrack!.Title = "";
+        workspace.SaveCommand.Execute(null);
+        await WaitUntilAsync(() => errors.Count == 1);
+
+        workspace.IsEditorOpen.Should().BeTrue();
+        workspace.SelectedDisc.Should().NotBeNull();
+        workspace.SelectedTrack.Should().NotBeNull();
+        workspace.SelectedTrack!.Title.Should().Be("");
+        reloadCount.Should().Be(1);
+        errors.Should().ContainSingle().Which.Should().Be("Disc title is required.");
+    }
+
+    private static DiscEditorWorkspaceViewModel CreateWorkspace(
+        IMusicLibraryEditingService editingService,
+        Func<Task>? reloadRowsAsync = null,
+        Action<string>? handleError = null,
+        Action<string>? setStatusMessage = null)
+    {
+        return new DiscEditorWorkspaceViewModel(
+            editingService,
+            async action =>
+            {
+                try
+                {
+                    await action();
+                }
+                catch (MusicLibraryValidationException exception)
+                {
+                    handleError?.Invoke(string.Join(Environment.NewLine, exception.Errors));
+                }
+                catch (Exception exception)
+                {
+                    handleError?.Invoke(exception.Message);
+                }
+            },
+            () => true,
+            reloadRowsAsync ?? (() => Task.CompletedTask),
+            (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
+            setStatusMessage ?? (_ => { }));
+    }
+
+    private static LibraryViewRow Row(int discId, int discIndex, string discTitle)
+    {
+        return new LibraryViewRow(
+            discId,
+            discId * 10,
+            discIndex,
+            discTitle,
+            "Category",
+            null,
+            discTitle,
+            null,
+            null,
+            null,
+            null,
+            "baroque");
+    }
+
+    private static DiscEditorModel CreateDisc(
+        int id = 10,
+        int discIndex = 100,
+        int trackId = 1000,
+        string title = "Disc Title")
+    {
+        var disc = new DiscEditorModel
+        {
+            Id = id,
+            DiscIndex = discIndex,
+            Title = title,
+            Label = "Label"
+        };
+        disc.Tracks.Add(new TrackEditorModel
+        {
+            Id = trackId,
+            DiscId = id,
+            Genre = "Baroque",
+            Title = "Track Title",
+            Composer = "Composer"
+        });
+
+        return disc;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+
+        while (!condition())
+        {
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+            await Task.Delay(10, cancellationTokenSource.Token);
+        }
+    }
+
+    private sealed class FakeEditingService : IMusicLibraryEditingService
+    {
+        public Dictionary<int, DiscEditorModel> Discs { get; } = new();
+
+        public List<int> LoadedDiscIds { get; } = new();
+
+        public List<DiscEditorModel> SavedDiscs { get; } = new();
+
+        public List<TrackEditorModel> UpdatedTracks { get; } = new();
+
+        public Exception? ThrowOnSave { get; set; }
+
+        public Task<DiscEditorModel?> GetDiscForEditingAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            LoadedDiscIds.Add(discId);
+            return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
+        }
+
+        public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            SavedDiscs.Add(Clone(disc));
+            return Task.CompletedTask;
+        }
+
+        public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
+            DiscEditorModel disc,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            SavedDiscs.Add(Clone(disc));
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, disc.Tracks.First().Id));
+        }
+
+        public Task<SavedTrackIdentity> AddTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateTrackAsync(
+            int discId,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            UpdatedTracks.Add(track);
+            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        private static DiscEditorModel Clone(DiscEditorModel source)
+        {
+            var result = new DiscEditorModel
+            {
+                Id = source.Id,
+                DiscIndex = source.DiscIndex,
+                Title = source.Title,
+                Label = source.Label,
+                Quality = source.Quality,
+                NotesMarkdown = source.NotesMarkdown
+            };
+
+            foreach (var track in source.Tracks)
+            {
+                result.Tracks.Add(new TrackEditorModel
+                {
+                    Id = track.Id,
+                    DiscId = track.DiscId,
+                    Genre = track.Genre,
+                    Composer = track.Composer,
+                    Opus = track.Opus,
+                    Title = track.Title,
+                    Conductor = track.Conductor,
+                    Orchestra = track.Orchestra,
+                    Artist = track.Artist,
+                    FiledUnder = track.FiledUnder,
+                    PerformedBy = track.PerformedBy,
+                    NotesMarkdown = track.NotesMarkdown
+                });
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class FakeDiscRepository : IDiscRepository
+    {
+        public Disc? UpdatedDisc { get; private set; }
+
+        public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(false);
+        }
+
+        public Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
+            string? searchText,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
+        }
+
+        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
+            string? genreFilter,
+            int discCount,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
+        }
+
+        public Task<Disc?> GetDiscWithTracksByIdAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<Disc?>(null);
+        }
+
+        public Task<bool> DiscIndexExistsAsync(
+            int discIndex,
+            int? excludingDiscId = null,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(false);
+        }
+
+        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(1);
+        }
+
+        public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(disc);
+        }
+
+        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        {
+            track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task UpdateDiscAsync(
+            Disc disc,
+            CancellationToken cancellationToken = default)
+        {
+            UpdatedDisc = disc;
+            return Task.CompletedTask;
+        }
+    }
+}

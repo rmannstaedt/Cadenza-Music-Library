@@ -72,4 +72,23 @@ internal static class DiscEditorMapper
 
         return disc;
     }
+
+    public static Track ToDomainTrack(TrackEditorModel model)
+    {
+        return new Track
+        {
+            Id = model.Id,
+            DiscId = model.DiscId,
+            Genre = EnumDisplay.ToTrackGenre(model.Genre),
+            Composer = model.Composer,
+            Opus = model.Opus,
+            Title = model.Title,
+            Conductor = model.Conductor,
+            Orchestra = model.Orchestra,
+            Artist = model.Artist,
+            FiledUnder = model.FiledUnder,
+            PerformedBy = model.PerformedBy,
+            NotesMarkdown = model.NotesMarkdown
+        };
+    }
 }

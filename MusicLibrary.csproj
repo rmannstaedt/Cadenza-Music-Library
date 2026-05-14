@@ -12,22 +12,27 @@
     <Compile Remove="Application\**\*.cs" />
     <Compile Remove="Domain\**\*.cs" />
     <Compile Remove="Infrastructure\**\*.cs" />
+    <Compile Remove="MusicLibrary.Tests\**\*.cs" />
     <Compile Remove="Presentation\**\*.cs" />
     <None Remove="Application\**\*" />
     <None Remove="Domain\**\*" />
     <None Remove="Infrastructure\**\*" />
+    <None Remove="MusicLibrary.Tests\**\*" />
     <None Remove="Presentation\**\*" />
     <Content Remove="Application\**\*" />
     <Content Remove="Domain\**\*" />
     <Content Remove="Infrastructure\**\*" />
+    <Content Remove="MusicLibrary.Tests\**\*" />
     <Content Remove="Presentation\**\*" />
     <EmbeddedResource Remove="Application\**\*" />
     <EmbeddedResource Remove="Domain\**\*" />
     <EmbeddedResource Remove="Infrastructure\**\*" />
+    <EmbeddedResource Remove="MusicLibrary.Tests\**\*" />
     <EmbeddedResource Remove="Presentation\**\*" />
     <Page Remove="Application\**\*" />
     <Page Remove="Domain\**\*" />
     <Page Remove="Infrastructure\**\*" />
+    <Page Remove="MusicLibrary.Tests\**\*" />
     <Page Remove="Presentation\**\*" />
   </ItemGroup>
 

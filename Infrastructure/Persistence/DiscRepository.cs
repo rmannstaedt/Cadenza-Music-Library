@@ -189,6 +189,81 @@ public sealed class DiscRepository : IDiscRepository
             cancellationToken);
     }
 
+    public async Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var highestDiscIndex = await dbContext.Discs
+            .Select(disc => (int?)disc.DiscIndex)
+            .MaxAsync(cancellationToken);
+
+        return (highestDiscIndex ?? 0) + 1;
+    }
+
+    public async Task<Disc> AddDiscAsync(
+        Disc disc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        NormalizeDisc(disc);
+        await dbContext.Discs.AddAsync(disc, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return disc;
+    }
+
+    public async Task<Track> AddTrackAsync(
+        int discId,
+        Track track,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        if (!await dbContext.Discs.AnyAsync(disc => disc.Id == discId, cancellationToken))
+        {
+            throw new InvalidOperationException("The selected disc no longer exists.");
+        }
+
+        track.Id = 0;
+        track.DiscId = discId;
+        NormalizeTrack(track);
+        await dbContext.Tracks.AddAsync(track, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return track;
+    }
+
+    public async Task<Track> UpdateTrackAsync(
+        int discId,
+        Track track,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var entity = await dbContext.Tracks
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == track.Id && candidate.DiscId == discId,
+                cancellationToken);
+
+        if (entity is null)
+        {
+            throw new InvalidOperationException("The selected track no longer exists.");
+        }
+
+        entity.Genre = track.Genre;
+        entity.Composer = track.Composer.Trim();
+        entity.Opus = NormalizeOptional(track.Opus);
+        entity.Title = track.Title.Trim();
+        entity.Conductor = NormalizeOptional(track.Conductor);
+        entity.Orchestra = NormalizeOptional(track.Orchestra);
+        entity.Artist = NormalizeOptional(track.Artist);
+        entity.FiledUnder = NormalizeOptional(track.FiledUnder);
+        entity.PerformedBy = NormalizeOptional(track.PerformedBy);
+        entity.NotesMarkdown = track.NotesMarkdown;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return entity;
+    }
+
     public async Task UpdateDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default)
@@ -204,9 +279,10 @@ public sealed class DiscRepository : IDiscRepository
             throw new InvalidOperationException("The selected disc no longer exists.");
         }
 
+        NormalizeDisc(disc);
         entity.DiscIndex = disc.DiscIndex;
-        entity.Title = disc.Title.Trim();
-        entity.Label = disc.Label.Trim();
+        entity.Title = disc.Title;
+        entity.Label = disc.Label;
         entity.Quality = disc.Quality;
         entity.NotesMarkdown = disc.NotesMarkdown;
 
@@ -219,15 +295,16 @@ public sealed class DiscRepository : IDiscRepository
                 continue;
             }
 
+            NormalizeTrack(sourceTrack);
             track.Genre = sourceTrack.Genre;
-            track.Composer = sourceTrack.Composer.Trim();
-            track.Opus = NormalizeOptional(sourceTrack.Opus);
-            track.Title = sourceTrack.Title.Trim();
-            track.Conductor = NormalizeOptional(sourceTrack.Conductor);
-            track.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
-            track.Artist = NormalizeOptional(sourceTrack.Artist);
-            track.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
-            track.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
+            track.Composer = sourceTrack.Composer;
+            track.Opus = sourceTrack.Opus;
+            track.Title = sourceTrack.Title;
+            track.Conductor = sourceTrack.Conductor;
+            track.Orchestra = sourceTrack.Orchestra;
+            track.Artist = sourceTrack.Artist;
+            track.FiledUnder = sourceTrack.FiledUnder;
+            track.PerformedBy = sourceTrack.PerformedBy;
             track.NotesMarkdown = sourceTrack.NotesMarkdown;
         }
 
@@ -238,6 +315,29 @@ public sealed class DiscRepository : IDiscRepository
     {
         var trimmedValue = value?.Trim();
         return string.IsNullOrWhiteSpace(trimmedValue) ? null : trimmedValue;
+    }
+
+    private static void NormalizeDisc(Disc disc)
+    {
+        disc.Title = disc.Title.Trim();
+        disc.Label = disc.Label.Trim();
+
+        foreach (var track in disc.Tracks)
+        {
+            NormalizeTrack(track);
+        }
+    }
+
+    private static void NormalizeTrack(Track track)
+    {
+        track.Composer = track.Composer.Trim();
+        track.Opus = NormalizeOptional(track.Opus);
+        track.Title = track.Title.Trim();
+        track.Conductor = NormalizeOptional(track.Conductor);
+        track.Orchestra = NormalizeOptional(track.Orchestra);
+        track.Artist = NormalizeOptional(track.Artist);
+        track.FiledUnder = NormalizeOptional(track.FiledUnder);
+        track.PerformedBy = NormalizeOptional(track.PerformedBy);
     }
 
     private static IQueryable<Disc> ApplyFilters(

@@ -1,0 +1,396 @@
+using System.Runtime.CompilerServices;
+using System.Windows.Controls;
+using FluentAssertions;
+using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
+using MusicLibrary.Presentation.Services;
+using MusicLibrary.Presentation.ViewModels;
+using static MusicLibrary.Presentation.ViewModels.LibraryGridLayout;
+
+namespace MusicLibrary.Tests;
+
+public sealed class Phase1CNavigationSettingsColumnTests
+{
+    [Fact]
+    public void Browser_restores_saved_view_or_defaults_to_music_index()
+    {
+        var savedSettings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - opus", "Baroque")
+            }
+        };
+        var invalidSettings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Missing", "index", null)
+            }
+        };
+
+        var savedBrowser = CreateBrowser(new FakeQueryService(), savedSettings);
+        var defaultBrowser = CreateBrowser(new FakeQueryService(), invalidSettings);
+
+        savedBrowser.SelectedView.Should().Match<LibraryViewOption>(view =>
+            view.CategoryName == "Music: Baroque"
+            && view.Name == "composer - opus"
+            && view.GenreFilter == "Baroque");
+        defaultBrowser.SelectedView.Should().Match<LibraryViewOption>(view =>
+            view.CategoryName == "Music"
+            && view.Name == "index"
+            && view.GenreFilter == null);
+    }
+
+    [Fact]
+    public void Navigation_selection_updates_selected_view_and_expands_parent_categories()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => canRunCommand);
+        var baroqueCategory = browser.NavigationItems.Single(item => item.Name == "Music: Baroque");
+
+        baroqueCategory.IsSelected = true;
+
+        browser.SelectedView.Should().Match<LibraryViewOption>(view =>
+            view.CategoryName == "Music: Baroque"
+            && view.Name == "index"
+            && view.GenreFilter == "Baroque");
+        baroqueCategory.IsExpanded.Should().BeTrue();
+        baroqueCategory.Children.Single(child => child.Name == "index").IsSelected.Should().BeTrue();
+
+        var composerOpus = baroqueCategory.Children.Single(child => child.Name == "composer - opus");
+        composerOpus.IsSelected = true;
+
+        browser.SelectedView.Should().BeSameAs(composerOpus.ViewOption);
+        baroqueCategory.IsExpanded.Should().BeTrue();
+        composerOpus.IsSelected.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Column_layout_returns_expected_visible_columns_per_view()
+    {
+        var layout = new LibraryColumnLayoutViewModel(
+            FindView("Music", "index", null),
+            new FakeUserSettingsStore(),
+            _ => { });
+
+        layout.GetVisibleColumnNames().Should().Equal(
+            TitleColumnName,
+            OpusColumnName,
+            ConductorColumnName,
+            OrchestraColumnName,
+            ArtistColumnName,
+            GenreColumnName);
+        layout.TitleColumnHeader.Should().Be("track title");
+
+        layout.SelectView(FindView("Music: Modern", "index", "Modern"));
+
+        layout.GetVisibleColumnNames().Should().Equal(
+            DiscIndexColumnName,
+            ArtistColumnName,
+            TitleColumnName);
+        layout.TitleColumnHeader.Should().Be("title");
+
+        layout.SelectView(FindView("Music: Baroque", "composer - opus", "Baroque"));
+
+        layout.GetVisibleColumnNames().Should().Equal(
+            OpusColumnName,
+            TitleColumnName,
+            ConductorColumnName,
+            OrchestraColumnName,
+            ArtistColumnName);
+    }
+
+    [Fact]
+    public void Column_widths_are_saved_per_view_and_small_widths_ignored()
+    {
+        var modernView = FindView("Music: Modern", "index", "Modern");
+        var modernViewKey = "Music: Modern\\index";
+        var settings = new FakeUserSettingsStore();
+        settings.ColumnWidthsToLoad[modernViewKey] = new Dictionary<string, DataGridLength>
+        {
+            [TitleColumnName] = new DataGridLength(20),
+            [ArtistColumnName] = new DataGridLength(222)
+        };
+        var layout = new LibraryColumnLayoutViewModel(modernView, settings, _ => { });
+
+        layout.GetWidth(TitleColumnName).Value.Should().Be(300);
+        layout.GetWidth(ArtistColumnName).Value.Should().Be(222);
+
+        layout.SaveColumnWidth(TitleColumnName, 333);
+        layout.SaveColumnWidth(ArtistColumnName, MinimumStoredColumnWidth - 1);
+        layout.SaveColumnWidth(OpusColumnName, 444);
+        layout.SaveColumnWidth("NotAColumn", 555);
+
+        settings.SavedColumnWidths.Should().ContainKey(modernViewKey);
+        settings.SavedColumnWidths[modernViewKey][TitleColumnName].Value.Should().Be(333);
+        settings.SavedColumnWidths[modernViewKey][ArtistColumnName].Value.Should().Be(222);
+        settings.SavedColumnWidths[modernViewKey].Should().NotContainKey(OpusColumnName);
+    }
+
+    [Fact]
+    public async Task Browser_restores_selected_row_context_per_view_by_identity()
+    {
+        var firstMusicRow = Row(1, 101, "First Music Row");
+        var secondMusicRow = Row(2, 102, "Second Music Row");
+        var baroqueRow = Row(10, 201, "Baroque Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { firstMusicRow, secondMusicRow })
+            .WithRows("composer", "Baroque", new[] { baroqueRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == secondMusicRow.DiscId);
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == baroqueRow.DiscId);
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.LoadRowsAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(secondMusicRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(secondMusicRow.TrackId);
+        browser.LibraryRows.Any(row => ReferenceEquals(row, browser.SelectedRow)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Browser_falls_back_to_first_row_when_remembered_row_no_longer_exists()
+    {
+        var rememberedRow = Row(1, 101, "Remembered Row");
+        var fallbackRow = Row(2, 102, "Fallback Row");
+        var otherViewRow = Row(10, 201, "Other View Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { rememberedRow, fallbackRow })
+            .WithRows("composer", "Baroque", new[] { otherViewRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == rememberedRow.DiscId);
+        queryService.WithRows("index", null, new[] { fallbackRow });
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.ReloadRowsAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(fallbackRow.DiscId);
+    }
+
+    [Fact]
+    public async Task Browser_selects_no_row_when_returned_view_has_no_rows()
+    {
+        var rememberedRow = Row(1, 101, "Remembered Row");
+        var otherViewRow = Row(10, 201, "Other View Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { rememberedRow })
+            .WithRows("composer", "Baroque", new[] { otherViewRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        queryService.WithRows("index", null, Array.Empty<LibraryViewRow>());
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.ReloadRowsAsync();
+
+        browser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Remembered_selected_row_is_not_persisted_across_browser_instances()
+    {
+        var row = Row(1, 101, "Session Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { row });
+        var settings = new FakeUserSettingsStore();
+        var firstBrowser = CreateBrowser(queryService, settings);
+
+        await firstBrowser.LoadRowsAsync();
+        firstBrowser.SelectedRow = firstBrowser.LibraryRows.Single();
+
+        var secondBrowser = CreateBrowser(queryService, settings);
+        await secondBrowser.LoadRowsAsync();
+
+        secondBrowser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Browser_raises_restored_row_event_when_returning_to_remembered_context()
+    {
+        var musicRow = Row(1, 101, "Music Row");
+        var baroqueRow = Row(10, 201, "Baroque Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { musicRow })
+            .WithRows("composer", "Baroque", new[] { baroqueRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+        var restoredRows = new List<LibraryViewRow>();
+        browser.SelectedRowRestored += (_, row) => restoredRows.Add(row);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.LoadRowsAsync();
+
+        restoredRows.Should().Contain(row => row.DiscId == musicRow.DiscId);
+    }
+
+    private static LibraryBrowserViewModel CreateBrowser(
+        IMusicLibraryQueryService queryService,
+        FakeUserSettingsStore? settingsStore = null,
+        Func<bool>? canRunCommand = null)
+    {
+        return new LibraryBrowserViewModel(
+            queryService,
+            settingsStore ?? new FakeUserSettingsStore(),
+            async action => await action(),
+            canRunCommand ?? (() => true),
+            _ => { },
+            _ => { });
+    }
+
+    private static LibraryViewOption FindView(string categoryName, string name, string? genreFilter)
+    {
+        return LibraryViewCatalog.BuildViewOptions().Single(view =>
+            view.CategoryName == categoryName
+            && view.Name == name
+            && view.GenreFilter == genreFilter);
+    }
+
+    private static LibraryViewRow Row(int discId, int discIndex, string title)
+    {
+        return new LibraryViewRow(
+            discId,
+            discId * 10,
+            discIndex,
+            title,
+            "Category",
+            null,
+            title,
+            null,
+            null,
+            null,
+            null,
+            "baroque");
+    }
+
+    private sealed class FakeQueryService : IMusicLibraryQueryService
+    {
+        private readonly Dictionary<(string ViewName, string? GenreFilter), IReadOnlyCollection<LibraryViewRow>> rowsByView = new();
+
+        public FakeQueryService WithRows(string viewName, string? genreFilter, IEnumerable<LibraryViewRow> rows)
+        {
+            rowsByView[(viewName, genreFilter)] = rows.ToArray();
+            return this;
+        }
+
+        public Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<DiscSummary>>(Array.Empty<DiscSummary>());
+        }
+
+        public Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(GetRows(viewName, genreFilter));
+        }
+
+        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            int discCount,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Array.Empty<LibraryViewRow>());
+        }
+
+        public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            foreach (var row in GetRows(viewName, genreFilter))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return row;
+            }
+
+            await Task.CompletedTask;
+        }
+
+        public Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public void InvalidateCatalog()
+        {
+        }
+
+        private IReadOnlyCollection<LibraryViewRow> GetRows(string viewName, string? genreFilter)
+        {
+            return rowsByView.TryGetValue((viewName, genreFilter), out var rows)
+                ? rows.Select(row => row with { }).ToArray()
+                : Array.Empty<LibraryViewRow>();
+        }
+    }
+
+    private sealed class FakeUserSettingsStore : IUserSettingsStore
+    {
+        public Dictionary<string, Dictionary<string, DataGridLength>> ColumnWidthsToLoad { get; } = new();
+
+        public Dictionary<string, Dictionary<string, DataGridLength>> SavedColumnWidths { get; private set; } = new();
+
+        public StoredUiState? UiState { get; set; }
+
+        public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
+        {
+            return CloneColumnWidths(ColumnWidthsToLoad);
+        }
+
+        public void SaveColumnWidths(Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
+        {
+            SavedColumnWidths = CloneColumnWidths(columnWidths);
+        }
+
+        public StoredUiState? LoadUiState()
+        {
+            return UiState;
+        }
+
+        public void SaveUiState(StoredUiState state)
+        {
+            UiState = state;
+        }
+
+        private static Dictionary<string, Dictionary<string, DataGridLength>> CloneColumnWidths(
+            Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
+        {
+            return columnWidths.ToDictionary(
+                viewWidths => viewWidths.Key,
+                viewWidths => viewWidths.Value.ToDictionary(
+                    columnWidth => columnWidth.Key,
+                    columnWidth => columnWidth.Value));
+        }
+    }
+}

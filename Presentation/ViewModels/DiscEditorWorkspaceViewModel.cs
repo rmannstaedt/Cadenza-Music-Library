@@ -11,9 +11,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly Func<Func<Task>, Task> runBusyAsync;
     private readonly Func<bool> canRunCommand;
     private readonly Func<Task> reloadRowsAsync;
+    private readonly Func<int, int, Task> reloadRowsAndSelectAsync;
     private readonly Action<string> setStatusMessage;
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
+    private TrackEditViewModel? selectedTrack;
+    private DiscEditorModel? baselineDisc;
+    private TrackEditorModel? baselineTrack;
+    private EditorMode editorMode = EditorMode.NewDisc;
     private bool isEditorOpen;
 
     public DiscEditorWorkspaceViewModel(
@@ -21,12 +26,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         Func<Func<Task>, Task> runBusyAsync,
         Func<bool> canRunCommand,
         Func<Task> reloadRowsAsync,
+        Func<int, int, Task> reloadRowsAndSelectAsync,
         Action<string> setStatusMessage)
     {
         this.editingService = editingService;
         this.runBusyAsync = runBusyAsync;
         this.canRunCommand = canRunCommand;
         this.reloadRowsAsync = reloadRowsAsync;
+        this.reloadRowsAndSelectAsync = reloadRowsAndSelectAsync;
         this.setStatusMessage = setStatusMessage;
 
         DiscQualities = new[] { string.Empty }
@@ -36,8 +43,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             .Concat(Enum.GetNames<TrackGenre>().Where(name => name != nameof(TrackGenre.Unknown)))
             .ToArray();
 
-        EditSelectionCommand = new AsyncRelayCommand(OpenEditorAsync, () => canRunCommand() && selectedRow is not null);
-        SaveCommand = new AsyncRelayCommand(SaveAsync, () => canRunCommand() && IsEditorOpen && SelectedDisc is not null);
+        StartNewDiscCommand = new AsyncRelayCommand(OpenNewDiscAsync, canRunCommand);
+        StartNewTrackCommand = new AsyncRelayCommand(OpenNewTrackAsync, () => canRunCommand() && selectedRow is not null);
+        EditSelectionCommand = new AsyncRelayCommand(OpenEditTrackAsync, () => canRunCommand() && selectedRow?.TrackId is not null);
+        SaveCommand = new AsyncRelayCommand(SaveAndKeepOpenAsync, CanSave);
+        NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
+        NewDiscCommand = new AsyncRelayCommand(SaveAndStartNewDiscAsync, CanSave);
         CancelCommand = new AsyncRelayCommand(CancelEditingAsync, () => canRunCommand() && IsEditorOpen);
     }
 
@@ -45,9 +56,17 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyCollection<string> TrackGenres { get; }
 
+    public AsyncRelayCommand StartNewDiscCommand { get; }
+
+    public AsyncRelayCommand StartNewTrackCommand { get; }
+
     public AsyncRelayCommand EditSelectionCommand { get; }
 
     public AsyncRelayCommand SaveCommand { get; }
+
+    public AsyncRelayCommand NewMusicCommand { get; }
+
+    public AsyncRelayCommand NewDiscCommand { get; }
 
     public AsyncRelayCommand CancelCommand { get; }
 
@@ -58,12 +77,38 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         {
             if (SetProperty(ref selectedDisc, value))
             {
-                SaveCommand.RaiseCanExecuteChanged();
-                CancelCommand.RaiseCanExecuteChanged();
-                EditSelectionCommand.RaiseCanExecuteChanged();
+                RefreshCommands();
             }
         }
     }
+
+    public TrackEditViewModel? SelectedTrack
+    {
+        get => selectedTrack;
+        private set
+        {
+            if (SetProperty(ref selectedTrack, value))
+            {
+                RefreshCommands();
+            }
+        }
+    }
+
+    public string ModeTitle => editorMode switch
+    {
+        EditorMode.NewDisc => "New CD",
+        EditorMode.NewTrack => "New Music",
+        EditorMode.EditTrack => "Edit Music",
+        _ => "Music"
+    };
+
+    public bool IsDiscEditable => editorMode == EditorMode.NewDisc;
+
+    public bool IsDiscIndexVisible => editorMode != EditorMode.NewDisc;
+
+    public bool ShouldFocusDiscTitle => editorMode == EditorMode.NewDisc;
+
+    public bool ShouldFocusTrackTitle => editorMode != EditorMode.NewDisc;
 
     public bool IsEditorOpen
     {
@@ -72,95 +117,307 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         {
             if (SetProperty(ref isEditorOpen, value))
             {
-                SaveCommand.RaiseCanExecuteChanged();
-                CancelCommand.RaiseCanExecuteChanged();
+                RefreshCommands();
             }
         }
     }
 
+    public bool HasUnsavedChanges => IsEditorOpen
+        && SelectedDisc is not null
+        && SelectedTrack is not null
+        && (!DiscEquals(SelectedDisc.ToModel(), baselineDisc)
+            || !TrackEquals(SelectedTrack.ToModel(), baselineTrack));
+
     public void SelectRow(LibraryViewRow? row)
     {
         selectedRow = row;
+        StartNewTrackCommand.RaiseCanExecuteChanged();
         EditSelectionCommand.RaiseCanExecuteChanged();
-
-        if (IsEditorOpen)
-        {
-            _ = LoadSelectedDiscAsync();
-        }
     }
 
     public void CloseEditor()
     {
         IsEditorOpen = false;
         SelectedDisc = null;
+        SelectedTrack = null;
+        baselineDisc = null;
+        baselineTrack = null;
     }
 
     public void RefreshCommands()
     {
+        StartNewDiscCommand.RaiseCanExecuteChanged();
+        StartNewTrackCommand.RaiseCanExecuteChanged();
         EditSelectionCommand.RaiseCanExecuteChanged();
         SaveCommand.RaiseCanExecuteChanged();
+        NewMusicCommand.RaiseCanExecuteChanged();
+        NewDiscCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
     }
 
-    private async Task LoadSelectedDiscAsync()
+    public Task OpenEditTrackForCurrentSelectionAsync()
     {
-        var row = selectedRow;
-
-        if (row is null)
-        {
-            SelectedDisc = null;
-            return;
-        }
-
-        var discId = row.DiscId;
-        var displayTitle = row.DiscTitle;
-
-        await runBusyAsync(async () =>
-        {
-            var disc = await editingService.GetDiscForEditingAsync(discId);
-
-            if (!IsEditorOpen || selectedRow?.DiscId != discId)
-            {
-                return;
-            }
-
-            SelectedDisc = disc is null ? null : new DiscEditViewModel(disc);
-            setStatusMessage(SelectedDisc is null ? "Disc not found" : $"Editing {displayTitle}");
-        });
+        return OpenEditTrackAsync();
     }
 
-    private async Task OpenEditorAsync()
+    public async Task<bool> SaveCurrentForSelectionChangeAsync()
+    {
+        return await SaveCurrentAsync() is not null;
+    }
+
+    private bool CanSave()
+    {
+        return canRunCommand() && IsEditorOpen && SelectedDisc is not null && SelectedTrack is not null;
+    }
+
+    private async Task OpenNewDiscAsync()
+    {
+        var template = selectedRow is null
+            ? null
+            : await LoadDiscTemplateAsync(selectedRow.DiscId);
+        var templateTrack = FindTemplateTrack(template, selectedRow?.TrackId);
+
+        SetEditorState(
+            EditorMode.NewDisc,
+            CreateNewDisc(template, templateTrack),
+            CreateNewTrack(templateTrack, discId: 0, clearOpus: false));
+    }
+
+    private async Task OpenNewTrackAsync()
     {
         if (selectedRow is null)
         {
             return;
         }
 
-        IsEditorOpen = true;
-        await LoadSelectedDiscAsync();
+        await OpenNewTrackForDiscAsync(selectedRow.DiscId, selectedRow.TrackId, clearOpus: false);
     }
 
-    private async Task CancelEditingAsync()
+    private async Task OpenEditTrackAsync()
     {
-        await LoadSelectedDiscAsync();
-        CloseEditor();
-        setStatusMessage(selectedRow is null
-            ? "Editing cancelled"
-            : $"Editing cancelled for {selectedRow.DiscTitle}");
-    }
-
-    private async Task SaveAsync()
-    {
-        if (SelectedDisc is null)
+        if (selectedRow?.TrackId is null)
         {
             return;
         }
 
+        var disc = await LoadDiscTemplateAsync(selectedRow.DiscId);
+        var track = FindTemplateTrack(disc, selectedRow.TrackId);
+
+        if (disc is null || track is null)
+        {
+            return;
+        }
+
+        SetEditorState(EditorMode.EditTrack, disc, new TrackEditViewModel(track.ToModel()));
+    }
+
+    private async Task OpenNewTrackForDiscAsync(int discId, int? trackId, bool clearOpus)
+    {
+        var disc = await LoadDiscTemplateAsync(discId);
+        var templateTrack = FindTemplateTrack(disc, trackId);
+
+        if (disc is null)
+        {
+            return;
+        }
+
+        SetEditorState(
+            EditorMode.NewTrack,
+            disc,
+            CreateNewTrack(templateTrack, disc.Id, clearOpus));
+    }
+
+    private async Task<DiscEditViewModel?> LoadDiscTemplateAsync(int discId)
+    {
+        DiscEditViewModel? result = null;
+
         await runBusyAsync(async () =>
         {
-            await editingService.SaveDiscAsync(SelectedDisc.ToModel());
-            setStatusMessage($"Saved {SelectedDisc.Title}");
-            await reloadRowsAsync();
+            var disc = await editingService.GetDiscForEditingAsync(discId);
+            result = disc is null ? null : new DiscEditViewModel(disc);
         });
+
+        return result;
+    }
+
+    private static TrackEditViewModel? FindTemplateTrack(DiscEditViewModel? disc, int? trackId)
+    {
+        if (disc is null)
+        {
+            return null;
+        }
+
+        return trackId is null
+            ? disc.Tracks.FirstOrDefault()
+            : disc.Tracks.FirstOrDefault(track => track.Id == trackId) ?? disc.Tracks.FirstOrDefault();
+    }
+
+    private void SetEditorState(EditorMode mode, DiscEditViewModel disc, TrackEditViewModel track)
+    {
+        editorMode = mode;
+        OnPropertyChanged(nameof(ModeTitle));
+        OnPropertyChanged(nameof(IsDiscEditable));
+        OnPropertyChanged(nameof(IsDiscIndexVisible));
+        OnPropertyChanged(nameof(ShouldFocusDiscTitle));
+        OnPropertyChanged(nameof(ShouldFocusTrackTitle));
+        SelectedDisc = disc;
+        SelectedTrack = track;
+        baselineDisc = disc.ToModel();
+        baselineTrack = track.ToModel();
+        IsEditorOpen = true;
+        setStatusMessage($"{ModeTitle}: {disc.Title}");
+    }
+
+    private static DiscEditViewModel CreateNewDisc(DiscEditViewModel? template, TrackEditViewModel? templateTrack)
+    {
+        var model = new DiscEditorModel
+        {
+            Title = template?.Title ?? string.Empty,
+            Label = template?.Label ?? string.Empty,
+            Quality = template?.Quality ?? string.Empty,
+            NotesMarkdown = template?.NotesMarkdown ?? string.Empty
+        };
+        model.Tracks.Add(CreateNewTrack(templateTrack, discId: 0, clearOpus: false).ToModel());
+        return new DiscEditViewModel(model);
+    }
+
+    private static TrackEditViewModel CreateNewTrack(TrackEditViewModel? template, int discId, bool clearOpus)
+    {
+        return new TrackEditViewModel(new TrackEditorModel
+        {
+            DiscId = discId,
+            Genre = template?.Genre ?? string.Empty,
+            Composer = template?.Composer ?? string.Empty,
+            Opus = clearOpus ? null : template?.Opus,
+            Title = template?.Title ?? string.Empty,
+            Conductor = template?.Conductor,
+            Orchestra = template?.Orchestra,
+            Artist = template?.Artist,
+            FiledUnder = template?.FiledUnder,
+            PerformedBy = template?.PerformedBy,
+            NotesMarkdown = template?.NotesMarkdown ?? string.Empty
+        });
+    }
+
+    private async Task SaveAndKeepOpenAsync()
+    {
+        var identity = await SaveCurrentAsync();
+
+        if (identity is null)
+        {
+            return;
+        }
+
+        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+    }
+
+    private async Task SaveAndStartNextTrackAsync()
+    {
+        var identity = await SaveCurrentAsync();
+
+        if (identity is null)
+        {
+            return;
+        }
+
+        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        await OpenNewTrackForDiscAsync(identity.DiscId, identity.TrackId, clearOpus: true);
+    }
+
+    private async Task SaveAndStartNewDiscAsync()
+    {
+        var identity = await SaveCurrentAsync();
+
+        if (identity is null)
+        {
+            return;
+        }
+
+        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        await OpenNewDiscAsync();
+    }
+
+    private async Task<SavedTrackIdentity?> SaveCurrentAsync()
+    {
+        if (SelectedDisc is null || SelectedTrack is null)
+        {
+            return null;
+        }
+
+        SavedTrackIdentity? identity = null;
+
+        await runBusyAsync(async () =>
+        {
+            identity = editorMode switch
+            {
+                EditorMode.NewDisc => await editingService.CreateDiscWithTrackAsync(CreateDiscWithSelectedTrack()),
+                EditorMode.NewTrack => await editingService.AddTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
+                EditorMode.EditTrack => await editingService.UpdateTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
+                _ => null
+            };
+
+            if (identity is not null)
+            {
+                setStatusMessage($"Saved {SelectedTrack.Title}");
+                baselineDisc = SelectedDisc.ToModel();
+                baselineTrack = SelectedTrack.ToModel();
+            }
+        });
+
+        return identity;
+    }
+
+    private DiscEditorModel CreateDiscWithSelectedTrack()
+    {
+        var disc = SelectedDisc!.ToModel();
+        disc.Tracks.Clear();
+        disc.Tracks.Add(SelectedTrack!.ToModel());
+        return disc;
+    }
+
+    private async Task CancelEditingAsync()
+    {
+        await reloadRowsAsync();
+        CloseEditor();
+        setStatusMessage("Editing cancelled");
+    }
+
+    private static bool DiscEquals(DiscEditorModel? left, DiscEditorModel? right)
+    {
+        return left is null && right is null
+            || left is not null
+            && right is not null
+            && left.Id == right.Id
+            && left.DiscIndex == right.DiscIndex
+            && left.Title == right.Title
+            && left.Label == right.Label
+            && left.Quality == right.Quality
+            && left.NotesMarkdown == right.NotesMarkdown;
+    }
+
+    private static bool TrackEquals(TrackEditorModel? left, TrackEditorModel? right)
+    {
+        return left is null && right is null
+            || left is not null
+            && right is not null
+            && left.Id == right.Id
+            && left.DiscId == right.DiscId
+            && left.Genre == right.Genre
+            && left.Composer == right.Composer
+            && left.Opus == right.Opus
+            && left.Title == right.Title
+            && left.Conductor == right.Conductor
+            && left.Orchestra == right.Orchestra
+            && left.Artist == right.Artist
+            && left.FiledUnder == right.FiledUnder
+            && left.PerformedBy == right.PerformedBy
+            && left.NotesMarkdown == right.NotesMarkdown;
+    }
+
+    private enum EditorMode
+    {
+        NewDisc,
+        NewTrack,
+        EditTrack
     }
 }
