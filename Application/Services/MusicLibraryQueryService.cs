@@ -82,19 +82,23 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         CancellationToken cancellationToken)
     {
+        var searchTerms = SearchTerms.Parse(searchText);
         var catalogTask = GetExistingCatalogLoadTask();
+        IReadOnlyCollection<Disc> discs;
 
         if (catalogTask is not null)
         {
-            return ApplyFilters(await catalogTask.WaitAsync(cancellationToken), searchText, genreFilter);
+            discs = await catalogTask.WaitAsync(cancellationToken);
+            return ApplyFilters(discs, searchTerms, genreFilter);
         }
 
-        if (string.IsNullOrWhiteSpace(searchText) && string.IsNullOrWhiteSpace(genreFilter))
+        if (searchTerms.Count == 0 && string.IsNullOrWhiteSpace(genreFilter))
         {
             return await GetCatalogLoadTask().WaitAsync(cancellationToken);
         }
 
-        return await discRepository.GetDiscsWithTracksAsync(searchText, genreFilter, cancellationToken);
+        discs = await discRepository.GetDiscsWithTracksAsync(null, genreFilter, cancellationToken);
+        return ApplyFilters(discs, searchTerms, genreFilter);
     }
 
     private Task<IReadOnlyCollection<Disc>>? GetExistingCatalogLoadTask()
@@ -116,34 +120,77 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
 
     private static IReadOnlyCollection<Disc> ApplyFilters(
         IReadOnlyCollection<Disc> discs,
-        string? searchText,
+        IReadOnlyCollection<string> searchTerms,
         string? genreFilter)
     {
         var query = discs.AsEnumerable();
-        var trimmedSearchText = searchText?.Trim();
 
         if (Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
 
-        if (!string.IsNullOrWhiteSpace(trimmedSearchText))
+        if (searchTerms.Count > 0)
         {
-            query = query.Where(disc =>
-                disc.DiscIndex.ToString().Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase)
-                || disc.Title.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase)
-                || disc.Label.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase)
-                || disc.Tracks.Any(track =>
-                    track.Title.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase)
-                    || track.Composer.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase)
-                    || (track.Artist?.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                    || (track.FiledUnder?.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                    || (track.PerformedBy?.Contains(trimmedSearchText, StringComparison.CurrentCultureIgnoreCase) ?? false)));
+            query = query
+                .Select(disc => FilterDiscTracks(disc, searchTerms))
+                .Where(disc => disc.Tracks.Count > 0);
         }
 
         return query
             .OrderBy(disc => disc.DiscIndex)
             .ThenBy(disc => disc.Id)
             .ToArray();
+    }
+
+    private static Disc FilterDiscTracks(Disc disc, IReadOnlyCollection<string> searchTerms)
+    {
+        var filteredDisc = new Disc
+        {
+            Id = disc.Id,
+            DiscIndex = disc.DiscIndex,
+            Title = disc.Title,
+            Label = disc.Label,
+            Quality = disc.Quality,
+            NotesMarkdown = disc.NotesMarkdown
+        };
+
+        foreach (var track in disc.Tracks.Where(track => MatchesSearch(disc, track, searchTerms)))
+        {
+            filteredDisc.Tracks.Add(new Track
+            {
+                Id = track.Id,
+                DiscId = track.DiscId,
+                Genre = track.Genre,
+                Composer = track.Composer,
+                Opus = track.Opus,
+                Title = track.Title,
+                Conductor = track.Conductor,
+                Orchestra = track.Orchestra,
+                Artist = track.Artist,
+                FiledUnder = track.FiledUnder,
+                PerformedBy = track.PerformedBy,
+                NotesMarkdown = track.NotesMarkdown
+            });
+        }
+
+        return filteredDisc;
+    }
+
+    private static bool MatchesSearch(Disc disc, Track track, IReadOnlyCollection<string> searchTerms)
+    {
+        return SearchTerms.MatchesAllTerms(
+            new[]
+            {
+                disc.DiscIndex.ToString(),
+                disc.Title,
+                disc.Label,
+                track.Title,
+                track.Composer,
+                track.Artist,
+                track.FiledUnder,
+                track.PerformedBy
+            },
+            searchTerms);
     }
 }

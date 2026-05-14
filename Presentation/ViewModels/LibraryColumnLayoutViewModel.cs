@@ -113,7 +113,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public void SaveColumnWidth(string columnName, double width)
     {
-        if (!DefaultColumnOrder.Contains(columnName))
+        if (!DefaultColumnOrder.Contains(columnName) || !IsColumnVisible(columnName))
         {
             return;
         }

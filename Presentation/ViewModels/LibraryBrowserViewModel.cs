@@ -23,13 +23,18 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private readonly SynchronizationContext? uiSynchronizationContext;
     private readonly object rowsCacheLock = new();
     private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
+    private readonly Dictionary<LibraryViewSelectionKey, LibraryViewRow> selectedRowsByView = new();
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
     private LibraryViewRow? selectedRow;
+    private LibraryViewRow? rowToRestoreAfterViewLoad;
     private LibraryNavigationItem? selectedNavigationItem;
     private ObservableCollection<LibraryViewRow> libraryRows;
     private ICollectionView libraryRowsView;
     private bool isLoadRowsRequested;
+    private bool isLoadingRows;
+    private bool shouldRestoreSelectionAfterViewLoad;
+    private bool shouldFallbackToFirstRowAfterViewLoad;
 
     public LibraryBrowserViewModel(
         IMusicLibraryQueryService queryService,
@@ -91,8 +96,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         get => selectedView;
         set
         {
+            var previousView = selectedView;
+
             if (SetProperty(ref selectedView, value))
             {
+                RememberSelectedRow(previousView);
+                PrepareSelectedRowRestoreForView(selectedView);
+                ClearSelectedRow();
                 SelectNavigationItemForView(selectedView);
                 SaveCurrentView();
                 SelectedViewChanged?.Invoke(this, selectedView);
@@ -112,8 +122,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         get => selectedRow;
         set
         {
+            if (value is null && isLoadingRows && selectedRow is not null)
+            {
+                return;
+            }
+
             if (SetProperty(ref selectedRow, value))
             {
+                RememberSelectedRow(SelectedView);
                 SelectedRowChanged?.Invoke(this, selectedRow);
             }
         }
@@ -129,32 +145,40 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     {
         await runBusyAsync(async () =>
         {
-            isLoadRowsRequested = false;
-            var view = SelectedView;
-            var search = SearchText;
-            var cacheKey = LibraryRowsCacheKey.From(view, search);
+            isLoadingRows = true;
 
-            if (TryGetCachedRows(cacheKey, out var cachedRows))
+            try
             {
-                ReplaceRows(cachedRows, view);
-                setStatusMessage($"{cachedRows.Count} rows loaded");
-                return;
+                isLoadRowsRequested = false;
+                var view = SelectedView;
+                var search = SearchText;
+                var cacheKey = LibraryRowsCacheKey.From(view, search);
+
+                if (TryGetCachedRows(cacheKey, out var cachedRows))
+                {
+                    ReplaceRows(cachedRows, view);
+                    setStatusMessage($"{cachedRows.Count} rows loaded");
+                    return;
+                }
+
+                ClearRowsForPendingLoad(view);
+
+                var hasPreviewRows = await TryLoadPreviewRowsAsync(view, search);
+
+                var rows = queryService.StreamRowsAsync(
+                    search,
+                    view.Mode,
+                    view.Name,
+                    view.GenreFilter);
+
+                if (!await AddRowsInBatchesAsync(rows, view, search, hasPreviewRows))
+                {
+                    return;
+                }
             }
-
-            ClearRowsForPendingLoad(view);
-
-            SelectedRow = null;
-            var hasPreviewRows = await TryLoadPreviewRowsAsync(view, search);
-
-            var rows = queryService.StreamRowsAsync(
-                search,
-                view.Mode,
-                view.Name,
-                view.GenreFilter);
-
-            if (!await AddRowsInBatchesAsync(rows, view, search, hasPreviewRows))
+            finally
             {
-                return;
+                isLoadingRows = false;
             }
         });
 
@@ -190,7 +214,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ClearRowsForPendingLoad(LibraryViewOption view)
     {
-        SelectedRow = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>();
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
@@ -303,6 +326,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
         setStatusMessage($"{rowCount} rows loaded");
         CacheRows(LibraryRowsCacheKey.From(view, search), loadedRows);
+        RestoreSelectedRowAfterRowsLoaded();
 
         return true;
     }
@@ -338,10 +362,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
     {
-        SelectedRow = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
+        RestoreSelectedRowAfterRowsLoaded();
     }
 
     private void AddRowBatch(IEnumerable<LibraryViewRow> rows)
@@ -350,6 +374,105 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         {
             LibraryRows.Add(row);
         }
+    }
+
+    private void RememberSelectedRow(LibraryViewOption view)
+    {
+        if (selectedRow is null)
+        {
+            return;
+        }
+
+        selectedRowsByView[LibraryViewSelectionKey.From(view)] = selectedRow;
+    }
+
+    private void PrepareSelectedRowRestoreForView(LibraryViewOption view)
+    {
+        shouldRestoreSelectionAfterViewLoad = true;
+        shouldFallbackToFirstRowAfterViewLoad = selectedRowsByView.TryGetValue(
+            LibraryViewSelectionKey.From(view),
+            out rowToRestoreAfterViewLoad);
+    }
+
+    private void ClearSelectedRow()
+    {
+        if (selectedRow is null)
+        {
+            return;
+        }
+
+        selectedRow = null;
+        OnPropertyChanged(nameof(SelectedRow));
+        SelectedRowChanged?.Invoke(this, null);
+    }
+
+    private void RestoreSelectedRowAfterRowsLoaded()
+    {
+        if (!shouldRestoreSelectionAfterViewLoad)
+        {
+            RestoreSelectedRowIfVisible();
+            return;
+        }
+
+        shouldRestoreSelectionAfterViewLoad = false;
+        var rowToRestore = rowToRestoreAfterViewLoad;
+        rowToRestoreAfterViewLoad = null;
+
+        if (rowToRestore is not null && TrySelectVisibleRow(rowToRestore, notifySelectionChanged: true))
+        {
+            return;
+        }
+
+        if (shouldFallbackToFirstRowAfterViewLoad && LibraryRows.FirstOrDefault() is { } firstRow)
+        {
+            SelectedRow = firstRow;
+        }
+    }
+
+    private void RestoreSelectedRowIfVisible()
+    {
+        var rowToRestore = selectedRow;
+
+        if (rowToRestore is null)
+        {
+            return;
+        }
+
+        TrySelectVisibleRow(rowToRestore, notifySelectionChanged: false);
+    }
+
+    private bool TrySelectVisibleRow(LibraryViewRow rowToRestore, bool notifySelectionChanged)
+    {
+        var visibleRow = LibraryRows.FirstOrDefault(row => HasSameRowIdentity(row, rowToRestore));
+
+        if (visibleRow is null)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(selectedRow, visibleRow))
+        {
+            OnPropertyChanged(nameof(SelectedRow));
+            return true;
+        }
+
+        if (notifySelectionChanged)
+        {
+            SelectedRow = visibleRow;
+        }
+        else
+        {
+            selectedRow = visibleRow;
+            OnPropertyChanged(nameof(SelectedRow));
+        }
+
+        return true;
+    }
+
+    private static bool HasSameRowIdentity(LibraryViewRow left, LibraryViewRow right)
+    {
+        return left.DiscId == right.DiscId
+            && left.TrackId == right.TrackId;
     }
 
     private void StartCatalogPreload()
@@ -521,6 +644,20 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 view.Name,
                 view.GenreFilter,
                 searchText?.Trim() ?? string.Empty);
+        }
+    }
+
+    private sealed record LibraryViewSelectionKey(
+        string CategoryName,
+        string ViewName,
+        string? GenreFilter)
+    {
+        public static LibraryViewSelectionKey From(LibraryViewOption view)
+        {
+            return new LibraryViewSelectionKey(
+                view.CategoryName,
+                view.Name,
+                view.GenreFilter);
         }
     }
 }

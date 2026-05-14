@@ -1,0 +1,468 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows.Controls;
+using System.Windows.Data;
+using FluentAssertions;
+using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
+using MusicLibrary.Domain.Entities;
+using MusicLibrary.Domain.Enums;
+using MusicLibrary.Presentation.Services;
+using MusicLibrary.Presentation.ViewModels;
+
+namespace MusicLibrary.Tests;
+
+public sealed class Phase1BProjectionSearchTests
+{
+    [Fact]
+    public async Task Projection_includes_only_rows_matching_view_and_filters()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateCatalog()));
+
+        var baroqueRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "Baroque",
+            TestContext.Current.CancellationToken);
+        var modernRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "Modern",
+            TestContext.Current.CancellationToken);
+
+        baroqueRows.Should().ContainSingle()
+            .Which.Should().Match<LibraryViewRow>(row =>
+                row.DiscIndex == 100
+                && row.Title == "Brandenburg Concerto"
+                && row.Genre == "baroque");
+        modernRows.Should().ContainSingle()
+            .Which.Should().Match<LibraryViewRow>(row =>
+                row.DiscIndex == 200
+                && row.Title == "Blue Album"
+                && row.Artist == "The Example Band"
+                && row.Genre == "modern");
+    }
+
+    [Fact]
+    public async Task Browser_configures_grouping_and_sorting_for_selected_view()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Cello Suite", "Bach, Johann Sebastian", "BWV 1007"),
+                Row(2, 102, "Goldberg Variations", "Bach, Johann Sebastian", "BWV 988")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer - opus");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView.GroupDescriptions
+            .Cast<PropertyGroupDescription>()
+            .Select(group => group.PropertyName)
+            .Should().Equal(nameof(LibraryViewRow.Category));
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Opus), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+    }
+
+    [Fact]
+    public async Task Search_filters_current_view_by_case_insensitive_terms_across_searchable_fields()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateCatalog()));
+        await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        var rows = await service.SearchRowsAsync(
+            "bach concerto",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken);
+        var labelRows = await service.SearchRowsAsync(
+            "ARCHIV",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken);
+
+        rows.Should().ContainSingle()
+            .Which.Title.Should().Be("Brandenburg Concerto");
+        labelRows.Select(row => row.Title)
+            .Should().BeEquivalentTo("Brandenburg Concerto", "Piano Sonata");
+    }
+
+    [Fact]
+    public async Task Clearing_search_restores_unfiltered_current_view_without_changing_view()
+    {
+        var unfilteredRows = new[]
+        {
+            Row(1, 100, "Brandenburg Concerto", "Bach, Johann Sebastian"),
+            Row(2, 200, "Blue Album", "The Example Band")
+        };
+        var queryService = new FakeQueryService(unfilteredRows)
+            .WithSearchRows("bach", unfilteredRows.Take(1));
+        var browser = CreateBrowser(queryService);
+        var selectedView = browser.SelectedView;
+
+        await browser.LoadRowsAsync();
+        browser.SearchText = "bach";
+        await browser.LoadRowsAsync();
+        browser.SearchText = "";
+        await browser.LoadRowsAsync();
+
+        browser.SelectedView.Should().BeSameAs(selectedView);
+        browser.LibraryRows.Should().Equal(unfilteredRows);
+    }
+
+    [Fact]
+    public async Task Search_does_not_change_active_selection_or_editor_disc()
+    {
+        var selectedRow = Row(10, 100, "Brandenburg Concerto", "Bach, Johann Sebastian");
+        var remainingRow = Row(20, 200, "Blue Album", "The Example Band");
+        var queryService = new FakeQueryService(new[] { selectedRow, remainingRow })
+            .WithSearchRows("blue", new[] { remainingRow });
+        var editingService = new FakeEditingService(new DiscEditorModel
+        {
+            Id = selectedRow.DiscId,
+            DiscIndex = selectedRow.DiscIndex,
+            Title = selectedRow.DiscTitle
+        });
+        var viewModel = new MainWindowViewModel(queryService, editingService, new FakeUserSettingsStore());
+
+        await viewModel.Browser.LoadRowsAsync();
+        viewModel.Browser.SelectedRow = selectedRow;
+        viewModel.Editor.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => viewModel.Editor.SelectedDisc is not null);
+
+        viewModel.Browser.SearchText = "blue";
+        await viewModel.Browser.LoadRowsAsync();
+
+        viewModel.Browser.SelectedRow.Should().BeSameAs(selectedRow);
+        viewModel.Editor.IsEditorOpen.Should().BeTrue();
+        viewModel.Editor.SelectedDisc.Should().NotBeNull();
+        viewModel.Editor.SelectedDisc!.Id.Should().Be(selectedRow.DiscId);
+        viewModel.Editor.SelectedDisc.Title.Should().Be(selectedRow.DiscTitle);
+    }
+
+    [Fact]
+    public async Task Clearing_search_restores_selection_when_wpf_temporarily_clears_filtered_row()
+    {
+        var selectedRow = Row(10, 100, "Brandenburg Concerto", "Bach, Johann Sebastian");
+        var remainingRow = Row(20, 200, "Blue Album", "The Example Band");
+        var queryService = new FakeQueryService(new[] { selectedRow, remainingRow })
+            .WithSearchRows("blue", new[] { remainingRow });
+        LibraryBrowserViewModel? browser = null;
+        queryService.BeforeStreamRows = searchText =>
+        {
+            if (searchText == "blue")
+            {
+                browser!.SelectedRow = null;
+            }
+        };
+        browser = CreateBrowser(queryService);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = selectedRow;
+        browser.SearchText = "blue";
+        await browser.LoadRowsAsync();
+        browser.SearchText = "";
+        await browser.LoadRowsAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(selectedRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(selectedRow.TrackId);
+        browser.LibraryRows.Any(row => ReferenceEquals(row, browser.SelectedRow)).Should().BeTrue();
+    }
+
+    private static LibraryBrowserViewModel CreateBrowser(
+        IMusicLibraryQueryService queryService,
+        Func<bool>? canRunCommand = null)
+    {
+        return new LibraryBrowserViewModel(
+            queryService,
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            canRunCommand ?? (() => true),
+            _ => { },
+            _ => { });
+    }
+
+    private static LibraryViewRow Row(
+        int discId,
+        int discIndex,
+        string title,
+        string category,
+        string? opus = null)
+    {
+        return new LibraryViewRow(
+            discId,
+            discId * 10,
+            discIndex,
+            title,
+            category,
+            null,
+            title,
+            opus,
+            null,
+            null,
+            null,
+            "baroque");
+    }
+
+    private static IReadOnlyCollection<Disc> CreateCatalog()
+    {
+        var bach = new Disc
+        {
+            Id = 1,
+            DiscIndex = 100,
+            Title = "Bach Works",
+            Label = "Archiv"
+        };
+        bach.Tracks.Add(new Track
+        {
+            Id = 11,
+            DiscId = bach.Id,
+            Genre = TrackGenre.Baroque,
+            Composer = "Johann Sebastian Bach",
+            Title = "Brandenburg Concerto",
+            FiledUnder = "Bach"
+        });
+        bach.Tracks.Add(new Track
+        {
+            Id = 12,
+            DiscId = bach.Id,
+            Genre = TrackGenre.Classic,
+            Composer = "Wolfgang Amadeus Mozart",
+            Title = "Piano Sonata"
+        });
+
+        var blueAlbum = new Disc
+        {
+            Id = 2,
+            DiscIndex = 200,
+            Title = "Blue Album",
+            Label = "Example Records"
+        };
+        blueAlbum.Tracks.Add(new Track
+        {
+            Id = 21,
+            DiscId = blueAlbum.Id,
+            Genre = TrackGenre.Modern,
+            Title = "Blue Song",
+            Artist = "The Example Band"
+        });
+
+        return new[] { bach, blueAlbum };
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+
+        while (!condition())
+        {
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+            await Task.Delay(10, cancellationTokenSource.Token);
+        }
+    }
+
+    private sealed class FakeDiscRepository : IDiscRepository
+    {
+        private readonly IReadOnlyCollection<Disc> discs;
+
+        public FakeDiscRepository(IReadOnlyCollection<Disc> discs)
+        {
+            this.discs = discs;
+        }
+
+        public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(discs.Count > 0);
+        }
+
+        public Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
+            string? searchText,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(discs);
+        }
+
+        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
+            string? genreFilter,
+            int discCount,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
+        }
+
+        public Task<Disc?> GetDiscWithTracksByIdAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(discs.SingleOrDefault(disc => disc.Id == discId));
+        }
+
+        public Task<bool> DiscIndexExistsAsync(
+            int discIndex,
+            int? excludingDiscId = null,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(false);
+        }
+
+        public Task UpdateDiscAsync(
+            Disc disc,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeQueryService : IMusicLibraryQueryService
+    {
+        private readonly IReadOnlyCollection<LibraryViewRow> defaultRows;
+        private readonly Dictionary<string, IReadOnlyCollection<LibraryViewRow>> rowsBySearch = new(StringComparer.OrdinalIgnoreCase);
+
+        public FakeQueryService(IReadOnlyCollection<LibraryViewRow> defaultRows)
+        {
+            this.defaultRows = defaultRows;
+        }
+
+        public Action<string?>? BeforeStreamRows { get; set; }
+
+        public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
+        {
+            rowsBySearch[searchText] = rows.ToArray();
+            return this;
+        }
+
+        public Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<DiscSummary>>(Array.Empty<DiscSummary>());
+        }
+
+        public Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(GetRows(searchText));
+        }
+
+        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            int discCount,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Array.Empty<LibraryViewRow>());
+        }
+
+        public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
+            string? searchText,
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            BeforeStreamRows?.Invoke(searchText);
+
+            foreach (var row in GetRows(searchText))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return row;
+            }
+
+            await Task.CompletedTask;
+        }
+
+        public Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public void InvalidateCatalog()
+        {
+        }
+
+        private IReadOnlyCollection<LibraryViewRow> GetRows(string? searchText)
+        {
+            return !string.IsNullOrWhiteSpace(searchText)
+                && rowsBySearch.TryGetValue(searchText.Trim(), out var rows)
+                    ? rows
+                    : defaultRows;
+        }
+    }
+
+    private sealed class FakeEditingService : IMusicLibraryEditingService
+    {
+        private readonly DiscEditorModel disc;
+
+        public FakeEditingService(DiscEditorModel disc)
+        {
+            this.disc = disc;
+        }
+
+        public Task<DiscEditorModel?> GetDiscForEditingAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<DiscEditorModel?>(disc.Id == discId ? disc : null);
+        }
+
+        public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeUserSettingsStore : IUserSettingsStore
+    {
+        public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
+        {
+            return new Dictionary<string, Dictionary<string, DataGridLength>>();
+        }
+
+        public void SaveColumnWidths(Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
+        {
+        }
+
+        public StoredUiState? LoadUiState()
+        {
+            return null;
+        }
+
+        public void SaveUiState(StoredUiState state)
+        {
+        }
+    }
+}
