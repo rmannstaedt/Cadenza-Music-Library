@@ -29,6 +29,17 @@ namespace MusicLibrary
                 })
                 .ConfigureServices((context, services) =>
                 {
+                    if (IsUiTestMode())
+                    {
+                        services.AddSingleton<IMusicLibraryInitializer, UiTestMusicLibraryInitializer>();
+                        services.AddSingleton<IMusicLibraryQueryService, UiTestMusicLibraryQueryService>();
+                        services.AddSingleton<IMusicLibraryEditingService, UiTestMusicLibraryEditingService>();
+                        services.AddSingleton<IUserSettingsStore, UiTestUserSettingsStore>();
+                        services.AddSingleton<MainWindowViewModel>();
+                        services.AddSingleton<MainWindow>();
+                        return;
+                    }
+
                     var connectionString = context.Configuration.GetConnectionString("MusicLibrary")
                         ?? throw new InvalidOperationException("The 'MusicLibrary' connection string is missing.");
 
@@ -132,6 +143,14 @@ namespace MusicLibrary
             await host.StopAsync();
             host.Dispose();
             base.OnExit(e);
+        }
+
+        private static bool IsUiTestMode()
+        {
+            return string.Equals(
+                Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_MODE"),
+                "1",
+                StringComparison.Ordinal);
         }
     }
 }

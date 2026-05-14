@@ -114,6 +114,7 @@
                            Margin="10,6,8,2" />
 
                 <TreeView BorderThickness="0"
+                          AutomationProperties.AutomationId="NavigationTree"
                           Background="#F8FAFC"
                           FontSize="12"
                           HorizontalContentAlignment="Stretch"
@@ -149,6 +150,7 @@
                         Content="New Music"
                         IsEnabled="False" />
                 <Button DockPanel.Dock="Left"
+                        AutomationProperties.AutomationId="EditSelectionButton"
                         Style="{StaticResource ToolbarButton}"
                         Command="{Binding Editor.EditSelectionCommand}"
                         Content="Edit Selection..." />
@@ -160,10 +162,12 @@
                         Style="{StaticResource ToolbarButton}"
                         Content="CD Sound Quality..." />
                 <Button DockPanel.Dock="Right"
+                        AutomationProperties.AutomationId="SaveButton"
                         Style="{StaticResource ToolbarButton}"
                         Command="{Binding Editor.SaveCommand}"
                         Content="Save" />
                 <Button DockPanel.Dock="Right"
+                        AutomationProperties.AutomationId="CancelButton"
                         Style="{StaticResource ToolbarButton}"
                         Command="{Binding Editor.CancelCommand}"
                         Content="Cancel" />
@@ -194,9 +198,11 @@
                            Margin="0,0,8,0" />
                 <TextBox Grid.Row="1"
                          Grid.Column="1"
+                         AutomationProperties.AutomationId="SearchBox"
                          Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
+                        AutomationProperties.AutomationId="SearchButton"
                         Command="{Binding Browser.SearchCommand}"
                         Content="Search"
                         Margin="8,0,0,0"
@@ -213,6 +219,7 @@
 
                 <DataGrid Grid.Row="0"
                           x:Name="LibraryRowsGrid"
+                          AutomationProperties.AutomationId="LibraryRowsGrid"
                           ItemsSource="{Binding Browser.LibraryRowsView}"
                           SelectedItem="{Binding Browser.SelectedRow}"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
@@ -356,6 +363,7 @@
                               Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                 <TabControl Grid.Row="2"
+                            AutomationProperties.AutomationId="EditorTabs"
                             Height="260"
                             FontSize="12"
                             Visibility="{Binding Editor.IsEditorOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -378,9 +386,15 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Editor.SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Grid.Row="0"
+                                     Grid.Column="1"
+                                     AutomationProperties.AutomationId="DiscTitleBox"
+                                     Text="{Binding Editor.SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Disc id" />
-                            <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding Editor.SelectedDisc.DiscIndex, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Grid.Row="0"
+                                     Grid.Column="4"
+                                     AutomationProperties.AutomationId="DiscIndexBox"
+                                     Text="{Binding Editor.SelectedDisc.DiscIndex, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Grid.Row="0" Grid.Column="6" Style="{StaticResource FieldLabel}" Text="Quality" />
                             <ComboBox Grid.Row="0"
                                       Grid.Column="7"
@@ -391,6 +405,7 @@
                             <TextBox Grid.Row="1"
                                      Grid.Column="1"
                                      Grid.ColumnSpan="7"
+                                     AutomationProperties.AutomationId="DiscLabelBox"
                                      Margin="0,6,0,0"
                                      Text="{Binding Editor.SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
 
@@ -408,6 +423,7 @@
 
                     <TabItem Header="Music">
                         <DataGrid ItemsSource="{Binding Editor.SelectedDisc.Tracks}"
+                                  AutomationProperties.AutomationId="EditorTracksGrid"
                                   AutoGenerateColumns="False"
                                   CanUserAddRows="False"
                                   CanUserDeleteRows="False"
@@ -448,9 +464,11 @@
             <DockPanel Grid.Row="3"
                        Margin="8,0,8,6">
                 <TextBlock DockPanel.Dock="Left"
+                           AutomationProperties.AutomationId="StatusMessage"
                            Text="{Binding StatusMessage}"
                            Foreground="#374151" />
                 <TextBlock DockPanel.Dock="Right"
+                           AutomationProperties.AutomationId="ErrorMessage"
                            Text="{Binding ErrorMessage}"
                            Foreground="#B42318"
                            TextWrapping="Wrap" />
