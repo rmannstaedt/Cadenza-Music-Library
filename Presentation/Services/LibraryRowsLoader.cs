@@ -15,7 +15,10 @@ public sealed class LibraryRowsLoader
     private readonly IMusicLibraryQueryService queryService;
     private readonly IUiRenderScheduler uiRenderScheduler;
     private readonly object rowsCacheLock = new();
+    private readonly object preloadLock = new();
     private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
+    private CancellationTokenSource preloadCancellationTokenSource = new();
+    private int cacheGeneration;
 
     public LibraryRowsLoader(
         IMusicLibraryQueryService queryService,
@@ -29,6 +32,7 @@ public sealed class LibraryRowsLoader
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate)
     {
+        var generation = Volatile.Read(ref cacheGeneration);
         var cacheKey = LibraryRowsCacheKey.From(request.View, request.SearchText);
 
         if (TryGetCachedRows(cacheKey, out var cachedRows))
@@ -47,11 +51,13 @@ public sealed class LibraryRowsLoader
             request.View.Name,
             request.View.GenreFilter);
 
-        return await AddRowsInBatchesAsync(rows, request, applyUpdate, hasPreviewRows);
+        return await AddRowsInBatchesAsync(rows, request, applyUpdate, hasPreviewRows, generation);
     }
 
     public void Invalidate()
     {
+        CancelCurrentPreload();
+        Interlocked.Increment(ref cacheGeneration);
         queryService.InvalidateCatalog();
         ClearCache();
     }
@@ -59,17 +65,23 @@ public sealed class LibraryRowsLoader
     public void StartPreload(IEnumerable<LibraryViewOption> views, Action<string> setErrorMessage)
     {
         var viewList = views.ToArray();
+        var cancellationToken = StartNewPreload();
+        var generation = Volatile.Read(ref cacheGeneration);
 
         _ = Task.Run(async () =>
         {
             try
             {
-                await queryService.PreloadCatalogAsync();
+                await queryService.PreloadCatalogAsync(cancellationToken);
 
                 foreach (var view in viewList)
                 {
-                    await PreloadRowsCacheAsync(view, string.Empty);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await PreloadRowsCacheAsync(view, string.Empty, generation, cancellationToken);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
             }
             catch (Exception exception)
             {
@@ -108,7 +120,8 @@ public sealed class LibraryRowsLoader
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate,
-        bool replaceExistingRowsBeforeFirstBatch)
+        bool replaceExistingRowsBeforeFirstBatch,
+        int generation)
     {
         var loadedRows = new List<LibraryViewRow>();
         var isSearchActive = !string.IsNullOrWhiteSpace(request.SearchText);
@@ -173,11 +186,15 @@ public sealed class LibraryRowsLoader
         }
 
         applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded"));
-        CacheRows(LibraryRowsCacheKey.From(request.View, request.SearchText), loadedRows);
+        CacheRows(LibraryRowsCacheKey.From(request.View, request.SearchText), loadedRows, generation);
         return LibraryRowsLoadResult.Completed;
     }
 
-    private async Task PreloadRowsCacheAsync(LibraryViewOption view, string search)
+    private async Task PreloadRowsCacheAsync(
+        LibraryViewOption view,
+        string search,
+        int generation,
+        CancellationToken cancellationToken)
     {
         var cacheKey = LibraryRowsCacheKey.From(view, search);
 
@@ -186,8 +203,14 @@ public sealed class LibraryRowsLoader
             return;
         }
 
-        var rows = await queryService.SearchRowsAsync(search, view.Mode, view.Name, view.GenreFilter);
-        CacheRows(cacheKey, rows.ToArray());
+        var rows = await queryService.SearchRowsAsync(
+            search,
+            view.Mode,
+            view.Name,
+            view.GenreFilter,
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        CacheRows(cacheKey, rows.ToArray(), generation);
     }
 
     private bool TryGetCachedRows(LibraryRowsCacheKey cacheKey, out IReadOnlyList<LibraryViewRow> rows)
@@ -198,10 +221,20 @@ public sealed class LibraryRowsLoader
         }
     }
 
-    private void CacheRows(LibraryRowsCacheKey cacheKey, IReadOnlyList<LibraryViewRow> rows)
+    private void CacheRows(LibraryRowsCacheKey cacheKey, IReadOnlyList<LibraryViewRow> rows, int generation)
     {
+        if (generation != Volatile.Read(ref cacheGeneration))
+        {
+            return;
+        }
+
         lock (rowsCacheLock)
         {
+            if (generation != cacheGeneration)
+            {
+                return;
+            }
+
             rowsCache[cacheKey] = rows;
         }
     }
@@ -211,6 +244,25 @@ public sealed class LibraryRowsLoader
         lock (rowsCacheLock)
         {
             rowsCache.Clear();
+        }
+    }
+
+    private CancellationToken StartNewPreload()
+    {
+        lock (preloadLock)
+        {
+            preloadCancellationTokenSource.Cancel();
+            preloadCancellationTokenSource = new CancellationTokenSource();
+            return preloadCancellationTokenSource.Token;
+        }
+    }
+
+    private void CancelCurrentPreload()
+    {
+        lock (preloadLock)
+        {
+            preloadCancellationTokenSource.Cancel();
+            preloadCancellationTokenSource = new CancellationTokenSource();
         }
     }
 
