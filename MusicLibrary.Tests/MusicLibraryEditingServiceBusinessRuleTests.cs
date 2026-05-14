@@ -106,6 +106,24 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.UpdatedDisc.Tracks.Single().DiscId.Should().Be(10);
     }
 
+    [Fact]
+    public async Task Creating_new_disc_assigns_increment_of_highest_existing_disc_number()
+    {
+        var repository = new FakeDiscRepository
+        {
+            NextDiscIndex = 236
+        };
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc(id: 0, discIndex: 0, trackId: 0);
+
+        await service.CreateDiscWithTrackAsync(disc, TestContext.Current.CancellationToken);
+
+        repository.AddedDisc.Should().NotBeNull();
+        repository.AddedDisc!.DiscIndex.Should().Be(236);
+        repository.AddedDisc.Tracks.Should().ContainSingle();
+        repository.AddedDisc.Tracks.Single().DiscId.Should().Be(repository.AddedDisc.Id);
+    }
+
     private static DiscEditorModel CreateValidDisc(
         int id = 10,
         int discIndex = 100,
@@ -140,6 +158,10 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public bool DuplicateDiscIndexExists { get; init; }
+
+        public int NextDiscIndex { get; init; } = 101;
+
+        public Disc? AddedDisc { get; private set; }
 
         public Disc? UpdatedDisc { get; private set; }
 
@@ -191,7 +213,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(101);
+            return Task.FromResult(NextDiscIndex);
         }
 
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
@@ -203,6 +225,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
                 track.DiscId = disc.Id;
             }
 
+            AddedDisc = disc;
             return Task.FromResult(disc);
         }
 

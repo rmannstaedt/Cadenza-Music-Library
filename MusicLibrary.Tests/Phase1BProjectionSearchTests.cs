@@ -78,6 +78,69 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Projection_omits_rows_that_would_create_empty_categories()
+    {
+        var discWithoutArtist = new Disc
+        {
+            Id = 1,
+            DiscIndex = 100,
+            Title = "Anonymous"
+        };
+        discWithoutArtist.Tracks.Add(new Track
+        {
+            Id = 11,
+            DiscId = discWithoutArtist.Id,
+            Genre = TrackGenre.Modern,
+            Title = "Untitled",
+            Artist = ""
+        });
+        var discWithUnknownArtist = new Disc
+        {
+            Id = 2,
+            DiscIndex = 200,
+            Title = "Various"
+        };
+        discWithUnknownArtist.Tracks.Add(new Track
+        {
+            Id = 21,
+            DiscId = discWithUnknownArtist.Id,
+            Genre = TrackGenre.Modern,
+            Title = "Compilation",
+            Artist = "Various"
+        });
+        var discWithArtist = new Disc
+        {
+            Id = 3,
+            DiscIndex = 300,
+            Title = "Known Artist"
+        };
+        discWithArtist.Tracks.Add(new Track
+        {
+            Id = 31,
+            DiscId = discWithArtist.Id,
+            Genre = TrackGenre.Modern,
+            Title = "Known Song",
+            Artist = "Example Artist"
+        });
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(new[]
+        {
+            discWithoutArtist,
+            discWithUnknownArtist,
+            discWithArtist
+        }));
+
+        var rows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.ByArtist,
+            "artist",
+            null,
+            TestContext.Current.CancellationToken);
+
+        rows.Should().ContainSingle()
+            .Which.Category.Should().Be("Example Artist");
+    }
+
+    [Fact]
     public async Task Search_filters_current_view_by_case_insensitive_terms_across_searchable_fields()
     {
         var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateCatalog()));

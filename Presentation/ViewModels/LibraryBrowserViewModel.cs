@@ -72,6 +72,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler<LibraryViewRow?>? SelectedRowChanged;
 
+    public event EventHandler<LibraryViewRow>? SelectedRowRestored;
+
     public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
@@ -526,12 +528,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
         if (rowToRestore is not null && TrySelectVisibleRow(rowToRestore, notifySelectionChanged: true))
         {
+            SelectedRowRestored?.Invoke(this, SelectedRow!);
             return;
         }
 
         if (shouldFallbackToFirstRowAfterViewLoad && LibraryRows.FirstOrDefault() is { } firstRow)
         {
             SelectedRow = firstRow;
+            SelectedRowRestored?.Invoke(this, firstRow);
         }
     }
 

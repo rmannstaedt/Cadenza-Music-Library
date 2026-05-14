@@ -79,6 +79,48 @@ public sealed class Phase3PerformanceSmokeTests
     }
 
     [Fact]
+    public void Editor_cancel_completes_within_regression_threshold()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
+        var cancelButton = FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton();
+
+        var stopwatch = Stopwatch.StartNew();
+        cancelButton.Invoke();
+        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "cancelling the editor should complete within the automated regression threshold");
+    }
+
+    [Fact]
+    public void Ordinary_edit_save_completes_within_regression_threshold()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
+        var doneButton = FindByAutomationId(automation.GetDesktop(), "EditorDoneButton").AsButton();
+
+        var stopwatch = Stopwatch.StartNew();
+        doneButton.Invoke();
+        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "saving an ordinary edit should complete within the automated regression threshold");
+    }
+
+    [Fact]
     public void View_selection_completes_within_regression_threshold()
     {
         using var app = LaunchApplication();
@@ -146,6 +188,11 @@ public sealed class Phase3PerformanceSmokeTests
     {
         var grid = FindByAutomationId(window, "LibraryRowsGrid");
         return grid.FindAllDescendants(condition => condition.ByText(text)).Length > 0;
+    }
+
+    private static bool AutomationIdExists(AutomationElement root, string automationId)
+    {
+        return root.FindFirstDescendant(condition => condition.ByAutomationId(automationId)) is not null;
     }
 
     private static T WaitUntilNotNull<T>(Func<T?> action)

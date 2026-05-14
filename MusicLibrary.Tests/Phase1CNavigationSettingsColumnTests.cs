@@ -154,6 +154,96 @@ public sealed class Phase1CNavigationSettingsColumnTests
         browser.LibraryRows.Any(row => ReferenceEquals(row, browser.SelectedRow)).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Browser_falls_back_to_first_row_when_remembered_row_no_longer_exists()
+    {
+        var rememberedRow = Row(1, 101, "Remembered Row");
+        var fallbackRow = Row(2, 102, "Fallback Row");
+        var otherViewRow = Row(10, 201, "Other View Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { rememberedRow, fallbackRow })
+            .WithRows("composer", "Baroque", new[] { otherViewRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == rememberedRow.DiscId);
+        queryService.WithRows("index", null, new[] { fallbackRow });
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.ReloadRowsAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(fallbackRow.DiscId);
+    }
+
+    [Fact]
+    public async Task Browser_selects_no_row_when_returned_view_has_no_rows()
+    {
+        var rememberedRow = Row(1, 101, "Remembered Row");
+        var otherViewRow = Row(10, 201, "Other View Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { rememberedRow })
+            .WithRows("composer", "Baroque", new[] { otherViewRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        queryService.WithRows("index", null, Array.Empty<LibraryViewRow>());
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.ReloadRowsAsync();
+
+        browser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Remembered_selected_row_is_not_persisted_across_browser_instances()
+    {
+        var row = Row(1, 101, "Session Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { row });
+        var settings = new FakeUserSettingsStore();
+        var firstBrowser = CreateBrowser(queryService, settings);
+
+        await firstBrowser.LoadRowsAsync();
+        firstBrowser.SelectedRow = firstBrowser.LibraryRows.Single();
+
+        var secondBrowser = CreateBrowser(queryService, settings);
+        await secondBrowser.LoadRowsAsync();
+
+        secondBrowser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Browser_raises_restored_row_event_when_returning_to_remembered_context()
+    {
+        var musicRow = Row(1, 101, "Music Row");
+        var baroqueRow = Row(10, 201, "Baroque Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { musicRow })
+            .WithRows("composer", "Baroque", new[] { baroqueRow });
+        var canRunCommand = false;
+        var browser = CreateBrowser(queryService, canRunCommand: () => canRunCommand);
+        var restoredRows = new List<LibraryViewRow>();
+        browser.SelectedRowRestored += (_, row) => restoredRows.Add(row);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music: Baroque", "composer", "Baroque");
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        browser.SelectedView = FindView("Music", "index", null);
+        await browser.LoadRowsAsync();
+
+        restoredRows.Should().Contain(row => row.DiscId == musicRow.DiscId);
+    }
+
     private static LibraryBrowserViewModel CreateBrowser(
         IMusicLibraryQueryService queryService,
         FakeUserSettingsStore? settingsStore = null,

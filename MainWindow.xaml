@@ -11,6 +11,7 @@
         Height="780"
         Width="1280"
         Background="White"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         PreviewTextInput="OnViewNavigationPreviewTextInput">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
