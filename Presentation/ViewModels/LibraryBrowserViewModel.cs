@@ -12,6 +12,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 {
     private const int InitialRowBatchSize = 150;
     private const int RowBatchSize = 500;
+    private const int SearchRowBatchSize = 25;
     private const int PreviewDiscCount = 60;
 
     private readonly IMusicLibraryQueryService queryService;
@@ -35,6 +36,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private bool isLoadingRows;
     private bool shouldRestoreSelectionAfterViewLoad;
     private bool shouldFallbackToFirstRowAfterViewLoad;
+    private bool suppressSearchTextLoadRequest;
+    private int searchTextLoadRequestVersion;
 
     public LibraryBrowserViewModel(
         IMusicLibraryQueryService queryService,
@@ -60,6 +63,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         libraryRows = new ObservableCollection<LibraryViewRow>();
         libraryRowsView = CollectionViewSource.GetDefaultView(libraryRows);
         SearchCommand = new AsyncRelayCommand(LoadRowsAsync, canRunCommand);
+        ClearSearchCommand = new AsyncRelayCommand(ClearSearchAsync, canRunCommand);
         SelectNavigationItemForView(selectedView);
     }
 
@@ -85,10 +89,23 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public AsyncRelayCommand SearchCommand { get; }
 
+    public AsyncRelayCommand ClearSearchCommand { get; }
+
     public string SearchText
     {
         get => searchText;
-        set => SetProperty(ref searchText, value);
+        set
+        {
+            if (SetProperty(ref searchText, value))
+            {
+                ClearSearchCommand.RaiseCanExecuteChanged();
+
+                if (!suppressSearchTextLoadRequest)
+                {
+                    ScheduleSearchTextLoad();
+                }
+            }
+        }
     }
 
     public LibraryViewOption SelectedView
@@ -191,6 +208,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     public void RefreshCommands()
     {
         SearchCommand.RaiseCanExecuteChanged();
+        ClearSearchCommand.RaiseCanExecuteChanged();
     }
 
     public async Task ReloadRowsAsync()
@@ -210,6 +228,63 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
 
         SearchCommand.Execute(null);
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        if (!string.IsNullOrEmpty(SearchText))
+        {
+            suppressSearchTextLoadRequest = true;
+
+            try
+            {
+                SearchText = string.Empty;
+            }
+            finally
+            {
+                suppressSearchTextLoadRequest = false;
+            }
+
+            Interlocked.Increment(ref searchTextLoadRequestVersion);
+            await LoadRowsAsync();
+            return;
+        }
+
+        await LoadRowsAsync();
+    }
+
+    private void ScheduleSearchTextLoad()
+    {
+        var requestVersion = Interlocked.Increment(ref searchTextLoadRequestVersion);
+        _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
+    }
+
+    private async Task LoadRowsAfterSearchTextInputAsync(int requestVersion)
+    {
+        await Task.Delay(150);
+
+        if (requestVersion != Volatile.Read(ref searchTextLoadRequestVersion))
+        {
+            return;
+        }
+
+        var context = uiSynchronizationContext;
+
+        if (context is null)
+        {
+            RequestLoadRows();
+            return;
+        }
+
+        context.Post(
+            _ =>
+            {
+                if (requestVersion == Volatile.Read(ref searchTextLoadRequestVersion))
+                {
+                    RequestLoadRows();
+                }
+            },
+            null);
     }
 
     private void ClearRowsForPendingLoad(LibraryViewOption view)
@@ -277,7 +352,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         bool replaceExistingRowsBeforeFirstBatch)
     {
         var loadedRows = new List<LibraryViewRow>();
-        var batchSize = InitialRowBatchSize;
+        var isSearchActive = !string.IsNullOrWhiteSpace(search);
+        var batchSize = isSearchActive ? SearchRowBatchSize : InitialRowBatchSize;
         var rowBatch = new List<LibraryViewRow>(batchSize);
         var rowCount = 0;
         var isFirstBatch = true;
@@ -310,7 +386,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
             setStatusMessage($"{rowCount} rows loaded...");
             await Task.Yield();
-            batchSize = RowBatchSize;
+            batchSize = isSearchActive ? SearchRowBatchSize : RowBatchSize;
         }
 
         if (rowBatch.Count > 0)

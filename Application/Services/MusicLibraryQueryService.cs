@@ -22,8 +22,11 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken);
-        return LibraryViewProjector.BuildSummaries(discs, viewMode);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        return await Task.Run(
+                () => LibraryViewProjector.BuildSummaries(discs, viewMode),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
@@ -33,8 +36,11 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken);
-        return LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        return await Task.Run(
+                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
@@ -44,8 +50,12 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         int discCount,
         CancellationToken cancellationToken = default)
     {
-        var discs = await discRepository.GetPreviewDiscsWithTracksAsync(genreFilter, discCount, cancellationToken);
-        return LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter);
+        var discs = await discRepository.GetPreviewDiscsWithTracksAsync(genreFilter, discCount, cancellationToken)
+            .ConfigureAwait(false);
+        return await Task.Run(
+                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
@@ -55,9 +65,13 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        var projectedRows = await Task.Run(
+                () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter).ToArray(),
+                cancellationToken)
+            .ConfigureAwait(false);
 
-        foreach (var row in LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter))
+        foreach (var row in projectedRows)
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return row;
@@ -66,7 +80,7 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
 
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
     {
-        await GetCatalogLoadTask().WaitAsync(cancellationToken);
+        await GetCatalogLoadTask().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public void InvalidateCatalog()
@@ -88,17 +102,27 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
 
         if (catalogTask is not null)
         {
-            discs = await catalogTask.WaitAsync(cancellationToken);
-            return ApplyFilters(discs, searchTerms, genreFilter);
+            discs = await catalogTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await ApplyFiltersAsync(discs, searchTerms, genreFilter, cancellationToken).ConfigureAwait(false);
         }
 
         if (searchTerms.Count == 0 && string.IsNullOrWhiteSpace(genreFilter))
         {
-            return await GetCatalogLoadTask().WaitAsync(cancellationToken);
+            return await GetCatalogLoadTask().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        discs = await discRepository.GetDiscsWithTracksAsync(null, genreFilter, cancellationToken);
-        return ApplyFilters(discs, searchTerms, genreFilter);
+        discs = await discRepository.GetDiscsWithTracksAsync(null, genreFilter, cancellationToken)
+            .ConfigureAwait(false);
+        return await ApplyFiltersAsync(discs, searchTerms, genreFilter, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Task<IReadOnlyCollection<Disc>> ApplyFiltersAsync(
+        IReadOnlyCollection<Disc> discs,
+        IReadOnlyCollection<string> searchTerms,
+        string? genreFilter,
+        CancellationToken cancellationToken)
+    {
+        return Task.Run(() => ApplyFilters(discs, searchTerms, genreFilter), cancellationToken);
     }
 
     private Task<IReadOnlyCollection<Disc>>? GetExistingCatalogLoadTask()

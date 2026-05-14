@@ -37,19 +37,16 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
-        var searchButton = FindByAutomationId(window, "SearchButton").AsButton();
+        var clearSearchButton = FindByAutomationId(window, "ClearSearchButton").AsButton();
         WaitForGridText(window, "Concerto for Orchestra");
 
         searchBox.Text = "beethoven";
-        searchButton.Invoke();
         WaitForGridText(window, "Symphony No. 5");
-        searchBox.Text = "";
-        searchButton.Invoke();
+        clearSearchButton.Invoke();
         WaitForGridText(window, "Concerto for Orchestra");
 
         var stopwatch = Stopwatch.StartNew();
         searchBox.Text = "beethoven";
-        searchButton.Invoke();
         WaitUntil(() =>
             GridContainsText(window, "Symphony No. 5")
             && !GridContainsText(window, "Concerto for Orchestra"));
@@ -67,9 +64,11 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         WaitForGridText(window, "Concerto for Orchestra").Click();
+        var editButton = FindByAutomationId(window, "EditSelectionButton").AsButton();
+        WaitUntil(() => editButton.IsEnabled);
 
         var stopwatch = Stopwatch.StartNew();
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        editButton.Invoke();
         var titleBox = WaitForAutomationId(window, "DiscTitleBox").AsTextBox();
         WaitUntil(() => titleBox.Text == "Bela Bartok");
         stopwatch.Stop();
@@ -88,8 +87,8 @@ public sealed class Phase3PerformanceSmokeTests
         WaitForGridText(window, "Concerto for Orchestra");
 
         var stopwatch = Stopwatch.StartNew();
-        WaitForText(window, "Music: Modern").Click();
-        WaitForText(window, "Search in View 'Music: Modern\\index'");
+        WaitForAutomationId(window, "Music: Modern").Click();
+        WaitUntil(() => FindByAutomationId(window, "SearchCaption").Name == "Search in View 'Music: Modern\\index'");
         WaitForGridText(window, "Concerto for Orchestra");
         stopwatch.Stop();
 

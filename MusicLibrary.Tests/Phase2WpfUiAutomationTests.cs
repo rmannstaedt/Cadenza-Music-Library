@@ -28,22 +28,22 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
-        var searchButton = FindByAutomationId(window, "SearchButton").AsButton();
+        var clearSearchButton = FindByAutomationId(window, "ClearSearchButton").AsButton();
 
         WaitForGridText(window, "Concerto for Orchestra");
+        clearSearchButton.Name.Should().Be("Clear");
 
         searchBox.Text = "beethoven";
-        searchButton.Invoke();
 
         WaitForGridText(window, "Symphony No. 5");
         WaitForGridText(window, "Moonlight Sonata");
         WaitUntil(() => !GridContainsText(window, "Concerto for Orchestra"));
 
-        searchBox.Text = "";
-        searchButton.Invoke();
+        clearSearchButton.Invoke();
 
         WaitForGridText(window, "Concerto for Orchestra");
         WaitForGridText(window, "Symphony No. 5");
+        searchBox.Text.Should().BeEmpty();
     }
 
     [Fact]

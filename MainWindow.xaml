@@ -90,6 +90,7 @@
             </TextBlock>
         </HierarchicalDataTemplate>
         <Style TargetType="TreeViewItem">
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding Name}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
@@ -188,6 +189,7 @@
                 <TextBlock Grid.Row="0"
                            Grid.Column="0"
                            Grid.ColumnSpan="2"
+                           AutomationProperties.AutomationId="SearchCaption"
                            FontWeight="Bold"
                            FontSize="13"
                            Text="{Binding Browser.SelectedView.SearchCaption}" />
@@ -202,9 +204,9 @@
                          Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
-                        AutomationProperties.AutomationId="SearchButton"
-                        Command="{Binding Browser.SearchCommand}"
-                        Content="Search"
+                        AutomationProperties.AutomationId="ClearSearchButton"
+                        Command="{Binding Browser.ClearSearchCommand}"
+                        Content="Clear"
                         Margin="8,0,0,0"
                         Padding="8,3" />
             </Grid>

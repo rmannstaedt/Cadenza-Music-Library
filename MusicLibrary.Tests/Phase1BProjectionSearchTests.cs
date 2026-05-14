@@ -126,6 +126,49 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Changing_search_text_updates_results_without_search_button()
+    {
+        var unfilteredRows = new[]
+        {
+            Row(1, 100, "Brandenburg Concerto", "Bach, Johann Sebastian"),
+            Row(2, 200, "Blue Album", "The Example Band")
+        };
+        var queryService = new FakeQueryService(unfilteredRows)
+            .WithSearchRows("bach", unfilteredRows.Take(1));
+        var browser = CreateBrowser(queryService);
+
+        await browser.LoadRowsAsync();
+        browser.SearchText = "bach";
+
+        browser.LibraryRows.Should().HaveCount(2);
+        await WaitUntilAsync(() => browser.LibraryRows.Count == 1);
+        browser.LibraryRows.Single().Title.Should().Be("Brandenburg Concerto");
+    }
+
+    [Fact]
+    public async Task Clear_search_command_clears_search_text_and_restores_unfiltered_view()
+    {
+        var unfilteredRows = new[]
+        {
+            Row(1, 100, "Brandenburg Concerto", "Bach, Johann Sebastian"),
+            Row(2, 200, "Blue Album", "The Example Band")
+        };
+        var queryService = new FakeQueryService(unfilteredRows)
+            .WithSearchRows("bach", unfilteredRows.Take(1));
+        var browser = CreateBrowser(queryService);
+
+        await browser.LoadRowsAsync();
+        browser.SearchText = "bach";
+        await WaitUntilAsync(() => browser.LibraryRows.Count == 1);
+
+        browser.ClearSearchCommand.Execute(null);
+
+        await WaitUntilAsync(() => browser.LibraryRows.Count == 2);
+        browser.SearchText.Should().BeEmpty();
+        browser.LibraryRows.Should().Equal(unfilteredRows);
+    }
+
+    [Fact]
     public async Task Search_does_not_change_active_selection_or_editor_disc()
     {
         var selectedRow = Row(10, 100, "Brandenburg Concerto", "Bach, Johann Sebastian");
