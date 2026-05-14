@@ -44,12 +44,45 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();
     }
 
+    [Fact]
+    public void Editor_text_boxes_apply_practical_input_length_limits()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var textBoxes = document.Descendants(PresentationNamespace + "TextBox").ToArray();
+
+        FindTextBox(textBoxes, "DiscTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
+        FindTextBox(textBoxes, "TrackTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
+        FindTextBox(textBoxes, "DiscLabelBox").Attribute("MaxLength")?.Value.Should().Be("256");
+        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Composer", "256").Should().BeTrue();
+        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Opus", "128").Should().BeTrue();
+        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Artist", "512").Should().BeTrue();
+        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.PerformedBy", "1024").Should().BeTrue();
+    }
+
     private static XElement LoadLibraryRowsGrid()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
         return document
             .Descendants(PresentationNamespace + "DataGrid")
             .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == "LibraryRowsGrid");
+    }
+
+    private static XElement FindTextBox(IEnumerable<XElement> textBoxes, string automationId)
+    {
+        return textBoxes.Single(element =>
+            element.Attributes().Any(attribute =>
+                attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId" or "Name"
+                && attribute.Value == automationId));
+    }
+
+    private static bool HasBoundTextBoxMaxLength(
+        IEnumerable<XElement> textBoxes,
+        string bindingPath,
+        string maxLength)
+    {
+        return textBoxes.Any(element =>
+            (element.Attribute("Text")?.Value.Contains(bindingPath) ?? false)
+            && element.Attribute("MaxLength")?.Value == maxLength);
     }
 
     private static string FindRepositoryFile(string fileName)

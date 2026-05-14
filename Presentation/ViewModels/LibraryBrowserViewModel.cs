@@ -240,6 +240,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         await ReloadRowsAsync();
     }
 
+    public void RestoreSelectedRow(LibraryViewRow? row)
+    {
+        selectedRow = row;
+        OnPropertyChanged(nameof(SelectedRow));
+    }
+
     private void RequestLoadRows()
     {
         if (!canRunCommand())

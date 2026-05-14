@@ -191,12 +191,15 @@
                            Margin="0,0,8,0" />
                 <TextBox Grid.Row="1"
                          Grid.Column="1"
+                         x:Name="SearchBox"
                          AutomationProperties.AutomationId="SearchBox"
+                         PreviewKeyDown="OnSearchBoxPreviewKeyDown"
                          Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
                         AutomationProperties.AutomationId="ClearSearchButton"
                         Command="{Binding Browser.ClearSearchCommand}"
+                        Click="OnClearSearchButtonClick"
                         Content="Clear"
                         Margin="8,0,0,0"
                         Padding="8,3" />

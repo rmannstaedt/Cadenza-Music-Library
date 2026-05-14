@@ -139,8 +139,9 @@ For this document, “editor window” means the separate window used to edit th
 - UI-17.3 Search narrows the current view data that are displayed; it does not change the selected view or the data available to the view.
 - UI-17.4 Search does not change the view navigation tree selection.
 - UI-17.5 When the search box is cleared, the unfiltered data for the current view is displayed again.
-- UI-17.6 Searchable display fields include disc number, disc title, label, track title, composer, artist, filed-under, and performed-by.
-- UI-17.7 Search does not match internal database identities, internal keys, hidden technical fields, or raw enum values unless they are explicitly included as searchable display fields.
+- UI-17.6 Searchable fields are the disc index plus user-editable disc and track fields exposed by the editor form.
+- UI-17.7 Search does not include internal database identities, technical keys, or fields that are not exposed for editing in the editor form (except for the disc index, which is searchable but not editable).
+- UI-17.8 For editor fields with predefined choices, search matches the user-visible display text of the selected value, not any internal stored enum/key value.
 
 ## UI-18 — Search, selection, and editor state
 

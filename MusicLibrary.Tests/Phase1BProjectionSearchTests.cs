@@ -166,6 +166,62 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Search_matches_editor_exposed_fields_and_disc_index_but_not_internal_ids()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateSearchFieldCatalog()));
+        await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        var searchableTerms = new[]
+        {
+            "770",
+            "Visible Disc",
+            "Linn",
+            "Good",
+            "disc-note-token",
+            "Classic",
+            "BWV999",
+            "Cello",
+            "Gardiner",
+            "English Baroque Soloists",
+            "Yo-Yo Ma",
+            "filed-token",
+            "performed-token",
+            "track-note-token"
+        };
+
+        foreach (var term in searchableTerms)
+        {
+            var rows = await service.SearchRowsAsync(
+                term,
+                LibraryViewMode.AllDiscs,
+                "index",
+                null,
+                TestContext.Current.CancellationToken);
+
+            rows.Should().ContainSingle(because: $"{term} should be searchable")
+                .Which.Title.Should().Be("Cello Suite");
+        }
+
+        var internalIdRows = await service.SearchRowsAsync(
+            "990001",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken);
+
+        internalIdRows.Should().BeEmpty();
+
+        var unknownDisplayRows = await service.SearchRowsAsync(
+            "Unknown",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken);
+
+        unknownDisplayRows.Should().BeEmpty("unknown enum values are internal and display as blank");
+    }
+
+    [Fact]
     public async Task Clearing_search_restores_unfiltered_current_view_without_changing_view()
     {
         var unfilteredRows = new[]
@@ -378,6 +434,36 @@ public sealed class Phase1BProjectionSearchTests
         });
 
         return new[] { bach, blueAlbum };
+    }
+
+    private static IReadOnlyCollection<Disc> CreateSearchFieldCatalog()
+    {
+        var disc = new Disc
+        {
+            Id = 990001,
+            DiscIndex = 770,
+            Title = "Visible Disc",
+            Label = "Linn",
+            Quality = DiscQuality.Good,
+            NotesMarkdown = "disc-note-token"
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = 990002,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Classic,
+            Composer = "Johann Sebastian Bach",
+            Opus = "BWV999",
+            Title = "Cello Suite",
+            Conductor = "Gardiner",
+            Orchestra = "English Baroque Soloists",
+            Artist = "Yo-Yo Ma",
+            FiledUnder = "filed-token",
+            PerformedBy = "performed-token",
+            NotesMarkdown = "track-note-token"
+        });
+
+        return new[] { disc };
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

@@ -209,11 +209,18 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 disc.DiscIndex.ToString(),
                 disc.Title,
                 disc.Label,
+                EnumDisplay.FromDiscQuality(disc.Quality),
+                disc.NotesMarkdown,
+                EnumDisplay.FromTrackGenre(track.Genre),
                 track.Title,
                 track.Composer,
+                track.Opus,
+                track.Conductor,
+                track.Orchestra,
                 track.Artist,
                 track.FiledUnder,
-                track.PerformedBy
+                track.PerformedBy,
+                track.NotesMarkdown
             },
             searchTerms);
     }

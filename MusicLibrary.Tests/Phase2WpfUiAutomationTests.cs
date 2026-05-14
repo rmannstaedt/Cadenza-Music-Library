@@ -24,6 +24,70 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Editor_window_is_closed_when_application_starts()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra");
+
+        window.FindFirstDescendant(condition => condition.ByAutomationId("DiscTitleBox")).Should().BeNull();
+        automation.GetDesktop()
+            .FindFirstDescendant(condition => condition.ByAutomationId("DiscTitleBox"))
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void Double_clicking_view_pane_row_opens_detached_editor_window_for_that_row()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+
+        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        editorWindow.Name.Should().NotBe(window.Name);
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Bela Bartok");
+    }
+
+    [Fact]
+    public void Enter_on_selected_view_pane_row_opens_detached_editor_window_for_that_row()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.RETURN);
+
+        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        editorWindow.Name.Should().NotBe(window.Name);
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Symphonies");
+    }
+
+    [Fact]
+    public void Main_window_remains_browsable_while_detached_editor_window_is_open()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        var titleBox = WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox();
+        titleBox.Text.Should().Be("Bela Bartok");
+
+        FindByAutomationId(window, "SearchBox").AsTextBox().Text = "beethoven";
+
+        WaitForGridText(window, "Symphony No. 5");
+        titleBox.Text.Should().Be("Bela Bartok");
+    }
+
+    [Fact]
     public void Search_box_filters_and_clears_result_rows()
     {
         using var app = LaunchApplication();
@@ -123,8 +187,119 @@ public sealed class Phase2WpfUiAutomationTests
         searchBox.Focus();
         Keyboard.Type("beethoven");
         WaitForGridText(window, "Symphony No. 5");
+        Keyboard.Type(" moonlight");
+        WaitForGridText(window, "Moonlight Sonata");
+        WaitUntil(() => !GridContainsText(window, "Symphony No. 5"));
 
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Bela Bartok");
+    }
+
+    [Fact]
+    public void Escape_in_search_box_clears_search_and_returns_keyboard_focus_to_view_pane()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("beethoven");
+        WaitForGridText(window, "Symphony No. 5");
+
+        Keyboard.Press(VirtualKeyShort.ESCAPE);
+        WaitForGridText(window, "Concerto for Orchestra");
+        WaitUntil(() => searchBox.Text.Length == 0);
+        Keyboard.Press(VirtualKeyShort.END);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Piano Sonatas");
+    }
+
+    [Fact]
+    public void Clear_search_button_clears_search_and_returns_keyboard_focus_to_view_pane()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("beethoven");
+        WaitForGridText(window, "Symphony No. 5");
+
+        FindByAutomationId(window, "ClearSearchButton").AsButton().Invoke();
+        WaitForGridText(window, "Concerto for Orchestra");
+        WaitUntil(() => searchBox.Text.Length == 0);
+        Keyboard.Press(VirtualKeyShort.END);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Piano Sonatas");
+    }
+
+    [Fact]
+    public void Search_active_keyboard_navigation_starts_at_displayed_results_when_active_selection_is_not_visible()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("beethoven");
+        WaitForGridText(window, "Symphony No. 5");
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.DOWN);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Symphonies");
+    }
+
+    [Fact]
+    public void Search_active_keyboard_navigation_starts_from_active_selection_when_it_is_displayed()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("beethoven");
+        WaitForGridText(window, "Symphony No. 5").Click();
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.DOWN);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Piano Sonatas");
+    }
+
+    [Fact]
+    public void Search_active_keyboard_navigation_does_not_change_selection_when_result_is_empty()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("zzzzzz");
+        WaitUntil(() => !GridContainsText(window, "Concerto for Orchestra"));
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.DOWN);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
             .Text.Should().Be("Bela Bartok");
     }
@@ -158,6 +333,11 @@ public sealed class Phase2WpfUiAutomationTests
     private static AutomationElement WaitForAutomationId(AutomationElement root, string automationId)
     {
         return WaitUntilNotNull(() => FindByAutomationId(root, automationId));
+    }
+
+    private static AutomationElement WaitForWindowTitle(AutomationElement root, string title)
+    {
+        return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByName(title)));
     }
 
     private static AutomationElement WaitForText(AutomationElement root, string text)

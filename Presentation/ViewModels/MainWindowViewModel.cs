@@ -9,12 +9,17 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isBusy;
     private string statusMessage = "Ready";
     private string? errorMessage;
+    private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
+    private LibraryViewRow? acceptedSelectedRow;
+    private bool isRestoringSelection;
 
     public MainWindowViewModel(
         IMusicLibraryQueryService queryService,
         IMusicLibraryEditingService editingService,
-        IUserSettingsStore userSettingsStore)
+        IUserSettingsStore userSettingsStore,
+        IEditorSelectionChangePrompt? editorSelectionChangePrompt = null)
     {
+        this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         Browser = new LibraryBrowserViewModel(
             queryService,
             userSettingsStore,
@@ -91,14 +96,97 @@ public sealed class MainWindowViewModel : ObservableObject
         ColumnLayout.SelectView(viewOption);
     }
 
-    private void OnBrowserSelectedRowChanged(object? sender, LibraryViewRow? row)
+    private async void OnBrowserSelectedRowChanged(object? sender, LibraryViewRow? row)
     {
+        if (isRestoringSelection)
+        {
+            return;
+        }
+
+        if (Editor.IsEditorOpen && !HasSameRowIdentity(acceptedSelectedRow, row))
+        {
+            if (!await ConfirmEditorSelectionChangeAsync(row))
+            {
+                return;
+            }
+        }
+
+        acceptedSelectedRow = row;
         Editor.SelectRow(row);
 
         if (!Editor.IsEditorOpen && row is not null)
         {
             StatusMessage = $"Selected {row.DiscTitle}";
         }
+    }
+
+    private async Task<bool> ConfirmEditorSelectionChangeAsync(LibraryViewRow? requestedRow)
+    {
+        if (!Editor.HasUnsavedChanges)
+        {
+            await LoadEditorForAcceptedSelectionAsync(requestedRow);
+            return true;
+        }
+
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
+        {
+            RestoreAcceptedSelection();
+            return false;
+        }
+
+        if (choice == EditorSelectionChangeChoice.Save
+            && !await Editor.SaveCurrentForSelectionChangeAsync())
+        {
+            RestoreAcceptedSelection();
+            return false;
+        }
+
+        await LoadEditorForAcceptedSelectionAsync(requestedRow);
+        return true;
+    }
+
+    private async Task LoadEditorForAcceptedSelectionAsync(LibraryViewRow? row)
+    {
+        if (row is null)
+        {
+            Editor.SelectRow(null);
+            return;
+        }
+
+        Editor.SelectRow(row);
+
+        if (row.TrackId is not null)
+        {
+            await Editor.OpenEditTrackForCurrentSelectionAsync();
+        }
+    }
+
+    private void RestoreAcceptedSelection()
+    {
+        isRestoringSelection = true;
+
+        try
+        {
+            Browser.RestoreSelectedRow(acceptedSelectedRow);
+            Editor.SelectRow(acceptedSelectedRow);
+        }
+        finally
+        {
+            isRestoringSelection = false;
+        }
+    }
+
+    private static bool HasSameRowIdentity(LibraryViewRow? left, LibraryViewRow? right)
+    {
+        if (left is null || right is null)
+        {
+            return left is null && right is null;
+        }
+
+        return left.DiscId == right.DiscId
+            && left.TrackId == right.TrackId;
     }
 
     private async Task RunBusyAsync(Func<Task> action)

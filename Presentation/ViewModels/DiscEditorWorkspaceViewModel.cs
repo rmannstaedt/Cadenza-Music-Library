@@ -16,6 +16,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
     private TrackEditViewModel? selectedTrack;
+    private DiscEditorModel? baselineDisc;
+    private TrackEditorModel? baselineTrack;
     private EditorMode editorMode = EditorMode.NewDisc;
     private bool isEditorOpen;
 
@@ -120,6 +122,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
     }
 
+    public bool HasUnsavedChanges => IsEditorOpen
+        && SelectedDisc is not null
+        && SelectedTrack is not null
+        && (!DiscEquals(SelectedDisc.ToModel(), baselineDisc)
+            || !TrackEquals(SelectedTrack.ToModel(), baselineTrack));
+
     public void SelectRow(LibraryViewRow? row)
     {
         selectedRow = row;
@@ -132,6 +140,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         IsEditorOpen = false;
         SelectedDisc = null;
         SelectedTrack = null;
+        baselineDisc = null;
+        baselineTrack = null;
     }
 
     public void RefreshCommands()
@@ -143,6 +153,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         NewMusicCommand.RaiseCanExecuteChanged();
         NewDiscCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
+    }
+
+    public Task OpenEditTrackForCurrentSelectionAsync()
+    {
+        return OpenEditTrackAsync();
+    }
+
+    public async Task<bool> SaveCurrentForSelectionChangeAsync()
+    {
+        return await SaveCurrentAsync() is not null;
     }
 
     private bool CanSave()
@@ -242,6 +262,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(ShouldFocusTrackTitle));
         SelectedDisc = disc;
         SelectedTrack = track;
+        baselineDisc = disc.ToModel();
+        baselineTrack = track.ToModel();
         IsEditorOpen = true;
         setStatusMessage($"{ModeTitle}: {disc.Title}");
     }
@@ -338,6 +360,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             if (identity is not null)
             {
                 setStatusMessage($"Saved {SelectedTrack.Title}");
+                baselineDisc = SelectedDisc.ToModel();
+                baselineTrack = SelectedTrack.ToModel();
             }
         });
 
@@ -357,6 +381,38 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         await reloadRowsAsync();
         CloseEditor();
         setStatusMessage("Editing cancelled");
+    }
+
+    private static bool DiscEquals(DiscEditorModel? left, DiscEditorModel? right)
+    {
+        return left is null && right is null
+            || left is not null
+            && right is not null
+            && left.Id == right.Id
+            && left.DiscIndex == right.DiscIndex
+            && left.Title == right.Title
+            && left.Label == right.Label
+            && left.Quality == right.Quality
+            && left.NotesMarkdown == right.NotesMarkdown;
+    }
+
+    private static bool TrackEquals(TrackEditorModel? left, TrackEditorModel? right)
+    {
+        return left is null && right is null
+            || left is not null
+            && right is not null
+            && left.Id == right.Id
+            && left.DiscId == right.DiscId
+            && left.Genre == right.Genre
+            && left.Composer == right.Composer
+            && left.Opus == right.Opus
+            && left.Title == right.Title
+            && left.Conductor == right.Conductor
+            && left.Orchestra == right.Orchestra
+            && left.Artist == right.Artist
+            && left.FiledUnder == right.FiledUnder
+            && left.PerformedBy == right.PerformedBy
+            && left.NotesMarkdown == right.NotesMarkdown;
     }
 
     private enum EditorMode

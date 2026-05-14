@@ -268,6 +268,42 @@ namespace MusicLibrary
             }
         }
 
+        private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape)
+            {
+                return;
+            }
+
+            if (viewModel.Browser.ClearSearchCommand.CanExecute(null))
+            {
+                viewModel.Browser.ClearSearchCommand.Execute(null);
+            }
+
+            FocusLibraryRowsGrid();
+            e.Handled = true;
+        }
+
+        private void OnClearSearchButtonClick(object sender, RoutedEventArgs e)
+        {
+            FocusLibraryRowsGrid();
+        }
+
+        private void FocusLibraryRowsGrid()
+        {
+            Dispatcher.InvokeAsync(
+                () =>
+                {
+                    LibraryRowsGrid.Focus();
+
+                    if (LibraryRowsGrid.SelectedItem is not null)
+                    {
+                        LibraryRowsGrid.ScrollIntoView(LibraryRowsGrid.SelectedItem);
+                    }
+                },
+                DispatcherPriority.ContextIdle);
+        }
+
         private void OnViewNavigationPreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             if (IsTextEntryControl(e.OriginalSource as DependencyObject))
@@ -538,9 +574,7 @@ namespace MusicLibrary
                 return;
             }
 
-            var currentIndex = LibraryRowsGrid.SelectedIndex < 0
-                ? 0
-                : LibraryRowsGrid.SelectedIndex;
+            var currentIndex = GetDisplayedSelectedRowIndex();
             var nextIndex = Math.Clamp(currentIndex + offset, 0, LibraryRowsGrid.Items.Count - 1);
 
             SelectLibraryRowAt(nextIndex);
@@ -557,6 +591,31 @@ namespace MusicLibrary
 
             LibraryRowsGrid.SelectedIndex = nextIndex;
             LibraryRowsGrid.ScrollIntoView(LibraryRowsGrid.SelectedItem);
+        }
+
+        private int GetDisplayedSelectedRowIndex()
+        {
+            if (viewModel.Browser.SelectedRow is null)
+            {
+                return 0;
+            }
+
+            for (var index = 0; index < LibraryRowsGrid.Items.Count; index++)
+            {
+                if (LibraryRowsGrid.Items[index] is LibraryViewRow row
+                    && HasSameRowIdentity(row, viewModel.Browser.SelectedRow))
+                {
+                    return index;
+                }
+            }
+
+            return 0;
+        }
+
+        private static bool HasSameRowIdentity(LibraryViewRow left, LibraryViewRow right)
+        {
+            return left.DiscId == right.DiscId
+                && left.TrackId == right.TrackId;
         }
 
         private int GetVisibleRowPageSize(ScrollViewer scrollViewer)
