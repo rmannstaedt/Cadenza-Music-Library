@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using FlaUI.Core.AutomationElements;
+using FlaUI.UIA3;
+using FluentAssertions;
+
+namespace MusicLibrary.Tests;
+
+[Collection("WPF UI automation")]
+public sealed class Phase3PerformanceSmokeTests
+{
+    private static readonly TimeSpan StartupRegressionThreshold = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UiActionRegressionThreshold = TimeSpan.FromSeconds(3);
+
+    [Fact]
+    public void Startup_reaches_usable_state_or_shows_loading_feedback_within_regression_threshold()
+    {
+        var stopwatch = Stopwatch.StartNew();
+
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        WaitUntil(() =>
+            GridContainsText(window, "Concerto for Orchestra")
+            || FindByAutomationId(window, "StatusMessage").Name.Contains("Loading", StringComparison.OrdinalIgnoreCase));
+
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            StartupRegressionThreshold,
+            "startup should reach a usable row browser or loading feedback without an obvious regression");
+    }
+
+    [Fact]
+    public void Cached_search_completes_within_regression_threshold()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        var searchButton = FindByAutomationId(window, "SearchButton").AsButton();
+        WaitForGridText(window, "Concerto for Orchestra");
+
+        searchBox.Text = "beethoven";
+        searchButton.Invoke();
+        WaitForGridText(window, "Symphony No. 5");
+        searchBox.Text = "";
+        searchButton.Invoke();
+        WaitForGridText(window, "Concerto for Orchestra");
+
+        var stopwatch = Stopwatch.StartNew();
+        searchBox.Text = "beethoven";
+        searchButton.Invoke();
+        WaitUntil(() =>
+            GridContainsText(window, "Symphony No. 5")
+            && !GridContainsText(window, "Concerto for Orchestra"));
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "cached search should complete within the automated regression threshold");
+    }
+
+    [Fact]
+    public void Editor_open_completes_within_regression_threshold()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+
+        var stopwatch = Stopwatch.StartNew();
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        var titleBox = WaitForAutomationId(window, "DiscTitleBox").AsTextBox();
+        WaitUntil(() => titleBox.Text == "Bela Bartok");
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "opening the editor should not show an obvious responsiveness regression");
+    }
+
+    [Fact]
+    public void View_selection_completes_within_regression_threshold()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        WaitForGridText(window, "Concerto for Orchestra");
+
+        var stopwatch = Stopwatch.StartNew();
+        WaitForText(window, "Music: Modern").Click();
+        WaitForText(window, "Search in View 'Music: Modern\\index'");
+        WaitForGridText(window, "Concerto for Orchestra");
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "selecting a view should complete within the automated regression threshold");
+    }
+
+    private static UiTestApplication LaunchApplication()
+    {
+        var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
+        File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
+
+        var startInfo = new ProcessStartInfo(appPath)
+        {
+            WorkingDirectory = AppContext.BaseDirectory,
+            UseShellExecute = false
+        };
+        startInfo.Environment["MUSICLIBRARY_UI_TEST_MODE"] = "1";
+
+        return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));
+    }
+
+    private static Window GetMainWindow(FlaUI.Core.Application app, UIA3Automation automation)
+    {
+        return WaitUntilNotNull(() => app.GetMainWindow(automation));
+    }
+
+    private static AutomationElement FindByAutomationId(AutomationElement root, string automationId)
+    {
+        return root.FindFirstDescendant(condition => condition.ByAutomationId(automationId))
+            ?? throw new InvalidOperationException($"Could not find automation id '{automationId}'.");
+    }
+
+    private static AutomationElement WaitForAutomationId(AutomationElement root, string automationId)
+    {
+        return WaitUntilNotNull(() => FindByAutomationId(root, automationId));
+    }
+
+    private static AutomationElement WaitForText(AutomationElement root, string text)
+    {
+        return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByText(text)));
+    }
+
+    private static AutomationElement WaitForGridText(AutomationElement window, string text)
+    {
+        return WaitUntilNotNull(() =>
+        {
+            var grid = FindByAutomationId(window, "LibraryRowsGrid");
+            return grid.FindFirstDescendant(condition => condition.ByText(text));
+        });
+    }
+
+    private static bool GridContainsText(AutomationElement window, string text)
+    {
+        var grid = FindByAutomationId(window, "LibraryRowsGrid");
+        return grid.FindAllDescendants(condition => condition.ByText(text)).Length > 0;
+    }
+
+    private static T WaitUntilNotNull<T>(Func<T?> action)
+        where T : class
+    {
+        T? result = null;
+        WaitUntil(() =>
+        {
+            result = action();
+            return result is not null;
+        });
+
+        return result!;
+    }
+
+    private static void WaitUntil(Func<bool> condition)
+    {
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+        Exception? lastException = null;
+
+        while (DateTime.UtcNow < timeout)
+        {
+            try
+            {
+                if (condition())
+                {
+                    return;
+                }
+            }
+            catch (Exception exception)
+            {
+                lastException = exception;
+            }
+
+            Thread.Sleep(100);
+        }
+
+        throw new TimeoutException("The expected UI state was not reached.", lastException);
+    }
+
+    private sealed class UiTestApplication : IDisposable
+    {
+        public UiTestApplication(FlaUI.Core.Application application)
+        {
+            Application = application;
+        }
+
+        public FlaUI.Core.Application Application { get; }
+
+        public void Dispose()
+        {
+            try
+            {
+                Application.Close();
+
+                if (Application.HasExited)
+                {
+                    return;
+                }
+
+                var process = Process.GetProcessById(Application.ProcessId);
+
+                if (!process.WaitForExit(2000))
+                {
+                    Application.Kill();
+                }
+            }
+            finally
+            {
+                Application.Dispose();
+            }
+        }
+    }
+}
