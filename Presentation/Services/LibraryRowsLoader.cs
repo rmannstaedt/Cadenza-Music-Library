@@ -7,10 +7,7 @@ namespace MusicLibrary.Presentation.Services;
 public sealed class LibraryRowsLoader
 {
     private const int InitialRowBatchSize = 150;
-    private const int LargeRowBatchSize = 5000;
     private const int SearchRowBatchSize = 25;
-    private const int MaximumRenderedFullLoadBatches = 2;
-    private const int PreviewDiscCount = 60;
 
     private readonly IMusicLibraryQueryService queryService;
     private readonly IUiRenderScheduler uiRenderScheduler;
@@ -43,15 +40,13 @@ public sealed class LibraryRowsLoader
         }
 
         applyUpdate(LibraryRowsLoadUpdate.ClearRows());
-
-        var hasPreviewRows = await TryLoadPreviewRowsAsync(request, applyUpdate);
         var rows = queryService.StreamRowsAsync(
             request.SearchText,
             request.View.Mode,
             request.View.Name,
             request.View.GenreFilter);
 
-        return await AddRowsInBatchesAsync(rows, request, applyUpdate, hasPreviewRows, generation);
+        return await AddRowsInBatchesAsync(rows, request, applyUpdate, generation);
     }
 
     public void Invalidate()
@@ -90,37 +85,10 @@ public sealed class LibraryRowsLoader
         });
     }
 
-    private async Task<bool> TryLoadPreviewRowsAsync(
-        LibraryRowsLoadRequest request,
-        Action<LibraryRowsLoadUpdate> applyUpdate)
-    {
-        if (!CanLoadPreviewRows(request.SearchText))
-        {
-            return false;
-        }
-
-        var rows = await queryService.SearchPreviewRowsAsync(
-            request.View.Mode,
-            request.View.Name,
-            request.View.GenreFilter,
-            PreviewDiscCount);
-
-        if (rows.Count == 0)
-        {
-            return false;
-        }
-
-        applyUpdate(LibraryRowsLoadUpdate.AddRows(rows));
-        applyUpdate(LibraryRowsLoadUpdate.Status($"Showing first {rows.Count} rows, still loading..."));
-        await uiRenderScheduler.YieldForRenderAsync();
-        return true;
-    }
-
     private async Task<LibraryRowsLoadResult> AddRowsInBatchesAsync(
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate,
-        bool replaceExistingRowsBeforeFirstBatch,
         int generation)
     {
         var loadedRows = new List<LibraryViewRow>();
@@ -128,8 +96,6 @@ public sealed class LibraryRowsLoader
         var batchSize = isSearchActive ? SearchRowBatchSize : InitialRowBatchSize;
         var rowBatch = new List<LibraryViewRow>(batchSize);
         var rowCount = 0;
-        var isFirstBatch = true;
-        var renderedFullLoadBatches = 0;
 
         await foreach (var row in rows)
         {
@@ -146,43 +112,19 @@ public sealed class LibraryRowsLoader
                 continue;
             }
 
-            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
-            {
-                applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(rowBatch));
-                rowCount += rowBatch.Count;
-                rowBatch.Clear();
-                isFirstBatch = false;
-                renderedFullLoadBatches++;
-                applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded, still loading..."));
-                await uiRenderScheduler.YieldForBackgroundAsync();
-                batchSize = GetNextBatchSize(renderedFullLoadBatches);
-                continue;
-            }
-
-            isFirstBatch = false;
             applyUpdate(LibraryRowsLoadUpdate.AddRows(rowBatch));
             rowCount += rowBatch.Count;
             rowBatch.Clear();
-            renderedFullLoadBatches++;
 
             applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded, still loading..."));
             await uiRenderScheduler.YieldForBackgroundAsync();
-            batchSize = GetNextBatchSize(renderedFullLoadBatches);
+            batchSize = int.MaxValue;
         }
 
         if (rowBatch.Count > 0)
         {
-            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
-            {
-                applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(rowBatch));
-                rowCount += rowBatch.Count;
-                rowBatch.Clear();
-            }
-            else
-            {
-                applyUpdate(LibraryRowsLoadUpdate.AddRows(rowBatch));
-                rowCount += rowBatch.Count;
-            }
+            applyUpdate(LibraryRowsLoadUpdate.AddRows(rowBatch));
+            rowCount += rowBatch.Count;
         }
 
         applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded"));
@@ -264,21 +206,6 @@ public sealed class LibraryRowsLoader
             preloadCancellationTokenSource.Cancel();
             preloadCancellationTokenSource = new CancellationTokenSource();
         }
-    }
-
-    private static int GetNextBatchSize(int renderedFullLoadBatches)
-    {
-        if (renderedFullLoadBatches >= MaximumRenderedFullLoadBatches)
-        {
-            return int.MaxValue;
-        }
-
-        return LargeRowBatchSize;
-    }
-
-    private static bool CanLoadPreviewRows(string search)
-    {
-        return string.IsNullOrWhiteSpace(search);
     }
 
     private sealed record LibraryRowsCacheKey(

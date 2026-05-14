@@ -374,50 +374,49 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Preview_rows_are_not_cleared_to_an_empty_grid_before_full_rows_arrive()
+    public async Task First_row_batch_is_not_cleared_before_full_rows_arrive()
     {
         var fullRows = Enumerable.Range(1, 6000)
             .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
             .ToArray();
-        var previewRows = fullRows.Take(12).ToArray();
         var statusMessages = new List<string>();
-        var emptyCountsAfterPreview = new List<int>();
+        var emptyCountsAfterFirstBatch = new List<int>();
         var loadEvents = new List<string>();
-        var queryService = new FakeQueryService(fullRows)
-            .WithPreviewRows(previewRows);
+        var queryService = new FakeQueryService(fullRows);
         LibraryBrowserViewModel? browser = null;
         queryService.BeforeStreamRows = _ =>
         {
             loadEvents.Add("stream");
-            browser!.LibraryRows.Count.Should().Be(previewRows.Length);
-            browser.LibraryRows.CollectionChanged += (_, args) =>
-            {
-                if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
-                {
-                    emptyCountsAfterPreview.Add(browser.LibraryRows.Count);
-                }
-            };
         };
         browser = CreateBrowser(
             queryService,
             setStatusMessage: statusMessages.Add,
             uiRenderScheduler: new RecordingUiRenderScheduler(
                 onRender: () => loadEvents.Add("render"),
-                onBackground: () => loadEvents.Add("background")));
+                onBackground: () =>
+                {
+                    loadEvents.Add("background");
+                    browser!.LibraryRows.Count.Should().Be(150);
+                    browser.LibraryRows.CollectionChanged += (_, args) =>
+                    {
+                        if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
+                        {
+                            emptyCountsAfterFirstBatch.Add(browser.LibraryRows.Count);
+                        }
+                    };
+                }));
 
         await browser.LoadRowsAsync();
 
-        statusMessages.Should().Contain($"Showing first {previewRows.Length} rows, still loading...");
         statusMessages
             .Where(message => message.EndsWith("still loading...", StringComparison.Ordinal))
             .Should()
-            .HaveCount(3, "preview plus at most two full-load chunks should be rendered before the final result");
+            .ContainSingle("only the first streamed batch should render before the final result");
         statusMessages.Should().Contain("150 rows loaded, still loading...");
-        statusMessages.Should().Contain("5150 rows loaded, still loading...");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        loadEvents.Should().Equal("render", "stream", "background", "background");
-        emptyCountsAfterPreview.Should().BeEmpty(
-            "preview rows should be replaced by the first full batch without flashing an empty grid");
+        loadEvents.Should().Equal("stream", "background");
+        emptyCountsAfterFirstBatch.Should().BeEmpty(
+            "the first streamed batch should remain visible until the final rows are added");
         browser.LibraryRows.Should().HaveCount(fullRows.Length);
     }
 
