@@ -1,9 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Windows;
 using System.Windows.Data;
-using System.Windows.Threading;
-using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Commands;
 using MusicLibrary.Presentation.Services;
@@ -12,22 +9,13 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class LibraryBrowserViewModel : ObservableObject
 {
-    private const int InitialRowBatchSize = 150;
-    private const int LargeRowBatchSize = 5000;
-    private const int SearchRowBatchSize = 25;
-    private const int MaximumRenderedFullLoadBatches = 2;
-    private const int PreviewDiscCount = 60;
-
-    private readonly IMusicLibraryQueryService queryService;
+    private readonly LibraryRowsLoader rowsLoader;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly Func<Func<Task>, Task> runBusyAsync;
     private readonly Func<bool> canRunCommand;
     private readonly Action<string> setStatusMessage;
     private readonly Action<string> setErrorMessage;
-    private readonly Func<Task> yieldForPreviewRenderAsync;
     private readonly SynchronizationContext? uiSynchronizationContext;
-    private readonly object rowsCacheLock = new();
-    private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
     private readonly Dictionary<LibraryViewSelectionKey, LibraryViewRow> selectedRowsByView = new();
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
@@ -45,21 +33,19 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private int searchTextLoadRequestVersion;
 
     public LibraryBrowserViewModel(
-        IMusicLibraryQueryService queryService,
+        LibraryRowsLoader rowsLoader,
         IUserSettingsStore userSettingsStore,
         Func<Func<Task>, Task> runBusyAsync,
         Func<bool> canRunCommand,
         Action<string> setStatusMessage,
-        Action<string> setErrorMessage,
-        Func<Task>? yieldForPreviewRenderAsync = null)
+        Action<string> setErrorMessage)
     {
-        this.queryService = queryService;
+        this.rowsLoader = rowsLoader;
         this.userSettingsStore = userSettingsStore;
         this.runBusyAsync = runBusyAsync;
         this.canRunCommand = canRunCommand;
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
-        this.yieldForPreviewRenderAsync = yieldForPreviewRenderAsync ?? YieldForPreviewRenderAsync;
         uiSynchronizationContext = SynchronizationContext.Current;
 
         ViewOptions = LibraryViewCatalog.BuildViewOptions();
@@ -178,29 +164,20 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 isLoadRowsRequested = false;
                 var view = SelectedView;
                 var search = SearchText;
-                var cacheKey = LibraryRowsCacheKey.From(view, search);
+                var result = await rowsLoader.LoadRowsAsync(
+                    new LibraryRowsLoadRequest(
+                        view,
+                        search,
+                        () => SelectedView == view && SearchText == search),
+                    update => ApplyRowsLoadUpdate(update, view));
 
-                if (TryGetCachedRows(cacheKey, out var cachedRows))
+                if (result == LibraryRowsLoadResult.Superseded)
                 {
-                    ReplaceRows(cachedRows, view);
-                    setStatusMessage($"{cachedRows.Count} rows loaded");
+                    isLoadRowsRequested = true;
                     return;
                 }
 
-                ClearRowsForPendingLoad(view);
-
-                var hasPreviewRows = await TryLoadPreviewRowsAsync(view, search);
-
-                var rows = queryService.StreamRowsAsync(
-                    search,
-                    view.Mode,
-                    view.Name,
-                    view.GenreFilter);
-
-                if (!await AddRowsInBatchesAsync(rows, view, search, hasPreviewRows))
-                {
-                    return;
-                }
+                RestoreSelectedRowAfterRowsLoaded();
             }
             finally
             {
@@ -222,8 +199,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task ReloadRowsAsync()
     {
-        queryService.InvalidateCatalog();
-        ClearRowsCache();
+        rowsLoader.Invalidate();
         await LoadRowsAsync();
         StartCatalogPreload();
     }
@@ -328,6 +304,25 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         setStatusMessage("Loading rows...");
     }
 
+    private void ApplyRowsLoadUpdate(LibraryRowsLoadUpdate update, LibraryViewOption view)
+    {
+        switch (update.Kind)
+        {
+            case LibraryRowsLoadUpdateKind.ClearRows:
+                ClearRowsForPendingLoad(view);
+                break;
+            case LibraryRowsLoadUpdateKind.ReplaceRows:
+                ReplaceRows(update.Rows, view);
+                break;
+            case LibraryRowsLoadUpdateKind.AddRows:
+                AddRowBatch(update.Rows);
+                break;
+            case LibraryRowsLoadUpdateKind.Status:
+                setStatusMessage(update.Message ?? string.Empty);
+                break;
+        }
+    }
+
     private void ConfigureGrouping(LibraryViewOption view)
     {
         using (LibraryRowsView.DeferRefresh())
@@ -378,155 +373,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
-    private async Task<bool> AddRowsInBatchesAsync(
-        IAsyncEnumerable<LibraryViewRow> rows,
-        LibraryViewOption view,
-        string search,
-        bool replaceExistingRowsBeforeFirstBatch)
-    {
-        var loadedRows = new List<LibraryViewRow>();
-        var isSearchActive = !string.IsNullOrWhiteSpace(search);
-        var batchSize = isSearchActive ? SearchRowBatchSize : InitialRowBatchSize;
-        var rowBatch = new List<LibraryViewRow>(batchSize);
-        var rowCount = 0;
-        var isFirstBatch = true;
-        var renderedFullLoadBatches = 0;
-
-        await foreach (var row in rows)
-        {
-            if (SelectedView != view || SearchText != search)
-            {
-                isLoadRowsRequested = true;
-                return false;
-            }
-
-            rowBatch.Add(row);
-            loadedRows.Add(row);
-
-            if (rowBatch.Count < batchSize)
-            {
-                continue;
-            }
-
-            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
-            {
-                ReplaceRowsDuringLoad(rowBatch, view);
-                rowCount += rowBatch.Count;
-                rowBatch.Clear();
-                isFirstBatch = false;
-                renderedFullLoadBatches++;
-                setStatusMessage($"{rowCount} rows loaded, still loading...");
-                await YieldForUiBatchAsync();
-                batchSize = GetNextBatchSize(renderedFullLoadBatches);
-                continue;
-            }
-
-            isFirstBatch = false;
-            AddRowBatch(rowBatch);
-            rowCount += rowBatch.Count;
-            rowBatch.Clear();
-            renderedFullLoadBatches++;
-
-            setStatusMessage($"{rowCount} rows loaded, still loading...");
-            await YieldForUiBatchAsync();
-            batchSize = GetNextBatchSize(renderedFullLoadBatches);
-        }
-
-        if (rowBatch.Count > 0)
-        {
-            if (isFirstBatch && replaceExistingRowsBeforeFirstBatch)
-            {
-                ReplaceRowsDuringLoad(rowBatch, view);
-                rowCount += rowBatch.Count;
-                rowBatch.Clear();
-            }
-            else
-            {
-                AddRowBatch(rowBatch);
-                rowCount += rowBatch.Count;
-            }
-        }
-
-        setStatusMessage($"{rowCount} rows loaded");
-        CacheRows(LibraryRowsCacheKey.From(view, search), loadedRows);
-        RestoreSelectedRowAfterRowsLoaded();
-
-        return true;
-    }
-
-    private static int GetNextBatchSize(int renderedFullLoadBatches)
-    {
-        if (renderedFullLoadBatches >= MaximumRenderedFullLoadBatches)
-        {
-            return int.MaxValue;
-        }
-
-        return LargeRowBatchSize;
-    }
-
-    private async Task<bool> TryLoadPreviewRowsAsync(LibraryViewOption view, string search)
-    {
-        if (!CanLoadPreviewRows(view, search))
-        {
-            return false;
-        }
-
-        var rows = await queryService.SearchPreviewRowsAsync(
-            view.Mode,
-            view.Name,
-            view.GenreFilter,
-            PreviewDiscCount);
-
-        if (rows.Count == 0)
-        {
-            return false;
-        }
-
-        AddRowBatch(rows);
-        setStatusMessage($"Showing first {rows.Count} rows, still loading...");
-        await yieldForPreviewRenderAsync();
-        return true;
-    }
-
-    private static async Task YieldForPreviewRenderAsync()
-    {
-        var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
-
-        if (dispatcher is null || dispatcher.HasShutdownStarted)
-        {
-            await Task.Yield();
-            return;
-        }
-
-        await dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
-    }
-
-    private static async Task YieldForUiBatchAsync()
-    {
-        var dispatcher = global::System.Windows.Application.Current?.Dispatcher;
-
-        if (dispatcher is null || dispatcher.HasShutdownStarted)
-        {
-            return;
-        }
-
-        await dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
-    }
-
-    private static bool CanLoadPreviewRows(LibraryViewOption view, string search)
-    {
-        return string.IsNullOrWhiteSpace(search);
-    }
-
     private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
-    {
-        LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
-        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
-        ConfigureGrouping(view);
-        RestoreSelectedRowAfterRowsLoaded();
-    }
-
-    private void ReplaceRowsDuringLoad(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
     {
         LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
@@ -655,28 +502,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void StartCatalogPreload()
     {
-        var musicViews = ViewOptions
+        var views = ViewOptions
             .Where(option => option.CategoryName == "Music")
             .OrderBy(option => option.Name == "index" ? 0 : 1)
             .ThenBy(option => option.Name, StringComparer.Ordinal)
             .ToArray();
 
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await queryService.PreloadCatalogAsync();
-
-                foreach (var view in musicViews)
-                {
-                    await PreloadRowsCacheAsync(view, string.Empty);
-                }
-            }
-            catch (Exception exception)
-            {
-                SetErrorMessageOnUiContext($"Could not preload catalog: {exception.Message}");
-            }
-        });
+        rowsLoader.StartPreload(views, SetErrorMessageOnUiContext);
     }
 
     private void SetErrorMessageOnUiContext(string message)
@@ -690,44 +522,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
 
         context.Post(_ => setErrorMessage(message), null);
-    }
-
-    private async Task PreloadRowsCacheAsync(LibraryViewOption view, string search)
-    {
-        var cacheKey = LibraryRowsCacheKey.From(view, search);
-
-        if (TryGetCachedRows(cacheKey, out _))
-        {
-            return;
-        }
-
-        CacheRows(
-            cacheKey,
-            (await queryService.SearchRowsAsync(search, view.Mode, view.Name, view.GenreFilter)).ToArray());
-    }
-
-    private bool TryGetCachedRows(LibraryRowsCacheKey cacheKey, out IReadOnlyList<LibraryViewRow> rows)
-    {
-        lock (rowsCacheLock)
-        {
-            return rowsCache.TryGetValue(cacheKey, out rows!);
-        }
-    }
-
-    private void CacheRows(LibraryRowsCacheKey cacheKey, IReadOnlyList<LibraryViewRow> rows)
-    {
-        lock (rowsCacheLock)
-        {
-            rowsCache[cacheKey] = rows;
-        }
-    }
-
-    private void ClearRowsCache()
-    {
-        lock (rowsCacheLock)
-        {
-            rowsCache.Clear();
-        }
     }
 
     private LibraryViewOption? LoadSavedView()
@@ -806,22 +600,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         foreach (var item in NavigationItems)
         {
             item.IsExpanded = LibraryViewCatalog.ContainsView(item, viewOption);
-        }
-    }
-
-    private sealed record LibraryRowsCacheKey(
-        string CategoryName,
-        string ViewName,
-        string? GenreFilter,
-        string SearchText)
-    {
-        public static LibraryRowsCacheKey From(LibraryViewOption view, string? searchText)
-        {
-            return new LibraryRowsCacheKey(
-                view.CategoryName,
-                view.Name,
-                view.GenreFilter,
-                searchText?.Trim() ?? string.Empty);
         }
     }
 

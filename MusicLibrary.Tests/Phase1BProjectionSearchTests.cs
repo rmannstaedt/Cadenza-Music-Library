@@ -401,11 +401,9 @@ public sealed class Phase1BProjectionSearchTests
         browser = CreateBrowser(
             queryService,
             setStatusMessage: statusMessages.Add,
-            yieldForPreviewRenderAsync: () =>
-            {
-                loadEvents.Add("render");
-                return Task.CompletedTask;
-            });
+            uiRenderScheduler: new RecordingUiRenderScheduler(
+                onRender: () => loadEvents.Add("render"),
+                onBackground: () => loadEvents.Add("background")));
 
         await browser.LoadRowsAsync();
 
@@ -417,7 +415,7 @@ public sealed class Phase1BProjectionSearchTests
         statusMessages.Should().Contain("150 rows loaded, still loading...");
         statusMessages.Should().Contain("5150 rows loaded, still loading...");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        loadEvents.Should().Equal("render", "stream");
+        loadEvents.Should().Equal("render", "stream", "background", "background");
         emptyCountsAfterPreview.Should().BeEmpty(
             "preview rows should be replaced by the first full batch without flashing an empty grid");
         browser.LibraryRows.Should().HaveCount(fullRows.Length);
@@ -427,16 +425,19 @@ public sealed class Phase1BProjectionSearchTests
         IMusicLibraryQueryService queryService,
         Func<bool>? canRunCommand = null,
         Action<string>? setStatusMessage = null,
-        Func<Task>? yieldForPreviewRenderAsync = null)
+        IUiRenderScheduler? uiRenderScheduler = null)
     {
-        return new LibraryBrowserViewModel(
+        var rowsLoader = new LibraryRowsLoader(
             queryService,
+            uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
+
+        return new LibraryBrowserViewModel(
+            rowsLoader,
             new FakeUserSettingsStore(),
             async action => await action(),
             canRunCommand ?? (() => true),
             setStatusMessage ?? (_ => { }),
-            _ => { },
-            yieldForPreviewRenderAsync);
+            _ => { });
     }
 
     private static LibraryViewRow Row(
@@ -573,7 +574,6 @@ public sealed class Phase1BProjectionSearchTests
         }
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
-            string? searchText,
             string? genreFilter,
             CancellationToken cancellationToken = default)
         {
@@ -629,6 +629,30 @@ public sealed class Phase1BProjectionSearchTests
             Disc disc,
             CancellationToken cancellationToken = default)
         {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingUiRenderScheduler : IUiRenderScheduler
+    {
+        private readonly Action onRender;
+        private readonly Action onBackground;
+
+        public RecordingUiRenderScheduler(Action onRender, Action onBackground)
+        {
+            this.onRender = onRender;
+            this.onBackground = onBackground;
+        }
+
+        public Task YieldForRenderAsync()
+        {
+            onRender();
+            return Task.CompletedTask;
+        }
+
+        public Task YieldForBackgroundAsync()
+        {
+            onBackground();
             return Task.CompletedTask;
         }
     }

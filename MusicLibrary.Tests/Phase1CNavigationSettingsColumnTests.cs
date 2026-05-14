@@ -249,8 +249,10 @@ public sealed class Phase1CNavigationSettingsColumnTests
         FakeUserSettingsStore? settingsStore = null,
         Func<bool>? canRunCommand = null)
     {
+        var rowsLoader = new LibraryRowsLoader(queryService, ImmediateUiRenderScheduler.Instance);
+
         return new LibraryBrowserViewModel(
-            queryService,
+            rowsLoader,
             settingsStore ?? new FakeUserSettingsStore(),
             async action => await action(),
             canRunCommand ?? (() => true),

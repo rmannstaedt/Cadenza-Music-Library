@@ -90,6 +90,7 @@ Putting UI grouping, display formatting, column rules, or browse-view behaviour 
 Implications:
 
 * Filtering/grouping for user-facing views belongs in Application projection or Presentation state, depending on ownership.
+* Live-search text matching belongs above repositories because it follows editor-visible fields and UI display semantics.
 * EF and SQL concerns stay in Infrastructure.
 * Repositories should not become general-purpose application services.
 
@@ -196,6 +197,79 @@ Related:
 * `MainWindow.xaml`
 * `MainWindow.xaml.cs`
 * `.ai/standards/ui-mechanics.md`
+
+## Automated Test Stack
+
+Decision:
+
+Use `MusicLibrary.Tests` as the dedicated automated test project with xUnit v3, FluentAssertions, Microsoft.NET.Test.Sdk, xunit.runner.visualstudio, FlaUI UI automation, and performance smoke tests.
+
+Rationale:
+
+This gives normal Test Explorer and `dotnet test` support without requiring manual Visual Studio extensions. FlaUI covers WPF behaviours that cannot be meaningfully tested through view models alone.
+
+Tradeoffs:
+
+* UI automation tests are slower and more timing-sensitive than unit tests, so keep them focused on user-visible workflows.
+* Performance tests use regression thresholds rather than strict user-experience targets to avoid flaky failures.
+* The WPF executable has a test composition path guarded by `MUSICLIBRARY_UI_TEST_MODE`; keep it isolated from normal runtime behaviour.
+
+Related:
+
+* `MusicLibrary.Tests`
+* `UiTestServices.cs`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
+* `docs/quality-requirements.md`
+
+## Editor Is A Detached Window
+
+Decision:
+
+The editor is a separate application window rather than an embedded pane.
+
+Rationale:
+
+This satisfies the UI requirement that users can continue viewing and browsing the main window while editing. The editor supports New CD, New Music, and Edit Music workflows through view-model state rather than separate persistence paths.
+
+Implications:
+
+* WPF window activation belongs in the executable.
+* Save validation and persistence remain in Application services.
+* Selection-change and unsaved-change rules remain testable through view models and focused UI automation.
+
+Related:
+
+* `EditorWindow.xaml`
+* `DiscEditorWorkspaceViewModel`
+* `docs/ui-behaviour.md`
+
+## Progressive Row Loading Keeps Preview Rows Visible
+
+Decision:
+
+For large result views, the browser shows preview rows quickly, yields a render pass, and then loads the complete result set in a small first batch followed by larger batches. Status text must continue to indicate that loading is still in progress until completion.
+
+Rationale:
+
+The app should reach a usable state quickly and must not flash to an empty grey grid while the full data set is being loaded.
+
+Tradeoffs:
+
+* `LibraryBrowserViewModel` depends on the Presentation-owned `IUiRenderScheduler` abstraction instead of WPF dispatcher statics.
+* `WpfUiRenderScheduler` keeps dispatcher-priority knowledge in the WPF executable.
+* `LibraryRowsLoader` owns preview/full loading, streaming batches, cache, and preload so `LibraryBrowserViewModel` can keep navigation, search text, grouping, and selection state.
+* The ViewModel still applies row updates because it owns WPF `ICollectionView` grouping and observable presentation state.
+
+Related:
+
+* `LibraryBrowserViewModel`
+* `LibraryRowsLoader`
+* `IUiRenderScheduler`
+* `WpfUiRenderScheduler`
+* `Phase1BProjectionSearchTests.Preview_rows_are_not_cleared_to_an_empty_grid_before_full_rows_arrive`
+* `.ai/standards/ui-mechanics.md`
+* `docs/quality-requirements.md`
 
 ## Navigation Category Opens Default Index View
 

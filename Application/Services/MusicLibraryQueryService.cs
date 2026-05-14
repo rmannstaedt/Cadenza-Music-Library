@@ -111,7 +111,7 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
             return await GetCatalogLoadTask().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        discs = await discRepository.GetDiscsWithTracksAsync(null, genreFilter, cancellationToken)
+        discs = await discRepository.GetDiscsWithTracksAsync(genreFilter, cancellationToken)
             .ConfigureAwait(false);
         return await ApplyFiltersAsync(discs, searchTerms, genreFilter, cancellationToken).ConfigureAwait(false);
     }
@@ -137,7 +137,7 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
     {
         lock (catalogLock)
         {
-            catalogLoadTask ??= discRepository.GetDiscsWithTracksAsync(null, null);
+            catalogLoadTask ??= discRepository.GetDiscsWithTracksAsync(null);
             return catalogLoadTask;
         }
     }

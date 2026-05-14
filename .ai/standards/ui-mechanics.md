@@ -9,8 +9,10 @@ Use this file when changing:
 * result-grid behaviour
 * navigation tree behaviour
 * typed-jump behaviour
+* live search behaviour
 * keyboard routing
 * scrolling
+* progressive row loading
 * column rebuilding
 * column-width persistence
 * layout mechanics involving WPF visuals
@@ -80,6 +82,24 @@ Rules:
 * If the matched grouped row is the first displayed row, scroll to top and select it.
 * Do not rely on `ScrollIntoView` placement; it guarantees visibility, not exact placement.
 
+## Search And Progressive Loading
+
+Live search is expected to feel responsive while still updating the displayed rows.
+
+Rules:
+
+* Typing in the search box must update the visible search text before expensive result updates run.
+* The Clear button and Escape clear the search and return focus to the view pane.
+* Search result updates must not open, close, save, discard, or reload the editor window.
+* Startup and view changes may show preview rows before the full result set is loaded.
+* Preview rows must remain visible while the full result set is still loading; do not clear the grid to an empty state between preview and full data.
+* The first full-load batch should be small enough to render quickly. Later batches should be large enough to avoid many incremental UI refreshes.
+* While loading is incomplete, status text should explicitly say that loading is still in progress.
+
+Be careful with dispatcher priority changes. A render-yield may be necessary before starting a heavier full-result update so WPF can paint preview rows.
+View models should use `IUiRenderScheduler` for this coordination; WPF dispatcher-priority details belong in the WPF executable implementation.
+`LibraryRowsLoader` owns preview/full row batching, caching, and preload coordination; keep `LibraryBrowserViewModel` focused on navigation, search text, grouping, and selection state.
+
 ## Scrolling And Realization
 
 WPF scrolling and virtualization can be timing-sensitive.
@@ -112,6 +132,8 @@ When changing result-grid, navigation, scrolling, or typed-jump mechanics, test:
 * persisted column widths after restart
 * switching between views with different visible columns
 * typing into text-entry controls does not trigger typed jump
+* live search text remains responsive while results update
+* startup/view switching never flashes from preview rows to an empty grid while loading
 
 ## Comments Near WPF Traps
 

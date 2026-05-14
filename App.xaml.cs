@@ -35,6 +35,8 @@ namespace MusicLibrary
                         services.AddSingleton<IMusicLibraryQueryService, UiTestMusicLibraryQueryService>();
                         services.AddSingleton<IMusicLibraryEditingService, UiTestMusicLibraryEditingService>();
                         services.AddSingleton<IUserSettingsStore, UiTestUserSettingsStore>();
+                        services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
+                        services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, DefaultEditorSelectionChangePrompt>();
                         services.AddSingleton<MainWindowViewModel>();
                         services.AddSingleton<MainWindow>();
@@ -61,6 +63,8 @@ namespace MusicLibrary
                     services.AddSingleton<IMusicLibraryQueryService, MusicLibraryQueryService>();
                     services.AddSingleton<IMusicLibraryEditingService, MusicLibraryEditingService>();
                     services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
+                    services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
+                    services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();

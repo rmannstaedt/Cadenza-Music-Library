@@ -25,6 +25,7 @@ Projects:
 - `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, repository implementation.
 - `MusicLibrary.Presentation`: WPF view models, commands, UI state persistence, layout helpers.
 - `MusicLibrary`: WPF executable and composition root. It wires dependencies and owns `App.xaml`, `MainWindow.xaml`, and code-behind for view-specific behavior.
+- `MusicLibrary.Tests`: automated tests using xUnit v3, FluentAssertions, FlaUI UI automation, and performance smoke tests.
 
 Dependency direction:
 
@@ -72,7 +73,7 @@ Before accepting a change, check:
 - Modern music usually has one data row per CD.
 - Classical music usually has track-level rows.
 - The navigation tree is the source of selected views.
-- The default experience is overview-first; the editor pane opens only via edit commands.
+- The default experience is overview-first; the editor window opens only via edit commands.
 
 ## Subsystem Summaries
 
@@ -119,13 +120,15 @@ Contains:
 - UI commands.
 - UI settings persistence.
 - Grid layout and navigation catalog helpers.
+- UI render scheduling abstraction used by view models that need render/batch coordination.
 
 Current main view model split:
 
 - `MainWindowViewModel`: coordination shell.
-- `LibraryBrowserViewModel`: navigation, selected view, search, rows, grouping.
+- `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping, and selected-row state.
+- `LibraryRowsLoader`: preview/full row loading, row batching, row cache, and background preload.
 - `LibraryColumnLayoutViewModel`: result grid column visibility, order, width, indentation.
-- `DiscEditorWorkspaceViewModel`: editor open/close, selected disc loading, save/cancel/edit commands.
+- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, new/edit modes, save/cancel/edit commands.
 
 ### WPF Executable
 
@@ -134,6 +137,9 @@ Contains:
 - `App.xaml.cs`: dependency injection, configuration, startup import/migration flow.
 - `MainWindow.xaml`: WPF view.
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
+- `EditorWindow.xaml`: detached editor window for new/edit music workflows.
+- `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
+- `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
 
 Code-behind is acceptable for WPF-only view mechanics. It should not contain application logic.
 
@@ -147,6 +153,8 @@ The result grid is a row-oriented browsing surface:
 - Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
 - Keyboard navigation and typed jump support browsing without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.
+- Live search updates as search text changes and can be cleared to restore the unfiltered view.
+- Large views may show preview rows while the full result set continues loading.
 
 Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.ai/standards/ui-mechanics.md`.
 
@@ -216,11 +224,32 @@ dotnet tool run dotnet-ef database update --project Infrastructure\MusicLibrary.
 
 ## Current Test Coverage
 
-There are no dedicated test projects yet.
+Automated tests live in `MusicLibrary.Tests`.
 
-Good first test targets:
+Current test stack:
 
-- `CsvMusicImportService`
-- `LibraryViewProjector`
-- `MusicLibraryValidation`
-- UI state persistence in `JsonUserSettingsStore`
+- xUnit v3
+- FluentAssertions
+- Microsoft.NET.Test.Sdk
+- xunit.runner.visualstudio
+- FlaUI for WPF UI automation
+
+Run all tests:
+
+```powershell
+dotnet test MusicLibrary.slnx
+```
+
+Coverage currently includes:
+
+- business validation and identity rules for disc/track saves
+- view projection, search, selection memory, navigation, settings, and column layout behaviour
+- editor view-model behaviour, detached editor activation, and unsaved-change selection rules
+- WPF UI automation for launch, browsing, search, keyboard navigation, and detached editor workflows
+- performance smoke tests with regression thresholds for startup, view selection, cached search, editor open/cancel, and ordinary edit save
+
+Known intentional limits:
+
+- SQL Server versus CSV source-of-truth is documented as a business rule, but the architecture/configuration invariant is not prioritised as a normal behaviour test.
+- Some WPF visual details, such as exact pixel positioning after virtualization, are covered by focused mechanics tests and manual checklist expectations rather than brittle full-pixel assertions.
+- The production executable includes a UI-test composition mode; keep it isolated behind `MUSICLIBRARY_UI_TEST_MODE`.

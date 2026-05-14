@@ -27,6 +27,11 @@ The central result-view mechanics are in place and currently reported working:
 * Keyboard row/view navigation is implemented.
 * Typed jump works after startup or after selecting a view without focusing the result grid.
 * Typed jump works for grouped and flat views, with grouped positioning using measured previous-row anchoring.
+* Live search updates as the user types, keeps text input responsive, and uses a Clear button to restore the unfiltered view.
+* The editor is a separate window, with New CD, New Music, and Edit Music modes.
+* `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
+* WPF dispatcher render/background yielding is isolated behind `IUiRenderScheduler`; `LibraryBrowserViewModel` no longer calls `Application.Current.Dispatcher` directly.
+* Automated tests exist in `MusicLibrary.Tests` and cover business rules, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke scenarios.
 
 ## Current Documentation State
 
@@ -65,29 +70,27 @@ Current standards files:
 * Grouped DataGrid views need careful scroll positioning because group headers are not data rows.
 * Nested grouped views such as `Music: Baroque > instrument` are important regression tests.
 * Downward typed jumps are more fragile than upward jumps because virtualization may not have completed.
+* Startup loading must not clear preview rows to an empty grid while the full result set is still loading.
+* The first full-load batch should be small enough to render quickly; later batches should be large enough to avoid excessive incremental UI churn.
+* While row loading is incomplete, status text should say that loading is still in progress, not only show a row count.
 * Detailed WPF result-view lessons now live in `.ai/standards/ui-mechanics.md`.
 
 ## Current Open Items
 
-* No dedicated test project exists yet.
-* Good first test targets remain:
-
-  * `CsvMusicImportService`
-  * `LibraryViewProjector`
-  * `MusicLibraryValidation`
-  * `JsonUserSettingsStore`
+* Recent architecture review found no critical layer violations.
+* `LibraryBrowserViewModel` responsibility pressure has been reduced. It still owns navigation state, selected view, live search debounce, `ICollectionView` grouping/sorting, selection memory, and status/error routing.
+* `LibraryRowsLoader` now owns row loading, preview/full batching, row cache, background preload, and render/background yielding through `IUiRenderScheduler`.
+* Repository-level text search has been removed. Live search semantics now remain in Application/Presentation over projected/editor-visible fields.
 * Continue watching `MainWindow.xaml.cs` size. It is allowed to hold WPF mechanics, but mechanics should remain bounded and must not turn into business logic.
 * Continue watching `LibraryViewProjector` complexity. It owns view projection rules, but strategy extraction may become appropriate if unrelated rule clusters keep accumulating.
-* Ensure old documentation paths such as `documentation/` or old handoff filenames are removed or redirected if still present.
 * Keep `AGENTS.md`, `README.md`, `docs/PROJECT_GUIDE.md`, and `.ai/context/*` aligned as the documentation structure changes.
 
 ## Likely Near-Term Work
 
 Likely product work:
 
-* Continue polishing result views and column behavior.
-* Add create workflows for new CD/music.
-* Improve editing UX and validation feedback.
+* Continue polishing the detached editor form and validation feedback.
+* Continue targeted rule coverage as requirements evolve.
 
 Likely architecture/documentation work:
 

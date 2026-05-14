@@ -11,7 +11,6 @@ public interface IDiscRepository
     Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
-        string? searchText,
         string? genreFilter,
         CancellationToken cancellationToken = default);
 
