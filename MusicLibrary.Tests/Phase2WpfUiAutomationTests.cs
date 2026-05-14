@@ -176,6 +176,34 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Vertical_navigation_keys_move_row_selection_and_keep_selection_visible()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.UP);
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
+        CloseEditor(automation);
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.DOWN);
+        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Symphonies");
+        CloseEditor(automation);
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.NEXT);
+        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Piano Sonatas");
+        CloseEditor(automation);
+
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.PRIOR);
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
+    }
+
+    [Fact]
     public void Typed_jump_does_not_run_while_typing_in_search_box()
     {
         using var app = LaunchApplication();
@@ -333,6 +361,23 @@ public sealed class Phase2WpfUiAutomationTests
     private static AutomationElement WaitForAutomationId(AutomationElement root, string automationId)
     {
         return WaitUntilNotNull(() => FindByAutomationId(root, automationId));
+    }
+
+    private static void OpenEditorAndAssertDiscTitle(
+        AutomationElement window,
+        UIA3Automation automation,
+        string expectedTitle)
+    {
+        WaitUntil(() => FindByAutomationId(window, "EditSelectionButton").AsButton().IsEnabled);
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
+            .Text.Should().Be(expectedTitle);
+    }
+
+    private static void CloseEditor(UIA3Automation automation)
+    {
+        FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton().Invoke();
+        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
     }
 
     private static AutomationElement WaitForWindowTitle(AutomationElement root, string title)

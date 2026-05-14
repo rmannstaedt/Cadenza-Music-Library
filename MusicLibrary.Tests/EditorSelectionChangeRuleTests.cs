@@ -28,6 +28,25 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Search_navigation_that_changes_disc_prompts_for_unsaved_editor_changes_after_resolving_result_row()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved";
+
+        fixture.ViewModel.Browser.SearchText = "beethoven";
+        await WaitUntilAsync(() => fixture.ViewModel.Browser.LibraryRows.Any(row => row.DiscTitle.Contains("Beethoven")));
+        fixture.Prompt.RequestCount.Should().Be(0);
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Browser.SelectedRow?.DiscId == fixture.FirstRow.DiscId);
+
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.ViewModel.Editor.SelectedDisc!.Title.Should().Be("Bela Bartok");
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("Unsaved");
+    }
+
+    [Fact]
     public async Task Selection_change_discard_loads_new_selected_disc()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Discard);

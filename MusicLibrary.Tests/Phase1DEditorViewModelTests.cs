@@ -64,7 +64,8 @@ public sealed class Phase1DEditorViewModelTests
     {
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
-        var workspace = CreateWorkspace(editingService);
+        var statusMessages = new List<string>();
+        var workspace = CreateWorkspace(editingService, setStatusMessage: statusMessages.Add);
         workspace.SelectRow(Row(10, 100, "Original Title"));
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
@@ -75,15 +76,17 @@ public sealed class Phase1DEditorViewModelTests
 
         workspace.SelectedDisc.Should().BeNull();
         editingService.SavedDiscs.Should().BeEmpty();
+        statusMessages.Should().Contain("Editing cancelled");
     }
 
     [Fact]
-    public async Task Done_updates_track_and_closes_editor_validation_failure_keeps_editor_open()
+    public async Task Done_updates_track_and_keeps_editor_open_validation_failure_keeps_editor_open()
     {
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
         var reloadCount = 0;
         var errors = new List<string>();
+        var statusMessages = new List<string>();
         var workspace = CreateWorkspace(
             editingService,
             reloadRowsAsync: () =>
@@ -91,7 +94,8 @@ public sealed class Phase1DEditorViewModelTests
                 reloadCount++;
                 return Task.CompletedTask;
             },
-            handleError: errors.Add);
+            handleError: errors.Add,
+            setStatusMessage: statusMessages.Add);
         workspace.SelectRow(Row(10, 100, "Original Title"));
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
@@ -100,13 +104,13 @@ public sealed class Phase1DEditorViewModelTests
         workspace.SaveCommand.Execute(null);
         await WaitUntilAsync(() => editingService.UpdatedTracks.Count == 1);
 
-        workspace.IsEditorOpen.Should().BeFalse();
-        workspace.SelectedDisc.Should().BeNull();
+        workspace.IsEditorOpen.Should().BeTrue();
+        workspace.SelectedDisc.Should().NotBeNull();
+        workspace.SelectedTrack.Should().NotBeNull();
+        workspace.HasUnsavedChanges.Should().BeFalse();
         reloadCount.Should().Be(1);
+        statusMessages.Should().Contain("Saved Saved Title");
 
-        workspace.SelectRow(Row(10, 100, "Original Title"));
-        workspace.EditSelectionCommand.Execute(null);
-        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
         editingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Disc title is required." });
         workspace.SelectedTrack!.Title = "";
         workspace.SaveCommand.Execute(null);
@@ -123,7 +127,8 @@ public sealed class Phase1DEditorViewModelTests
     private static DiscEditorWorkspaceViewModel CreateWorkspace(
         IMusicLibraryEditingService editingService,
         Func<Task>? reloadRowsAsync = null,
-        Action<string>? handleError = null)
+        Action<string>? handleError = null,
+        Action<string>? setStatusMessage = null)
     {
         return new DiscEditorWorkspaceViewModel(
             editingService,
@@ -145,7 +150,7 @@ public sealed class Phase1DEditorViewModelTests
             () => true,
             reloadRowsAsync ?? (() => Task.CompletedTask),
             (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
-            _ => { });
+            setStatusMessage ?? (_ => { }));
     }
 
     private static LibraryViewRow Row(int discId, int discIndex, string discTitle)

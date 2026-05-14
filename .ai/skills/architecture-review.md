@@ -43,6 +43,7 @@ Assess:
   * valid inheritance/substitution
   * dependency inversion
   * abstractions that clarify rather than obscure
+
 * Dependency direction between projects.
 * Whether Domain remains free of external dependencies.
 * Whether Application remains independent of Infrastructure and Presentation.

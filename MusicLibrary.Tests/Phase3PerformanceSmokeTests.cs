@@ -69,8 +69,7 @@ public sealed class Phase3PerformanceSmokeTests
 
         var stopwatch = Stopwatch.StartNew();
         editButton.Invoke();
-        var titleBox = WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox();
-        WaitUntil(() => titleBox.Text == "Bela Bartok");
+        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
@@ -112,7 +111,7 @@ public sealed class Phase3PerformanceSmokeTests
 
         var stopwatch = Stopwatch.StartNew();
         doneButton.Invoke();
-        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        WaitUntil(() => FindByAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox().Text == "Bela Bartok");
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(

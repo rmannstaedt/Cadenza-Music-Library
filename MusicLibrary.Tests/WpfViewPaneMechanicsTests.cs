@@ -18,6 +18,17 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Main_window_is_resizable_with_defined_minimum_size()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var window = document.Descendants(PresentationNamespace + "Window").Single();
+
+        window.Attribute("ResizeMode")?.Value.Should().NotBe("NoResize");
+        window.Attribute("MinWidth")?.Value.Should().Contain("WindowBoundsPlacement.MinimumWidth");
+        window.Attribute("MinHeight")?.Value.Should().Contain("WindowBoundsPlacement.MinimumHeight");
+    }
+
+    [Fact]
     public void View_pane_group_templates_are_expanded_and_not_collapsible()
     {
         var dataGrid = LoadLibraryRowsGrid();
@@ -42,6 +53,26 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Attribute("AutoGenerateColumns")?.Value.Should().Be("False");
         dataGrid.Attribute("CanUserReorderColumns")?.Value.Should().Be("False");
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void View_pane_keyboard_routing_includes_full_navigation_key_map()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("case Key.Up:");
+        source.Should().Contain("case Key.Down:");
+        source.Should().Contain("case Key.PageUp:");
+        source.Should().Contain("case Key.PageDown:");
+        source.Should().Contain("case Key.Home:");
+        source.Should().Contain("case Key.End:");
+        source.Should().Contain("case Key.Left:");
+        source.Should().Contain("case Key.Right:");
+        source.Should().Contain("if (key == Key.Home)");
+        source.Should().Contain("if (key == Key.End)");
+        source.Should().Contain("scrollViewer.ScrollToLeftEnd();");
+        source.Should().Contain("ScrollLibraryRowsHorizontally(scrollViewer, -1);");
+        source.Should().Contain("ScrollLibraryRowsHorizontally(scrollViewer, 1);");
     }
 
     [Fact]

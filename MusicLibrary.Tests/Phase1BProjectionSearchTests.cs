@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -163,6 +164,23 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Title.Should().Be("Brandenburg Concerto");
         labelRows.Select(row => row.Title)
             .Should().BeEquivalentTo("Brandenburg Concerto", "Piano Sonata");
+    }
+
+    [Fact]
+    public async Task Search_terms_treat_punctuation_and_whitespace_as_separators()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateCatalog()));
+        await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        var rows = await service.SearchRowsAsync(
+            "bach,   concerto!",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken);
+
+        rows.Should().ContainSingle()
+            .Which.Title.Should().Be("Brandenburg Concerto");
     }
 
     [Fact]
@@ -355,17 +373,70 @@ public sealed class Phase1BProjectionSearchTests
         browser.LibraryRows.Any(row => ReferenceEquals(row, browser.SelectedRow)).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Preview_rows_are_not_cleared_to_an_empty_grid_before_full_rows_arrive()
+    {
+        var fullRows = Enumerable.Range(1, 6000)
+            .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
+            .ToArray();
+        var previewRows = fullRows.Take(12).ToArray();
+        var statusMessages = new List<string>();
+        var emptyCountsAfterPreview = new List<int>();
+        var loadEvents = new List<string>();
+        var queryService = new FakeQueryService(fullRows)
+            .WithPreviewRows(previewRows);
+        LibraryBrowserViewModel? browser = null;
+        queryService.BeforeStreamRows = _ =>
+        {
+            loadEvents.Add("stream");
+            browser!.LibraryRows.Count.Should().Be(previewRows.Length);
+            browser.LibraryRows.CollectionChanged += (_, args) =>
+            {
+                if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
+                {
+                    emptyCountsAfterPreview.Add(browser.LibraryRows.Count);
+                }
+            };
+        };
+        browser = CreateBrowser(
+            queryService,
+            setStatusMessage: statusMessages.Add,
+            yieldForPreviewRenderAsync: () =>
+            {
+                loadEvents.Add("render");
+                return Task.CompletedTask;
+            });
+
+        await browser.LoadRowsAsync();
+
+        statusMessages.Should().Contain($"Showing first {previewRows.Length} rows, still loading...");
+        statusMessages
+            .Where(message => message.EndsWith("still loading...", StringComparison.Ordinal))
+            .Should()
+            .HaveCount(3, "preview plus at most two full-load chunks should be rendered before the final result");
+        statusMessages.Should().Contain("150 rows loaded, still loading...");
+        statusMessages.Should().Contain("5150 rows loaded, still loading...");
+        statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
+        loadEvents.Should().Equal("render", "stream");
+        emptyCountsAfterPreview.Should().BeEmpty(
+            "preview rows should be replaced by the first full batch without flashing an empty grid");
+        browser.LibraryRows.Should().HaveCount(fullRows.Length);
+    }
+
     private static LibraryBrowserViewModel CreateBrowser(
         IMusicLibraryQueryService queryService,
-        Func<bool>? canRunCommand = null)
+        Func<bool>? canRunCommand = null,
+        Action<string>? setStatusMessage = null,
+        Func<Task>? yieldForPreviewRenderAsync = null)
     {
         return new LibraryBrowserViewModel(
             queryService,
             new FakeUserSettingsStore(),
             async action => await action(),
             canRunCommand ?? (() => true),
+            setStatusMessage ?? (_ => { }),
             _ => { },
-            _ => { });
+            yieldForPreviewRenderAsync);
     }
 
     private static LibraryViewRow Row(
@@ -566,6 +637,7 @@ public sealed class Phase1BProjectionSearchTests
     {
         private readonly IReadOnlyCollection<LibraryViewRow> defaultRows;
         private readonly Dictionary<string, IReadOnlyCollection<LibraryViewRow>> rowsBySearch = new(StringComparer.OrdinalIgnoreCase);
+        private IReadOnlyCollection<LibraryViewRow> previewRows = Array.Empty<LibraryViewRow>();
 
         public FakeQueryService(IReadOnlyCollection<LibraryViewRow> defaultRows)
         {
@@ -577,6 +649,12 @@ public sealed class Phase1BProjectionSearchTests
         public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
         {
             rowsBySearch[searchText] = rows.ToArray();
+            return this;
+        }
+
+        public FakeQueryService WithPreviewRows(IEnumerable<LibraryViewRow> rows)
+        {
+            previewRows = rows.ToArray();
             return this;
         }
 
@@ -606,7 +684,7 @@ public sealed class Phase1BProjectionSearchTests
             int discCount,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Array.Empty<LibraryViewRow>());
+            return Task.FromResult(previewRows);
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(

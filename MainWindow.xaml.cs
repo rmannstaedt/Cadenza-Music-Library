@@ -138,9 +138,11 @@ namespace MusicLibrary
 
         private void RestoreWindowBounds()
         {
-            var bounds = userSettingsStore.LoadUiState()?.WindowBounds;
+            var bounds = WindowBoundsPlacement.FitToVirtualScreen(
+                userSettingsStore.LoadUiState()?.WindowBounds,
+                GetVirtualScreen());
 
-            if (bounds is null || !IsVisibleOnCurrentScreens(bounds))
+            if (bounds is null)
             {
                 return;
             }
@@ -162,36 +164,23 @@ namespace MusicLibrary
             try
             {
                 var restoreBounds = RestoreBounds;
-                var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
-                state.WindowBounds = new StoredWindowBounds(
-                    restoreBounds.Left,
-                    restoreBounds.Top,
-                    restoreBounds.Width,
-                    restoreBounds.Height,
-                    WindowState == WindowState.Maximized);
-
-                userSettingsStore.SaveUiState(state);
+                userSettingsStore.SaveUiState(WindowBoundsPlacement.CaptureWindowBounds(
+                    userSettingsStore.LoadUiState(),
+                    restoreBounds,
+                    WindowState == WindowState.Maximized));
             }
             catch
             {
             }
         }
 
-        private static bool IsVisibleOnCurrentScreens(StoredWindowBounds bounds)
+        private static Rect GetVirtualScreen()
         {
-            if (bounds.Width < 1060 || bounds.Height < 640)
-            {
-                return false;
-            }
-
-            var virtualScreen = new Rect(
+            return new Rect(
                 SystemParameters.VirtualScreenLeft,
                 SystemParameters.VirtualScreenTop,
                 SystemParameters.VirtualScreenWidth,
                 SystemParameters.VirtualScreenHeight);
-            var savedBounds = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
-
-            return virtualScreen.Contains(savedBounds);
         }
 
         private void OnLibraryRowsGridMouseDoubleClick(object sender, MouseButtonEventArgs e)

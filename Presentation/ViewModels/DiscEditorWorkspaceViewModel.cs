@@ -46,7 +46,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         StartNewDiscCommand = new AsyncRelayCommand(OpenNewDiscAsync, canRunCommand);
         StartNewTrackCommand = new AsyncRelayCommand(OpenNewTrackAsync, () => canRunCommand() && selectedRow is not null);
         EditSelectionCommand = new AsyncRelayCommand(OpenEditTrackAsync, () => canRunCommand() && selectedRow?.TrackId is not null);
-        SaveCommand = new AsyncRelayCommand(SaveAndCloseAsync, CanSave);
+        SaveCommand = new AsyncRelayCommand(SaveAndKeepOpenAsync, CanSave);
         NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
         NewDiscCommand = new AsyncRelayCommand(SaveAndStartNewDiscAsync, CanSave);
         CancelCommand = new AsyncRelayCommand(CancelEditingAsync, () => canRunCommand() && IsEditorOpen);
@@ -299,7 +299,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         });
     }
 
-    private async Task SaveAndCloseAsync()
+    private async Task SaveAndKeepOpenAsync()
     {
         var identity = await SaveCurrentAsync();
 
@@ -309,7 +309,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
-        CloseEditor();
     }
 
     private async Task SaveAndStartNextTrackAsync()
