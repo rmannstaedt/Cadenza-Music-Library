@@ -301,6 +301,18 @@ public sealed class EditorSelectionChangeRuleTests
             return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
         }
 
+        public Task<EditorLookupModel> GetEditorLookupsAsync(
+            string? genre,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new EditorLookupModel(
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>()));
+        }
+
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
@@ -381,7 +393,6 @@ public sealed class EditorSelectionChangeRuleTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    Artist = track.Artist,
                     FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown

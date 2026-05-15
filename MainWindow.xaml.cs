@@ -474,7 +474,7 @@ namespace MusicLibrary
                 LibraryGridLayout.OpusColumnName => "opus",
                 LibraryGridLayout.ConductorColumnName => "conductor",
                 LibraryGridLayout.OrchestraColumnName => "orchestra",
-                LibraryGridLayout.ArtistColumnName => "artist",
+                LibraryGridLayout.PerformedByColumnName => "performed by",
                 LibraryGridLayout.GenreColumnName => "genre",
                 _ => columnName
             };
@@ -489,7 +489,7 @@ namespace MusicLibrary
                 LibraryGridLayout.OpusColumnName => "IndentedOpusText",
                 LibraryGridLayout.ConductorColumnName => "IndentedConductorText",
                 LibraryGridLayout.OrchestraColumnName => "IndentedOrchestraText",
-                LibraryGridLayout.ArtistColumnName => "IndentedArtistText",
+                LibraryGridLayout.PerformedByColumnName => "IndentedPerformedByText",
                 LibraryGridLayout.GenreColumnName => "IndentedGenreText",
                 _ => null
             };

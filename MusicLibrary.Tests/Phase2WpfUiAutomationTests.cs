@@ -181,7 +181,7 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionMenu").Click();
         var desktop = automation.GetDesktop();
 
-        WaitForAutomationId(desktop, "EditSelectionArtistMenuItem").Name.Should().Be("selection artist");
+        WaitForAutomationId(desktop, "EditSelectionPerformedByMenuItem").Name.Should().Be("selection performed by");
         FindByAutomationId(desktop, "EditSelectionConductorMenuItem").Name.Should().Be("selection conductor");
         FindByAutomationId(desktop, "EditSelectionOrchestraMenuItem").Name.Should().Be("selection orchestra");
         FindByAutomationId(desktop, "EditSelectionDiscIndexMenuItem").Name.Should().Be("selection disc index");

@@ -54,8 +54,8 @@
             <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowOrchestraMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="IndentedArtistText" TargetType="TextBlock">
-            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowArtistMargin, Source={StaticResource ViewModelProxy}}" />
+        <Style x:Key="IndentedPerformedByText" TargetType="TextBlock">
+            <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowPerformedByMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="IndentedGenreText" TargetType="TextBlock">
@@ -166,8 +166,8 @@
                         Click="OnEditSelectionMenuButtonClick">
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem AutomationProperties.AutomationId="EditSelectionArtistMenuItem"
-                                      Header="selection artist" />
+                            <MenuItem AutomationProperties.AutomationId="EditSelectionPerformedByMenuItem"
+                                      Header="selection performed by" />
                             <MenuItem AutomationProperties.AutomationId="EditSelectionConductorMenuItem"
                                       Header="selection conductor" />
                             <MenuItem AutomationProperties.AutomationId="EditSelectionOrchestraMenuItem"
@@ -346,10 +346,10 @@
                                             Binding="{Binding Orchestra}"
                                             ElementStyle="{StaticResource IndentedOrchestraText}"
                                             MinWidth="40" />
-                        <DataGridTextColumn Header="artist"
-                                            SortMemberPath="Artist"
-                                            Binding="{Binding Artist}"
-                                            ElementStyle="{StaticResource IndentedArtistText}"
+                        <DataGridTextColumn Header="performed by"
+                                            SortMemberPath="PerformedBy"
+                                            Binding="{Binding PerformedBy}"
+                                            ElementStyle="{StaticResource IndentedPerformedByText}"
                                             MinWidth="40" />
                         <DataGridTextColumn Header="genre"
                                             SortMemberPath="Genre"

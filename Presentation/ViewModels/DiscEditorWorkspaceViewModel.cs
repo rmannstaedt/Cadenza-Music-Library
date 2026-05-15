@@ -18,6 +18,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private TrackEditViewModel? selectedTrack;
     private DiscEditorModel? baselineDisc;
     private TrackEditorModel? baselineTrack;
+    private IReadOnlyCollection<EditorLookupValue> composerLookupValues = Array.Empty<EditorLookupValue>();
+    private IReadOnlyCollection<string> conductorLookupValues = Array.Empty<string>();
+    private IReadOnlyCollection<string> orchestraLookupValues = Array.Empty<string>();
+    private IReadOnlyCollection<string> labelLookupValues = Array.Empty<string>();
     private EditorMode editorMode = EditorMode.NewDisc;
     private bool isDiscEditingEnabled = true;
     private bool isEditorOpen;
@@ -62,6 +66,30 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyCollection<string> TrackGenres { get; }
 
+    public IReadOnlyCollection<EditorLookupValue> ComposerLookupValues
+    {
+        get => composerLookupValues;
+        private set => SetProperty(ref composerLookupValues, value);
+    }
+
+    public IReadOnlyCollection<string> ConductorLookupValues
+    {
+        get => conductorLookupValues;
+        private set => SetProperty(ref conductorLookupValues, value);
+    }
+
+    public IReadOnlyCollection<string> OrchestraLookupValues
+    {
+        get => orchestraLookupValues;
+        private set => SetProperty(ref orchestraLookupValues, value);
+    }
+
+    public IReadOnlyCollection<string> LabelLookupValues
+    {
+        get => labelLookupValues;
+        private set => SetProperty(ref labelLookupValues, value);
+    }
+
     public AsyncRelayCommand StartNewDiscCommand { get; }
 
     public AsyncRelayCommand StartNewTrackCommand { get; }
@@ -95,9 +123,27 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         get => selectedTrack;
         private set
         {
+            var previousTrack = selectedTrack;
+
+            if (previousTrack is not null)
+            {
+                previousTrack.PropertyChanged -= OnSelectedTrackPropertyChanged;
+            }
+
             if (SetProperty(ref selectedTrack, value))
             {
+                if (selectedTrack is not null)
+                {
+                    selectedTrack.PropertyChanged += OnSelectedTrackPropertyChanged;
+                }
+
                 RefreshCommands();
+                return;
+            }
+
+            if (previousTrack is not null)
+            {
+                previousTrack.PropertyChanged += OnSelectedTrackPropertyChanged;
             }
         }
     }
@@ -282,6 +328,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         baselineTrack = track.ToModel();
         IsEditorOpen = true;
         setStatusMessage($"{ModeTitle}: {disc.Title}");
+        _ = LoadEditorLookupsAsync(track.Genre);
     }
 
     private static DiscEditViewModel CreateNewDisc(DiscEditViewModel? template, TrackEditViewModel? templateTrack)
@@ -308,7 +355,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             Title = template?.Title ?? string.Empty,
             Conductor = template?.Conductor,
             Orchestra = template?.Orchestra,
-            Artist = template?.Artist,
             FiledUnder = template?.FiledUnder,
             PerformedBy = template?.PerformedBy,
             NotesMarkdown = template?.NotesMarkdown ?? string.Empty
@@ -412,6 +458,56 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    private async Task LoadEditorLookupsAsync(string? genre)
+    {
+        try
+        {
+            var lookups = await editingService.GetEditorLookupsAsync(genre);
+            ComposerLookupValues = lookups.Composers
+                .Select(composer => new EditorLookupValue(composer, FormatComposerListValue(composer)))
+                .OrderBy(composer => composer.ListValue, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
+            ConductorLookupValues = lookups.Conductors.ToArray();
+            OrchestraLookupValues = lookups.Orchestras.ToArray();
+            LabelLookupValues = lookups.Labels.ToArray();
+        }
+        catch
+        {
+            ComposerLookupValues = Array.Empty<EditorLookupValue>();
+            ConductorLookupValues = Array.Empty<string>();
+            OrchestraLookupValues = Array.Empty<string>();
+            LabelLookupValues = Array.Empty<string>();
+        }
+    }
+
+    private async void OnSelectedTrackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TrackEditViewModel.Genre))
+        {
+            await LoadEditorLookupsAsync(SelectedTrack?.Genre);
+        }
+    }
+
+    private static string FormatComposerListValue(string composer)
+    {
+        var trimmedComposer = composer.Trim();
+
+        if (trimmedComposer.StartsWith('<') && trimmedComposer.EndsWith('>'))
+        {
+            return trimmedComposer;
+        }
+
+        if (trimmedComposer.Contains(',', StringComparison.Ordinal))
+        {
+            return trimmedComposer;
+        }
+
+        var parts = trimmedComposer.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length < 2
+            ? trimmedComposer
+            : $"{parts[^1]}, {string.Join(' ', parts.Take(parts.Length - 1))}";
+    }
+
     private static bool DiscEquals(DiscEditorModel? left, DiscEditorModel? right)
     {
         return left is null && right is null
@@ -438,7 +534,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             && left.Title == right.Title
             && left.Conductor == right.Conductor
             && left.Orchestra == right.Orchestra
-            && left.Artist == right.Artist
             && left.FiledUnder == right.FiledUnder
             && left.PerformedBy == right.PerformedBy
             && left.NotesMarkdown == right.NotesMarkdown;

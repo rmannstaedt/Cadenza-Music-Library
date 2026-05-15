@@ -5,7 +5,7 @@ public enum LibraryViewMode
     AllDiscs = 0,
     ByGenre = 1,
     ByComposer = 2,
-    ByArtist = 3,
+    ByPerformer = 3,
     ByDiscTitle = 4,
     ByMusicTitle = 5,
     ByComposerTitle = 6,

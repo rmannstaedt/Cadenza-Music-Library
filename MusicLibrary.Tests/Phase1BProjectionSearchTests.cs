@@ -43,7 +43,7 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 200
                 && row.Title == "Blue Album"
-                && row.Artist == "The Example Band"
+                && row.PerformedBy == "The Example Band"
                 && row.Genre == "modern");
     }
 
@@ -81,64 +81,64 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Projection_omits_rows_that_would_create_empty_categories()
     {
-        var discWithoutArtist = new Disc
+        var discWithoutPerformer = new Disc
         {
             Id = 1,
             DiscIndex = 100,
             Title = "Anonymous"
         };
-        discWithoutArtist.Tracks.Add(new Track
+        discWithoutPerformer.Tracks.Add(new Track
         {
             Id = 11,
-            DiscId = discWithoutArtist.Id,
+            DiscId = discWithoutPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Untitled",
-            Artist = ""
+            PerformedBy = ""
         });
-        var discWithUnknownArtist = new Disc
+        var discWithUnknownPerformer = new Disc
         {
             Id = 2,
             DiscIndex = 200,
             Title = "Various"
         };
-        discWithUnknownArtist.Tracks.Add(new Track
+        discWithUnknownPerformer.Tracks.Add(new Track
         {
             Id = 21,
-            DiscId = discWithUnknownArtist.Id,
+            DiscId = discWithUnknownPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Compilation",
-            Artist = "Various"
+            PerformedBy = "Various"
         });
-        var discWithArtist = new Disc
+        var discWithPerformer = new Disc
         {
             Id = 3,
             DiscIndex = 300,
-            Title = "Known Artist"
+            Title = "Known Performer"
         };
-        discWithArtist.Tracks.Add(new Track
+        discWithPerformer.Tracks.Add(new Track
         {
             Id = 31,
-            DiscId = discWithArtist.Id,
+            DiscId = discWithPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Known Song",
-            Artist = "Example Artist"
+            PerformedBy = "Example Performer"
         });
         var service = new MusicLibraryQueryService(new FakeDiscRepository(new[]
         {
-            discWithoutArtist,
-            discWithUnknownArtist,
-            discWithArtist
+            discWithoutPerformer,
+            discWithUnknownPerformer,
+            discWithPerformer
         }));
 
         var rows = await service.SearchRowsAsync(
             null,
-            LibraryViewMode.ByArtist,
-            "artist",
+            LibraryViewMode.ByPerformer,
+            "performed by",
             null,
             TestContext.Current.CancellationToken);
 
         rows.Should().ContainSingle()
-            .Which.Category.Should().Be("Example Artist");
+            .Which.Category.Should().Be("Example Performer");
     }
 
     [Fact]
@@ -201,7 +201,6 @@ public sealed class Phase1BProjectionSearchTests
             "Cello",
             "Gardiner",
             "English Baroque Soloists",
-            "Yo-Yo Ma",
             "filed-token",
             "performed-token",
             "track-note-token"
@@ -544,7 +543,7 @@ public sealed class Phase1BProjectionSearchTests
             DiscId = blueAlbum.Id,
             Genre = TrackGenre.Modern,
             Title = "Blue Song",
-            Artist = "The Example Band"
+            PerformedBy = "The Example Band"
         });
 
         return new[] { bach, blueAlbum };
@@ -571,7 +570,6 @@ public sealed class Phase1BProjectionSearchTests
             Title = "Cello Suite",
             Conductor = "Gardiner",
             Orchestra = "English Baroque Soloists",
-            Artist = "Yo-Yo Ma",
             FiledUnder = "filed-token",
             PerformedBy = "performed-token",
             NotesMarkdown = "track-note-token"
@@ -819,6 +817,18 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<DiscEditorModel?>(Disc.Id == discId ? Disc : null);
+        }
+
+        public Task<EditorLookupModel> GetEditorLookupsAsync(
+            string? genre,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new EditorLookupModel(
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>()));
         }
 
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)

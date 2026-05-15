@@ -8,6 +8,10 @@ public interface IMusicLibraryEditingService
         int discId,
         CancellationToken cancellationToken = default);
 
+    Task<EditorLookupModel> GetEditorLookupsAsync(
+        string? genre,
+        CancellationToken cancellationToken = default);
+
     Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default);
 
     Task<SavedTrackIdentity> CreateDiscWithTrackAsync(

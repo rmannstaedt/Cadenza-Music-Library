@@ -83,10 +83,7 @@ public sealed class WpfViewPaneMechanicsTests
 
         FindTextBox(textBoxes, "DiscTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
         FindTextBox(textBoxes, "TrackTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
-        FindTextBox(textBoxes, "DiscLabelBox").Attribute("MaxLength")?.Value.Should().Be("256");
-        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Composer", "256").Should().BeTrue();
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Opus", "128").Should().BeTrue();
-        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Artist", "512").Should().BeTrue();
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.PerformedBy", "1024").Should().BeTrue();
     }
 

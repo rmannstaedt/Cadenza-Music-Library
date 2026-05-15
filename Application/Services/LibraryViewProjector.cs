@@ -81,28 +81,28 @@ internal static class LibraryViewProjector
                 track.Opus,
                 track.Conductor,
                 track.Orchestra,
-                track.Artist ?? track.PerformedBy,
+                track.PerformedBy,
                 FormatGenre(track.Genre));
-        }
+    }
     }
 
     private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
         var firstTrack = GetRepresentativeModernTrack(disc, genreFilter);
-        var artist = firstTrack?.Artist;
+        var performer = firstTrack?.PerformedBy;
 
         return new LibraryViewRow(
             disc.Id,
             firstTrack?.Id,
             disc.DiscIndex,
             disc.Title,
-            viewMode == LibraryViewMode.ByArtist && IsKnownArtist(artist) ? artist! : string.Empty,
+            viewMode == LibraryViewMode.ByPerformer && IsKnownPerformer(performer) ? performer! : string.Empty,
             null,
             disc.Title,
             null,
             null,
             null,
-            artist,
+            performer,
             firstTrack is null ? string.Empty : FormatGenre(firstTrack.Genre));
     }
 
@@ -135,7 +135,7 @@ internal static class LibraryViewProjector
 
         return viewMode switch
         {
-            LibraryViewMode.ByArtist => IsKnownArtist(track.Artist),
+            LibraryViewMode.ByPerformer => IsKnownPerformer(track.PerformedBy),
             LibraryViewMode.ByConductor => !string.IsNullOrWhiteSpace(track.Conductor),
             LibraryViewMode.ByOrchestra => !string.IsNullOrWhiteSpace(track.Orchestra),
             _ => true
@@ -144,7 +144,7 @@ internal static class LibraryViewProjector
 
     private static bool RequiresCategory(LibraryViewMode viewMode)
     {
-        return viewMode is LibraryViewMode.ByArtist
+        return viewMode is LibraryViewMode.ByPerformer
             or LibraryViewMode.ByConductor
             or LibraryViewMode.ByOrchestra
             or LibraryViewMode.ByComposer
@@ -203,8 +203,8 @@ internal static class LibraryViewProjector
     {
         return viewMode switch
         {
-            LibraryViewMode.ByArtist => IsKnownArtist(track.Artist)
-                ? FormatPerformerCategory(track.Artist) ?? string.Empty
+            LibraryViewMode.ByPerformer => IsKnownPerformer(track.PerformedBy)
+                ? FormatPerformerCategory(track.PerformedBy) ?? string.Empty
                 : string.Empty,
             LibraryViewMode.ByConductor => track.Conductor ?? string.Empty,
             LibraryViewMode.ByOrchestra => track.Orchestra ?? string.Empty,
@@ -230,13 +230,13 @@ internal static class LibraryViewProjector
             }
 
             return string.IsNullOrWhiteSpace(track.Composer)
-                ? track.Artist
+                ? track.PerformedBy
                 : FormatComposerSubcategory(track.Composer, genreFilter);
         }
 
         return viewName switch
         {
-            "artist" or "conductor" or "instrument" or "orchestra" => FormatComposerSubcategory(track.Composer, genreFilter),
+            "performed by" or "conductor" or "instrument" or "orchestra" => FormatComposerSubcategory(track.Composer, genreFilter),
             "composer - disc title" => disc.Title,
             _ => null
         };
@@ -263,7 +263,7 @@ internal static class LibraryViewProjector
             : value;
     }
 
-    private static bool IsKnownArtist(string? value)
+    private static bool IsKnownPerformer(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -345,8 +345,8 @@ internal static class LibraryViewProjector
                 .OrderBy(disc => disc.Tracks.Select(track => track.Composer).FirstOrDefault())
                 .ThenBy(disc => disc.Tracks.Select(track => track.Title).FirstOrDefault())
                 .ThenBy(disc => disc.Title),
-            LibraryViewMode.ByArtist => discs
-                .OrderBy(disc => disc.Tracks.Select(track => track.Artist).FirstOrDefault())
+            LibraryViewMode.ByPerformer => discs
+                .OrderBy(disc => disc.Tracks.Select(track => track.PerformedBy).FirstOrDefault())
                 .ThenBy(disc => disc.Title),
             LibraryViewMode.ByDiscTitle => discs
                 .OrderBy(disc => disc.Title)
@@ -387,9 +387,9 @@ internal static class LibraryViewProjector
                 .OrderBy(track => track.Id)
                 .Select(track => $"{track.Composer} / {track.Title}")
                 .FirstOrDefault() ?? string.Empty,
-            LibraryViewMode.ByArtist => disc.Tracks
+            LibraryViewMode.ByPerformer => disc.Tracks
                 .OrderBy(track => track.Id)
-                .Select(track => track.Artist ?? track.PerformedBy)
+                .Select(track => track.PerformedBy)
                 .FirstOrDefault() ?? string.Empty,
             LibraryViewMode.ByDiscTitle => disc.Title,
             LibraryViewMode.ByMusicTitle => disc.Tracks

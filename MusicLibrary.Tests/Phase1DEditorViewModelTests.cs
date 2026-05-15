@@ -74,6 +74,26 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Editor_loads_lookup_values_with_composers_sorted_by_surname_for_the_list()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Selected Disc");
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Selected Disc"));
+
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ComposerLookupValues.Count > 0);
+
+        workspace.ComposerLookupValues.Select(value => value.ListValue)
+            .Should().Equal("Beethoven, Ludwig van", "Mahler, Gustav");
+        workspace.ComposerLookupValues.Select(value => value.DisplayValue)
+            .Should().Equal("Ludwig van Beethoven", "Gustav Mahler");
+        workspace.ConductorLookupValues.Should().Contain("Adam Fischer");
+        workspace.OrchestraLookupValues.Should().Contain("Danish Chamber Orchestra");
+        workspace.LabelLookupValues.Should().Contain("Archiv");
+    }
+
+    [Fact]
     public async Task Editor_save_validation_rejects_field_limit_and_required_field_violations()
     {
         var repository = new FakeDiscRepository();
@@ -82,7 +102,7 @@ public sealed class Phase1DEditorViewModelTests
         disc.Title = "";
         disc.Label = new string('L', 257);
         disc.Tracks[0].Title = "";
-        disc.Tracks[0].Artist = new string('A', 513);
+        disc.Tracks[0].PerformedBy = new string('A', 1025);
 
         var act = () => service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
 
@@ -92,7 +112,7 @@ public sealed class Phase1DEditorViewModelTests
             "Disc title is required.",
             "Disc label must be 256 characters or fewer.",
             "Track 1 title is required.",
-            "Track 1 artist must be 512 characters or fewer."
+            "Track 1 performed by must be 1024 characters or fewer."
         });
         repository.UpdatedDisc.Should().BeNull();
     }
@@ -296,6 +316,18 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
         }
 
+        public Task<EditorLookupModel> GetEditorLookupsAsync(
+            string? genre,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new EditorLookupModel(
+                new[] { "Gustav Mahler", "Ludwig van Beethoven" },
+                new[] { "Adam Fischer" },
+                new[] { "Danish Chamber Orchestra" },
+                new[] { "Geoffrey Parsons, piano" },
+                new[] { "Archiv" }));
+        }
+
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
         {
             if (ThrowOnSave is not null)
@@ -411,7 +443,6 @@ public sealed class Phase1DEditorViewModelTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    Artist = track.Artist,
                     FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown

@@ -151,7 +151,7 @@ internal sealed class UiTestMusicLibraryQueryService : IMusicLibraryQueryService
             row.Opus,
             row.Conductor,
             row.Orchestra,
-            row.Artist,
+            row.PerformedBy,
             row.Genre);
     }
 }
@@ -192,6 +192,18 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         });
 
         return Task.FromResult<DiscEditorModel?>(disc);
+    }
+
+    public Task<EditorLookupModel> GetEditorLookupsAsync(
+        string? genre,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new EditorLookupModel(
+            new[] { "Bela Bartok", "Ludwig van Beethoven" },
+            Array.Empty<string>(),
+            new[] { "Chicago Symphony Orchestra" },
+            new[] { "Geoffrey Parsons, piano" },
+            new[] { "UI Test Label" }));
     }
 
     public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)

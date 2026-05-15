@@ -82,12 +82,12 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
-        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
-        var cancelButton = FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton();
+        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        var cancelButton = FindByAutomationId(editorWindow, "EditorCancelButton").AsButton();
 
         var stopwatch = Stopwatch.StartNew();
         cancelButton.Invoke();
-        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        WaitUntil(() => !EditorWindowExists(app.Application, automation));
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
@@ -102,12 +102,12 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
-        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
-        var doneButton = FindByAutomationId(automation.GetDesktop(), "EditorDoneButton").AsButton();
+        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        var doneButton = FindByAutomationId(editorWindow, "EditorDoneButton").AsButton();
 
         var stopwatch = Stopwatch.StartNew();
         doneButton.Invoke();
-        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        WaitUntil(() => !EditorWindowExists(app.Application, automation));
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
@@ -170,6 +170,11 @@ public sealed class Phase3PerformanceSmokeTests
         return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByText(text)));
     }
 
+    private static Window WaitForWindowTitle(AutomationElement root, string title)
+    {
+        return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByName(title))?.AsWindow());
+    }
+
     private static AutomationElement WaitForGridText(AutomationElement window, string text)
     {
         return WaitUntilNotNull(() =>
@@ -207,6 +212,11 @@ public sealed class Phase3PerformanceSmokeTests
     private static bool AutomationIdExists(AutomationElement root, string automationId)
     {
         return root.FindFirstDescendant(condition => condition.ByAutomationId(automationId)) is not null;
+    }
+
+    private static bool EditorWindowExists(FlaUI.Core.Application app, UIA3Automation automation)
+    {
+        return app.GetAllTopLevelWindows(automation).Any(window => window.Name == "Edit Music");
     }
 
     private static T WaitUntilNotNull<T>(Func<T?> action)

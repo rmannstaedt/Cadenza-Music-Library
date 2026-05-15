@@ -46,7 +46,7 @@ public static class LibraryRowTypedJump
             LibraryGridLayout.OpusColumnName => row.Opus ?? string.Empty,
             LibraryGridLayout.ConductorColumnName => row.Conductor ?? string.Empty,
             LibraryGridLayout.OrchestraColumnName => row.Orchestra ?? string.Empty,
-            LibraryGridLayout.ArtistColumnName => row.Artist ?? string.Empty,
+            LibraryGridLayout.PerformedByColumnName => row.PerformedBy ?? string.Empty,
             LibraryGridLayout.GenreColumnName => row.Genre,
             _ => string.Empty
         };

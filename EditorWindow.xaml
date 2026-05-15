@@ -161,7 +161,17 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Composed by" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource FieldBox}" MaxLength="256" Text="{Binding SelectedTrack.Composer, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  AutomationProperties.AutomationId="ComposerBox"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  ItemsSource="{Binding ComposerLookupValues}"
+                                  DisplayMemberPath="ListValue"
+                                  TextSearch.TextPath="DisplayValue"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Composer, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Title" />
                         <TextBox Grid.Row="1"
                                  Grid.Column="1"
@@ -194,16 +204,22 @@
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
                                   IsEnabled="{Binding IsDiscEditable}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
                                   ItemsSource="{Binding DiscQualities}"
-                                  SelectedItem="{Binding SelectedDisc.Quality, UpdateSourceTrigger=PropertyChanged}" />
+                                  Text="{Binding SelectedDisc.Quality, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Label" />
-                        <TextBox Grid.Row="2"
-                                 Grid.Column="1"
-                                 AutomationProperties.AutomationId="DiscLabelBox"
-                                 Style="{StaticResource FieldBox}"
-                                 IsEnabled="{Binding IsDiscEditable}"
-                                 MaxLength="256"
-                                 Text="{Binding SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Grid.Row="2"
+                                  Grid.Column="1"
+                                  AutomationProperties.AutomationId="DiscLabelBox"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  ItemsSource="{Binding LabelLookupValues}"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
 
@@ -220,9 +236,23 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Conductor" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource FieldBox}" MaxLength="256" Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  ItemsSource="{Binding ConductorLookupValues}"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Orchestra" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource FieldBox}" MaxLength="256" Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Grid.Row="1"
+                                  Grid.Column="1"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  ItemsSource="{Binding OrchestraLookupValues}"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
 
@@ -236,12 +266,16 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Artist" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource FieldBox}" MaxLength="512" Text="{Binding SelectedTrack.Artist, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Performed by" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource FieldBox}" MaxLength="1024" Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Performed by" />
+                        <TextBox Grid.Row="0"
+                                 Grid.Column="1"
+                                 Style="{StaticResource FieldBox}"
+                                 MaxLength="1024"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
 

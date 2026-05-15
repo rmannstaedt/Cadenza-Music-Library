@@ -11,7 +11,7 @@ public sealed class WindowBoundsPlacementTests
     {
         var existingState = new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music", "artist", null)
+            SelectedView = new StoredSelectedView("Music", "performed by", null)
         };
         var restoreBounds = new Rect(120, 80, 1280, 780);
 
@@ -21,7 +21,7 @@ public sealed class WindowBoundsPlacementTests
             isMaximized: true);
 
         result.Should().BeSameAs(existingState);
-        result.SelectedView.Should().Be(new StoredSelectedView("Music", "artist", null));
+        result.SelectedView.Should().Be(new StoredSelectedView("Music", "performed by", null));
         result.WindowBounds.Should().Be(new StoredWindowBounds(120, 80, 1280, 780, true));
     }
 
@@ -30,7 +30,7 @@ public sealed class WindowBoundsPlacementTests
     {
         var existingState = new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music", "artist", null),
+            SelectedView = new StoredSelectedView("Music", "performed by", null),
             WindowBounds = new StoredWindowBounds(10, 20, 1280, 780, false)
         };
         var restoreBounds = new Rect(220, 140, 1120, 620);
@@ -41,7 +41,7 @@ public sealed class WindowBoundsPlacementTests
             isMaximized: true);
 
         result.Should().BeSameAs(existingState);
-        result.SelectedView.Should().Be(new StoredSelectedView("Music", "artist", null));
+        result.SelectedView.Should().Be(new StoredSelectedView("Music", "performed by", null));
         result.WindowBounds.Should().Be(new StoredWindowBounds(10, 20, 1280, 780, false));
         result.EditorWindowBounds.Should().Be(new StoredWindowBounds(220, 140, 1120, 620, true));
     }

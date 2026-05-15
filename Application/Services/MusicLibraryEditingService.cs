@@ -1,5 +1,7 @@
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Domain.Entities;
+using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Application.Services;
 
@@ -18,6 +20,21 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
     {
         var disc = await discRepository.GetDiscWithTracksByIdAsync(discId, cancellationToken);
         return disc is null ? null : DiscEditorMapper.ToEditorModel(disc);
+    }
+
+    public async Task<EditorLookupModel> GetEditorLookupsAsync(
+        string? genre,
+        CancellationToken cancellationToken = default)
+    {
+        var discs = await discRepository.GetDiscsWithTracksAsync(null, cancellationToken);
+        var tracks = FilterTracksByGenre(discs.SelectMany(disc => disc.Tracks), genre).ToArray();
+
+        return new EditorLookupModel(
+            DistinctKnownValues(tracks.Select(track => track.Composer)),
+            DistinctKnownValues(tracks.Select(track => track.Conductor)),
+            DistinctKnownValues(tracks.Select(track => track.Orchestra)),
+            DistinctKnownValues(tracks.SelectMany(track => SplitPerformers(track.PerformedBy))),
+            DistinctKnownValues(discs.Select(disc => disc.Label)));
     }
 
     public async Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
@@ -181,10 +198,36 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             Title = track.Title,
             Conductor = track.Conductor,
             Orchestra = track.Orchestra,
-            Artist = track.Artist,
             FiledUnder = track.FiledUnder,
             PerformedBy = track.PerformedBy,
             NotesMarkdown = track.NotesMarkdown
         };
+    }
+
+    private static IEnumerable<Track> FilterTracksByGenre(
+        IEnumerable<Track> tracks,
+        string? genre)
+    {
+        return Enum.TryParse<TrackGenre>(genre, ignoreCase: true, out var parsedGenre)
+            && parsedGenre != TrackGenre.Unknown
+            ? tracks.Where(track => track.Genre == parsedGenre)
+            : tracks;
+    }
+
+    private static IReadOnlyCollection<string> DistinctKnownValues(IEnumerable<string?> values)
+    {
+        return values
+            .Select(value => value?.Trim())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray()!;
+    }
+
+    private static IEnumerable<string> SplitPerformers(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? Array.Empty<string>()
+            : value.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }
