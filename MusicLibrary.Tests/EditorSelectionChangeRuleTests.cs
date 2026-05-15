@@ -108,6 +108,66 @@ public sealed class EditorSelectionChangeRuleTests
         fixture.ViewModel.Browser.SelectedRow!.DiscId.Should().Be(fixture.SecondRow.DiscId);
     }
 
+    [Fact]
+    public async Task External_editor_close_cancel_keeps_editor_open_with_unsaved_changes()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeFalse();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("Unsaved");
+    }
+
+    [Fact]
+    public async Task External_editor_close_discard_allows_close_without_saving()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Discard);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeTrue();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.EditingService.UpdatedTracks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task External_editor_close_save_persists_changes_before_allowing_close()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Saved Change";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeTrue();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.EditingService.UpdatedTracks.Should().ContainSingle()
+            .Which.Title.Should().Be("Saved Change");
+    }
+
+    [Fact]
+    public async Task External_editor_close_save_failure_keeps_editor_open()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.EditingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Track 1 title is required." });
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeFalse();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("");
+    }
+
     private static async Task<Fixture> CreateFixtureAsync(
         EditorSelectionChangeChoice promptChoice = EditorSelectionChangeChoice.Cancel)
     {

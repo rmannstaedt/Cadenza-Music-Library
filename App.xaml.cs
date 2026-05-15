@@ -37,7 +37,7 @@ namespace MusicLibrary
                         services.AddSingleton<IUserSettingsStore, UiTestUserSettingsStore>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
-                        services.AddSingleton<IEditorSelectionChangePrompt, DefaultEditorSelectionChangePrompt>();
+                        services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<MainWindowViewModel>();
                         services.AddSingleton<MainWindow>();
                         return;

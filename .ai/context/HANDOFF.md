@@ -69,6 +69,7 @@ Current important implementation state:
 * Business validation, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke tests are in place.
 * Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
 * The editor is a detached window with New CD, New Music, and Edit Music modes.
+* The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
 

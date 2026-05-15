@@ -22,6 +22,7 @@ namespace MusicLibrary
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
         private EditorWindow? editorWindow;
         private string categoryJumpText = string.Empty;
+        private bool closeConfirmed;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
@@ -54,14 +55,30 @@ namespace MusicLibrary
                 DispatcherPriority.ContextIdle);
         }
 
-        private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (!closeConfirmed
+                && viewModel.Editor.IsEditorOpen
+                && viewModel.Editor.HasUnsavedChanges)
+            {
+                e.Cancel = true;
+
+                if (await viewModel.ConfirmEditorExternalCloseAsync())
+                {
+                    viewModel.Editor.CloseEditor();
+                    closeConfirmed = true;
+                    Close();
+                }
+
+                return;
+            }
+
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
-                viewModel.Editor.CancelEditing();
+                viewModel.Editor.CloseEditor();
             }
 
             CloseEditorWindowFromViewModel();
@@ -97,7 +114,7 @@ namespace MusicLibrary
                 return;
             }
 
-            editorWindow = new EditorWindow(viewModel.Editor)
+            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)
             {
                 Owner = this
             };

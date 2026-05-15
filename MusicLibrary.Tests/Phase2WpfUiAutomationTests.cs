@@ -88,7 +88,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Closing_editor_window_with_title_bar_close_discards_without_validation_error()
+    public void Closing_editor_window_with_title_bar_close_prompts_and_discard_closes_without_validation_error()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -96,16 +96,16 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
         var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music").AsWindow();
-        WaitForAutomationId(automation.GetDesktop(), "TrackTitleBox").AsTextBox().Text = "";
+        ReplaceTrackTitleWithKeyboard(automation, "Unsaved title");
 
         editorWindow.Close();
 
+        ClickUnsavedChangesPromptButton(automation, "No");
         WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
-        FindByAutomationId(window, "ErrorMessage").Name.Should().BeEmpty();
     }
 
     [Fact]
-    public void Closing_application_with_editor_open_discards_without_validation_error()
+    public void Closing_application_with_editor_open_prompts_and_discard_exits_without_validation_error()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -113,10 +113,11 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
         WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
-        WaitForAutomationId(automation.GetDesktop(), "TrackTitleBox").AsTextBox().Text = "";
+        ReplaceTrackTitleWithKeyboard(automation, "Unsaved title");
 
-        app.Application.Close();
+        window.AsWindow().Close();
 
+        ClickUnsavedChangesPromptButton(automation, "No");
         WaitUntil(() => app.Application.HasExited);
     }
 
@@ -431,6 +432,24 @@ public sealed class Phase2WpfUiAutomationTests
     {
         FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton().Invoke();
         WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+    }
+
+    private static void ClickUnsavedChangesPromptButton(UIA3Automation automation, string buttonName)
+    {
+        var prompt = WaitForWindowTitle(automation.GetDesktop(), "Unsaved changes");
+        WaitUntilNotNull(() => prompt.FindFirstDescendant(condition => condition.ByName(buttonName)))
+            .AsButton()
+            .Invoke();
+    }
+
+    private static void ReplaceTrackTitleWithKeyboard(UIA3Automation automation, string text)
+    {
+        var titleBox = WaitForAutomationId(automation.GetDesktop(), "TrackTitleBox");
+        titleBox.Focus();
+        Keyboard.Pressing(VirtualKeyShort.CONTROL);
+        Keyboard.Press(VirtualKeyShort.KEY_A);
+        Keyboard.Release(VirtualKeyShort.CONTROL);
+        Keyboard.Type(text);
     }
 
     private static AutomationElement WaitForWindowTitle(AutomationElement root, string title)

@@ -21,6 +21,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private IReadOnlyCollection<EditorLookupValue> composerLookupValues = Array.Empty<EditorLookupValue>();
     private IReadOnlyCollection<string> conductorLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> orchestraLookupValues = Array.Empty<string>();
+    private IReadOnlyCollection<string> performerLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> labelLookupValues = Array.Empty<string>();
     private EditorMode editorMode = EditorMode.NewDisc;
     private bool isDiscEditingEnabled = true;
@@ -82,6 +83,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         get => orchestraLookupValues;
         private set => SetProperty(ref orchestraLookupValues, value);
+    }
+
+    public IReadOnlyCollection<string> PerformerLookupValues
+    {
+        get => performerLookupValues;
+        private set => SetProperty(ref performerLookupValues, value);
     }
 
     public IReadOnlyCollection<string> LabelLookupValues
@@ -356,7 +363,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             Conductor = template?.Conductor,
             Orchestra = template?.Orchestra,
             FiledUnder = template?.FiledUnder,
-            PerformedBy = template?.PerformedBy,
+            PerformedBy = template?.ToModel().PerformedBy,
             NotesMarkdown = template?.NotesMarkdown ?? string.Empty
         });
     }
@@ -469,6 +476,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 .ToArray();
             ConductorLookupValues = lookups.Conductors.ToArray();
             OrchestraLookupValues = lookups.Orchestras.ToArray();
+            PerformerLookupValues = lookups.Performers.ToArray();
             LabelLookupValues = lookups.Labels.ToArray();
         }
         catch
@@ -476,6 +484,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             ComposerLookupValues = Array.Empty<EditorLookupValue>();
             ConductorLookupValues = Array.Empty<string>();
             OrchestraLookupValues = Array.Empty<string>();
+            PerformerLookupValues = Array.Empty<string>();
             LabelLookupValues = Array.Empty<string>();
         }
     }

@@ -90,7 +90,61 @@ public sealed class Phase1DEditorViewModelTests
             .Should().Equal("Ludwig van Beethoven", "Gustav Mahler");
         workspace.ConductorLookupValues.Should().Contain("Adam Fischer");
         workspace.OrchestraLookupValues.Should().Contain("Danish Chamber Orchestra");
+        workspace.PerformerLookupValues.Should().Contain("Geoffrey Parsons, piano");
         workspace.LabelLookupValues.Should().Contain("Archiv");
+    }
+
+    [Fact]
+    public void Track_edit_view_model_shows_performers_as_lines_and_saves_them_as_semicolon_values()
+    {
+        var track = new TrackEditViewModel(new TrackEditorModel
+        {
+            PerformedBy = "Lucia Popp, soprano; Geoffrey Parsons, piano"
+        });
+
+        track.PerformedBy.Should().Be($"Lucia Popp, soprano{Environment.NewLine}Geoffrey Parsons, piano");
+
+        track.PerformedBy = $"Gustav Mahler{Environment.NewLine}Wiener Philharmoniker";
+
+        track.ToModel().PerformedBy.Should().Be("Gustav Mahler; Wiener Philharmoniker");
+    }
+
+    [Fact]
+    public void Track_edit_view_model_preserves_trailing_performer_line_break_while_editing()
+    {
+        var track = new TrackEditViewModel(new TrackEditorModel
+        {
+            PerformedBy = "Lucia Popp, soprano"
+        });
+
+        track.PerformedBy += Environment.NewLine;
+
+        track.PerformedBy.Should().Be($"Lucia Popp, soprano{Environment.NewLine}");
+        track.ToModel().PerformedBy.Should().Be("Lucia Popp, soprano");
+
+        track.PerformedBy += "Geoffrey Parsons, piano";
+
+        track.ToModel().PerformedBy.Should().Be("Lucia Popp, soprano; Geoffrey Parsons, piano");
+    }
+
+
+    [Fact]
+    public void Performer_keyword_selection_preserves_current_values_and_returns_checked_values()
+    {
+        var selector = new PerformerKeywordSelectionViewModel(
+            new[] { "Geoffrey Parsons, piano", "Lucia Popp, soprano" },
+            $"Lucia Popp, soprano{Environment.NewLine}Custom Artist, violin");
+
+        selector.Items.Select(item => item.Value)
+            .Should().Equal("Custom Artist, violin", "Geoffrey Parsons, piano", "Lucia Popp, soprano");
+        selector.SelectedValues.Should().Equal("Custom Artist, violin", "Lucia Popp, soprano");
+
+        selector.Items.Single(item => item.Value == "Geoffrey Parsons, piano").IsSelected = true;
+
+        selector.SelectedValues.Should().Equal(
+            "Custom Artist, violin",
+            "Geoffrey Parsons, piano",
+            "Lucia Popp, soprano");
     }
 
     [Fact]

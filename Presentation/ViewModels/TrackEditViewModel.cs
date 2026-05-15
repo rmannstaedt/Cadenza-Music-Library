@@ -4,9 +4,12 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 {
+    private string? performedByText;
+
     public TrackEditViewModel(TrackEditorModel model)
         : base(model)
     {
+        performedByText = SemicolonSeparatedToLines(model.PerformedBy);
     }
 
     public int Id => Model.Id;
@@ -57,8 +60,8 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 
     public string? PerformedBy
     {
-        get => Model.PerformedBy;
-        set => SetModelProperty(Model.PerformedBy, value, newValue => Model.PerformedBy = newValue);
+        get => performedByText;
+        set => SetProperty(ref performedByText, value);
     }
 
     public string NotesMarkdown
@@ -80,8 +83,37 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
             Conductor = Model.Conductor,
             Orchestra = Model.Orchestra,
             FiledUnder = Model.FiledUnder,
-            PerformedBy = Model.PerformedBy,
+            PerformedBy = LinesToSemicolonSeparated(performedByText),
             NotesMarkdown = Model.NotesMarkdown
         };
+    }
+
+    private static string? SemicolonSeparatedToLines(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        return string.Join(
+            Environment.NewLine,
+            SplitPerformerValues(value));
+    }
+
+    private static string? LinesToSemicolonSeparated(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        return string.Join("; ", SplitPerformerValues(value));
+    }
+
+    private static IEnumerable<string> SplitPerformerValues(string value)
+    {
+        return value.Split(
+            new[] { ';', '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }
