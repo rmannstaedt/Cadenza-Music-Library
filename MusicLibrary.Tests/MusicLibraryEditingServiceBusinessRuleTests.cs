@@ -186,6 +186,31 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task Selection_edit_persists_disc_and_track_changes_through_single_batch_update()
+    {
+        var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(sourceDisc);
+        var service = new MusicLibraryEditingService(repository);
+
+        await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11 },
+            ApplyDiscTitle = true,
+            DiscTitle = "Updated Disc",
+            ApplyConductor = true,
+            Conductor = "New Conductor"
+        }, TestContext.Current.CancellationToken);
+
+        repository.UpdateDiscCallCount.Should().Be(0);
+        repository.BatchUpdateCallCount.Should().Be(1);
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Title.Should().Be("Updated Disc");
+        repository.UpdatedTracks.Should().ContainSingle()
+            .Which.Conductor.Should().Be("New Conductor");
+    }
+
+    [Fact]
     public async Task Selection_edit_creates_new_disc_from_source_disc_when_target_index_does_not_exist()
     {
         var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
@@ -321,6 +346,10 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         public List<Track> UpdatedTracks { get; } = new();
 
+        public int UpdateDiscCallCount { get; private set; }
+
+        public int BatchUpdateCallCount { get; private set; }
+
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult(false);
@@ -401,15 +430,20 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             Disc disc,
             CancellationToken cancellationToken = default)
         {
+            UpdateDiscCallCount++;
             UpdatedDisc = disc;
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateTracksAsync(
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+            IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default)
         {
+            BatchUpdateCallCount++;
+            UpdatedDisc = discsToUpdate.LastOrDefault();
+
             if (discToCreate is not null)
             {
                 discToCreate.Id = 900;

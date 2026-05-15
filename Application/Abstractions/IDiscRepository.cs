@@ -49,7 +49,8 @@ public interface IDiscRepository
         Disc disc,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateTracksAsync(
+    Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+        IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
         CancellationToken cancellationToken = default);

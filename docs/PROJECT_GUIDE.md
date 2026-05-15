@@ -111,6 +111,7 @@ Contains:
 - EF database migrator.
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
+Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
 
 ### Presentation
 
@@ -243,6 +244,7 @@ dotnet test MusicLibrary.slnx
 Coverage currently includes:
 
 - business validation and identity rules for disc/track saves
+- selection-edit batch persistence rollback through SQL Server LocalDB
 - view projection, search, selection memory, navigation, settings, and column layout behaviour
 - editor view-model behaviour, detached editor activation, and unsaved-change selection rules
 - WPF UI automation for launch, browsing, search, keyboard navigation, and detached editor workflows

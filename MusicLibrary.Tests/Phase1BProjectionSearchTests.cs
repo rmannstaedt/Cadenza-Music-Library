@@ -672,7 +672,8 @@ public sealed class Phase1BProjectionSearchTests
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateTracksAsync(
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+            IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default)

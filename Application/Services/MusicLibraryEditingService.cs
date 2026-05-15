@@ -200,12 +200,11 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
 
         ValidateUpdatedTracks(selectedTracks, updatedTracks, discs, discToCreate);
 
-        foreach (var disc in discsToUpdate.Values)
-        {
-            await discRepository.UpdateDiscAsync(disc, cancellationToken);
-        }
-
-        var savedTracks = await discRepository.UpdateTracksAsync(updatedTracks, discToCreate, cancellationToken);
+        var savedTracks = await discRepository.UpdateDiscsAndTracksAsync(
+            discsToUpdate.Values.ToArray(),
+            updatedTracks,
+            discToCreate,
+            cancellationToken);
         var firstTrack = savedTracks.FirstOrDefault();
         return new TrackSelectionEditResult(
             savedTracks.Count,

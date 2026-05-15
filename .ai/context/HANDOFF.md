@@ -70,6 +70,7 @@ Current important implementation state:
 * Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
 * The editor is a detached window with New CD, New Music, Edit Music, and Edit Selection modes.
 * Edit Selection supports multi-track updates through the editor surface. It exposes the normal editor fields except track Title and Opus, assumes disc editing is enabled, and supports moving selected tracks by disc index. If the target disc index exists, tracks move to that disc; otherwise a new disc is created from the source disc template when all selected tracks come from one source disc.
+* Edit Selection persists selected track updates, related disc metadata updates, and optional destination-disc creation as one repository batch transaction. `DiscRepositoryTransactionTests` verifies rollback of a created destination disc when a later track update fails.
 * The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
@@ -123,7 +124,8 @@ Before editing:
 
 Current recommended next actions:
 
-* Use `.ai/skills/refactor-planning.md` before another major row loading, live search, or navigation change.
+* Proceed with end-user testing for the editor and selection-edit workflows.
+* Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
 * Continue keeping `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md` aligned with automated test coverage as behaviour changes.
 
 ## Verification

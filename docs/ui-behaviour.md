@@ -214,6 +214,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.3 If validation fails, the save is rejected and validation feedback is shown.
 - UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
 - UI-28.5 Saving selection edits applies only the editor fields changed in the selection editor to the selected tracks. If Disc index is changed, selected tracks move to the existing disc with that index or to a newly-created disc copied from the source disc information.
+- UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
 
 ## UI-29 — Application save behaviour when editing data
 

@@ -309,31 +309,60 @@ public sealed class DiscRepository : IDiscRepository
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateTracksAsync(
+    public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+        IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
         CancellationToken cancellationToken = default)
     {
-        if (tracks.Count == 0)
+        if (discsToUpdate.Count == 0 && tracks.Count == 0 && discToCreate is null)
         {
             return Array.Empty<SavedTrackIdentity>();
         }
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-        var identities = new List<SavedTrackIdentity>();
+        IReadOnlyCollection<SavedTrackIdentity> identities = Array.Empty<SavedTrackIdentity>();
 
         await executionStrategy.ExecuteAsync(async () =>
         {
             await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var savedIdentities = new List<SavedTrackIdentity>();
             var newDiscId = default(int?);
 
             if (discToCreate is not null)
             {
-                NormalizeDisc(discToCreate);
-                await dbContext.Discs.AddAsync(discToCreate, cancellationToken);
+                var newDisc = new Disc
+                {
+                    DiscIndex = discToCreate.DiscIndex,
+                    Title = discToCreate.Title,
+                    Label = discToCreate.Label,
+                    Quality = discToCreate.Quality,
+                    NotesMarkdown = discToCreate.NotesMarkdown
+                };
+
+                NormalizeDiscMetadata(newDisc);
+                await dbContext.Discs.AddAsync(newDisc, cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
-                newDiscId = discToCreate.Id;
+                newDiscId = newDisc.Id;
+            }
+
+            foreach (var sourceDisc in discsToUpdate)
+            {
+                var entity = await dbContext.Discs.SingleOrDefaultAsync(
+                    disc => disc.Id == sourceDisc.Id,
+                    cancellationToken);
+
+                if (entity is null)
+                {
+                    throw new InvalidOperationException("One or more selected discs no longer exist.");
+                }
+
+                NormalizeDiscMetadata(sourceDisc);
+                entity.Title = sourceDisc.Title;
+                entity.Label = sourceDisc.Label;
+                entity.Quality = sourceDisc.Quality;
+                entity.NotesMarkdown = sourceDisc.NotesMarkdown;
             }
 
             var trackIds = tracks.Select(track => track.Id).ToArray();
@@ -360,14 +389,21 @@ public sealed class DiscRepository : IDiscRepository
                 entity.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
                 entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
                 entity.NotesMarkdown = sourceTrack.NotesMarkdown;
-                identities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
+                savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            identities = savedIdentities.ToArray();
         });
 
         return identities;
+    }
+
+    private static void NormalizeDiscMetadata(Disc disc)
+    {
+        disc.Title = disc.Title.Trim();
+        disc.Label = disc.Label.Trim();
     }
 
     private static string? NormalizeOptional(string? value)
