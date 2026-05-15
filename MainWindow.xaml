@@ -162,21 +162,8 @@
                 <Button DockPanel.Dock="Left"
                         AutomationProperties.AutomationId="EditSelectionMenu"
                         Style="{StaticResource ToolbarButton}"
-                        Content="Edit selection..."
-                        Click="OnEditSelectionMenuButtonClick">
-                    <Button.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem AutomationProperties.AutomationId="EditSelectionPerformedByMenuItem"
-                                      Header="selection performed by" />
-                            <MenuItem AutomationProperties.AutomationId="EditSelectionConductorMenuItem"
-                                      Header="selection conductor" />
-                            <MenuItem AutomationProperties.AutomationId="EditSelectionOrchestraMenuItem"
-                                      Header="selection orchestra" />
-                            <MenuItem AutomationProperties.AutomationId="EditSelectionDiscIndexMenuItem"
-                                      Header="selection disc index" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+                        Command="{Binding OpenSelectionEditorCommand}"
+                        Content="Edit selection..." />
             </DockPanel>
 
             <Grid Grid.Row="1"
@@ -225,6 +212,7 @@
                           AutomationProperties.AutomationId="LibraryRowsGrid"
                           ItemsSource="{Binding Browser.LibraryRowsView}"
                           SelectedItem="{Binding Browser.SelectedRow}"
+                          SelectionChanged="OnLibraryRowsGridSelectionChanged"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
                           PreviewMouseLeftButtonUp="OnLibraryRowsGridPreviewMouseLeftButtonUp"
                           PreviewKeyDown="OnLibraryRowsGridPreviewKeyDown"
@@ -235,7 +223,7 @@
                           CanUserResizeColumns="True"
                           CanUserSortColumns="False"
                           IsReadOnly="True"
-                          SelectionMode="Single"
+                          SelectionMode="Extended"
                           SelectionUnit="FullRow"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="False"

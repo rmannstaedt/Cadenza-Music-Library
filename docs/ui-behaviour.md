@@ -179,6 +179,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.1 Double-clicking a view pane row opens the editor window for that row.
 - UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row.
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
+- UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
 
 ## UI-24 — Opening the editor window loads the selected disc
 
@@ -198,6 +199,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-26.3 If the user chooses to discard changes, the editor window displays data for the newly selected disc.
 - UI-26.4 If the user cancels the prompt, the selection change is cancelled and the current selection and editor window contents remain unchanged.
 - UI-26.5 If save fails validation, the editor window remains open with the current disc loaded, the view pane selection remains on the current disc, and the attempted selection change is cancelled.
+- UI-26.6 The same save, discard, cancel, and validation rules apply when the editor window is open for selection editing.
 
 ## UI-27 — Cancelling the editor window discards edits and closes the editor window
 
@@ -211,6 +213,8 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.2 If validation succeeds, the changes are persisted in the database, success is reported, and the view pane is updated with the latest data.
 - UI-28.3 If validation fails, the save is rejected and validation feedback is shown.
 - UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
+- UI-28.5 Saving selection edits applies only the editor fields changed in the selection editor to the selected tracks. If Disc index is changed, selected tracks move to the existing disc with that index or to a newly-created disc copied from the source disc information.
+- UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
 
 ## UI-29 — Application save behaviour when editing data
 

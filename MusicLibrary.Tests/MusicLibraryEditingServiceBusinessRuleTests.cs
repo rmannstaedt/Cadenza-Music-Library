@@ -159,6 +159,126 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.AddedDisc.Tracks.Single().DiscId.Should().Be(repository.AddedDisc.Id);
     }
 
+    [Fact]
+    public async Task Selection_edit_updates_selected_tracks_and_moves_to_existing_disc_index()
+    {
+        var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
+        var targetDisc = CreateDomainDisc(id: 2, discIndex: 200, trackId: 21);
+        var repository = new FakeDiscRepository();
+        repository.Discs.AddRange(new[] { sourceDisc, targetDisc });
+        var service = new MusicLibraryEditingService(repository);
+
+        await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11 },
+            ApplyDiscIndex = true,
+            DiscIndex = 200,
+            ApplyConductor = true,
+            Conductor = "New Conductor"
+        }, TestContext.Current.CancellationToken);
+
+        repository.CreatedDisc.Should().BeNull();
+        repository.UpdatedTracks.Should().ContainSingle()
+            .Which.Should().Match<Track>(track =>
+                track.Id == 11
+                && track.DiscId == 2
+                && track.Conductor == "New Conductor");
+    }
+
+    [Fact]
+    public async Task Selection_edit_persists_disc_and_track_changes_through_single_batch_update()
+    {
+        var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(sourceDisc);
+        var service = new MusicLibraryEditingService(repository);
+
+        await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11 },
+            ApplyDiscTitle = true,
+            DiscTitle = "Updated Disc",
+            ApplyConductor = true,
+            Conductor = "New Conductor"
+        }, TestContext.Current.CancellationToken);
+
+        repository.UpdateDiscCallCount.Should().Be(0);
+        repository.BatchUpdateCallCount.Should().Be(1);
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Title.Should().Be("Updated Disc");
+        repository.UpdatedTracks.Should().ContainSingle()
+            .Which.Conductor.Should().Be("New Conductor");
+    }
+
+    [Fact]
+    public async Task Selection_edit_creates_new_disc_from_source_disc_when_target_index_does_not_exist()
+    {
+        var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(sourceDisc);
+        var service = new MusicLibraryEditingService(repository);
+
+        await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11 },
+            ApplyDiscIndex = true,
+            DiscIndex = 300,
+            ApplyOrchestra = true,
+            Orchestra = "New Orchestra"
+        }, TestContext.Current.CancellationToken);
+
+        repository.CreatedDisc.Should().NotBeNull();
+        repository.CreatedDisc!.DiscIndex.Should().Be(300);
+        repository.CreatedDisc.Title.Should().Be(sourceDisc.Title);
+        repository.UpdatedTracks.Should().ContainSingle()
+            .Which.Should().Match<Track>(track =>
+                track.Id == 11
+                && track.DiscId == repository.CreatedDisc.Id
+                && track.Orchestra == "New Orchestra");
+    }
+
+    [Fact]
+    public async Task Selection_edit_rejects_creating_new_disc_from_multiple_source_discs()
+    {
+        var repository = new FakeDiscRepository();
+        repository.Discs.AddRange(new[]
+        {
+            CreateDomainDisc(id: 1, discIndex: 100, trackId: 11),
+            CreateDomainDisc(id: 2, discIndex: 200, trackId: 21)
+        });
+        var service = new MusicLibraryEditingService(repository);
+
+        var act = () => service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11, 21 },
+            ApplyDiscIndex = true,
+            DiscIndex = 300
+        }, TestContext.Current.CancellationToken);
+
+        var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
+        exception.Which.Errors.Should().Contain("A new disc index can only be created from tracks on one source disc.");
+        repository.UpdatedTracks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Selection_edit_rejects_explicit_non_positive_disc_index()
+    {
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
+        var service = new MusicLibraryEditingService(repository);
+
+        var act = () => service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        {
+            TrackIds = new[] { 11 },
+            ApplyDiscIndex = true,
+            DiscIndex = 0
+        }, TestContext.Current.CancellationToken);
+
+        var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
+        exception.Which.Errors.Should().Contain("CD index must be a positive number.");
+        repository.UpdatedTracks.Should().BeEmpty();
+    }
+
     private static DiscEditorModel CreateValidDisc(
         int id = 10,
         int discIndex = 100,
@@ -190,15 +310,45 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         };
     }
 
+    private static Disc CreateDomainDisc(int id, int discIndex, int trackId)
+    {
+        var disc = new Disc
+        {
+            Id = id,
+            DiscIndex = discIndex,
+            Title = $"Disc {discIndex}",
+            Label = "Archiv"
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = trackId,
+            DiscId = id,
+            Genre = MusicLibrary.Domain.Enums.TrackGenre.Baroque,
+            Title = $"Track {trackId}",
+            Composer = "Johann Sebastian Bach"
+        });
+        return disc;
+    }
+
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public bool DuplicateDiscIndexExists { get; init; }
 
         public int NextDiscIndex { get; init; } = 101;
 
+        public List<Disc> Discs { get; } = new();
+
         public Disc? AddedDisc { get; private set; }
 
+        public Disc? CreatedDisc { get; private set; }
+
         public Disc? UpdatedDisc { get; private set; }
+
+        public List<Track> UpdatedTracks { get; } = new();
+
+        public int UpdateDiscCallCount { get; private set; }
+
+        public int BatchUpdateCallCount { get; private set; }
 
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
@@ -219,7 +369,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             string? genreFilter,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
+            return Task.FromResult<IReadOnlyCollection<Disc>>(Discs);
         }
 
         public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
@@ -280,8 +430,38 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             Disc disc,
             CancellationToken cancellationToken = default)
         {
+            UpdateDiscCallCount++;
             UpdatedDisc = disc;
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+            IReadOnlyCollection<Disc> discsToUpdate,
+            IReadOnlyCollection<Track> tracks,
+            Disc? discToCreate,
+            CancellationToken cancellationToken = default)
+        {
+            BatchUpdateCallCount++;
+            UpdatedDisc = discsToUpdate.LastOrDefault();
+
+            if (discToCreate is not null)
+            {
+                discToCreate.Id = 900;
+                CreatedDisc = discToCreate;
+            }
+
+            UpdatedTracks.AddRange(tracks.Select(track =>
+            {
+                if (track.DiscId == 0 && discToCreate is not null)
+                {
+                    track.DiscId = discToCreate.Id;
+                }
+
+                return track;
+            }));
+
+            return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
+                tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());
         }
     }
 }

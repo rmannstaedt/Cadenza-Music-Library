@@ -37,3 +37,8 @@ This document describes stable application rules that should remain true even if
 
 - BR-07.1 A track cannot be saved without a track title, which cannot be blank.
 - BR-07.2 A track must have a valid genre before it can be saved.
+
+## BR-08 — Selection edits save as one operation
+
+- BR-08.1 When multiple selected tracks are edited together, the selected track updates, related disc metadata updates, and any newly-created destination disc are persisted as a single operation.
+- BR-08.2 If any part of a selection edit save fails, no partial selection edit changes should remain saved.

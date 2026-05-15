@@ -130,6 +130,88 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
 
+    public async Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+        TrackSelectionEditModel edit,
+        CancellationToken cancellationToken = default)
+    {
+        var trackIds = edit.TrackIds
+            .Where(trackId => trackId > 0)
+            .Distinct()
+            .ToArray();
+        ValidateTrackSelectionEditRequest(edit, trackIds);
+
+        var discs = await discRepository.GetDiscsWithTracksAsync(null, cancellationToken);
+        var selectedTracks = FindSelectedTracks(discs, trackIds).ToArray();
+
+        if (selectedTracks.Length != trackIds.Length)
+        {
+            throw new MusicLibraryValidationException(new[] { "One or more selected tracks no longer exist." });
+        }
+
+        Disc? discToCreate = null;
+        var discsToUpdate = new Dictionary<int, Disc>();
+        var targetDiscId = default(int?);
+
+        if (edit.ApplyDiscIndex)
+        {
+            var targetDisc = discs.SingleOrDefault(disc => disc.DiscIndex == edit.DiscIndex!.Value);
+
+            if (targetDisc is null)
+            {
+                var sourceDiscs = selectedTracks
+                    .Select(selection => selection.Disc)
+                    .DistinctBy(disc => disc.Id)
+                    .ToArray();
+
+                if (sourceDiscs.Length != 1)
+                {
+                    throw new MusicLibraryValidationException(new[]
+                    {
+                        "A new disc index can only be created from tracks on one source disc."
+                    });
+                }
+
+                discToCreate = CloneDiscTemplate(sourceDiscs[0], edit.DiscIndex!.Value);
+                ApplyDiscFields(discToCreate, edit);
+                targetDiscId = 0;
+            }
+            else
+            {
+                ApplyDiscFields(targetDisc, edit);
+                AddDiscToUpdate(targetDisc, discsToUpdate);
+                targetDiscId = targetDisc.Id;
+            }
+        }
+        else
+        {
+            foreach (var sourceDisc in selectedTracks.Select(selection => selection.Disc).DistinctBy(disc => disc.Id))
+            {
+                ApplyDiscFields(sourceDisc, edit);
+                AddDiscToUpdate(sourceDisc, discsToUpdate);
+            }
+        }
+
+        var updatedTracks = selectedTracks
+            .Select(selection => ApplySelectionEdit(
+                selection.Track,
+                edit,
+                targetDiscId ?? selection.Track.DiscId))
+            .ToArray();
+
+        ValidateUpdatedTracks(selectedTracks, updatedTracks, discs, discToCreate);
+
+        var savedTracks = await discRepository.UpdateDiscsAndTracksAsync(
+            discsToUpdate.Values.ToArray(),
+            updatedTracks,
+            discToCreate,
+            cancellationToken);
+        var firstTrack = savedTracks.FirstOrDefault();
+        return new TrackSelectionEditResult(
+            savedTracks.Count,
+            firstTrack?.DiscId,
+            firstTrack?.TrackId);
+    }
+
     private async Task<Domain.Entities.Disc> GetRequiredDiscAsync(
         int discId,
         CancellationToken cancellationToken)
@@ -204,6 +286,176 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         };
     }
 
+    private static void ValidateTrackSelectionEditRequest(
+        TrackSelectionEditModel edit,
+        IReadOnlyCollection<int> trackIds)
+    {
+        var errors = new List<string>();
+
+        if (trackIds.Count == 0)
+        {
+            errors.Add("Select at least one track.");
+        }
+
+        if (!edit.ApplyGenre
+            && !edit.ApplyPerformedBy
+            && !edit.ApplyConductor
+            && !edit.ApplyOrchestra
+            && !edit.ApplyComposer
+            && !edit.ApplyFiledUnder
+            && !edit.ApplyTrackNotes
+            && !edit.ApplyDiscTitle
+            && !edit.ApplyDiscLabel
+            && !edit.ApplyDiscQuality
+            && !edit.ApplyDiscNotes
+            && !edit.ApplyDiscIndex)
+        {
+            errors.Add("Choose at least one selection field to update.");
+        }
+
+        if (edit.ApplyDiscIndex && (!edit.DiscIndex.HasValue || edit.DiscIndex.Value <= 0))
+        {
+            errors.Add("CD index must be a positive number.");
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new MusicLibraryValidationException(errors);
+        }
+    }
+
+    private static IReadOnlyCollection<SelectedTrack> FindSelectedTracks(
+        IReadOnlyCollection<Disc> discs,
+        IReadOnlyCollection<int> trackIds)
+    {
+        var selectedTrackIds = trackIds.ToHashSet();
+
+        return discs
+            .SelectMany(disc => disc.Tracks
+                .Where(track => selectedTrackIds.Contains(track.Id))
+                .Select(track => new SelectedTrack(disc, track)))
+            .ToArray();
+    }
+
+    private static Track ApplySelectionEdit(
+        Track source,
+        TrackSelectionEditModel edit,
+        int discId)
+    {
+        return new Track
+        {
+            Id = source.Id,
+            DiscId = discId,
+            Genre = edit.ApplyGenre ? EnumDisplay.ToTrackGenre(edit.Genre) : source.Genre,
+            Composer = edit.ApplyComposer ? edit.Composer : source.Composer,
+            Opus = source.Opus,
+            Title = source.Title,
+            Conductor = edit.ApplyConductor ? edit.Conductor : source.Conductor,
+            Orchestra = edit.ApplyOrchestra ? edit.Orchestra : source.Orchestra,
+            FiledUnder = edit.ApplyFiledUnder ? edit.FiledUnder : source.FiledUnder,
+            PerformedBy = edit.ApplyPerformedBy ? edit.PerformedBy : source.PerformedBy,
+            NotesMarkdown = edit.ApplyTrackNotes ? edit.TrackNotesMarkdown : source.NotesMarkdown
+        };
+    }
+
+    private static void ApplyDiscFields(Disc disc, TrackSelectionEditModel edit)
+    {
+        if (edit.ApplyDiscTitle)
+        {
+            disc.Title = edit.DiscTitle;
+        }
+
+        if (edit.ApplyDiscLabel)
+        {
+            disc.Label = edit.DiscLabel;
+        }
+
+        if (edit.ApplyDiscQuality)
+        {
+            disc.Quality = EnumDisplay.ToDiscQuality(edit.DiscQuality);
+        }
+
+        if (edit.ApplyDiscNotes)
+        {
+            disc.NotesMarkdown = edit.DiscNotesMarkdown;
+        }
+    }
+
+    private static void AddDiscToUpdate(
+        Disc disc,
+        IDictionary<int, Disc> discsToUpdate)
+    {
+        if (disc.Id > 0)
+        {
+            discsToUpdate[disc.Id] = disc;
+        }
+    }
+
+    private static void ValidateUpdatedTracks(
+        IReadOnlyList<SelectedTrack> originalTracks,
+        IReadOnlyList<Track> updatedTracks,
+        IReadOnlyCollection<Disc> existingDiscs,
+        Disc? discToCreate)
+    {
+        for (var index = 0; index < updatedTracks.Count; index++)
+        {
+            var updatedTrack = updatedTracks[index];
+            var validationDisc = GetValidationDisc(
+                originalTracks[index],
+                updatedTrack,
+                existingDiscs,
+                discToCreate);
+
+            MusicLibraryValidation.Validate(validationDisc);
+        }
+    }
+
+    private static DiscEditorModel GetValidationDisc(
+        SelectedTrack originalTrack,
+        Track updatedTrack,
+        IReadOnlyCollection<Disc> existingDiscs,
+        Disc? discToCreate)
+    {
+        var domainDisc = discToCreate is not null && updatedTrack.DiscId == 0
+            ? discToCreate
+            : existingDiscs.SingleOrDefault(disc => disc.Id == updatedTrack.DiscId)
+                ?? originalTrack.Disc;
+        var validationDisc = DiscEditorMapper.ToEditorModel(domainDisc);
+        validationDisc.Tracks.Clear();
+        validationDisc.Tracks.Add(TrackToEditorModel(updatedTrack));
+        return validationDisc;
+    }
+
+    private static TrackEditorModel TrackToEditorModel(Track track)
+    {
+        return new TrackEditorModel
+        {
+            Id = track.Id,
+            DiscId = track.DiscId,
+            Genre = EnumDisplay.FromTrackGenre(track.Genre),
+            Composer = track.Composer,
+            Opus = track.Opus,
+            Title = track.Title,
+            Conductor = track.Conductor,
+            Orchestra = track.Orchestra,
+            FiledUnder = track.FiledUnder,
+            PerformedBy = track.PerformedBy,
+            NotesMarkdown = track.NotesMarkdown
+        };
+    }
+
+    private static Disc CloneDiscTemplate(Disc source, int discIndex)
+    {
+        return new Disc
+        {
+            DiscIndex = discIndex,
+            Title = source.Title,
+            Label = source.Label,
+            Quality = source.Quality,
+            NotesMarkdown = source.NotesMarkdown
+        };
+    }
+
     private static IEnumerable<Track> FilterTracksByGenre(
         IEnumerable<Track> tracks,
         string? genre)
@@ -230,4 +482,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             ? Array.Empty<string>()
             : value.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
+
+    private sealed record SelectedTrack(Disc Disc, Track Track);
 }

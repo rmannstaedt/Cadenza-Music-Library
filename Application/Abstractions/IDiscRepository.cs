@@ -1,4 +1,5 @@
 using MusicLibrary.Domain.Entities;
+using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Application.Abstractions;
 
@@ -46,5 +47,11 @@ public interface IDiscRepository
 
     Task UpdateDiscAsync(
         Disc disc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+        IReadOnlyCollection<Disc> discsToUpdate,
+        IReadOnlyCollection<Track> tracks,
+        Disc? discToCreate,
         CancellationToken cancellationToken = default);
 }

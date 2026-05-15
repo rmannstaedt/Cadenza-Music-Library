@@ -18,12 +18,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private TrackEditViewModel? selectedTrack;
     private DiscEditorModel? baselineDisc;
     private TrackEditorModel? baselineTrack;
+    private IReadOnlyCollection<int> selectedTrackIds = Array.Empty<int>();
     private IReadOnlyCollection<EditorLookupValue> composerLookupValues = Array.Empty<EditorLookupValue>();
     private IReadOnlyCollection<string> conductorLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> orchestraLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> performerLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> labelLookupValues = Array.Empty<string>();
     private EditorMode editorMode = EditorMode.NewDisc;
+    private int selectionEditLoadVersion;
     private bool isDiscEditingEnabled = true;
     private bool isEditorOpen;
 
@@ -160,6 +162,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditorMode.NewDisc => "New CD",
         EditorMode.NewTrack => "New Music",
         EditorMode.EditTrack => "Edit Music",
+        EditorMode.EditSelection => "Edit Selection",
         _ => "Music"
     };
 
@@ -167,9 +170,19 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool IsDiscIndexVisible => editorMode != EditorMode.NewDisc;
 
+    public bool IsDiscIndexEditable => editorMode == EditorMode.EditSelection;
+
+    public bool IsDiscIndexReadOnly => IsDiscIndexVisible && !IsDiscIndexEditable;
+
+    public bool IsTrackTitleVisible => editorMode != EditorMode.EditSelection;
+
+    public bool IsOpusVisible => editorMode != EditorMode.EditSelection;
+
     public bool ShouldFocusDiscTitle => editorMode == EditorMode.NewDisc;
 
-    public bool ShouldFocusTrackTitle => editorMode != EditorMode.NewDisc;
+    public bool ShouldFocusTrackTitle => editorMode != EditorMode.NewDisc && editorMode != EditorMode.EditSelection;
+
+    public bool IsSelectionEditorOpen => IsEditorOpen && editorMode == EditorMode.EditSelection;
 
     public bool IsEditorOpen
     {
@@ -178,6 +191,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         {
             if (SetProperty(ref isEditorOpen, value))
             {
+                OnPropertyChanged(nameof(IsSelectionEditorOpen));
                 RefreshCommands();
             }
         }
@@ -186,8 +200,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public bool HasUnsavedChanges => IsEditorOpen
         && SelectedDisc is not null
         && SelectedTrack is not null
-        && (!DiscEquals(SelectedDisc.ToModel(), baselineDisc)
-            || !TrackEquals(SelectedTrack.ToModel(), baselineTrack));
+        && (editorMode == EditorMode.EditSelection
+            ? HasSelectionEditChanges()
+            : !DiscEquals(SelectedDisc.ToModel(), baselineDisc)
+                || !TrackEquals(SelectedTrack.ToModel(), baselineTrack));
 
     public void SelectRow(LibraryViewRow? row)
     {
@@ -198,11 +214,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public void CloseEditor()
     {
+        selectionEditLoadVersion++;
         IsEditorOpen = false;
         SelectedDisc = null;
         SelectedTrack = null;
         baselineDisc = null;
         baselineTrack = null;
+        selectedTrackIds = Array.Empty<int>();
     }
 
     public void CancelEditing()
@@ -226,6 +244,63 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public Task OpenEditTrackForCurrentSelectionAsync()
     {
         return OpenEditTrackAsync();
+    }
+
+    public async Task OpenEditTrackSelectionAsync(IReadOnlyCollection<LibraryViewRow> rows)
+    {
+        var loadVersion = ++selectionEditLoadVersion;
+        var selectedRows = rows
+            .Where(row => row.TrackId is not null)
+            .DistinctBy(row => row.TrackId!.Value)
+            .ToArray();
+
+        if (selectedRows.Length == 0)
+        {
+            return;
+        }
+
+        IReadOnlyCollection<DiscEditViewModel> discs = Array.Empty<DiscEditViewModel>();
+
+        await runBusyAsync(async () =>
+        {
+            var loadedDiscs = new List<DiscEditViewModel>();
+
+            foreach (var discId in selectedRows.Select(row => row.DiscId).Distinct())
+            {
+                var disc = await editingService.GetDiscForEditingAsync(discId);
+
+                if (disc is not null)
+                {
+                    loadedDiscs.Add(new DiscEditViewModel(disc));
+                }
+            }
+
+            discs = loadedDiscs;
+        });
+
+        var selectedTracks = selectedRows
+            .Select(row => discs
+                .SelectMany(disc => disc.Tracks)
+                .SingleOrDefault(track => track.Id == row.TrackId))
+            .Where(track => track is not null)
+            .Cast<TrackEditViewModel>()
+            .ToArray();
+
+        if (selectedTracks.Length == 0)
+        {
+            return;
+        }
+
+        if (loadVersion != selectionEditLoadVersion)
+        {
+            return;
+        }
+
+        selectedTrackIds = selectedTracks.Select(track => track.Id).ToArray();
+        SetEditorState(
+            EditorMode.EditSelection,
+            CreateSelectionDisc(discs),
+            CreateSelectionTrack(selectedTracks));
     }
 
     public async Task<bool> SaveCurrentForSelectionChangeAsync()
@@ -323,12 +398,17 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private void SetEditorState(EditorMode mode, DiscEditViewModel disc, TrackEditViewModel track)
     {
         editorMode = mode;
-        isDiscEditingEnabled = mode == EditorMode.NewDisc;
+        isDiscEditingEnabled = mode is EditorMode.NewDisc or EditorMode.EditSelection;
         OnPropertyChanged(nameof(ModeTitle));
         OnPropertyChanged(nameof(IsDiscEditable));
         OnPropertyChanged(nameof(IsDiscIndexVisible));
+        OnPropertyChanged(nameof(IsDiscIndexEditable));
+        OnPropertyChanged(nameof(IsDiscIndexReadOnly));
+        OnPropertyChanged(nameof(IsTrackTitleVisible));
+        OnPropertyChanged(nameof(IsOpusVisible));
         OnPropertyChanged(nameof(ShouldFocusDiscTitle));
         OnPropertyChanged(nameof(ShouldFocusTrackTitle));
+        OnPropertyChanged(nameof(IsSelectionEditorOpen));
         SelectedDisc = disc;
         SelectedTrack = track;
         baselineDisc = disc.ToModel();
@@ -336,6 +416,35 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         IsEditorOpen = true;
         setStatusMessage($"{ModeTitle}: {disc.Title}");
         _ = LoadEditorLookupsAsync(track.Genre);
+    }
+
+    private static DiscEditViewModel CreateSelectionDisc(IReadOnlyCollection<DiscEditViewModel> discs)
+    {
+        var model = new DiscEditorModel
+        {
+            DiscIndex = CommonValue(discs.Select(disc => disc.DiscIndex)),
+            Title = CommonText(discs.Select(disc => disc.Title)),
+            Label = CommonText(discs.Select(disc => disc.Label)),
+            Quality = CommonText(discs.Select(disc => disc.Quality)),
+            NotesMarkdown = CommonText(discs.Select(disc => disc.NotesMarkdown))
+        };
+
+        return new DiscEditViewModel(model);
+    }
+
+    private static TrackEditViewModel CreateSelectionTrack(IReadOnlyCollection<TrackEditViewModel> tracks)
+    {
+        return new TrackEditViewModel(new TrackEditorModel
+        {
+            Genre = CommonText(tracks.Select(track => track.Genre)),
+            Composer = CommonText(tracks.Select(track => track.Composer)),
+            Title = string.Empty,
+            Conductor = CommonNullableText(tracks.Select(track => track.Conductor)),
+            Orchestra = CommonNullableText(tracks.Select(track => track.Orchestra)),
+            FiledUnder = CommonNullableText(tracks.Select(track => track.FiledUnder)),
+            PerformedBy = CommonNullableText(tracks.Select(track => track.ToModel().PerformedBy)),
+            NotesMarkdown = CommonText(tracks.Select(track => track.NotesMarkdown))
+        });
     }
 
     private static DiscEditViewModel CreateNewDisc(DiscEditViewModel? template, TrackEditViewModel? templateTrack)
@@ -437,18 +546,91 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                     SelectedDisc.ToModel(),
                     SelectedTrack.ToModel()),
                 EditorMode.EditTrack => await editingService.UpdateTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
+                EditorMode.EditSelection => await SaveTrackSelectionAsync(),
                 _ => null
             };
 
             if (identity is not null)
             {
-                setStatusMessage($"Saved {SelectedTrack.Title}");
+                if (editorMode != EditorMode.EditSelection)
+                {
+                    setStatusMessage($"Saved {SelectedTrack.Title}");
+                }
+
                 baselineDisc = SelectedDisc.ToModel();
                 baselineTrack = SelectedTrack.ToModel();
             }
         });
 
         return identity;
+    }
+
+    private async Task<SavedTrackIdentity?> SaveTrackSelectionAsync()
+    {
+        var result = await editingService.UpdateTrackSelectionAsync(CreateSelectionEditModel());
+
+        if (result.UpdatedTrackCount > 0)
+        {
+            setStatusMessage($"Saved selection ({result.UpdatedTrackCount} tracks)");
+        }
+
+        return result.FirstDiscId.HasValue && result.FirstTrackId.HasValue
+            ? new SavedTrackIdentity(result.FirstDiscId.Value, result.FirstTrackId.Value)
+            : null;
+    }
+
+    private TrackSelectionEditModel CreateSelectionEditModel()
+    {
+        var disc = SelectedDisc!.ToModel();
+        var track = SelectedTrack!.ToModel();
+
+        return new TrackSelectionEditModel
+        {
+            TrackIds = selectedTrackIds,
+            ApplyDiscIndex = baselineDisc is not null
+                && SelectedDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex),
+            DiscIndex = disc.DiscIndex,
+            ApplyDiscTitle = baselineDisc is not null && disc.Title != baselineDisc.Title,
+            DiscTitle = disc.Title,
+            ApplyDiscLabel = baselineDisc is not null && disc.Label != baselineDisc.Label,
+            DiscLabel = disc.Label,
+            ApplyDiscQuality = baselineDisc is not null && disc.Quality != baselineDisc.Quality,
+            DiscQuality = disc.Quality,
+            ApplyDiscNotes = baselineDisc is not null && disc.NotesMarkdown != baselineDisc.NotesMarkdown,
+            DiscNotesMarkdown = disc.NotesMarkdown,
+            ApplyGenre = baselineTrack is not null && track.Genre != baselineTrack.Genre,
+            Genre = track.Genre,
+            ApplyComposer = baselineTrack is not null && track.Composer != baselineTrack.Composer,
+            Composer = track.Composer,
+            ApplyConductor = baselineTrack is not null && track.Conductor != baselineTrack.Conductor,
+            Conductor = track.Conductor,
+            ApplyOrchestra = baselineTrack is not null && track.Orchestra != baselineTrack.Orchestra,
+            Orchestra = track.Orchestra,
+            ApplyFiledUnder = baselineTrack is not null && track.FiledUnder != baselineTrack.FiledUnder,
+            FiledUnder = track.FiledUnder,
+            ApplyPerformedBy = baselineTrack is not null && track.PerformedBy != baselineTrack.PerformedBy,
+            PerformedBy = track.PerformedBy,
+            ApplyTrackNotes = baselineTrack is not null && track.NotesMarkdown != baselineTrack.NotesMarkdown,
+            TrackNotesMarkdown = track.NotesMarkdown
+        };
+    }
+
+    private bool HasSelectionEditChanges()
+    {
+        return baselineDisc is not null
+            && baselineTrack is not null
+            && (SelectedDisc!.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex)
+                || SelectedDisc.Title != baselineDisc.Title
+                || SelectedDisc.Label != baselineDisc.Label
+                || SelectedDisc.Quality != baselineDisc.Quality
+                || SelectedDisc.NotesMarkdown != baselineDisc.NotesMarkdown
+                || SelectedTrack!.Genre != baselineTrack.Genre
+                || SelectedTrack.Composer != baselineTrack.Composer
+                || SelectedTrack.Conductor != baselineTrack.Conductor
+                || SelectedTrack.Orchestra != baselineTrack.Orchestra
+                || SelectedTrack.FiledUnder != baselineTrack.FiledUnder
+                || SelectedTrack.ToModel().PerformedBy != baselineTrack.PerformedBy
+                || SelectedTrack.NotesMarkdown != baselineTrack.NotesMarkdown);
     }
 
     private DiscEditorModel CreateDiscWithSelectedTrack()
@@ -548,10 +730,41 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             && left.NotesMarkdown == right.NotesMarkdown;
     }
 
+    private static string CommonText(IEnumerable<string> values)
+    {
+        return CommonNullableText(values) ?? string.Empty;
+    }
+
+    private static string? CommonNullableText(IEnumerable<string?> values)
+    {
+        var distinctValues = values
+            .Distinct(StringComparer.CurrentCulture)
+            .Take(2)
+            .ToArray();
+
+        return distinctValues.Length == 1 ? distinctValues[0] : string.Empty;
+    }
+
+    private static int CommonValue(IEnumerable<int> values)
+    {
+        var distinctValues = values
+            .Distinct()
+            .Take(2)
+            .ToArray();
+
+        return distinctValues.Length == 1 ? distinctValues[0] : 0;
+    }
+
+    private static string DiscIndexToText(int discIndex)
+    {
+        return discIndex > 0 ? discIndex.ToString() : string.Empty;
+    }
+
     private enum EditorMode
     {
         NewDisc,
         NewTrack,
-        EditTrack
+        EditTrack,
+        EditSelection
     }
 }

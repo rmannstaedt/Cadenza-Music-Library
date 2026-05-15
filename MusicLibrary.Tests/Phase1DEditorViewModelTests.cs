@@ -266,6 +266,142 @@ public sealed class Phase1DEditorViewModelTests
         workspace.IsEditorOpen.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task Selection_editor_uses_editor_fields_except_track_title_and_opus_and_saves_changed_fields()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        var workspace = CreateWorkspace(editingService);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "First Disc"),
+            Row(20, 200, "Second Disc")
+        });
+
+        workspace.IsEditorOpen.Should().BeTrue();
+        workspace.ModeTitle.Should().Be("Edit Selection");
+        workspace.IsDiscEditable.Should().BeTrue();
+        workspace.IsDiscIndexEditable.Should().BeTrue();
+        workspace.IsTrackTitleVisible.Should().BeFalse();
+        workspace.IsOpusVisible.Should().BeFalse();
+        workspace.SelectedDisc!.DiscIndexText.Should().BeEmpty();
+
+        workspace.SelectedDisc.DiscIndexText = "300";
+        workspace.SelectedTrack!.Genre = "Modern";
+        workspace.SelectedTrack.Conductor = "New Conductor";
+        workspace.SelectedTrack.Title = "Ignored Title";
+        workspace.SelectedTrack.Opus = "Ignored Opus";
+        workspace.SaveCommand.Execute(null);
+
+        await WaitUntilAsync(() => editingService.SelectionEdits.Count == 1);
+
+        var edit = editingService.SelectionEdits.Single();
+        edit.TrackIds.Should().Equal(100, 200);
+        edit.ApplyDiscIndex.Should().BeTrue();
+        edit.DiscIndex.Should().Be(300);
+        edit.ApplyGenre.Should().BeTrue();
+        edit.Genre.Should().Be("Modern");
+        edit.ApplyConductor.Should().BeTrue();
+        edit.Conductor.Should().Be("New Conductor");
+        edit.ApplyOrchestra.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Selection_editor_does_not_apply_blank_mixed_disc_index_when_other_fields_are_changed()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        var workspace = CreateWorkspace(editingService);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "First Disc"),
+            Row(20, 200, "Second Disc")
+        });
+
+        workspace.SelectedDisc!.DiscIndex.Should().Be(0);
+        workspace.SelectedDisc.DiscIndexText.Should().BeEmpty();
+
+        workspace.SelectedTrack!.Conductor = "New Conductor";
+        workspace.SaveCommand.Execute(null);
+
+        await WaitUntilAsync(() => editingService.SelectionEdits.Count == 1);
+
+        var edit = editingService.SelectionEdits.Single();
+        edit.ApplyDiscIndex.Should().BeFalse();
+        edit.DiscIndex.Should().Be(0);
+        edit.ApplyConductor.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Selection_editor_treats_explicit_zero_disc_index_as_an_attempted_invalid_edit()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        var workspace = CreateWorkspace(editingService);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "First Disc"),
+            Row(20, 200, "Second Disc")
+        });
+
+        workspace.SelectedDisc!.DiscIndexText = "0";
+        workspace.SelectedTrack!.Conductor = "New Conductor";
+        workspace.SaveCommand.Execute(null);
+
+        await WaitUntilAsync(() => editingService.SelectionEdits.Count == 1);
+
+        var edit = editingService.SelectionEdits.Single();
+        edit.ApplyDiscIndex.Should().BeTrue();
+        edit.DiscIndex.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Selection_editor_ignores_stale_overlapping_loads()
+    {
+        var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        editingService.BeforeLoadDiscAsync = async discId =>
+        {
+            if (discId != 10)
+            {
+                return;
+            }
+
+            firstLoadStarted.TrySetResult();
+            await releaseFirstLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        var workspace = CreateWorkspace(editingService);
+
+        var staleMixedLoad = workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "First Disc"),
+            Row(20, 200, "Second Disc")
+        });
+        await firstLoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(20, 200, "Second Disc")
+        });
+
+        workspace.SelectedDisc!.DiscIndexText.Should().Be("200");
+
+        releaseFirstLoad.TrySetResult();
+        await staleMixedLoad.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        workspace.SelectedDisc!.DiscIndexText.Should().Be("200");
+        workspace.SelectedDisc.Title.Should().Be("Second Disc");
+    }
+
     private static DiscEditorWorkspaceViewModel CreateWorkspace(
         IMusicLibraryEditingService editingService,
         Func<Task>? reloadRowsAsync = null,
@@ -360,14 +496,23 @@ public sealed class Phase1DEditorViewModelTests
 
         public List<TrackEditorModel> AddedTracks { get; } = new();
 
+        public List<TrackSelectionEditModel> SelectionEdits { get; } = new();
+
+        public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
+
         public Exception? ThrowOnSave { get; set; }
 
-        public Task<DiscEditorModel?> GetDiscForEditingAsync(
+        public async Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
             CancellationToken cancellationToken = default)
         {
+            if (BeforeLoadDiscAsync is not null)
+            {
+                await BeforeLoadDiscAsync(discId);
+            }
+
             LoadedDiscIds.Add(discId);
-            return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
+            return Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null;
         }
 
         public Task<EditorLookupModel> GetEditorLookupsAsync(
@@ -471,6 +616,23 @@ public sealed class Phase1DEditorViewModelTests
             SavedDiscs.Add(savedDisc);
             UpdatedTracks.Add(track);
             return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
+        public Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+            TrackSelectionEditModel edit,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            SelectionEdits.Add(edit);
+            var firstTrackId = edit.TrackIds.FirstOrDefault();
+            return Task.FromResult(new TrackSelectionEditResult(
+                edit.TrackIds.Count,
+                firstTrackId == 0 ? null : 10,
+                firstTrackId == 0 ? null : firstTrackId));
         }
 
         private static DiscEditorModel Clone(DiscEditorModel source)
@@ -584,6 +746,19 @@ public sealed class Phase1DEditorViewModelTests
         {
             UpdatedDisc = disc;
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+            IReadOnlyCollection<Disc> discsToUpdate,
+            IReadOnlyCollection<Track> tracks,
+            Disc? discToCreate,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
+                tracks.Select(track => new SavedTrackIdentity(
+                        track.DiscId == 0 ? discToCreate?.Id ?? 0 : track.DiscId,
+                        track.Id))
+                    .ToArray());
         }
     }
 }

@@ -13,7 +13,7 @@ public sealed class WpfViewPaneMechanicsTests
     {
         var dataGrid = LoadLibraryRowsGrid();
 
-        dataGrid.Attribute("SelectionMode")?.Value.Should().Be("Single");
+        dataGrid.Attribute("SelectionMode")?.Value.Should().Be("Extended");
         dataGrid.Attribute("SelectionUnit")?.Value.Should().Be("FullRow");
     }
 
@@ -129,6 +129,7 @@ public sealed class WpfViewPaneMechanicsTests
         var expectedOrder = new[]
         {
             "DiscTitleBox",
+            "DiscIndexBox",
             "TrackGenreBox",
             "ComposerBox",
             "TrackTitleBox",

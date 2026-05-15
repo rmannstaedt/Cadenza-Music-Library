@@ -133,7 +133,14 @@
                                    Grid.Column="1"
                                    FontSize="13"
                                    Text="{Binding SelectedDisc.DiscIndex}"
-                                   Visibility="{Binding IsDiscIndexVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                   Visibility="{Binding IsDiscIndexReadOnly, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBox Grid.Row="2"
+                                 Grid.Column="1"
+                                 AutomationProperties.AutomationId="DiscIndexBox"
+                                 Style="{StaticResource FieldBox}"
+                                 TabIndex="15"
+                                 Text="{Binding SelectedDisc.DiscIndexText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsDiscIndexEditable, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
                 </Border>
 
@@ -180,7 +187,11 @@
                                   TextSearch.TextPath="DisplayValue"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedTrack.Composer, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Title" />
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Title"
+                                   Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBox Grid.Row="1"
                                  Grid.Column="1"
                                  x:Name="TrackTitleBox"
@@ -188,15 +199,21 @@
                                  Style="{StaticResource FieldBox}"
                                  TabIndex="40"
                                  MaxLength="256"
-                                 Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Opus" />
+                                 Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Opus"
+                                   Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBox Grid.Row="2"
                                  Grid.Column="1"
                                  AutomationProperties.AutomationId="OpusBox"
                                  Style="{StaticResource FieldBox}"
                                  TabIndex="50"
                                  MaxLength="128"
-                                 Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}" />
+                                 Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
                 </Border>
 

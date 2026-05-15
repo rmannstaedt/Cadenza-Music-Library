@@ -671,6 +671,16 @@ public sealed class Phase1BProjectionSearchTests
         {
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
+            IReadOnlyCollection<Disc> discsToUpdate,
+            IReadOnlyCollection<Track> tracks,
+            Disc? discToCreate,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
+                tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());
+        }
     }
 
     private sealed class RecordingUiRenderScheduler : IUiRenderScheduler
@@ -873,6 +883,17 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
+        public Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+            TrackSelectionEditModel edit,
+            CancellationToken cancellationToken = default)
+        {
+            var firstTrackId = edit.TrackIds.FirstOrDefault();
+            return Task.FromResult(new TrackSelectionEditResult(
+                edit.TrackIds.Count,
+                firstTrackId == 0 ? null : Disc.Id,
+                firstTrackId == 0 ? null : firstTrackId));
         }
     }
 

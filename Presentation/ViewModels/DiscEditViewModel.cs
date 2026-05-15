@@ -5,9 +5,12 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
 {
+    private string discIndexText;
+
     public DiscEditViewModel(DiscEditorModel model)
         : base(model)
     {
+        discIndexText = DiscIndexToText(model.DiscIndex);
         Tracks = new ObservableCollection<TrackEditViewModel>(
             model.Tracks.Select(track => new TrackEditViewModel(track)));
     }
@@ -17,7 +20,30 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
     public int DiscIndex
     {
         get => Model.DiscIndex;
-        set => SetModelProperty(Model.DiscIndex, value, newValue => Model.DiscIndex = newValue);
+        set
+        {
+            if (SetModelProperty(Model.DiscIndex, value, newValue => Model.DiscIndex = newValue))
+            {
+                DiscIndexText = DiscIndexToText(value);
+            }
+        }
+    }
+
+    public string DiscIndexText
+    {
+        get => discIndexText;
+        set
+        {
+            if (!SetProperty(ref discIndexText, value))
+            {
+                return;
+            }
+
+            Model.DiscIndex = int.TryParse(value, out var parsedValue)
+                ? parsedValue
+                : 0;
+            OnPropertyChanged(nameof(DiscIndex));
+        }
     }
 
     public string Title
@@ -64,5 +90,10 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
         }
 
         return result;
+    }
+
+    private static string DiscIndexToText(int discIndex)
+    {
+        return discIndex > 0 ? discIndex.ToString() : string.Empty;
     }
 }

@@ -244,6 +244,30 @@ Related:
 * `DiscEditorWorkspaceViewModel`
 * `docs/ui-behaviour.md`
 
+## Selection Edits Are Atomic Persistence Batches
+
+Decision:
+
+Edit Selection saves selected track changes, related disc metadata changes, and optional destination-disc creation through one repository batch operation.
+
+Rationale:
+
+The user-facing selection edit action should behave as one save. It should not leave disc metadata changed if the selected track updates or destination move fails partway through.
+
+Tradeoffs:
+
+* `IDiscRepository` has a specialized batch method for this use case.
+* Infrastructure owns the EF transaction and rollback behaviour.
+* Application still owns deciding which fields are changed and which tracks/discs participate.
+
+Related:
+
+* `MusicLibraryEditingService.UpdateTrackSelectionAsync`
+* `IDiscRepository.UpdateDiscsAndTracksAsync`
+* `DiscRepository.UpdateDiscsAndTracksAsync`
+* `DiscRepositoryTransactionTests`
+* `docs/business-rules.md`
+
 ## Progressive Row Loading Keeps Preview Rows Visible
 
 Decision:

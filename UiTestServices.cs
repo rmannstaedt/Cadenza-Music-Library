@@ -184,7 +184,13 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         };
         disc.Tracks.Add(new TrackEditorModel
         {
-            Id = discId * 100,
+            Id = discId switch
+            {
+                5 => 501,
+                20 => 2001,
+                21 => 2101,
+                _ => discId * 100
+            },
             DiscId = discId,
             Genre = "Classic",
             Title = discId == 5 ? "Concerto for Orchestra" : "Symphony No. 5",
@@ -248,6 +254,15 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+    }
+
+    public Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+        TrackSelectionEditModel edit,
+        CancellationToken cancellationToken = default)
+    {
+        var firstTrackId = edit.TrackIds.FirstOrDefault();
+        var firstDiscId = firstTrackId == 0 ? default(int?) : firstTrackId / 100;
+        return Task.FromResult(new TrackSelectionEditResult(edit.TrackIds.Count, firstDiscId, firstTrackId));
     }
 }
 

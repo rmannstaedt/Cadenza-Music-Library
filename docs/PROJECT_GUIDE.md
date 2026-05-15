@@ -111,6 +111,7 @@ Contains:
 - EF database migrator.
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
+Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
 
 ### Presentation
 
@@ -128,7 +129,7 @@ Current main view model split:
 - `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping, and selected-row state.
 - `LibraryRowsLoader`: preview/full row loading, row batching, row cache, and background preload.
 - `LibraryColumnLayoutViewModel`: result grid column visibility, order, width, indentation.
-- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, new/edit modes, save/cancel/edit commands.
+- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, multi-track selection editing, new/edit modes, save/cancel/edit commands.
 
 ### WPF Executable
 
@@ -137,7 +138,7 @@ Contains:
 - `App.xaml.cs`: dependency injection, configuration, startup import/migration flow.
 - `MainWindow.xaml`: WPF view.
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
-- `EditorWindow.xaml`: detached editor window for new/edit music workflows.
+- `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
 
@@ -149,7 +150,7 @@ The left navigation tree is the source of selected views. Selecting a category o
 
 The result grid is a row-oriented browsing surface:
 
-- Selection is full-row, not cell-based.
+- Selection is full-row, not cell-based, and supports multi-selection for selection editing.
 - Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
 - Keyboard navigation and typed jump support browsing without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.
@@ -243,6 +244,7 @@ dotnet test MusicLibrary.slnx
 Coverage currently includes:
 
 - business validation and identity rules for disc/track saves
+- selection-edit batch persistence rollback through SQL Server LocalDB
 - view projection, search, selection memory, navigation, settings, and column layout behaviour
 - editor view-model behaviour, detached editor activation, and unsaved-change selection rules
 - WPF UI automation for launch, browsing, search, keyboard navigation, and detached editor workflows
