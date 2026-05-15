@@ -9,6 +9,8 @@ public partial class EditorWindow : Window
     private readonly DiscEditorWorkspaceViewModel viewModel;
     private bool closingFromViewModel;
 
+    public bool IsClosing { get; private set; }
+
     public EditorWindow(DiscEditorWorkspaceViewModel viewModel)
     {
         this.viewModel = viewModel;
@@ -26,14 +28,12 @@ public partial class EditorWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        IsClosing = true;
         viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
-        if (!closingFromViewModel && viewModel.IsEditorOpen && viewModel.CancelCommand.CanExecute(null))
+        if (!closingFromViewModel && viewModel.IsEditorOpen)
         {
-            e.Cancel = true;
-            viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            viewModel.CancelCommand.Execute(null);
-            return;
+            viewModel.CancelEditing();
         }
 
         base.OnClosing(e);

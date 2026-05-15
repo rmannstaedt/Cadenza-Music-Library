@@ -18,6 +18,8 @@ public sealed class StoredUiState
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }
+
+    public StoredWindowBounds? EditorWindowBounds { get; set; }
 }
 
 public sealed record StoredSelectedView(string CategoryName, string Name, string? GenreFilter);

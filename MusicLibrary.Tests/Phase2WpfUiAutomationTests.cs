@@ -88,6 +88,39 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Closing_editor_window_with_title_bar_close_discards_without_validation_error()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music").AsWindow();
+        WaitForAutomationId(automation.GetDesktop(), "TrackTitleBox").AsTextBox().Text = "";
+
+        editorWindow.Close();
+
+        WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
+        FindByAutomationId(window, "ErrorMessage").Name.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Closing_application_with_editor_open_discards_without_validation_error()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        WaitForAutomationId(automation.GetDesktop(), "TrackTitleBox").AsTextBox().Text = "";
+
+        app.Application.Close();
+
+        WaitUntil(() => app.Application.HasExited);
+    }
+
+    [Fact]
     public void Search_box_filters_and_clears_result_rows()
     {
         using var app = LaunchApplication();
@@ -132,6 +165,26 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForGridText(window, "Symphony No. 5");
         titleBox.Text.Should().Be("Bela Bartok");
+    }
+
+    [Fact]
+    public void Toolbar_shows_editor_actions_and_selection_edit_menu()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForText(window, "New disc").Should().NotBeNull();
+        WaitForText(window, "New track").Should().NotBeNull();
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Open editor");
+
+        FindByAutomationId(window, "EditSelectionMenu").Click();
+        var desktop = automation.GetDesktop();
+
+        WaitForAutomationId(desktop, "EditSelectionArtistMenuItem").Name.Should().Be("selection artist");
+        FindByAutomationId(desktop, "EditSelectionConductorMenuItem").Name.Should().Be("selection conductor");
+        FindByAutomationId(desktop, "EditSelectionOrchestraMenuItem").Name.Should().Be("selection orchestra");
+        FindByAutomationId(desktop, "EditSelectionDiscIndexMenuItem").Name.Should().Be("selection disc index");
     }
 
     [Fact]

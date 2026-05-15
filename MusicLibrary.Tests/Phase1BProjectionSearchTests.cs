@@ -841,12 +841,28 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
+        public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
         public Task<SavedTrackIdentity> UpdateTrackAsync(
             int discId,
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
         }
     }
 

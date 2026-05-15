@@ -6,6 +6,8 @@ public static class WindowBoundsPlacement
 {
     public const double MinimumWidth = 1060;
     public const double MinimumHeight = 640;
+    public const double EditorMinimumWidth = 980;
+    public const double EditorMinimumHeight = 520;
 
     public static StoredUiState CaptureWindowBounds(
         StoredUiState? existingState,
@@ -23,13 +25,31 @@ public static class WindowBoundsPlacement
         return state;
     }
 
+    public static StoredUiState CaptureEditorWindowBounds(
+        StoredUiState? existingState,
+        Rect restoreBounds,
+        bool isMaximized)
+    {
+        var state = existingState ?? new StoredUiState();
+        state.EditorWindowBounds = new StoredWindowBounds(
+            restoreBounds.Left,
+            restoreBounds.Top,
+            restoreBounds.Width,
+            restoreBounds.Height,
+            isMaximized);
+
+        return state;
+    }
+
     public static StoredWindowBounds? FitToVirtualScreen(
         StoredWindowBounds? bounds,
-        Rect virtualScreen)
+        Rect virtualScreen,
+        double minimumWidth = MinimumWidth,
+        double minimumHeight = MinimumHeight)
     {
         if (bounds is null
-            || bounds.Width < MinimumWidth
-            || bounds.Height < MinimumHeight
+            || bounds.Width < minimumWidth
+            || bounds.Height < minimumHeight
             || virtualScreen.Width <= 0
             || virtualScreen.Height <= 0)
         {

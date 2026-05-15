@@ -1,9 +1,10 @@
 <Window x:Class="MusicLibrary.EditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
         Title="{Binding ModeTitle}"
-        MinHeight="520"
-        MinWidth="980"
+        MinHeight="{x:Static services:WindowBoundsPlacement.EditorMinimumHeight}"
+        MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
         Height="620"
         Width="1120"
         Background="#F3F4F6">
@@ -47,26 +48,32 @@
                    Background="Black"
                    Height="34"
                    LastChildFill="False">
-            <Button DockPanel.Dock="Left"
-                    AutomationProperties.AutomationId="EditorDoneButton"
-                    Style="{StaticResource ToolbarButton}"
-                    Command="{Binding SaveCommand}"
-                    Content="Done" />
-            <Button DockPanel.Dock="Left"
-                    AutomationProperties.AutomationId="EditorNewMusicButton"
-                    Style="{StaticResource ToolbarButton}"
-                    Command="{Binding NewMusicCommand}"
-                    Content="New Music" />
-            <Button DockPanel.Dock="Left"
-                    AutomationProperties.AutomationId="EditorNewDiscButton"
-                    Style="{StaticResource ToolbarButton}"
-                    Command="{Binding NewDiscCommand}"
-                    Content="New CD" />
-            <Button DockPanel.Dock="Right"
-                    AutomationProperties.AutomationId="EditorCancelButton"
-                    Style="{StaticResource ToolbarButton}"
-                    Command="{Binding CancelCommand}"
-                    Content="Cancel" />
+            <StackPanel DockPanel.Dock="Left"
+                        Orientation="Horizontal">
+                <Button AutomationProperties.AutomationId="EditorNewDiscButton"
+                        Style="{StaticResource ToolbarButton}"
+                        Command="{Binding NewDiscCommand}"
+                        Content="New disc" />
+                <Button AutomationProperties.AutomationId="EditorNewMusicButton"
+                        Style="{StaticResource ToolbarButton}"
+                        Command="{Binding NewMusicCommand}"
+                        Content="New track" />
+                <Button AutomationProperties.AutomationId="EditorEditDiscButton"
+                        Style="{StaticResource ToolbarButton}"
+                        Command="{Binding EditDiscCommand}"
+                        Content="Edit disc" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right"
+                        Orientation="Horizontal">
+                <Button AutomationProperties.AutomationId="EditorDoneButton"
+                        Style="{StaticResource ToolbarButton}"
+                        Command="{Binding SaveCommand}"
+                        Content="OK" />
+                <Button AutomationProperties.AutomationId="EditorCancelButton"
+                        Style="{StaticResource ToolbarButton}"
+                        Command="{Binding CancelCommand}"
+                        Content="Cancel" />
+            </StackPanel>
         </DockPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"

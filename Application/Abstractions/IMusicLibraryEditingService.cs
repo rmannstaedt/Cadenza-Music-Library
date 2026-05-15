@@ -19,8 +19,18 @@ public interface IMusicLibraryEditingService
         TrackEditorModel track,
         CancellationToken cancellationToken = default);
 
+    Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+        DiscEditorModel disc,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default);
+
     Task<SavedTrackIdentity> UpdateTrackAsync(
         int discId,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default);
+
+    Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+        DiscEditorModel disc,
         TrackEditorModel track,
         CancellationToken cancellationToken = default);
 }

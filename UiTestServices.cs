@@ -214,12 +214,28 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         return Task.FromResult(new SavedTrackIdentity(discId, 10002));
     }
 
+    public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+        DiscEditorModel disc,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(disc.Id, 10002));
+    }
+
     public Task<SavedTrackIdentity> UpdateTrackAsync(
         int discId,
         TrackEditorModel track,
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+    }
+
+    public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+        DiscEditorModel disc,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
     }
 }
 

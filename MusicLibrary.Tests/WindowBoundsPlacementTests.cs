@@ -26,6 +26,27 @@ public sealed class WindowBoundsPlacementTests
     }
 
     [Fact]
+    public void Closing_editor_window_captures_size_position_and_maximized_state_for_persistence()
+    {
+        var existingState = new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music", "artist", null),
+            WindowBounds = new StoredWindowBounds(10, 20, 1280, 780, false)
+        };
+        var restoreBounds = new Rect(220, 140, 1120, 620);
+
+        var result = WindowBoundsPlacement.CaptureEditorWindowBounds(
+            existingState,
+            restoreBounds,
+            isMaximized: true);
+
+        result.Should().BeSameAs(existingState);
+        result.SelectedView.Should().Be(new StoredSelectedView("Music", "artist", null));
+        result.WindowBounds.Should().Be(new StoredWindowBounds(10, 20, 1280, 780, false));
+        result.EditorWindowBounds.Should().Be(new StoredWindowBounds(220, 140, 1120, 620, true));
+    }
+
+    [Fact]
     public void Saved_window_bounds_inside_current_screen_are_restored_unchanged()
     {
         var virtualScreen = new Rect(0, 0, 1920, 1080);
@@ -60,6 +81,21 @@ public sealed class WindowBoundsPlacementTests
     }
 
     [Fact]
+    public void Saved_editor_window_bounds_partially_off_screen_are_moved_onto_current_screen()
+    {
+        var virtualScreen = new Rect(0, 0, 1920, 1080);
+        var savedBounds = new StoredWindowBounds(1800, 1000, 1120, 620, false);
+
+        var result = WindowBoundsPlacement.FitToVirtualScreen(
+            savedBounds,
+            virtualScreen,
+            WindowBoundsPlacement.EditorMinimumWidth,
+            WindowBoundsPlacement.EditorMinimumHeight);
+
+        result.Should().Be(new StoredWindowBounds(800, 460, 1120, 620, false));
+    }
+
+    [Fact]
     public void Saved_window_bounds_from_larger_monitor_are_shrunk_to_current_screen_when_needed()
     {
         var virtualScreen = new Rect(0, 0, 1366, 768);
@@ -77,6 +113,21 @@ public sealed class WindowBoundsPlacementTests
         var savedBounds = new StoredWindowBounds(100, 100, 800, 500, false);
 
         var result = WindowBoundsPlacement.FitToVirtualScreen(savedBounds, virtualScreen);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public void Saved_editor_window_bounds_smaller_than_editor_minimum_are_not_restored()
+    {
+        var virtualScreen = new Rect(0, 0, 1920, 1080);
+        var savedBounds = new StoredWindowBounds(100, 100, 900, 500, false);
+
+        var result = WindowBoundsPlacement.FitToVirtualScreen(
+            savedBounds,
+            virtualScreen,
+            WindowBoundsPlacement.EditorMinimumWidth,
+            WindowBoundsPlacement.EditorMinimumHeight);
 
         result.Should().BeNull();
     }

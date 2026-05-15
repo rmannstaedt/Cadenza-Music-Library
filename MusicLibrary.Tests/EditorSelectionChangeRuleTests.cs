@@ -321,6 +321,14 @@ public sealed class EditorSelectionChangeRuleTests
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
+        public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
         public Task<SavedTrackIdentity> UpdateTrackAsync(
             int discId,
             TrackEditorModel track,
@@ -333,6 +341,20 @@ public sealed class EditorSelectionChangeRuleTests
 
             UpdatedTracks.Add(track);
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            UpdatedTracks.Add(track);
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
         }
 
         private static DiscEditorModel Clone(DiscEditorModel source)
