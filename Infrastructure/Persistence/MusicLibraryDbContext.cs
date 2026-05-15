@@ -74,9 +74,6 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.Property(track => track.Orchestra)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256);
-        trackBuilder.Property(track => track.Artist)
-            .UseCollation(CaseInsensitiveCollation)
-            .HasMaxLength(512);
         trackBuilder.Property(track => track.FiledUnder)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256);

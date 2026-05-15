@@ -22,6 +22,7 @@ namespace MusicLibrary
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
         private EditorWindow? editorWindow;
         private string categoryJumpText = string.Empty;
+        private bool closeConfirmed;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
@@ -54,11 +55,32 @@ namespace MusicLibrary
                 DispatcherPriority.ContextIdle);
         }
 
-        private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (!closeConfirmed
+                && viewModel.Editor.IsEditorOpen
+                && viewModel.Editor.HasUnsavedChanges)
+            {
+                e.Cancel = true;
+
+                if (await viewModel.ConfirmEditorExternalCloseAsync())
+                {
+                    viewModel.Editor.CloseEditor();
+                    closeConfirmed = true;
+                    Close();
+                }
+
+                return;
+            }
+
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             SaveWindowBounds();
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                viewModel.Editor.CloseEditor();
+            }
+
             CloseEditorWindowFromViewModel();
         }
 
@@ -78,7 +100,10 @@ namespace MusicLibrary
                 return;
             }
 
-            CloseEditorWindowFromViewModel();
+            if (editorWindow?.IsClosing != true)
+            {
+                CloseEditorWindowFromViewModel();
+            }
         }
 
         private void ShowEditorWindow()
@@ -89,11 +114,11 @@ namespace MusicLibrary
                 return;
             }
 
-            editorWindow = new EditorWindow(viewModel.Editor)
+            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)
             {
-                Owner = this,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner
+                Owner = this
             };
+            RestoreEditorWindowBounds(editorWindow);
             editorWindow.Closed += OnEditorWindowClosed;
             editorWindow.Show();
         }
@@ -108,16 +133,62 @@ namespace MusicLibrary
             var window = editorWindow;
             editorWindow = null;
             window.Closed -= OnEditorWindowClosed;
+            SaveEditorWindowBounds(window);
             window.CloseFromViewModel();
         }
 
         private void OnEditorWindowClosed(object? sender, EventArgs e)
         {
+            if (sender is EditorWindow window)
+            {
+                SaveEditorWindowBounds(window);
+            }
+
             editorWindow = null;
 
             if (viewModel.Editor.IsEditorOpen)
             {
                 viewModel.Editor.CloseEditor();
+            }
+        }
+
+        private void RestoreEditorWindowBounds(EditorWindow window)
+        {
+            var bounds = WindowBoundsPlacement.FitToVirtualScreen(
+                userSettingsStore.LoadUiState()?.EditorWindowBounds,
+                GetVirtualScreen(),
+                WindowBoundsPlacement.EditorMinimumWidth,
+                WindowBoundsPlacement.EditorMinimumHeight);
+
+            if (bounds is null)
+            {
+                window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                return;
+            }
+
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = bounds.Left;
+            window.Top = bounds.Top;
+            window.Width = bounds.Width;
+            window.Height = bounds.Height;
+
+            if (bounds.IsMaximized)
+            {
+                window.WindowState = WindowState.Maximized;
+            }
+        }
+
+        private void SaveEditorWindowBounds(EditorWindow window)
+        {
+            try
+            {
+                userSettingsStore.SaveUiState(WindowBoundsPlacement.CaptureEditorWindowBounds(
+                    userSettingsStore.LoadUiState(),
+                    window.RestoreBounds,
+                    window.WindowState == WindowState.Maximized));
+            }
+            catch
+            {
             }
         }
 
@@ -278,6 +349,17 @@ namespace MusicLibrary
             FocusLibraryRowsGrid();
         }
 
+        private void OnEditSelectionMenuButtonClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.ContextMenu is null)
+            {
+                return;
+            }
+
+            button.ContextMenu.PlacementTarget = button;
+            button.ContextMenu.IsOpen = true;
+        }
+
         private void FocusLibraryRowsGrid()
         {
             Dispatcher.InvokeAsync(
@@ -409,7 +491,7 @@ namespace MusicLibrary
                 LibraryGridLayout.OpusColumnName => "opus",
                 LibraryGridLayout.ConductorColumnName => "conductor",
                 LibraryGridLayout.OrchestraColumnName => "orchestra",
-                LibraryGridLayout.ArtistColumnName => "artist",
+                LibraryGridLayout.PerformedByColumnName => "performed by",
                 LibraryGridLayout.GenreColumnName => "genre",
                 _ => columnName
             };
@@ -424,7 +506,7 @@ namespace MusicLibrary
                 LibraryGridLayout.OpusColumnName => "IndentedOpusText",
                 LibraryGridLayout.ConductorColumnName => "IndentedConductorText",
                 LibraryGridLayout.OrchestraColumnName => "IndentedOrchestraText",
-                LibraryGridLayout.ArtistColumnName => "IndentedArtistText",
+                LibraryGridLayout.PerformedByColumnName => "IndentedPerformedByText",
                 LibraryGridLayout.GenreColumnName => "IndentedGenreText",
                 _ => null
             };

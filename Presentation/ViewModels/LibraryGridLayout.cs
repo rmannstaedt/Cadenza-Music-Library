@@ -9,7 +9,7 @@ public static class LibraryGridLayout
     public const string OpusColumnName = "Opus";
     public const string ConductorColumnName = "Conductor";
     public const string OrchestraColumnName = "Orchestra";
-    public const string ArtistColumnName = "Artist";
+    public const string PerformedByColumnName = "PerformedBy";
     public const string GenreColumnName = "Genre";
     public const double MinimumStoredColumnWidth = 40;
 
@@ -20,7 +20,7 @@ public static class LibraryGridLayout
         OpusColumnName,
         ConductorColumnName,
         OrchestraColumnName,
-        ArtistColumnName,
+        PerformedByColumnName,
         GenreColumnName
     };
 
@@ -33,13 +33,13 @@ public static class LibraryGridLayout
 
     public static bool ShouldGroupByCategory(LibraryViewOption selectedView)
     {
-        return selectedView.Name is "artist" or "conductor" or "orchestra" or "instrument"
+        return selectedView.Name is "performed by" or "conductor" or "orchestra" or "instrument"
             || selectedView.Name.StartsWith("composer", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool ShouldGroupBySubcategory(LibraryViewOption selectedView)
     {
-        return selectedView.Name is "artist" or "conductor" or "instrument" or "orchestra"
+        return selectedView.Name is "performed by" or "conductor" or "instrument" or "orchestra"
             || selectedView.Name == "composer - disc title";
     }
 
@@ -58,16 +58,16 @@ public static class LibraryGridLayout
     {
         if (IsModernView(selectedView))
         {
-            return selectedView.Name == "artist"
+            return selectedView.Name == "performed by"
                 ? new[] { TitleColumnName, DiscIndexColumnName }
-                : new[] { DiscIndexColumnName, ArtistColumnName, TitleColumnName };
+                : new[] { DiscIndexColumnName, PerformedByColumnName, TitleColumnName };
         }
 
         if (selectedView.CategoryName == "Music")
         {
             return selectedView.Name switch
             {
-                "artist" => new[]
+                "performed by" => new[]
                 {
                     TitleColumnName,
                     OpusColumnName,
@@ -80,7 +80,7 @@ public static class LibraryGridLayout
                 {
                     TitleColumnName,
                     OpusColumnName,
-                    ArtistColumnName,
+                    PerformedByColumnName,
                     OrchestraColumnName,
                     GenreColumnName,
                     DiscIndexColumnName
@@ -90,7 +90,7 @@ public static class LibraryGridLayout
                     TitleColumnName,
                     OpusColumnName,
                     ConductorColumnName,
-                    ArtistColumnName,
+                    PerformedByColumnName,
                     GenreColumnName,
                     DiscIndexColumnName
                 },
@@ -100,7 +100,7 @@ public static class LibraryGridLayout
                     OpusColumnName,
                     ConductorColumnName,
                     OrchestraColumnName,
-                    ArtistColumnName,
+                    PerformedByColumnName,
                     GenreColumnName
                 }
             };
@@ -110,7 +110,7 @@ public static class LibraryGridLayout
         {
             return selectedView.Name switch
             {
-                "artist" => new[]
+                "performed by" => new[]
                 {
                     TitleColumnName,
                     OpusColumnName,
@@ -124,14 +124,14 @@ public static class LibraryGridLayout
                     TitleColumnName,
                     ConductorColumnName,
                     OrchestraColumnName,
-                    ArtistColumnName
+                    PerformedByColumnName
                 },
                 "conductor" => new[]
                 {
                     OpusColumnName,
                     TitleColumnName,
                     OrchestraColumnName,
-                    ArtistColumnName
+                    PerformedByColumnName
                 },
                 "instrument" => new[]
                 {
@@ -139,14 +139,14 @@ public static class LibraryGridLayout
                     TitleColumnName,
                     ConductorColumnName,
                     OrchestraColumnName,
-                    ArtistColumnName
+                    PerformedByColumnName
                 },
                 "orchestra" => new[]
                 {
                     OpusColumnName,
                     TitleColumnName,
                     ConductorColumnName,
-                    ArtistColumnName
+                    PerformedByColumnName
                 },
                 _ => new[]
                 {
@@ -154,7 +154,7 @@ public static class LibraryGridLayout
                     OpusColumnName,
                     ConductorColumnName,
                     OrchestraColumnName,
-                    ArtistColumnName
+                    PerformedByColumnName
                 }
             };
         }
@@ -171,7 +171,7 @@ public static class LibraryGridLayout
             OpusColumnName => new DataGridLength(86),
             ConductorColumnName => new DataGridLength(150),
             OrchestraColumnName => new DataGridLength(210),
-            ArtistColumnName => new DataGridLength(260),
+            PerformedByColumnName => new DataGridLength(260),
             GenreColumnName => new DataGridLength(110),
             _ => DataGridLength.Auto
         };

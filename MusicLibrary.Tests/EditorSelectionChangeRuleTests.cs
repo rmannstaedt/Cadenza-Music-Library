@@ -108,6 +108,66 @@ public sealed class EditorSelectionChangeRuleTests
         fixture.ViewModel.Browser.SelectedRow!.DiscId.Should().Be(fixture.SecondRow.DiscId);
     }
 
+    [Fact]
+    public async Task External_editor_close_cancel_keeps_editor_open_with_unsaved_changes()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeFalse();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("Unsaved");
+    }
+
+    [Fact]
+    public async Task External_editor_close_discard_allows_close_without_saving()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Discard);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeTrue();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.EditingService.UpdatedTracks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task External_editor_close_save_persists_changes_before_allowing_close()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Saved Change";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeTrue();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.EditingService.UpdatedTracks.Should().ContainSingle()
+            .Which.Title.Should().Be("Saved Change");
+    }
+
+    [Fact]
+    public async Task External_editor_close_save_failure_keeps_editor_open()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.EditingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Track 1 title is required." });
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorExternalCloseAsync();
+
+        canClose.Should().BeFalse();
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("");
+    }
+
     private static async Task<Fixture> CreateFixtureAsync(
         EditorSelectionChangeChoice promptChoice = EditorSelectionChangeChoice.Cancel)
     {
@@ -301,6 +361,18 @@ public sealed class EditorSelectionChangeRuleTests
             return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
         }
 
+        public Task<EditorLookupModel> GetEditorLookupsAsync(
+            string? genre,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new EditorLookupModel(
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>()));
+        }
+
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
@@ -321,6 +393,14 @@ public sealed class EditorSelectionChangeRuleTests
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
+        public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
         public Task<SavedTrackIdentity> UpdateTrackAsync(
             int discId,
             TrackEditorModel track,
@@ -333,6 +413,20 @@ public sealed class EditorSelectionChangeRuleTests
 
             UpdatedTracks.Add(track);
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            UpdatedTracks.Add(track);
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
         }
 
         private static DiscEditorModel Clone(DiscEditorModel source)
@@ -359,7 +453,6 @@ public sealed class EditorSelectionChangeRuleTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    Artist = track.Artist,
                     FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown

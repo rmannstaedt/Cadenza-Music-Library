@@ -39,9 +39,13 @@ internal static class MusicLibraryValidation
             MaxLength(track.Title, 256, $"{trackName} title", errors);
             MaxLength(track.Conductor, 256, $"{trackName} conductor", errors);
             MaxLength(track.Orchestra, 256, $"{trackName} orchestra", errors);
-            MaxLength(track.Artist, 512, $"{trackName} artist", errors);
             MaxLength(track.FiledUnder, 256, $"{trackName} filed under", errors);
             MaxLength(track.PerformedBy, 1024, $"{trackName} performed by", errors);
+            if (string.IsNullOrWhiteSpace(track.Composer)
+                && string.IsNullOrWhiteSpace(track.PerformedBy))
+            {
+                errors.Add($"{trackName} composer or performed by is required.");
+            }
 
             if (!TryParseDefined(track.Genre, out TrackGenre parsedGenre)
                 || parsedGenre == TrackGenre.Unknown)

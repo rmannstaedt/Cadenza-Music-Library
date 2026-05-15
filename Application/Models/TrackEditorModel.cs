@@ -18,8 +18,6 @@ public sealed class TrackEditorModel
 
     public string? Orchestra { get; set; }
 
-    public string? Artist { get; set; }
-
     public string? FiledUnder { get; set; }
 
     public string? PerformedBy { get; set; }

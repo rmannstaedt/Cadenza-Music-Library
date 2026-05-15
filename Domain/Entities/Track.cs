@@ -22,8 +22,6 @@ public sealed class Track
 
     public string? Orchestra { get; set; }
 
-    public string? Artist { get; set; }
-
     public string? FiledUnder { get; set; }
 
     public string? PerformedBy { get; set; }

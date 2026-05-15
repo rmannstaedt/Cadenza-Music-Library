@@ -74,11 +74,6 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Artist")
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)")
-                        .UseCollation("Latin1_General_100_CI_AS");
-
                     b.Property<string>("Composer")
                         .IsRequired()
                         .HasMaxLength(256)

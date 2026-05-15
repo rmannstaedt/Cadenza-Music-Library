@@ -4,9 +4,12 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 {
+    private string? performedByText;
+
     public TrackEditViewModel(TrackEditorModel model)
         : base(model)
     {
+        performedByText = SemicolonSeparatedToLines(model.PerformedBy);
     }
 
     public int Id => Model.Id;
@@ -49,12 +52,6 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
         set => SetModelProperty(Model.Orchestra, value, newValue => Model.Orchestra = newValue);
     }
 
-    public string? Artist
-    {
-        get => Model.Artist;
-        set => SetModelProperty(Model.Artist, value, newValue => Model.Artist = newValue);
-    }
-
     public string? FiledUnder
     {
         get => Model.FiledUnder;
@@ -63,8 +60,8 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 
     public string? PerformedBy
     {
-        get => Model.PerformedBy;
-        set => SetModelProperty(Model.PerformedBy, value, newValue => Model.PerformedBy = newValue);
+        get => performedByText;
+        set => SetProperty(ref performedByText, value);
     }
 
     public string NotesMarkdown
@@ -85,10 +82,38 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
             Title = Model.Title,
             Conductor = Model.Conductor,
             Orchestra = Model.Orchestra,
-            Artist = Model.Artist,
             FiledUnder = Model.FiledUnder,
-            PerformedBy = Model.PerformedBy,
+            PerformedBy = LinesToSemicolonSeparated(performedByText),
             NotesMarkdown = Model.NotesMarkdown
         };
+    }
+
+    private static string? SemicolonSeparatedToLines(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        return string.Join(
+            Environment.NewLine,
+            SplitPerformerValues(value));
+    }
+
+    private static string? LinesToSemicolonSeparated(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        return string.Join("; ", SplitPerformerValues(value));
+    }
+
+    private static IEnumerable<string> SplitPerformerValues(string value)
+    {
+        return value.Split(
+            new[] { ';', '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

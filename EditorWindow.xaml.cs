@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary;
@@ -7,11 +10,19 @@ namespace MusicLibrary;
 public partial class EditorWindow : Window
 {
     private readonly DiscEditorWorkspaceViewModel viewModel;
+    private readonly Func<Task<bool>> confirmExternalCloseAsync;
     private bool closingFromViewModel;
+    private bool closeConfirmed;
+    private bool updatingPerformedByText;
 
-    public EditorWindow(DiscEditorWorkspaceViewModel viewModel)
+    public bool IsClosing { get; private set; }
+
+    public EditorWindow(
+        DiscEditorWorkspaceViewModel viewModel,
+        Func<Task<bool>> confirmExternalCloseAsync)
     {
         this.viewModel = viewModel;
+        this.confirmExternalCloseAsync = confirmExternalCloseAsync;
         DataContext = viewModel;
         InitializeComponent();
         ContentRendered += OnContentRendered;
@@ -24,16 +35,32 @@ public partial class EditorWindow : Window
         Close();
     }
 
-    protected override void OnClosing(CancelEventArgs e)
+    protected override async void OnClosing(CancelEventArgs e)
     {
-        viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-
-        if (!closingFromViewModel && viewModel.IsEditorOpen && viewModel.CancelCommand.CanExecute(null))
+        if (!closingFromViewModel
+            && !closeConfirmed
+            && viewModel.IsEditorOpen
+            && viewModel.HasUnsavedChanges)
         {
             e.Cancel = true;
-            viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            viewModel.CancelCommand.Execute(null);
+
+            if (await confirmExternalCloseAsync())
+            {
+                closeConfirmed = true;
+                IsClosing = true;
+                viewModel.CloseEditor();
+                Close();
+            }
+
             return;
+        }
+
+        IsClosing = true;
+        viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+
+        if (!closingFromViewModel && viewModel.IsEditorOpen)
+        {
+            viewModel.CloseEditor();
         }
 
         base.OnClosing(e);
@@ -67,5 +94,119 @@ public partial class EditorWindow : Window
             TrackTitleBox.Focus();
             TrackTitleBox.SelectAll();
         }
+    }
+
+    private void OnPerformedByKeywordsClick(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedTrack is null)
+        {
+            return;
+        }
+
+        var selectorViewModel = new PerformerKeywordSelectionViewModel(
+            viewModel.PerformerLookupValues,
+            viewModel.SelectedTrack.PerformedBy);
+        var selectorWindow = new PerformerKeywordWindow(selectorViewModel)
+        {
+            Owner = this
+        };
+
+        if (selectorWindow.ShowDialog() == true)
+        {
+            viewModel.SelectedTrack.PerformedBy = string.Join(Environment.NewLine, selectorViewModel.SelectedValues);
+            PerformedByBox.Focus();
+            PerformedByBox.CaretIndex = PerformedByBox.Text.Length;
+        }
+    }
+
+    private void OnPerformedByTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (updatingPerformedByText || sender is not TextBox textBox || !textBox.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        TryCompleteCurrentPerformerLine(textBox);
+    }
+
+    private void OnPerformedByPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        HandlePerformedByLineBreakKey(sender, e);
+    }
+
+    private void OnPerformedByKeyDown(object sender, KeyEventArgs e)
+    {
+        HandlePerformedByLineBreakKey(sender, e);
+    }
+
+    private static void HandlePerformedByLineBreakKey(object sender, KeyEventArgs e)
+    {
+        if (!IsLineBreakKey(e) || sender is not TextBox textBox)
+        {
+            return;
+        }
+
+        InsertLineBreak(textBox);
+        e.Handled = true;
+    }
+
+    private static bool IsLineBreakKey(KeyEventArgs e)
+    {
+        var key = e.Key switch
+        {
+            Key.ImeProcessed => e.ImeProcessedKey,
+            Key.System => e.SystemKey,
+            _ => e.Key
+        };
+
+        return key is Key.Enter or Key.Return;
+    }
+
+    private void TryCompleteCurrentPerformerLine(TextBox textBox)
+    {
+        if (textBox.SelectionLength > 0 || viewModel.PerformerLookupValues.Count == 0)
+        {
+            return;
+        }
+
+        var text = textBox.Text;
+        var caretIndex = textBox.CaretIndex;
+        var lineStart = text.LastIndexOfAny(new[] { '\r', '\n' }, Math.Max(0, caretIndex - 1));
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        var lineEnd = text.IndexOfAny(new[] { '\r', '\n' }, caretIndex);
+        lineEnd = lineEnd < 0 ? text.Length : lineEnd;
+
+        if (caretIndex != lineEnd)
+        {
+            return;
+        }
+
+        var typedValue = text[lineStart..caretIndex];
+
+        if (string.IsNullOrWhiteSpace(typedValue))
+        {
+            return;
+        }
+
+        var match = viewModel.PerformerLookupValues.FirstOrDefault(value =>
+            value.StartsWith(typedValue, true, CultureInfo.CurrentCulture));
+
+        if (string.IsNullOrWhiteSpace(match) || string.Equals(match, typedValue, StringComparison.CurrentCulture))
+        {
+            return;
+        }
+
+        updatingPerformedByText = true;
+        textBox.Text = text[..lineStart] + match + text[lineEnd..];
+        textBox.CaretIndex = caretIndex;
+        textBox.Select(caretIndex, match.Length - typedValue.Length);
+        updatingPerformedByText = false;
+    }
+
+    private static void InsertLineBreak(TextBox textBox)
+    {
+        var selectionStart = textBox.SelectionStart;
+        textBox.SelectedText = Environment.NewLine;
+        textBox.CaretIndex = selectionStart + Environment.NewLine.Length;
     }
 }

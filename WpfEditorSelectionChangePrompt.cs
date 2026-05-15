@@ -8,7 +8,7 @@ public sealed class WpfEditorSelectionChangePrompt : IEditorSelectionChangePromp
     public Task<EditorSelectionChangeChoice> ConfirmSelectionChangeAsync()
     {
         var result = MessageBox.Show(
-            "The current editor window contains unsaved changes. Save them before changing selection?",
+            "The current editor window contains unsaved changes. Save them before continuing?",
             "Unsaved changes",
             MessageBoxButton.YesNoCancel,
             MessageBoxImage.Question);

@@ -34,15 +34,15 @@ public sealed class TypedJumpRuleTests
     [Fact]
     public void Flat_typed_jump_matches_first_visible_column()
     {
-        var first = Row(1, "Category", "Alpha", artist: "Zebra");
-        var second = Row(2, "Category", "Beta", artist: "Kempff");
+        var first = Row(1, "Category", "Alpha", performedBy: "Zebra");
+        var second = Row(2, "Category", "Beta", performedBy: "Kempff");
 
         LibraryRowTypedJump.FindNextMatch(
                 new[] { first, second },
                 first,
                 "kem",
                 useCategory: false,
-                flatColumnName: LibraryGridLayout.ArtistColumnName)
+                flatColumnName: LibraryGridLayout.PerformedByColumnName)
             .Should().BeSameAs(second);
     }
 
@@ -65,7 +65,7 @@ public sealed class TypedJumpRuleTests
         int discId,
         string category,
         string title,
-        string? artist = null)
+        string? performedBy = null)
     {
         return new LibraryViewRow(
             discId,
@@ -78,7 +78,7 @@ public sealed class TypedJumpRuleTests
             null,
             null,
             null,
-            artist,
+            performedBy,
             "classic");
     }
 }

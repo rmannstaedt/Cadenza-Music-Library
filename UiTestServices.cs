@@ -151,7 +151,7 @@ internal sealed class UiTestMusicLibraryQueryService : IMusicLibraryQueryService
             row.Opus,
             row.Conductor,
             row.Orchestra,
-            row.Artist,
+            row.PerformedBy,
             row.Genre);
     }
 }
@@ -194,6 +194,18 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         return Task.FromResult<DiscEditorModel?>(disc);
     }
 
+    public Task<EditorLookupModel> GetEditorLookupsAsync(
+        string? genre,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new EditorLookupModel(
+            new[] { "Bela Bartok", "Ludwig van Beethoven" },
+            Array.Empty<string>(),
+            new[] { "Chicago Symphony Orchestra" },
+            new[] { "Geoffrey Parsons, piano" },
+            new[] { "UI Test Label" }));
+    }
+
     public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
     {
         return Task.CompletedTask;
@@ -214,12 +226,28 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         return Task.FromResult(new SavedTrackIdentity(discId, 10002));
     }
 
+    public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+        DiscEditorModel disc,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(disc.Id, 10002));
+    }
+
     public Task<SavedTrackIdentity> UpdateTrackAsync(
         int discId,
         TrackEditorModel track,
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+    }
+
+    public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+        DiscEditorModel disc,
+        TrackEditorModel track,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
     }
 }
 

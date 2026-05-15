@@ -13,9 +13,9 @@ public static class LibraryViewCatalog
         AddViewOptions(options, "Music", null, new[]
         {
             ("index", LibraryViewMode.AllDiscs),
-            ("artist", LibraryViewMode.ByArtist),
             ("conductor", LibraryViewMode.ByConductor),
-            ("orchestra", LibraryViewMode.ByOrchestra)
+            ("orchestra", LibraryViewMode.ByOrchestra),
+            ("performed by", LibraryViewMode.ByPerformer)
         });
 
         AddClassicalViewOptions(options, "Music: Baroque", "Baroque");
@@ -114,7 +114,7 @@ public static class LibraryViewCatalog
             ("composer", LibraryViewMode.ByComposer),
             ("conductor", LibraryViewMode.ByConductor),
             ("orchestra", LibraryViewMode.ByOrchestra),
-            ("artist", LibraryViewMode.ByArtist),
+            ("performed by", LibraryViewMode.ByPerformer),
             ("instrument", LibraryViewMode.ByInstrument),
             ("composer - opus", LibraryViewMode.ByComposer),
             ("composer - disc title", LibraryViewMode.ByComposer),
@@ -130,7 +130,7 @@ public static class LibraryViewCatalog
         AddViewOptions(options, categoryName, genreFilter, new[]
         {
             ("index", LibraryViewMode.AllDiscs),
-            ("artist", LibraryViewMode.ByArtist)
+            ("performed by", LibraryViewMode.ByPerformer)
         });
     }
 
@@ -154,9 +154,9 @@ public static class LibraryViewCatalog
         AddCategory(rootItems, viewOptions, "Music", null, isExpanded, new[]
         {
             "index",
-            "artist",
             "conductor",
-            "orchestra"
+            "orchestra",
+            "performed by"
         });
     }
 
@@ -173,7 +173,7 @@ public static class LibraryViewCatalog
             "composer",
             "conductor",
             "orchestra",
-            "artist",
+            "performed by",
             "instrument",
             "composer - opus",
             "composer - disc title",
@@ -188,7 +188,7 @@ public static class LibraryViewCatalog
         string? genreFilter = null,
         bool isExpanded = false)
     {
-        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "artist" });
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "performed by" });
     }
 
     private static void AddCategory(

@@ -67,6 +67,16 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Music_navigation_view_order_is_index_conductor_orchestra_performed_by()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+        var musicCategory = browser.NavigationItems.Single(item => item.Name == "Music");
+
+        musicCategory.Children.Select(child => child.Name)
+            .Should().Equal("index", "conductor", "orchestra", "performed by");
+    }
+
+    [Fact]
     public void Column_layout_returns_expected_visible_columns_per_view()
     {
         var layout = new LibraryColumnLayoutViewModel(
@@ -79,7 +89,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             OpusColumnName,
             ConductorColumnName,
             OrchestraColumnName,
-            ArtistColumnName,
+            PerformedByColumnName,
             GenreColumnName);
         layout.TitleColumnHeader.Should().Be("track title");
 
@@ -87,7 +97,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
 
         layout.GetVisibleColumnNames().Should().Equal(
             DiscIndexColumnName,
-            ArtistColumnName,
+            PerformedByColumnName,
             TitleColumnName);
         layout.TitleColumnHeader.Should().Be("title");
 
@@ -98,7 +108,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             TitleColumnName,
             ConductorColumnName,
             OrchestraColumnName,
-            ArtistColumnName);
+            PerformedByColumnName);
     }
 
     [Fact]
@@ -110,21 +120,21 @@ public sealed class Phase1CNavigationSettingsColumnTests
         settings.ColumnWidthsToLoad[modernViewKey] = new Dictionary<string, DataGridLength>
         {
             [TitleColumnName] = new DataGridLength(20),
-            [ArtistColumnName] = new DataGridLength(222)
+            [PerformedByColumnName] = new DataGridLength(222)
         };
         var layout = new LibraryColumnLayoutViewModel(modernView, settings, _ => { });
 
         layout.GetWidth(TitleColumnName).Value.Should().Be(300);
-        layout.GetWidth(ArtistColumnName).Value.Should().Be(222);
+        layout.GetWidth(PerformedByColumnName).Value.Should().Be(222);
 
         layout.SaveColumnWidth(TitleColumnName, 333);
-        layout.SaveColumnWidth(ArtistColumnName, MinimumStoredColumnWidth - 1);
+        layout.SaveColumnWidth(PerformedByColumnName, MinimumStoredColumnWidth - 1);
         layout.SaveColumnWidth(OpusColumnName, 444);
         layout.SaveColumnWidth("NotAColumn", 555);
 
         settings.SavedColumnWidths.Should().ContainKey(modernViewKey);
         settings.SavedColumnWidths[modernViewKey][TitleColumnName].Value.Should().Be(333);
-        settings.SavedColumnWidths[modernViewKey][ArtistColumnName].Value.Should().Be(222);
+        settings.SavedColumnWidths[modernViewKey][PerformedByColumnName].Value.Should().Be(222);
         settings.SavedColumnWidths[modernViewKey].Should().NotContainKey(OpusColumnName);
     }
 

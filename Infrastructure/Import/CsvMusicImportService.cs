@@ -73,9 +73,8 @@ public sealed class CsvMusicImportService : IMusicImportService
                 Title = record.Title,
                 Conductor = record.Conductor,
                 Orchestra = record.Orchestra,
-                Artist = record.Artist,
                 FiledUnder = record.FiledAs ?? record.Composer,
-                PerformedBy = record.Artist,
+                PerformedBy = record.PerformedBy,
                 NotesMarkdown = record.Notes ?? string.Empty
             });
         }
@@ -111,7 +110,7 @@ public sealed class CsvMusicImportService : IMusicImportService
             Title = title ?? cdTitle ?? string.Empty,
             Conductor = GetValue(fields, headerLookup, "conductor"),
             Orchestra = GetValue(fields, headerLookup, "orchestra"),
-            Artist = GetValue(fields, headerLookup, "artist"),
+            PerformedBy = GetValue(fields, headerLookup, "artist"),
             FiledAs = GetValue(fields, headerLookup, "FiledAs"),
             SoundQuality = GetValue(fields, headerLookup, "SoundQuality"),
             Label = GetValue(fields, headerLookup, "label"),

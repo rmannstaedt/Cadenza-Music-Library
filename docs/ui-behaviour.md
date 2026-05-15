@@ -202,6 +202,8 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-27 — Cancelling the editor window discards edits and closes the editor window
 
 - UI-27.1 Cancelling an editor window session discards unsaved changes, closes the editor window, and reports cancellation.
+- UI-27.2 Closing the editor window by means other than the Cancel button prompts the user to save or discard unsaved changes before the editor window closes.
+- UI-27.3 Closing the application while the editor window contains unsaved changes prompts the user to save or discard those changes before the application closes.
 
 ## UI-28 — Edit save validation and feedback
 
@@ -212,4 +214,4 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-29 — Application save behaviour when editing data
 
-- UI-29.1 Saving does not close the editor window.
+- UI-29.1 Saving with the OK button persists valid changes and closes the editor window.

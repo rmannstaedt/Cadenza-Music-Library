@@ -29,6 +29,7 @@ The central result-view mechanics are in place and currently reported working:
 * Typed jump works for grouped and flat views, with grouped positioning using measured previous-row anchoring.
 * Live search updates as the user types, keeps text input responsive, and uses a Clear button to restore the unfiltered view.
 * The editor is a separate window, with New CD, New Music, and Edit Music modes.
+* The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
 * WPF dispatcher render/background yielding is isolated behind `IUiRenderScheduler`; `LibraryBrowserViewModel` no longer calls `Application.Current.Dispatcher` directly.
 * Automated tests exist in `MusicLibrary.Tests` and cover business rules, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke scenarios.

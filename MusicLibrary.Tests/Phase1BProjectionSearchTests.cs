@@ -43,7 +43,7 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 200
                 && row.Title == "Blue Album"
-                && row.Artist == "The Example Band"
+                && row.PerformedBy == "The Example Band"
                 && row.Genre == "modern");
     }
 
@@ -81,64 +81,64 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Projection_omits_rows_that_would_create_empty_categories()
     {
-        var discWithoutArtist = new Disc
+        var discWithoutPerformer = new Disc
         {
             Id = 1,
             DiscIndex = 100,
             Title = "Anonymous"
         };
-        discWithoutArtist.Tracks.Add(new Track
+        discWithoutPerformer.Tracks.Add(new Track
         {
             Id = 11,
-            DiscId = discWithoutArtist.Id,
+            DiscId = discWithoutPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Untitled",
-            Artist = ""
+            PerformedBy = ""
         });
-        var discWithUnknownArtist = new Disc
+        var discWithUnknownPerformer = new Disc
         {
             Id = 2,
             DiscIndex = 200,
             Title = "Various"
         };
-        discWithUnknownArtist.Tracks.Add(new Track
+        discWithUnknownPerformer.Tracks.Add(new Track
         {
             Id = 21,
-            DiscId = discWithUnknownArtist.Id,
+            DiscId = discWithUnknownPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Compilation",
-            Artist = "Various"
+            PerformedBy = "Various"
         });
-        var discWithArtist = new Disc
+        var discWithPerformer = new Disc
         {
             Id = 3,
             DiscIndex = 300,
-            Title = "Known Artist"
+            Title = "Known Performer"
         };
-        discWithArtist.Tracks.Add(new Track
+        discWithPerformer.Tracks.Add(new Track
         {
             Id = 31,
-            DiscId = discWithArtist.Id,
+            DiscId = discWithPerformer.Id,
             Genre = TrackGenre.Modern,
             Title = "Known Song",
-            Artist = "Example Artist"
+            PerformedBy = "Example Performer"
         });
         var service = new MusicLibraryQueryService(new FakeDiscRepository(new[]
         {
-            discWithoutArtist,
-            discWithUnknownArtist,
-            discWithArtist
+            discWithoutPerformer,
+            discWithUnknownPerformer,
+            discWithPerformer
         }));
 
         var rows = await service.SearchRowsAsync(
             null,
-            LibraryViewMode.ByArtist,
-            "artist",
+            LibraryViewMode.ByPerformer,
+            "performed by",
             null,
             TestContext.Current.CancellationToken);
 
         rows.Should().ContainSingle()
-            .Which.Category.Should().Be("Example Artist");
+            .Which.Category.Should().Be("Example Performer");
     }
 
     [Fact]
@@ -201,7 +201,6 @@ public sealed class Phase1BProjectionSearchTests
             "Cello",
             "Gardiner",
             "English Baroque Soloists",
-            "Yo-Yo Ma",
             "filed-token",
             "performed-token",
             "track-note-token"
@@ -374,50 +373,49 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Preview_rows_are_not_cleared_to_an_empty_grid_before_full_rows_arrive()
+    public async Task First_row_batch_is_not_cleared_before_full_rows_arrive()
     {
         var fullRows = Enumerable.Range(1, 6000)
             .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
             .ToArray();
-        var previewRows = fullRows.Take(12).ToArray();
         var statusMessages = new List<string>();
-        var emptyCountsAfterPreview = new List<int>();
+        var emptyCountsAfterFirstBatch = new List<int>();
         var loadEvents = new List<string>();
-        var queryService = new FakeQueryService(fullRows)
-            .WithPreviewRows(previewRows);
+        var queryService = new FakeQueryService(fullRows);
         LibraryBrowserViewModel? browser = null;
         queryService.BeforeStreamRows = _ =>
         {
             loadEvents.Add("stream");
-            browser!.LibraryRows.Count.Should().Be(previewRows.Length);
-            browser.LibraryRows.CollectionChanged += (_, args) =>
-            {
-                if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
-                {
-                    emptyCountsAfterPreview.Add(browser.LibraryRows.Count);
-                }
-            };
         };
         browser = CreateBrowser(
             queryService,
             setStatusMessage: statusMessages.Add,
             uiRenderScheduler: new RecordingUiRenderScheduler(
                 onRender: () => loadEvents.Add("render"),
-                onBackground: () => loadEvents.Add("background")));
+                onBackground: () =>
+                {
+                    loadEvents.Add("background");
+                    browser!.LibraryRows.Count.Should().Be(150);
+                    browser.LibraryRows.CollectionChanged += (_, args) =>
+                    {
+                        if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
+                        {
+                            emptyCountsAfterFirstBatch.Add(browser.LibraryRows.Count);
+                        }
+                    };
+                }));
 
         await browser.LoadRowsAsync();
 
-        statusMessages.Should().Contain($"Showing first {previewRows.Length} rows, still loading...");
         statusMessages
             .Where(message => message.EndsWith("still loading...", StringComparison.Ordinal))
             .Should()
-            .HaveCount(3, "preview plus at most two full-load chunks should be rendered before the final result");
+            .ContainSingle("only the first streamed batch should render before the final result");
         statusMessages.Should().Contain("150 rows loaded, still loading...");
-        statusMessages.Should().Contain("5150 rows loaded, still loading...");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        loadEvents.Should().Equal("render", "stream", "background", "background");
-        emptyCountsAfterPreview.Should().BeEmpty(
-            "preview rows should be replaced by the first full batch without flashing an empty grid");
+        loadEvents.Should().Equal("stream", "background");
+        emptyCountsAfterFirstBatch.Should().BeEmpty(
+            "the first streamed batch should remain visible until the final rows are added");
         browser.LibraryRows.Should().HaveCount(fullRows.Length);
     }
 
@@ -545,7 +543,7 @@ public sealed class Phase1BProjectionSearchTests
             DiscId = blueAlbum.Id,
             Genre = TrackGenre.Modern,
             Title = "Blue Song",
-            Artist = "The Example Band"
+            PerformedBy = "The Example Band"
         });
 
         return new[] { bach, blueAlbum };
@@ -572,7 +570,6 @@ public sealed class Phase1BProjectionSearchTests
             Title = "Cello Suite",
             Conductor = "Gardiner",
             Orchestra = "English Baroque Soloists",
-            Artist = "Yo-Yo Ma",
             FiledUnder = "filed-token",
             PerformedBy = "performed-token",
             NotesMarkdown = "track-note-token"
@@ -822,6 +819,18 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult<DiscEditorModel?>(Disc.Id == discId ? Disc : null);
         }
 
+        public Task<EditorLookupModel> GetEditorLookupsAsync(
+            string? genre,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new EditorLookupModel(
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                Array.Empty<string>()));
+        }
+
         public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
@@ -842,12 +851,28 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
+        public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
         public Task<SavedTrackIdentity> UpdateTrackAsync(
             int discId,
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+        }
+
+        public Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
+            DiscEditorModel disc,
+            TrackEditorModel track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
         }
     }
 

@@ -29,7 +29,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public string TitleColumnHeader => LibraryGridLayout.IsModernView(selectedView) ? "title" : "track title";
 
-    public bool ShowArtistColumn => CurrentColumnOrder.Contains(ArtistColumnName);
+    public bool ShowPerformedByColumn => CurrentColumnOrder.Contains(PerformedByColumnName);
 
     public bool ShowConductorColumn => CurrentColumnOrder.Contains(ConductorColumnName);
 
@@ -49,7 +49,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public int OrchestraColumnDisplayIndex => GetColumnDisplayIndex(OrchestraColumnName);
 
-    public int ArtistColumnDisplayIndex => GetColumnDisplayIndex(ArtistColumnName);
+    public int PerformedByColumnDisplayIndex => GetColumnDisplayIndex(PerformedByColumnName);
 
     public int GenreColumnDisplayIndex => GetColumnDisplayIndex(GenreColumnName);
 
@@ -63,7 +63,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public Thickness RowOrchestraMargin => GetRowColumnMargin(OrchestraColumnName);
 
-    public Thickness RowArtistMargin => GetRowColumnMargin(ArtistColumnName);
+    public Thickness RowPerformedByMargin => GetRowColumnMargin(PerformedByColumnName);
 
     public Thickness RowGenreMargin => GetRowColumnMargin(GenreColumnName);
 
@@ -77,7 +77,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public DataGridLength OrchestraColumnWidth => GetColumnWidth(OrchestraColumnName);
 
-    public DataGridLength ArtistColumnWidth => GetColumnWidth(ArtistColumnName);
+    public DataGridLength PerformedByColumnWidth => GetColumnWidth(PerformedByColumnName);
 
     public DataGridLength GenreColumnWidth => GetColumnWidth(GenreColumnName);
 
@@ -214,7 +214,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowDiscIndexColumn));
         OnPropertyChanged(nameof(ShowTitleColumn));
         OnPropertyChanged(nameof(TitleColumnHeader));
-        OnPropertyChanged(nameof(ShowArtistColumn));
+        OnPropertyChanged(nameof(ShowPerformedByColumn));
         OnPropertyChanged(nameof(ShowConductorColumn));
         OnPropertyChanged(nameof(ShowOrchestraColumn));
         OnPropertyChanged(nameof(ShowOpusColumn));
@@ -224,21 +224,21 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
         OnPropertyChanged(nameof(OpusColumnDisplayIndex));
         OnPropertyChanged(nameof(ConductorColumnDisplayIndex));
         OnPropertyChanged(nameof(OrchestraColumnDisplayIndex));
-        OnPropertyChanged(nameof(ArtistColumnDisplayIndex));
+        OnPropertyChanged(nameof(PerformedByColumnDisplayIndex));
         OnPropertyChanged(nameof(GenreColumnDisplayIndex));
         OnPropertyChanged(nameof(RowDiscIndexMargin));
         OnPropertyChanged(nameof(RowTitleMargin));
         OnPropertyChanged(nameof(RowOpusMargin));
         OnPropertyChanged(nameof(RowConductorMargin));
         OnPropertyChanged(nameof(RowOrchestraMargin));
-        OnPropertyChanged(nameof(RowArtistMargin));
+        OnPropertyChanged(nameof(RowPerformedByMargin));
         OnPropertyChanged(nameof(RowGenreMargin));
         OnPropertyChanged(nameof(DiscIndexColumnWidth));
         OnPropertyChanged(nameof(TitleColumnWidth));
         OnPropertyChanged(nameof(OpusColumnWidth));
         OnPropertyChanged(nameof(ConductorColumnWidth));
         OnPropertyChanged(nameof(OrchestraColumnWidth));
-        OnPropertyChanged(nameof(ArtistColumnWidth));
+        OnPropertyChanged(nameof(PerformedByColumnWidth));
         OnPropertyChanged(nameof(GenreColumnWidth));
     }
 }

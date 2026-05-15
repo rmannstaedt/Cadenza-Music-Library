@@ -18,7 +18,7 @@ internal sealed class MusicLibraryCsvRecord
 
     public string? Orchestra { get; init; }
 
-    public string? Artist { get; init; }
+    public string? PerformedBy { get; init; }
 
     public string? FiledAs { get; init; }
 

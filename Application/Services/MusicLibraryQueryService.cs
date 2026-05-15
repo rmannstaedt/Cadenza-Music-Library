@@ -191,7 +191,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 Title = track.Title,
                 Conductor = track.Conductor,
                 Orchestra = track.Orchestra,
-                Artist = track.Artist,
                 FiledUnder = track.FiledUnder,
                 PerformedBy = track.PerformedBy,
                 NotesMarkdown = track.NotesMarkdown
@@ -217,7 +216,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 track.Opus,
                 track.Conductor,
                 track.Orchestra,
-                track.Artist,
                 track.FiledUnder,
                 track.PerformedBy,
                 track.NotesMarkdown

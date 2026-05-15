@@ -83,11 +83,90 @@ public sealed class WpfViewPaneMechanicsTests
 
         FindTextBox(textBoxes, "DiscTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
         FindTextBox(textBoxes, "TrackTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
-        FindTextBox(textBoxes, "DiscLabelBox").Attribute("MaxLength")?.Value.Should().Be("256");
-        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Composer", "256").Should().BeTrue();
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Opus", "128").Should().BeTrue();
-        HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Artist", "512").Should().BeTrue();
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.PerformedBy", "1024").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Editor_filed_under_uses_composer_lookup_dropdown_rules()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var comboBox = document
+            .Descendants(PresentationNamespace + "ComboBox")
+            .Single(element => HasAutomationId(element, "FiledUnderBox"));
+
+        comboBox.Attribute("IsEditable")?.Value.Should().Be("True");
+        comboBox.Attribute("ItemsSource")?.Value.Should().Contain("ComposerLookupValues");
+        comboBox.Attribute("DisplayMemberPath")?.Value.Should().Be("ListValue");
+        comboBox.Attributes().Single(attribute => attribute.Name.LocalName == "TextSearch.TextPath")
+            .Value.Should().Be("DisplayValue");
+        comboBox.Attribute("Text")?.Value.Should().Contain("SelectedTrack.FiledUnder");
+    }
+
+    [Fact]
+    public void Editor_performed_by_field_has_keyword_selector()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+
+        var textBox = document.Descendants(PresentationNamespace + "TextBox")
+            .Single(element => HasAutomationId(element, "PerformedByBox"));
+
+        textBox.Attribute("AcceptsReturn")?.Value.Should().Be("True");
+        textBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnPerformedByPreviewKeyDown");
+        textBox.Attribute("KeyDown")?.Value.Should().Be("OnPerformedByKeyDown");
+        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        source.Should().Contain("Key.Enter or Key.Return");
+        source.Should().Contain("Key.ImeProcessed");
+        document.Descendants(PresentationNamespace + "Button")
+            .Single(element => HasAutomationId(element, "PerformedByKeywordsButton"))
+            .Attribute("Click")?.Value.Should().Be("OnPerformedByKeywordsClick");
+    }
+
+    [Fact]
+    public void Editor_fields_have_expected_tab_order()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var expectedOrder = new[]
+        {
+            "DiscTitleBox",
+            "TrackGenreBox",
+            "ComposerBox",
+            "TrackTitleBox",
+            "OpusBox",
+            "ConductorBox",
+            "OrchestraBox",
+            "PerformedByBox",
+            "TrackNotesBox",
+            "DiscNotesBox",
+            "DiscLabelBox",
+            "SoundQualityBox",
+            "FiledUnderBox"
+        };
+
+        var actualOrder = document
+            .Descendants()
+            .Where(element => element.Attribute("TabIndex") is not null)
+            .OrderBy(element => int.Parse(element.Attribute("TabIndex")!.Value))
+            .Select(GetAutomationId)
+            .ToArray();
+
+        actualOrder.Should().Equal(expectedOrder);
+    }
+
+    [Fact]
+    public void Editor_places_label_sound_quality_and_filed_under_in_that_visual_order()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var rightSideFieldIds = document
+            .Descendants(PresentationNamespace + "ComboBox")
+            .Where(element => HasAutomationId(element, "DiscLabelBox")
+                || HasAutomationId(element, "SoundQualityBox")
+                || HasAutomationId(element, "FiledUnderBox"))
+            .OrderBy(element => int.Parse(element.Attribute("Grid.Row")!.Value))
+            .Select(GetAutomationId)
+            .ToArray();
+
+        rightSideFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
     }
 
     private static XElement LoadLibraryRowsGrid()
@@ -100,10 +179,21 @@ public sealed class WpfViewPaneMechanicsTests
 
     private static XElement FindTextBox(IEnumerable<XElement> textBoxes, string automationId)
     {
-        return textBoxes.Single(element =>
-            element.Attributes().Any(attribute =>
-                attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId" or "Name"
-                && attribute.Value == automationId));
+        return textBoxes.Single(element => HasAutomationId(element, automationId));
+    }
+
+    private static bool HasAutomationId(XElement element, string automationId)
+    {
+        return element.Attributes().Any(attribute =>
+            (attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId" or "Name")
+            && attribute.Value == automationId);
+    }
+
+    private static string GetAutomationId(XElement element)
+    {
+        return element.Attributes()
+            .Single(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Value;
     }
 
     private static bool HasBoundTextBoxMaxLength(

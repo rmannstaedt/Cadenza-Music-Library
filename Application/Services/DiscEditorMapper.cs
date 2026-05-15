@@ -29,7 +29,6 @@ internal static class DiscEditorMapper
                 Title = track.Title,
                 Conductor = track.Conductor,
                 Orchestra = track.Orchestra,
-                Artist = track.Artist,
                 FiledUnder = track.FiledUnder,
                 PerformedBy = track.PerformedBy,
                 NotesMarkdown = track.NotesMarkdown
@@ -63,7 +62,6 @@ internal static class DiscEditorMapper
                 Title = trackModel.Title,
                 Conductor = trackModel.Conductor,
                 Orchestra = trackModel.Orchestra,
-                Artist = trackModel.Artist,
                 FiledUnder = trackModel.FiledUnder,
                 PerformedBy = trackModel.PerformedBy,
                 NotesMarkdown = trackModel.NotesMarkdown
@@ -85,7 +83,6 @@ internal static class DiscEditorMapper
             Title = model.Title,
             Conductor = model.Conductor,
             Orchestra = model.Orchestra,
-            Artist = model.Artist,
             FiledUnder = model.FiledUnder,
             PerformedBy = model.PerformedBy,
             NotesMarkdown = model.NotesMarkdown

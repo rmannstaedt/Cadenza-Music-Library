@@ -11,5 +11,5 @@ public sealed record LibraryViewRow(
     string? Opus,
     string? Conductor,
     string? Orchestra,
-    string? Artist,
+    string? PerformedBy,
     string Genre);

@@ -254,7 +254,6 @@ public sealed class DiscRepository : IDiscRepository
         entity.Title = track.Title.Trim();
         entity.Conductor = NormalizeOptional(track.Conductor);
         entity.Orchestra = NormalizeOptional(track.Orchestra);
-        entity.Artist = NormalizeOptional(track.Artist);
         entity.FiledUnder = NormalizeOptional(track.FiledUnder);
         entity.PerformedBy = NormalizeOptional(track.PerformedBy);
         entity.NotesMarkdown = track.NotesMarkdown;
@@ -301,7 +300,6 @@ public sealed class DiscRepository : IDiscRepository
             track.Title = sourceTrack.Title;
             track.Conductor = sourceTrack.Conductor;
             track.Orchestra = sourceTrack.Orchestra;
-            track.Artist = sourceTrack.Artist;
             track.FiledUnder = sourceTrack.FiledUnder;
             track.PerformedBy = sourceTrack.PerformedBy;
             track.NotesMarkdown = sourceTrack.NotesMarkdown;
@@ -334,7 +332,6 @@ public sealed class DiscRepository : IDiscRepository
         track.Title = track.Title.Trim();
         track.Conductor = NormalizeOptional(track.Conductor);
         track.Orchestra = NormalizeOptional(track.Orchestra);
-        track.Artist = NormalizeOptional(track.Artist);
         track.FiledUnder = NormalizeOptional(track.FiledUnder);
         track.PerformedBy = NormalizeOptional(track.PerformedBy);
     }

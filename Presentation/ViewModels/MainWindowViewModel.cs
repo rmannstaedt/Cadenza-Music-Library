@@ -81,6 +81,24 @@ public sealed class MainWindowViewModel : ObservableObject
         return Browser.InitializeAsync();
     }
 
+    public async Task<bool> ConfirmEditorExternalCloseAsync()
+    {
+        if (!Editor.HasUnsavedChanges)
+        {
+            return true;
+        }
+
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
+        {
+            return false;
+        }
+
+        return choice != EditorSelectionChangeChoice.Save
+            || await Editor.SaveCurrentForSelectionChangeAsync();
+    }
+
     private bool CanRunCommand()
     {
         return !IsBusy;
@@ -133,16 +151,7 @@ public sealed class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
-
-        if (choice == EditorSelectionChangeChoice.Cancel)
-        {
-            RestoreAcceptedSelection();
-            return false;
-        }
-
-        if (choice == EditorSelectionChangeChoice.Save
-            && !await Editor.SaveCurrentForSelectionChangeAsync())
+        if (!await ConfirmEditorExternalCloseAsync())
         {
             RestoreAcceptedSelection();
             return false;
