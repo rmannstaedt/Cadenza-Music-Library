@@ -128,7 +128,7 @@ Current main view model split:
 - `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping, and selected-row state.
 - `LibraryRowsLoader`: preview/full row loading, row batching, row cache, and background preload.
 - `LibraryColumnLayoutViewModel`: result grid column visibility, order, width, indentation.
-- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, new/edit modes, save/cancel/edit commands.
+- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, multi-track selection editing, new/edit modes, save/cancel/edit commands.
 
 ### WPF Executable
 
@@ -137,7 +137,7 @@ Contains:
 - `App.xaml.cs`: dependency injection, configuration, startup import/migration flow.
 - `MainWindow.xaml`: WPF view.
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
-- `EditorWindow.xaml`: detached editor window for new/edit music workflows.
+- `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
 
@@ -149,7 +149,7 @@ The left navigation tree is the source of selected views. Selecting a category o
 
 The result grid is a row-oriented browsing surface:
 
-- Selection is full-row, not cell-based.
+- Selection is full-row, not cell-based, and supports multi-selection for selection editing.
 - Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
 - Keyboard navigation and typed jump support browsing without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.

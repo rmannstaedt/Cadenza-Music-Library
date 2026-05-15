@@ -349,15 +349,17 @@ namespace MusicLibrary
             FocusLibraryRowsGrid();
         }
 
-        private void OnEditSelectionMenuButtonClick(object sender, RoutedEventArgs e)
+        private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (sender is not Button button || button.ContextMenu is null)
-            {
-                return;
-            }
+            await viewModel.SelectRowsAndRefreshSelectionEditorAsync(GetSelectedTrackRows());
+        }
 
-            button.ContextMenu.PlacementTarget = button;
-            button.ContextMenu.IsOpen = true;
+        private IReadOnlyCollection<LibraryViewRow> GetSelectedTrackRows()
+        {
+            return LibraryRowsGrid.SelectedItems
+                .OfType<LibraryViewRow>()
+                .Where(row => row.TrackId is not null)
+                .ToArray();
         }
 
         private void FocusLibraryRowsGrid()

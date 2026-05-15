@@ -169,7 +169,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Toolbar_shows_editor_actions_and_selection_edit_menu()
+    public void Toolbar_shows_editor_actions_and_selection_edit_button()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -178,14 +178,23 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(window, "New disc").Should().NotBeNull();
         WaitForText(window, "New track").Should().NotBeNull();
         FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Open editor");
+        FindByAutomationId(window, "EditSelectionMenu").AsButton().Name.Should().Be("Edit selection...");
+    }
 
-        FindByAutomationId(window, "EditSelectionMenu").Click();
+    [Fact]
+    public void Edit_selection_button_opens_selection_editor_for_selected_track()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        FindByAutomationId(window, "EditSelectionMenu").AsButton().Invoke();
+
         var desktop = automation.GetDesktop();
-
-        WaitForAutomationId(desktop, "EditSelectionPerformedByMenuItem").Name.Should().Be("selection performed by");
-        FindByAutomationId(desktop, "EditSelectionConductorMenuItem").Name.Should().Be("selection conductor");
-        FindByAutomationId(desktop, "EditSelectionOrchestraMenuItem").Name.Should().Be("selection orchestra");
-        FindByAutomationId(desktop, "EditSelectionDiscIndexMenuItem").Name.Should().Be("selection disc index");
+        WaitForWindowTitle(desktop, "Edit Selection");
+        FindByAutomationId(desktop, "DiscIndexBox").Should().NotBeNull();
+        desktop.FindFirstDescendant(condition => condition.ByAutomationId("TrackTitleBox")).Should().BeNull();
     }
 
     [Fact]

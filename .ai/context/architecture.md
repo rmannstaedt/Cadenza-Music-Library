@@ -62,7 +62,7 @@ Dependency direction:
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
-* `EditorWindow.xaml` is the detached editor surface for New CD, New Music, and Edit Music workflows.
+* `EditorWindow.xaml` is the detached editor surface for New CD, New Music, Edit Music, and Edit Selection workflows.
 * `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
 * `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
 
@@ -85,7 +85,7 @@ Current main view model split:
 * `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping/sorting, selected row.
 * `LibraryRowsLoader`: preview/full row loading, batching, cache, and preload.
 * `LibraryColumnLayoutViewModel`: result-grid column layout and persisted widths.
-* `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, new/edit modes, save/cancel commands.
+* `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, selection-edit loading, new/edit modes, save/cancel commands.
 * `DiscEditViewModel` and `TrackEditViewModel`: model-backed editor view models.
 
 Accepted base classes:
@@ -101,7 +101,7 @@ The result grid is row-oriented, not cell-oriented.
 
 Current result-grid direction:
 
-* full-row selection
+* full-row selection with extended multi-selection for selection editing
 * suppressed cell focus rectangles
 * hidden row headers
 * disabled header-click sorting

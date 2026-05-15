@@ -68,7 +68,8 @@ Current important implementation state:
 * `MusicLibrary.Tests` is part of `MusicLibrary.slnx` and is runnable with `dotnet test MusicLibrary.slnx`.
 * Business validation, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke tests are in place.
 * Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
-* The editor is a detached window with New CD, New Music, and Edit Music modes.
+* The editor is a detached window with New CD, New Music, Edit Music, and Edit Selection modes.
+* Edit Selection supports multi-track updates through the editor surface. It exposes the normal editor fields except track Title and Opus, assumes disc editing is enabled, and supports moving selected tracks by disc index. If the target disc index exists, tracks move to that disc; otherwise a new disc is created from the source disc template when all selected tracks come from one source disc.
 * The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
@@ -84,7 +85,7 @@ Important points:
 * Result-grid columns are rebuilt per selected view to avoid stale WPF `DataGridColumn` state.
 * Result-grid column widths persist per view in `%APPDATA%\MusicLibrary\column-widths.json`.
 * Header-click sorting is disabled; ViewModel sorting/grouping is authoritative.
-* Result grid is row-selection oriented: full-row selection, no cell focus rectangle, no row headers.
+* Result grid is row-selection oriented: full-row selection, extended multi-selection for selection editing, no cell focus rectangle, no row headers.
 * Live search should keep text input responsive before result updates complete.
 * Preview rows must not be cleared to an empty grid while full rows are still loading.
 * Keyboard navigation and typed jump are WPF mechanics in `MainWindow.xaml.cs`.

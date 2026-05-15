@@ -23,12 +23,13 @@ The central result-view mechanics are in place and currently reported working:
 * Result-grid columns resize and persist widths.
 * Result-grid columns are rebuilt per view.
 * Header-click sorting is disabled.
-* Row selection is full-row; cell focus rectangles and row headers are suppressed.
+* Row selection is full-row and supports multi-selection for selection editing; cell focus rectangles and row headers are suppressed.
 * Keyboard row/view navigation is implemented.
 * Typed jump works after startup or after selecting a view without focusing the result grid.
 * Typed jump works for grouped and flat views, with grouped positioning using measured previous-row anchoring.
 * Live search updates as the user types, keeps text input responsive, and uses a Clear button to restore the unfiltered view.
-* The editor is a separate window, with New CD, New Music, and Edit Music modes.
+* The editor is a separate window, with New CD, New Music, Edit Music, and Edit Selection modes.
+* Edit Selection reuses the editor surface for multi-track updates, excludes track Title and Opus, treats disc fields as editable, and can move selected tracks to an existing or newly-created disc index.
 * The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
 * WPF dispatcher render/background yielding is isolated behind `IUiRenderScheduler`; `LibraryBrowserViewModel` no longer calls `Application.Current.Dispatcher` directly.
@@ -90,7 +91,7 @@ Current standards files:
 
 Likely product work:
 
-* Continue polishing the detached editor form and validation feedback.
+* Continue polishing the detached editor form, selection-edit workflow, and validation feedback.
 * Continue targeted rule coverage as requirements evolve.
 
 Likely architecture/documentation work:

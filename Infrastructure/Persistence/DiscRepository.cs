@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -306,6 +307,67 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateTracksAsync(
+        IReadOnlyCollection<Track> tracks,
+        Disc? discToCreate,
+        CancellationToken cancellationToken = default)
+    {
+        if (tracks.Count == 0)
+        {
+            return Array.Empty<SavedTrackIdentity>();
+        }
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
+        var identities = new List<SavedTrackIdentity>();
+
+        await executionStrategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var newDiscId = default(int?);
+
+            if (discToCreate is not null)
+            {
+                NormalizeDisc(discToCreate);
+                await dbContext.Discs.AddAsync(discToCreate, cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                newDiscId = discToCreate.Id;
+            }
+
+            var trackIds = tracks.Select(track => track.Id).ToArray();
+            var entities = await dbContext.Tracks
+                .Where(track => trackIds.Contains(track.Id))
+                .ToDictionaryAsync(track => track.Id, cancellationToken);
+
+            foreach (var sourceTrack in tracks)
+            {
+                if (!entities.TryGetValue(sourceTrack.Id, out var entity))
+                {
+                    throw new InvalidOperationException("One or more selected tracks no longer exist.");
+                }
+
+                entity.DiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
+                    ? newDiscId.Value
+                    : sourceTrack.DiscId;
+                entity.Genre = sourceTrack.Genre;
+                entity.Composer = sourceTrack.Composer.Trim();
+                entity.Opus = NormalizeOptional(sourceTrack.Opus);
+                entity.Title = sourceTrack.Title.Trim();
+                entity.Conductor = NormalizeOptional(sourceTrack.Conductor);
+                entity.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
+                entity.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
+                entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
+                entity.NotesMarkdown = sourceTrack.NotesMarkdown;
+                identities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+
+        return identities;
     }
 
     private static string? NormalizeOptional(string? value)

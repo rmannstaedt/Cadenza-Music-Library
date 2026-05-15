@@ -1,5 +1,6 @@
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Presentation.Commands;
 using MusicLibrary.Presentation.Services;
 
 namespace MusicLibrary.Presentation.ViewModels;
@@ -11,6 +12,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private string? errorMessage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
     private LibraryViewRow? acceptedSelectedRow;
+    private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
     private bool isRestoringSelection;
 
     public MainWindowViewModel(
@@ -40,9 +42,13 @@ public sealed class MainWindowViewModel : ObservableObject
             Browser.ReloadRowsAsync,
             Browser.ReloadRowsAndSelectAsync,
             SetStatusMessage);
+        OpenSelectionEditorCommand = new AsyncRelayCommand(
+            OpenEditorForSelectedRowsAsync,
+            () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
+        Editor.PropertyChanged += OnEditorPropertyChanged;
     }
 
     public LibraryBrowserViewModel Browser { get; }
@@ -50,6 +56,8 @@ public sealed class MainWindowViewModel : ObservableObject
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
 
     public DiscEditorWorkspaceViewModel Editor { get; }
+
+    public AsyncRelayCommand OpenSelectionEditorCommand { get; }
 
     public bool IsBusy
     {
@@ -60,6 +68,7 @@ public sealed class MainWindowViewModel : ObservableObject
             {
                 Browser.RefreshCommands();
                 Editor.RefreshCommands();
+                OpenSelectionEditorCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -79,6 +88,29 @@ public sealed class MainWindowViewModel : ObservableObject
     public Task InitializeAsync()
     {
         return Browser.InitializeAsync();
+    }
+
+    public void SelectRows(IReadOnlyCollection<LibraryViewRow> rows)
+    {
+        SetAcceptedSelectedRows(rows);
+        OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+    }
+
+    public async Task SelectRowsAndRefreshSelectionEditorAsync(IReadOnlyCollection<LibraryViewRow> rows)
+    {
+        SelectRows(rows);
+
+        if (Editor.IsSelectionEditorOpen && !Editor.HasUnsavedChanges)
+        {
+            await OpenEditorForSelectedRowsAsync();
+        }
+    }
+
+    public Task OpenEditorForSelectedRowsAsync()
+    {
+        var rows = GetRowsForSelectionEditor(Browser.SelectedRow);
+
+        return Editor.OpenEditTrackSelectionAsync(rows);
     }
 
     public async Task<bool> ConfirmEditorExternalCloseAsync()
@@ -117,6 +149,14 @@ public sealed class MainWindowViewModel : ObservableObject
     private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption viewOption)
     {
         ColumnLayout.SelectView(viewOption);
+    }
+
+    private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen))
+        {
+            OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+        }
     }
 
     private async void OnBrowserSelectedRowChanged(object? sender, LibraryViewRow? row)
@@ -173,7 +213,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
         if (row.TrackId is not null)
         {
-            await Editor.OpenEditTrackForCurrentSelectionAsync();
+            if (Editor.IsSelectionEditorOpen)
+            {
+                await Editor.OpenEditTrackSelectionAsync(GetRowsForSelectionEditor(row));
+            }
+            else
+            {
+                await Editor.OpenEditTrackForCurrentSelectionAsync();
+            }
         }
     }
 
@@ -190,6 +237,31 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             isRestoringSelection = false;
         }
+    }
+
+    private void SetAcceptedSelectedRows(IReadOnlyCollection<LibraryViewRow> rows)
+    {
+        acceptedSelectedRows = rows
+            .Where(row => row.TrackId is not null)
+            .DistinctBy(row => row.TrackId!.Value)
+            .ToArray();
+    }
+
+    private IReadOnlyCollection<LibraryViewRow> GetRowsForSelectionEditor(LibraryViewRow? requestedRow)
+    {
+        if (acceptedSelectedRows.Count == 0)
+        {
+            return requestedRow is null ? Array.Empty<LibraryViewRow>() : new[] { requestedRow };
+        }
+
+        if (requestedRow is null || acceptedSelectedRows.Any(row => HasSameRowIdentity(row, requestedRow)))
+        {
+            return acceptedSelectedRows;
+        }
+
+        return requestedRow.TrackId is null
+            ? acceptedSelectedRows
+            : new[] { requestedRow };
     }
 
     private static bool HasSameRowIdentity(LibraryViewRow? left, LibraryViewRow? right)

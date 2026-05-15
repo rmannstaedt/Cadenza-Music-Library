@@ -28,6 +28,57 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Selection_editor_command_is_enabled_only_when_track_rows_are_selected()
+    {
+        var fixture = await CreateFixtureAsync();
+
+        fixture.ViewModel.OpenSelectionEditorCommand.CanExecute(null).Should().BeFalse();
+
+        fixture.ViewModel.SelectRows(new[]
+        {
+            Row(10, 100, "Bela Bartok", "Concerto for Orchestra", trackId: 1000)
+        });
+
+        fixture.ViewModel.OpenSelectionEditorCommand.CanExecute(null).Should().BeTrue();
+
+        fixture.ViewModel.OpenSelectionEditorCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+
+        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Selection");
+        fixture.ViewModel.OpenSelectionEditorCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Selection_editor_reload_uses_requested_row_when_selected_items_snapshot_is_stale()
+    {
+        var fixture = await CreateFixtureAsync();
+
+        fixture.ViewModel.SelectRows(new[] { fixture.FirstRow });
+        await fixture.ViewModel.OpenEditorForSelectedRowsAsync();
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Bela Bartok");
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Beethoven Symphonies");
+        fixture.Prompt.RequestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Selection_editor_refreshes_when_selected_rows_change_without_unsaved_changes()
+    {
+        var fixture = await CreateFixtureAsync();
+
+        fixture.ViewModel.SelectRows(new[] { fixture.FirstRow });
+        await fixture.ViewModel.OpenEditorForSelectedRowsAsync();
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Bela Bartok");
+
+        await fixture.ViewModel.SelectRowsAndRefreshSelectionEditorAsync(new[] { fixture.SecondRow });
+
+        fixture.ViewModel.Editor.SelectedDisc!.Title.Should().Be("Beethoven Symphonies");
+        fixture.Prompt.RequestCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Search_navigation_that_changes_disc_prompts_for_unsaved_editor_changes_after_resolving_result_row()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
@@ -171,8 +222,8 @@ public sealed class EditorSelectionChangeRuleTests
     private static async Task<Fixture> CreateFixtureAsync(
         EditorSelectionChangeChoice promptChoice = EditorSelectionChangeChoice.Cancel)
     {
-        var firstRow = Row(10, 100, "Bela Bartok", "Concerto for Orchestra");
-        var secondRow = Row(20, 200, "Beethoven Symphonies", "Symphony No. 5");
+        var firstRow = Row(10, 100, "Bela Bartok", "Concerto for Orchestra", trackId: 1000);
+        var secondRow = Row(20, 200, "Beethoven Symphonies", "Symphony No. 5", trackId: 2000);
         var queryService = new FakeQueryService(new[] { firstRow, secondRow });
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(10, 100, 1000, "Bela Bartok", "Concerto for Orchestra");
@@ -204,11 +255,16 @@ public sealed class EditorSelectionChangeRuleTests
         }
     }
 
-    private static LibraryViewRow Row(int discId, int discIndex, string discTitle, string trackTitle)
+    private static LibraryViewRow Row(
+        int discId,
+        int discIndex,
+        string discTitle,
+        string trackTitle,
+        int? trackId = null)
     {
         return new LibraryViewRow(
             discId,
-            discId * 10,
+            trackId ?? discId * 10,
             discIndex,
             discTitle,
             "Category",
@@ -427,6 +483,22 @@ public sealed class EditorSelectionChangeRuleTests
 
             UpdatedTracks.Add(track);
             return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
+        }
+
+        public Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+            TrackSelectionEditModel edit,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnSave is not null)
+            {
+                throw ThrowOnSave;
+            }
+
+            var firstTrackId = edit.TrackIds.FirstOrDefault();
+            return Task.FromResult(new TrackSelectionEditResult(
+                edit.TrackIds.Count,
+                firstTrackId == 0 ? null : Discs.Values.First().Id,
+                firstTrackId == 0 ? null : firstTrackId));
         }
 
         private static DiscEditorModel Clone(DiscEditorModel source)

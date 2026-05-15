@@ -37,4 +37,8 @@ public interface IMusicLibraryEditingService
         DiscEditorModel disc,
         TrackEditorModel track,
         CancellationToken cancellationToken = default);
+
+    Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
+        TrackSelectionEditModel edit,
+        CancellationToken cancellationToken = default);
 }
