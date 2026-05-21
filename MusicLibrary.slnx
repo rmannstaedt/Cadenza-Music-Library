@@ -2,7 +2,9 @@
   <Project Path="Application/MusicLibrary.Application.csproj" />
   <Project Path="Domain/MusicLibrary.Domain.csproj" />
   <Project Path="Infrastructure/MusicLibrary.Infrastructure.csproj" />
-  <Project Path="MusicLibrary.Tests/MusicLibrary.Tests.csproj" />
+  <Project Path="MusicLibrary.Tests/MusicLibrary.Tests.csproj">
+    <Build Solution="Debug|*" Project="false" />
+  </Project>
   <Project Path="MusicLibrary.csproj" />
   <Project Path="Presentation/MusicLibrary.Presentation.csproj" />
 </Solution>
