@@ -28,12 +28,12 @@ public sealed class DiscRepositoryTransactionTests
             disc.DiscIndex = 1777;
             await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
 
-            var firstAllocatedIndex = await repository.GetNextDiscIndexAsync(TestContext.Current.CancellationToken);
+            var firstAllocatedIndex = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
             await repository.DeleteTracksAndDiscsAsync(
                 Array.Empty<int>(),
                 new[] { disc.Id },
                 TestContext.Current.CancellationToken);
-            var secondAllocatedIndex = await repository.GetNextDiscIndexAsync(TestContext.Current.CancellationToken);
+            var secondAllocatedIndex = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
 
             firstAllocatedIndex.Should().Be(1778);
             secondAllocatedIndex.Should().Be(1779);
@@ -64,15 +64,51 @@ public sealed class DiscRepositoryTransactionTests
             var initialDisc = CreateDisc();
             initialDisc.DiscIndex = 1777;
             await repository.AddRangeAsync(new[] { initialDisc }, TestContext.Current.CancellationToken);
-            _ = await repository.GetNextDiscIndexAsync(TestContext.Current.CancellationToken);
+            _ = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
 
             var replacementDisc = CreateDisc();
             replacementDisc.DiscIndex = 42;
             await repository.ReplaceAllAsync(new[] { replacementDisc }, TestContext.Current.CancellationToken);
 
-            var nextIndex = await repository.GetNextDiscIndexAsync(TestContext.Current.CancellationToken);
+            var nextIndex = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
 
             nextIndex.Should().Be(43);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Add_range_does_not_lower_existing_next_disc_index()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var highDisc = CreateDisc();
+            highDisc.DiscIndex = 500;
+            await repository.AddRangeAsync(new[] { highDisc }, TestContext.Current.CancellationToken);
+            _ = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
+
+            var lowDisc = CreateDisc();
+            lowDisc.DiscIndex = 42;
+            await repository.AddRangeAsync(new[] { lowDisc }, TestContext.Current.CancellationToken);
+
+            var nextIndex = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
+
+            nextIndex.Should().Be(502);
         }
         finally
         {

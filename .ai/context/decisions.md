@@ -286,7 +286,8 @@ Tradeoffs:
 
 Related:
 
-* `DiscRepository.GetNextDiscIndexAsync`
+* `DiscRepository.AllocateNextDiscIndexAsync`
+* `DiscIndexAllocator`
 * `CatalogState`
 * `MusicLibraryEditingService.CreateDiscWithTrackAsync`
 * `docs/business-rules.md`

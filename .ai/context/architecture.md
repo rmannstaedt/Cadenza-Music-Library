@@ -53,7 +53,10 @@ Dependency direction:
 ## Ownership
 
 * `LibraryViewProjector` in Application owns persisted-domain to `LibraryViewRow` projection and user-visible view/filtering rules.
+* `MusicLibraryEditingService` in Application is the editor use-case facade for save, lookup, selection-edit, and delete operations.
+* `MusicLibraryDeleteService` in Application owns delete preview/planning and delete execution decisions, including the rule that deleting the last selected track on a disc deletes that disc too.
 * `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
+* `DiscIndexAllocator` in Infrastructure owns persisted `DiscIndex` high-water-mark allocation and reset mechanics.
 * `LibraryBrowserViewModel` owns selected view, navigation tree state, live search text/debounce, result `ICollectionView` grouping/sorting, and selected row.
 * `LibraryRowsLoader` owns preview/full row loading, streaming batches, row cache, and background preload.
 * `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
@@ -136,7 +139,7 @@ Important identity rules:
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
-* Normal application-created `DiscIndex` values come from an Infrastructure-owned persisted high-water mark in `CatalogState`.
+* Normal application-created `DiscIndex` values come from `DiscIndexAllocator`, which maintains an Infrastructure-owned persisted high-water mark in `CatalogState`.
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
 * Full CSV replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1`.
 

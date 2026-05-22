@@ -3,7 +3,6 @@ using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
-using System.Data;
 
 namespace MusicLibrary.Infrastructure.Persistence;
 
@@ -39,7 +38,10 @@ public sealed class DiscRepository : IDiscRepository
             await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
-            await SetNextDiscIndexAsync(dbContext, GetNextDiscIndexAfter(discList), cancellationToken);
+            await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                dbContext,
+                DiscIndexAllocator.GetNextDiscIndexAfter(discList),
+                cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
@@ -65,7 +67,10 @@ public sealed class DiscRepository : IDiscRepository
                 await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
             }
 
-            await SetNextDiscIndexAsync(dbContext, GetNextDiscIndexAfter(discList), cancellationToken);
+            await DiscIndexAllocator.ResetNextDiscIndexAsync(
+                dbContext,
+                DiscIndexAllocator.GetNextDiscIndexAfter(discList),
+                cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
@@ -200,26 +205,10 @@ public sealed class DiscRepository : IDiscRepository
             cancellationToken);
     }
 
-    public async Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+    public async Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-        var nextDiscIndex = 0;
-
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
-
-            var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
-            nextDiscIndex = catalogState.NextDiscIndex;
-            catalogState.NextDiscIndex++;
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
-
-        return nextDiscIndex;
+        return await DiscIndexAllocator.AllocateNextDiscIndexAsync(dbContext, cancellationToken);
     }
 
     public async Task DeleteTracksAndDiscsAsync(
@@ -280,7 +269,7 @@ public sealed class DiscRepository : IDiscRepository
 
         NormalizeDisc(disc);
         await dbContext.Discs.AddAsync(disc, cancellationToken);
-        await EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
+        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return disc;
     }
@@ -357,7 +346,7 @@ public sealed class DiscRepository : IDiscRepository
         entity.Label = disc.Label;
         entity.Quality = disc.Quality;
         entity.NotesMarkdown = disc.NotesMarkdown;
-        await EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
+        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
         foreach (var sourceTrack in disc.Tracks)
         {
@@ -417,7 +406,10 @@ public sealed class DiscRepository : IDiscRepository
 
                 NormalizeDiscMetadata(newDisc);
                 await dbContext.Discs.AddAsync(newDisc, cancellationToken);
-                await EnsureNextDiscIndexAtLeastAsync(dbContext, newDisc.DiscIndex + 1, cancellationToken);
+                await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                    dbContext,
+                    newDisc.DiscIndex + 1,
+                    cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 newDiscId = newDisc.Id;
             }
@@ -523,70 +515,4 @@ public sealed class DiscRepository : IDiscRepository
         return query;
     }
 
-    private static int GetNextDiscIndexAfter(IReadOnlyCollection<Disc> discs)
-    {
-        return discs.Count == 0
-            ? 1
-            : discs.Max(disc => disc.DiscIndex) + 1;
-    }
-
-    private static async Task<CatalogState> GetOrCreateCatalogStateAsync(
-        MusicLibraryDbContext dbContext,
-        CancellationToken cancellationToken)
-    {
-        var catalogState = await dbContext.CatalogStates
-            .SingleOrDefaultAsync(state => state.Id == 1, cancellationToken);
-
-        if (catalogState is not null)
-        {
-            return catalogState;
-        }
-
-        var highestDiscIndex = await dbContext.Discs
-            .Select(disc => (int?)disc.DiscIndex)
-            .MaxAsync(cancellationToken);
-        catalogState = new CatalogState
-        {
-            Id = 1,
-            NextDiscIndex = (highestDiscIndex ?? 0) + 1
-        };
-        await dbContext.CatalogStates.AddAsync(catalogState, cancellationToken);
-        return catalogState;
-    }
-
-    private static async Task SetNextDiscIndexAsync(
-        MusicLibraryDbContext dbContext,
-        int nextDiscIndex,
-        CancellationToken cancellationToken)
-    {
-        var catalogState = await dbContext.CatalogStates
-            .SingleOrDefaultAsync(state => state.Id == 1, cancellationToken);
-
-        if (catalogState is null)
-        {
-            await dbContext.CatalogStates.AddAsync(
-                new CatalogState
-                {
-                    Id = 1,
-                    NextDiscIndex = nextDiscIndex
-                },
-                cancellationToken);
-            return;
-        }
-
-        catalogState.NextDiscIndex = nextDiscIndex;
-    }
-
-    private static async Task EnsureNextDiscIndexAtLeastAsync(
-        MusicLibraryDbContext dbContext,
-        int minimumNextDiscIndex,
-        CancellationToken cancellationToken)
-    {
-        var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
-
-        if (catalogState.NextDiscIndex < minimumNextDiscIndex)
-        {
-            catalogState.NextDiscIndex = minimumNextDiscIndex;
-        }
-    }
 }

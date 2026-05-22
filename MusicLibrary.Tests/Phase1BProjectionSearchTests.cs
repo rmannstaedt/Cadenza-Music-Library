@@ -643,7 +643,7 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(false);
         }
 
-        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult(1);
         }

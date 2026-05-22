@@ -98,6 +98,8 @@ Contains:
 - DTOs and edit models.
 - Validation.
 - Import options.
+- `MusicLibraryEditingService`, the editor use-case facade for save, lookup, selection-edit, and delete workflows.
+- `MusicLibraryDeleteService`, which owns delete planning and execution rules.
 - `LibraryViewProjector`, which turns persisted domain data into view rows.
 
 Application owns view projection rules because those rules are business/application behavior, not SQL behavior.
@@ -114,7 +116,7 @@ Contains:
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
 Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
-`CatalogState` is Infrastructure-owned persistence bookkeeping for the next user-visible `DiscIndex`; it is not a Domain entity because it is not music catalog content.
+`DiscIndexAllocator` owns `CatalogState`, the Infrastructure-owned persistence bookkeeping for the next user-visible `DiscIndex`; it is not a Domain entity because it is not music catalog content.
 
 ### Presentation
 

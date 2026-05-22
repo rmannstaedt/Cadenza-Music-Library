@@ -339,6 +339,44 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task Delete_last_track_deletes_disc_instead_of_orphaning_empty_disc()
+    {
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
+        var service = new MusicLibraryEditingService(repository);
+
+        var result = await service.DeleteTracksAsync(new[] { 11 }, TestContext.Current.CancellationToken);
+
+        result.Should().Be(new DeleteResultModel(1, 1));
+        repository.DeletedTrackIds.Should().BeEmpty();
+        repository.DeletedDiscIds.Should().Equal(1);
+    }
+
+    [Fact]
+    public async Task Delete_tracks_deletes_only_empty_discs_and_keeps_other_disc_track_deletes_explicit()
+    {
+        var repository = new FakeDiscRepository();
+        repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
+        var discWithRemainingTrack = CreateDomainDisc(id: 2, discIndex: 200, trackId: 21);
+        discWithRemainingTrack.Tracks.Add(new Track
+        {
+            Id = 22,
+            DiscId = discWithRemainingTrack.Id,
+            Genre = MusicLibrary.Domain.Enums.TrackGenre.Baroque,
+            Title = "Track 22",
+            Composer = "Johann Sebastian Bach"
+        });
+        repository.Discs.Add(discWithRemainingTrack);
+        var service = new MusicLibraryEditingService(repository);
+
+        var result = await service.DeleteTracksAsync(new[] { 11, 21 }, TestContext.Current.CancellationToken);
+
+        result.Should().Be(new DeleteResultModel(2, 1));
+        repository.DeletedTrackIds.Should().Equal(21);
+        repository.DeletedDiscIds.Should().Equal(1);
+    }
+
+    [Fact]
     public async Task Delete_disc_deletes_disc_and_counts_tracks()
     {
         var repository = new FakeDiscRepository();
@@ -483,7 +521,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             return Task.FromResult(DuplicateDiscIndexExists);
         }
 
-        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
         {
             NextDiscIndexRequestCount++;
             return Task.FromResult(NextDiscIndex);

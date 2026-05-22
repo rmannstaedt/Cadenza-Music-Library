@@ -8,10 +8,12 @@ namespace MusicLibrary.Application.Services;
 public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
 {
     private readonly IDiscRepository discRepository;
+    private readonly MusicLibraryDeleteService deleteService;
 
     public MusicLibraryEditingService(IDiscRepository discRepository)
     {
         this.discRepository = discRepository;
+        deleteService = new MusicLibraryDeleteService(discRepository);
     }
 
     public async Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -55,7 +57,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
     {
         MusicLibraryValidation.Validate(CreateNewDiscValidationModel(disc));
 
-        disc.DiscIndex = await discRepository.GetNextDiscIndexAsync(cancellationToken);
+        disc.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
         var savedDisc = await discRepository.AddDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
         var savedTrack = savedDisc.Tracks.Single();
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
@@ -216,45 +218,28 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
     {
-        return await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
+        return await deleteService.PreviewDeleteTracksAsync(trackIds, cancellationToken);
     }
 
     public async Task<DeletePlanModel> PreviewDeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
     {
-        return await CreateDiscDeletePlanAsync(discId, cancellationToken);
+        return await deleteService.PreviewDeleteDiscAsync(discId, cancellationToken);
     }
 
     public async Task<DeleteResultModel> DeleteTracksAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
     {
-        var plan = await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
-        var discIdsToDelete = plan.Discs
-            .Select(disc => disc.DiscId)
-            .ToArray();
-        var discIdSet = discIdsToDelete.ToHashSet();
-        var trackIdsToDelete = plan.Tracks
-            .Where(track => !discIdSet.Contains(track.DiscId))
-            .Select(track => track.TrackId)
-            .ToArray();
-
-        await discRepository.DeleteTracksAndDiscsAsync(trackIdsToDelete, discIdsToDelete, cancellationToken);
-        return new DeleteResultModel(plan.TrackCount, plan.DiscCount);
+        return await deleteService.DeleteTracksAsync(trackIds, cancellationToken);
     }
 
     public async Task<DeleteResultModel> DeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
     {
-        var plan = await CreateDiscDeletePlanAsync(discId, cancellationToken);
-
-        await discRepository.DeleteTracksAndDiscsAsync(
-            Array.Empty<int>(),
-            plan.Discs.Select(disc => disc.DiscId).ToArray(),
-            cancellationToken);
-        return new DeleteResultModel(plan.TrackCount, plan.DiscCount);
+        return await deleteService.DeleteDiscAsync(discId, cancellationToken);
     }
 
     private async Task<Domain.Entities.Disc> GetRequiredDiscAsync(
@@ -263,62 +248,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
     {
         return await discRepository.GetDiscWithTracksByIdAsync(discId, cancellationToken)
             ?? throw new InvalidOperationException("The selected disc no longer exists.");
-    }
-
-    private async Task<DeletePlanModel> CreateTrackDeletePlanAsync(
-        IReadOnlyCollection<int> trackIds,
-        CancellationToken cancellationToken)
-    {
-        var distinctTrackIds = trackIds
-            .Where(trackId => trackId > 0)
-            .Distinct()
-            .ToArray();
-
-        if (distinctTrackIds.Length == 0)
-        {
-            throw new MusicLibraryValidationException(new[] { "Select at least one track to delete." });
-        }
-
-        var discs = await discRepository.GetDiscsWithTracksAsync(null, cancellationToken);
-        var selectedTracks = FindSelectedTracks(discs, distinctTrackIds).ToArray();
-
-        if (selectedTracks.Length != distinctTrackIds.Length)
-        {
-            throw new MusicLibraryValidationException(new[] { "One or more selected tracks no longer exist." });
-        }
-
-        var selectedTrackIdSet = distinctTrackIds.ToHashSet();
-        var discsToDelete = selectedTracks
-            .Select(selection => selection.Disc)
-            .DistinctBy(disc => disc.Id)
-            .Where(disc => disc.Tracks.All(track => selectedTrackIdSet.Contains(track.Id)))
-            .Select(ToDeleteDiscModel)
-            .ToArray();
-
-        return new DeletePlanModel(
-            selectedTracks.Select(selection => ToDeleteTrackModel(selection.Disc, selection.Track)).ToArray(),
-            discsToDelete);
-    }
-
-    private async Task<DeletePlanModel> CreateDiscDeletePlanAsync(
-        int discId,
-        CancellationToken cancellationToken)
-    {
-        if (discId <= 0)
-        {
-            throw new MusicLibraryValidationException(new[] { "Select a disc to delete." });
-        }
-
-        var disc = await discRepository.GetDiscWithTracksByIdAsync(discId, cancellationToken);
-
-        if (disc is null)
-        {
-            throw new MusicLibraryValidationException(new[] { "The selected disc no longer exists." });
-        }
-
-        return new DeletePlanModel(
-            disc.Tracks.Select(track => ToDeleteTrackModel(disc, track)).ToArray(),
-            new[] { ToDeleteDiscModel(disc) });
     }
 
     private async Task EnsureDiscIndexIsUniqueAsync(
@@ -595,16 +524,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         return string.IsNullOrWhiteSpace(value)
             ? Array.Empty<string>()
             : value.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    }
-
-    private static DeleteTrackModel ToDeleteTrackModel(Disc disc, Track track)
-    {
-        return new DeleteTrackModel(track.Id, disc.Id, disc.DiscIndex, disc.Title, track.Title);
-    }
-
-    private static DeleteDiscModel ToDeleteDiscModel(Disc disc)
-    {
-        return new DeleteDiscModel(disc.Id, disc.DiscIndex, disc.Title, disc.Tracks.Count);
     }
 
     private sealed record SelectedTrack(Disc Disc, Track Track);

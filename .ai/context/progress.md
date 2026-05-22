@@ -33,7 +33,8 @@ The central result-view mechanics are in place and currently reported working:
 * Edit Selection saves selected track updates, related disc metadata changes, and optional destination-disc creation as one repository transaction.
 * The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
 * Editor delete actions are implemented for tracks and discs. Track deletes warn when the selected delete would remove the final track from a disc and therefore delete the disc too.
-* Normal new-disc saves use a SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
+* Editor delete planning/execution is isolated in `MusicLibraryDeleteService`, with `MusicLibraryEditingService` remaining the editor use-case facade.
+* Normal new-disc saves use `DiscIndexAllocator` and SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
 * WPF dispatcher render/background yielding is isolated behind `IUiRenderScheduler`; `LibraryBrowserViewModel` no longer calls `Application.Current.Dispatcher` directly.
 * Automated tests exist in `MusicLibrary.Tests` and cover business rules, projection/search, settings/navigation/columns, editor view-model behaviour, selection-edit rollback persistence, WPF UI automation, and performance smoke scenarios.
@@ -86,6 +87,8 @@ Current standards files:
 * `LibraryBrowserViewModel` responsibility pressure has been reduced. It still owns navigation state, selected view, live search debounce, `ICollectionView` grouping/sorting, selection memory, and status/error routing.
 * `LibraryRowsLoader` now owns row loading, preview/full batching, row cache, background preload, and render/background yielding through `IUiRenderScheduler`.
 * Repository-level text search has been removed. Live search semantics now remain in Application/Presentation over projected/editor-visible fields.
+* The edit-platform architecture is currently acceptable after extracting delete planning and disc-index allocation. Further editor/repository splitting should be driven by a concrete next change rather than done pre-emptively.
+* Continue watching `DiscEditorWorkspaceViewModel` size and responsibility pressure. It is still Presentation-owned orchestration, but may deserve a focused workflow/session collaborator if editor behaviour grows again.
 * Continue watching `MainWindow.xaml.cs` size. It is allowed to hold WPF mechanics, but mechanics should remain bounded and must not turn into business logic.
 * Continue watching `LibraryViewProjector` complexity. It owns view projection rules, but strategy extraction may become appropriate if unrelated rule clusters keep accumulating.
 * Keep `AGENTS.md`, `README.md`, `docs/PROJECT_GUIDE.md`, and `.ai/context/*` aligned as the documentation structure changes.
