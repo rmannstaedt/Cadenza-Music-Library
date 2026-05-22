@@ -32,6 +32,8 @@ The central result-view mechanics are in place and currently reported working:
 * Edit Selection reuses the editor surface for multi-track updates, excludes track Title and Opus, treats disc fields as editable, and can move selected tracks to an existing or newly-created disc index.
 * Edit Selection saves selected track updates, related disc metadata changes, and optional destination-disc creation as one repository transaction.
 * The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
+* Editor delete actions are implemented for tracks and discs. Track deletes warn when the selected delete would remove the final track from a disc and therefore delete the disc too.
+* Normal new-disc saves use a SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
 * WPF dispatcher render/background yielding is isolated behind `IUiRenderScheduler`; `LibraryBrowserViewModel` no longer calls `Application.Current.Dispatcher` directly.
 * Automated tests exist in `MusicLibrary.Tests` and cover business rules, projection/search, settings/navigation/columns, editor view-model behaviour, selection-edit rollback persistence, WPF UI automation, and performance smoke scenarios.

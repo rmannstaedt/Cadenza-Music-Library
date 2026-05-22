@@ -22,6 +22,19 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.CatalogState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NextDiscIndex")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CatalogState", (string)null);
+                });
+
             modelBuilder.Entity("MusicLibrary.Domain.Entities.Disc", b =>
                 {
                     b.Property<int>("Id")

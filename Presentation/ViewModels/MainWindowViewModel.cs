@@ -20,6 +20,7 @@ public sealed class MainWindowViewModel : ObservableObject
         IMusicLibraryEditingService editingService,
         IUserSettingsStore userSettingsStore,
         IEditorSelectionChangePrompt? editorSelectionChangePrompt = null,
+        IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         IUiRenderScheduler? uiRenderScheduler = null,
         LibraryRowsLoader? rowsLoader = null)
     {
@@ -41,7 +42,8 @@ public sealed class MainWindowViewModel : ObservableObject
             CanRunCommand,
             Browser.ReloadRowsAsync,
             Browser.ReloadRowsAndSelectAsync,
-            SetStatusMessage);
+            SetStatusMessage,
+            deleteConfirmationPrompt);
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);

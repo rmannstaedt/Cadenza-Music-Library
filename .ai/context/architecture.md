@@ -136,6 +136,9 @@ Important identity rules:
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
+* Normal application-created `DiscIndex` values come from an Infrastructure-owned persisted high-water mark in `CatalogState`.
+* Normal deletes do not reduce or reuse the next `DiscIndex`.
+* Full CSV replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1`.
 
 Important display/state rules:
 

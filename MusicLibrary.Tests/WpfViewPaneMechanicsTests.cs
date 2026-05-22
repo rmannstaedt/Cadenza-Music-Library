@@ -155,6 +155,19 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Editor_defines_keyboard_shortcuts_for_toolbar_actions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var keyBindings = document
+            .Descendants(PresentationNamespace + "KeyBinding")
+            .ToArray();
+
+        KeyBindingCommand(keyBindings, "N", "Control").Should().Contain("NewMusicCommand");
+        KeyBindingCommand(keyBindings, "D", "Control").Should().Contain("NewDiscCommand");
+        KeyBindingCommand(keyBindings, "E", "Control").Should().Contain("EditDiscCommand");
+    }
+
+    [Fact]
     public void Editor_places_label_sound_quality_and_filed_under_in_that_visual_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -168,6 +181,17 @@ public sealed class WpfViewPaneMechanicsTests
             .ToArray();
 
         rightSideFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
+    }
+
+    [Fact]
+    public void Main_window_opens_editor_as_independent_window()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)");
+        source.Should().NotContain("Owner = this");
+        source.Should().Contain("CenterEditorWindowOverMainWindow");
+        source.Should().Contain("editorWindow.Activate();");
     }
 
     private static XElement LoadLibraryRowsGrid()
@@ -194,6 +218,18 @@ public sealed class WpfViewPaneMechanicsTests
     {
         return element.Attributes()
             .Single(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Value;
+    }
+
+    private static string KeyBindingCommand(
+        IEnumerable<XElement> keyBindings,
+        string key,
+        string modifiers)
+    {
+        return keyBindings
+            .Single(element => element.Attribute("Key")?.Value == key
+                && element.Attribute("Modifiers")?.Value == modifiers)
+            .Attribute("Command")!
             .Value;
     }
 

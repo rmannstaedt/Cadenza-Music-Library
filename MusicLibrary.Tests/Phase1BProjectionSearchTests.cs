@@ -648,6 +648,14 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(1);
         }
 
+        public Task DeleteTracksAndDiscsAsync(
+            IReadOnlyCollection<int> trackIds,
+            IReadOnlyCollection<int> discIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(disc);
@@ -894,6 +902,34 @@ public sealed class Phase1BProjectionSearchTests
                 edit.TrackIds.Count,
                 firstTrackId == 0 ? null : Disc.Id,
                 firstTrackId == 0 ? null : firstTrackId));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeleteResultModel> DeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
+        }
+
+        public Task<DeleteResultModel> DeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
         }
     }
 

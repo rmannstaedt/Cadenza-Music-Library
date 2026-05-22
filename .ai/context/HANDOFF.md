@@ -72,6 +72,8 @@ Current important implementation state:
 * Edit Selection supports multi-track updates through the editor surface. It exposes the normal editor fields except track Title and Opus, assumes disc editing is enabled, and supports moving selected tracks by disc index. If the target disc index exists, tracks move to that disc; otherwise a new disc is created from the source disc template when all selected tracks come from one source disc.
 * Edit Selection persists selected track updates, related disc metadata updates, and optional destination-disc creation as one repository batch transaction. `DiscRepositoryTransactionTests` verifies rollback of a created destination disc when a later track update fails.
 * The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
+* Editor delete actions exist for tracks and discs. Deleting selected tracks that would leave a disc empty must explicitly warn that the disc will also be deleted.
+* Normal new-disc saves allocate `DiscIndex` from SQL-persisted `CatalogState.NextDiscIndex`; normal deletes do not reuse deleted disc numbers. Full CSV replacement import resets this value to `MAX(imported DiscIndex) + 1`.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
 

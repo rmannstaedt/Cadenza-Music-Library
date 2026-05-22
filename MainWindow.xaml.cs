@@ -21,6 +21,7 @@ namespace MusicLibrary
         private const double NestedGroupedHeaderReserve = 38;
         private DispatcherOperation? pendingLibraryRowsGridViewportReset;
         private EditorWindow? editorWindow;
+        private LibraryViewRow? pendingEditorCloseSelectionRestore;
         private string categoryJumpText = string.Empty;
         private bool closeConfirmed;
 
@@ -67,7 +68,7 @@ namespace MusicLibrary
                 {
                     viewModel.Editor.CloseEditor();
                     closeConfirmed = true;
-                    Close();
+                    _ = Dispatcher.InvokeAsync(Close, DispatcherPriority.Background);
                 }
 
                 return;
@@ -89,6 +90,11 @@ namespace MusicLibrary
             if (e.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen))
             {
                 UpdateEditorWindowState();
+
+                if (!viewModel.Editor.IsEditorOpen)
+                {
+                    RestoreLibraryRowsGridSelectionAfterEditorCloses();
+                }
             }
         }
 
@@ -114,13 +120,11 @@ namespace MusicLibrary
                 return;
             }
 
-            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)
-            {
-                Owner = this
-            };
+            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync);
             RestoreEditorWindowBounds(editorWindow);
             editorWindow.Closed += OnEditorWindowClosed;
             editorWindow.Show();
+            editorWindow.Activate();
         }
 
         private void CloseEditorWindowFromViewModel()
@@ -162,7 +166,7 @@ namespace MusicLibrary
 
             if (bounds is null)
             {
-                window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                CenterEditorWindowOverMainWindow(window);
                 return;
             }
 
@@ -176,6 +180,30 @@ namespace MusicLibrary
             {
                 window.WindowState = WindowState.Maximized;
             }
+        }
+
+        private void CenterEditorWindowOverMainWindow(EditorWindow window)
+        {
+            var ownerWidth = ActualWidth > 0 ? ActualWidth : Width;
+            var ownerHeight = ActualHeight > 0 ? ActualHeight : Height;
+            var windowWidth = window.Width > 0 ? window.Width : WindowBoundsPlacement.EditorMinimumWidth;
+            var windowHeight = window.Height > 0 ? window.Height : WindowBoundsPlacement.EditorMinimumHeight;
+            var virtualScreen = GetVirtualScreen();
+
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = ClampToRange(
+                Left + ((ownerWidth - windowWidth) / 2),
+                virtualScreen.Left,
+                virtualScreen.Right - windowWidth);
+            window.Top = ClampToRange(
+                Top + ((ownerHeight - windowHeight) / 2),
+                virtualScreen.Top,
+                virtualScreen.Bottom - windowHeight);
+        }
+
+        private static double ClampToRange(double value, double min, double max)
+        {
+            return max < min ? min : Math.Clamp(value, min, max);
         }
 
         private void SaveEditorWindowBounds(EditorWindow window)
@@ -202,9 +230,13 @@ namespace MusicLibrary
 
         private void OnBrowserSelectedRowRestored(object? sender, LibraryViewRow row)
         {
-            Dispatcher.InvokeAsync(
-                () => PositionLibraryRowsGridForCategoryJump(row),
-                DispatcherPriority.Loaded);
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                pendingEditorCloseSelectionRestore = row;
+                return;
+            }
+
+            RestoreLibraryRowsGridSelection(row, focusGrid: false);
         }
 
         private void RestoreWindowBounds()
@@ -773,6 +805,43 @@ namespace MusicLibrary
         {
             Dispatcher.InvokeAsync(
                 () => PositionLibraryRowsGridForCategoryJump(row),
+                DispatcherPriority.Loaded);
+        }
+
+        private void RestoreLibraryRowsGridSelectionAfterEditorCloses()
+        {
+            var row = pendingEditorCloseSelectionRestore ?? viewModel.Browser.SelectedRow;
+            pendingEditorCloseSelectionRestore = null;
+
+            if (row is null)
+            {
+                return;
+            }
+
+            viewModel.SelectRows(new[] { row });
+            RestoreLibraryRowsGridSelection(row, focusGrid: true);
+        }
+
+        private void RestoreLibraryRowsGridSelection(LibraryViewRow row, bool focusGrid)
+        {
+            Dispatcher.InvokeAsync(
+                () =>
+                {
+                    PositionLibraryRowsGridForCategoryJump(row);
+                    Dispatcher.InvokeAsync(
+                        () =>
+                        {
+                            LibraryRowsGrid.SelectedItems.Clear();
+                            LibraryRowsGrid.SelectedItem = row;
+                            LibraryRowsGrid.SelectedItems.Add(row);
+
+                            if (focusGrid)
+                            {
+                                LibraryRowsGrid.Focus();
+                            }
+                        },
+                        DispatcherPriority.ContextIdle);
+                },
                 DispatcherPriority.Loaded);
         }
 

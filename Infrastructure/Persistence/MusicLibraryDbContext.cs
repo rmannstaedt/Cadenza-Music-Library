@@ -17,6 +17,8 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<Track> Tracks => Set<Track>();
 
+    public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.UseCollation(CaseInsensitiveCollation);
@@ -83,6 +85,12 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.Property(track => track.NotesMarkdown)
             .UseCollation(CaseInsensitiveCollation)
             .IsRequired();
+
+        var catalogStateBuilder = modelBuilder.Entity<CatalogState>();
+        catalogStateBuilder.ToTable("CatalogState");
+        catalogStateBuilder.HasKey(catalogState => catalogState.Id);
+        catalogStateBuilder.Property(catalogState => catalogState.Id).ValueGeneratedNever();
+        catalogStateBuilder.Property(catalogState => catalogState.NextDiscIndex).IsRequired();
 
         base.OnModelCreating(modelBuilder);
     }

@@ -43,6 +43,18 @@
         </Style>
     </Window.Resources>
 
+    <Window.InputBindings>
+        <KeyBinding Key="N"
+                    Modifiers="Control"
+                    Command="{Binding NewMusicCommand}" />
+        <KeyBinding Key="D"
+                    Modifiers="Control"
+                    Command="{Binding NewDiscCommand}" />
+        <KeyBinding Key="E"
+                    Modifiers="Control"
+                    Command="{Binding EditDiscCommand}" />
+    </Window.InputBindings>
+
     <DockPanel>
         <DockPanel DockPanel.Dock="Top"
                    Background="Black"
@@ -65,6 +77,16 @@
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
                         Content="Edit disc" />
+                <Button AutomationProperties.AutomationId="EditorDeleteTrackButton"
+                        Style="{StaticResource ToolbarButton}"
+                        IsTabStop="False"
+                        Command="{Binding DeleteTrackCommand}"
+                        Content="Delete track..." />
+                <Button AutomationProperties.AutomationId="EditorDeleteDiscButton"
+                        Style="{StaticResource ToolbarButton}"
+                        IsTabStop="False"
+                        Command="{Binding DeleteDiscCommand}"
+                        Content="Delete disc..." />
             </StackPanel>
             <StackPanel DockPanel.Dock="Right"
                         Orientation="Horizontal">
@@ -181,6 +203,7 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnComposerLookupTextChanged"
                                   TabIndex="30"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"
@@ -260,6 +283,7 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnComposerLookupTextChanged"
                                   TabIndex="130"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"

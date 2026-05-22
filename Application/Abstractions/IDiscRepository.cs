@@ -31,6 +31,11 @@ public interface IDiscRepository
 
     Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default);
 
+    Task DeleteTracksAndDiscsAsync(
+        IReadOnlyCollection<int> trackIds,
+        IReadOnlyCollection<int> discIds,
+        CancellationToken cancellationToken = default);
+
     Task<Disc> AddDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default);

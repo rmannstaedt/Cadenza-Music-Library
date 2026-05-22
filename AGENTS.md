@@ -2,7 +2,8 @@
 
 Read this file before making changes.
 
-This repository uses AI-support files under `.ai/` to preserve architecture, standards, workflow skills, and current project context.
+This repository uses documentation under `docs/` as the baseline source of truth. The `.ai/` directory, when present,
+provides additional context, standards, skills, and handoff material for AI-assisted work.
 
 Do not edit files before reading the relevant context.
 
@@ -71,18 +72,21 @@ Use the skill files in `.ai/skills/` when the task matches:
 * Inspect current files before editing.
 * Keep changes scoped.
 * Prefer existing patterns over new abstractions.
+* If application development work is blocked or constrained by sandboxing, NuGet/network access, file permissions, process access, or similar restrictions, ask for the needed access when there is a valid project reason rather than silently skipping, weakening, or working around the task. The project owner will usually grant reasonable access requests.
 * Before adding or moving code, identify which layer owns the responsibility.
 * After changing code, check for design drift: dependency direction, class responsibility, MVVM boundaries, and business logic in WPF mechanics.
 * Use `rg` for searching.
 * Do not modify generated build output.
 * Do not change C# source code during documentation-only tasks unless explicitly asked.
-* Run `dotnet build MusicLibrary.slnx` after meaningful code changes.
+* Run `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` after meaningful code changes.
+* When running tests, prefer `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false` to avoid lingering MSBuild/Roslyn processes.
+* After full or UI test runs, check for leftover `dotnet`, `MusicLibrary`, and `VBCSCompiler` processes; stop only processes clearly created by the build/test run.
 * Documentation-only changes do not require a build unless source files or project files were changed.
 
 If the app is running and locks output DLLs, use:
 
 ```powershell
-dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
+dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\ /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ## Output Expectations

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
@@ -85,6 +86,27 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForGridText(window, "Symphony No. 5");
         titleBox.Text.Should().Be("Bela Bartok");
+    }
+
+    [Fact]
+    public void Minimizing_main_window_keeps_detached_editor_available()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "StartNewDiscButton").AsButton().Invoke();
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "New CD");
+
+        window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Minimized);
+
+        WaitForAutomationId(desktop, "DiscTitleBox");
+        FindByAutomationId(desktop, "EditorCancelButton").AsButton().Invoke();
+        WaitUntil(() => !AutomationIdExists(desktop, "DiscTitleBox"));
+
+        window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Normal);
+        WaitUntil(() => FindByAutomationId(window, "StartNewDiscButton").AsButton().IsEnabled);
     }
 
     [Fact]
@@ -195,6 +217,35 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForWindowTitle(desktop, "Edit Selection");
         FindByAutomationId(desktop, "DiscIndexBox").Should().NotBeNull();
         desktop.FindFirstDescendant(condition => condition.ByAutomationId("TrackTitleBox")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Cancel_after_new_track_keeps_origin_row_selected_for_selection_editing()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Press(VirtualKeyShort.RETURN);
+
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "Edit Music");
+        Keyboard.Pressing(VirtualKeyShort.CONTROL);
+        Keyboard.Press(VirtualKeyShort.KEY_N);
+        Keyboard.Release(VirtualKeyShort.CONTROL);
+        WaitForWindowTitle(desktop, "New Music");
+        GridTextIsSelected(window, "Symphony No. 5").Should().BeFalse();
+        FindByAutomationId(desktop, "EditorCancelButton").AsButton().Invoke();
+        WaitUntil(() => !AutomationIdExists(desktop, "DiscTitleBox"));
+
+        WaitUntil(() => GridTextIsSelected(window, "Symphony No. 5"));
+        WaitUntil(() => FindByAutomationId(window, "EditSelectionMenu").AsButton().IsEnabled);
+        FindByAutomationId(window, "EditSelectionMenu").AsButton().Invoke();
+
+        WaitForWindowTitle(desktop, "Edit Selection");
+        FindByAutomationId(desktop, "DiscIndexBox").Should().NotBeNull();
     }
 
     [Fact]
@@ -484,6 +535,24 @@ public sealed class Phase2WpfUiAutomationTests
     {
         var grid = FindByAutomationId(window, "LibraryRowsGrid");
         return grid.FindAllDescendants(condition => condition.ByText(text)).Length > 0;
+    }
+
+    private static bool GridTextIsSelected(AutomationElement window, string text)
+    {
+        var grid = FindByAutomationId(window, "LibraryRowsGrid");
+        var element = grid.FindFirstDescendant(condition => condition.ByText(text));
+
+        while (element is not null)
+        {
+            if (element.Patterns.SelectionItem.IsSupported)
+            {
+                return element.Patterns.SelectionItem.Pattern.IsSelected.Value;
+            }
+
+            element = element.Parent;
+        }
+
+        return false;
     }
 
     private static bool AutomationIdExists(AutomationElement root, string automationId)

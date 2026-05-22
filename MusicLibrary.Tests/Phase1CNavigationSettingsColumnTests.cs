@@ -254,6 +254,27 @@ public sealed class Phase1CNavigationSettingsColumnTests
         restoredRows.Should().Contain(row => row.DiscId == musicRow.DiscId);
     }
 
+    [Fact]
+    public async Task Browser_raises_restored_row_event_when_reload_selects_saved_row()
+    {
+        var selectedRow = Row(2, 102, "Saved Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { Row(1, 101, "First Row"), selectedRow });
+        var browser = CreateBrowser(queryService);
+        var restoredRows = new List<LibraryViewRow>();
+        browser.SelectedRowRestored += (_, row) => restoredRows.Add(row);
+
+        await browser.LoadRowsAsync();
+        await browser.ReloadRowsAndSelectAsync(selectedRow.DiscId, selectedRow.TrackId!.Value);
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(selectedRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(selectedRow.TrackId);
+        restoredRows.Should().Contain(row =>
+            row.DiscId == selectedRow.DiscId
+            && row.TrackId == selectedRow.TrackId);
+    }
+
     private static LibraryBrowserViewModel CreateBrowser(
         IMusicLibraryQueryService queryService,
         FakeUserSettingsStore? settingsStore = null,

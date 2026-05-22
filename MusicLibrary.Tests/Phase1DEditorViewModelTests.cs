@@ -3,6 +3,7 @@ using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
+using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary.Tests;
@@ -92,6 +93,24 @@ public sealed class Phase1DEditorViewModelTests
         workspace.OrchestraLookupValues.Should().Contain("Danish Chamber Orchestra");
         workspace.PerformerLookupValues.Should().Contain("Geoffrey Parsons, piano");
         workspace.LabelLookupValues.Should().Contain("Archiv");
+    }
+
+    [Fact]
+    public void Composer_lookup_type_ahead_matches_unique_surname_or_forename_prefix()
+    {
+        var lookupValues = new[]
+        {
+            new EditorLookupValue("Franz Schubert", "Schubert, Franz"),
+            new EditorLookupValue("Robert Schumann", "Schumann, Robert"),
+            new EditorLookupValue("Ludwig van Beethoven", "Beethoven, Ludwig van")
+        };
+
+        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schub")!
+            .DisplayValue.Should().Be("Franz Schubert");
+        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Lud")!
+            .DisplayValue.Should().Be("Ludwig van Beethoven");
+        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schu")
+            .Should().BeNull();
     }
 
     [Fact]
@@ -267,6 +286,56 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Delete_track_requires_confirmation_and_closes_editor_after_delete()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000, title: "Original Title");
+        var prompt = new RecordingDeleteConfirmationPrompt { Result = true };
+        var reloadCount = 0;
+        var workspace = CreateWorkspace(
+            editingService,
+            reloadRowsAsync: () =>
+            {
+                reloadCount++;
+                return Task.CompletedTask;
+            },
+            deleteConfirmationPrompt: prompt);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.DeleteTrackCommand.CanExecute(null).Should().BeTrue();
+        workspace.DeleteDiscCommand.CanExecute(null).Should().BeTrue();
+        workspace.DeleteTrackCommand.Execute(null);
+        await WaitUntilAsync(() => editingService.DeletedTrackIds.Count == 1);
+
+        prompt.Plans.Should().ContainSingle()
+            .Which.Tracks.Should().ContainSingle()
+            .Which.TrackId.Should().Be(1000);
+        editingService.DeletedTrackIds.Should().Equal(1000);
+        workspace.IsEditorOpen.Should().BeFalse();
+        reloadCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Delete_track_cancel_keeps_editor_open_and_does_not_delete()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000, title: "Original Title");
+        var prompt = new RecordingDeleteConfirmationPrompt { Result = false };
+        var workspace = CreateWorkspace(editingService, deleteConfirmationPrompt: prompt);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.DeleteTrackCommand.Execute(null);
+        await WaitUntilAsync(() => prompt.Plans.Count == 1);
+
+        editingService.DeletedTrackIds.Should().BeEmpty();
+        workspace.IsEditorOpen.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Selection_editor_uses_editor_fields_except_track_title_and_opus_and_saves_changed_fields()
     {
         var editingService = new FakeEditingService();
@@ -406,7 +475,8 @@ public sealed class Phase1DEditorViewModelTests
         IMusicLibraryEditingService editingService,
         Func<Task>? reloadRowsAsync = null,
         Action<string>? handleError = null,
-        Action<string>? setStatusMessage = null)
+        Action<string>? setStatusMessage = null,
+        IDeleteConfirmationPrompt? deleteConfirmationPrompt = null)
     {
         return new DiscEditorWorkspaceViewModel(
             editingService,
@@ -428,7 +498,8 @@ public sealed class Phase1DEditorViewModelTests
             () => true,
             reloadRowsAsync ?? (() => Task.CompletedTask),
             (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
-            setStatusMessage ?? (_ => { }));
+            setStatusMessage ?? (_ => { }),
+            deleteConfirmationPrompt);
     }
 
     private static LibraryViewRow Row(int discId, int discIndex, string discTitle)
@@ -497,6 +568,10 @@ public sealed class Phase1DEditorViewModelTests
         public List<TrackEditorModel> AddedTracks { get; } = new();
 
         public List<TrackSelectionEditModel> SelectionEdits { get; } = new();
+
+        public List<int> DeletedTrackIds { get; } = new();
+
+        public List<int> DeletedDiscIds { get; } = new();
 
         public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
 
@@ -635,6 +710,52 @@ public sealed class Phase1DEditorViewModelTests
                 firstTrackId == 0 ? null : firstTrackId));
         }
 
+        public Task<DeletePlanModel> PreviewDeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            var tracks = trackIds
+                .SelectMany(trackId => Discs.Values
+                    .SelectMany(disc => disc.Tracks
+                        .Where(track => track.Id == trackId)
+                        .Select(track => new DeleteTrackModel(
+                            track.Id,
+                            disc.Id,
+                            disc.DiscIndex,
+                            disc.Title,
+                            track.Title))))
+                .ToArray();
+            return Task.FromResult(new DeletePlanModel(tracks, Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            var disc = Discs[discId];
+            return Task.FromResult(new DeletePlanModel(
+                disc.Tracks
+                    .Select(track => new DeleteTrackModel(track.Id, disc.Id, disc.DiscIndex, disc.Title, track.Title))
+                    .ToArray(),
+                new[] { new DeleteDiscModel(disc.Id, disc.DiscIndex, disc.Title, disc.Tracks.Count) }));
+        }
+
+        public Task<DeleteResultModel> DeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            DeletedTrackIds.AddRange(trackIds);
+            return Task.FromResult(new DeleteResultModel(trackIds.Count, 0));
+        }
+
+        public Task<DeleteResultModel> DeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            DeletedDiscIds.Add(discId);
+            return Task.FromResult(new DeleteResultModel(Discs[discId].Tracks.Count, 1));
+        }
+
         private static DiscEditorModel Clone(DiscEditorModel source)
         {
             var result = new DiscEditorModel
@@ -666,6 +787,19 @@ public sealed class Phase1DEditorViewModelTests
             }
 
             return result;
+        }
+    }
+
+    private sealed class RecordingDeleteConfirmationPrompt : IDeleteConfirmationPrompt
+    {
+        public bool Result { get; init; }
+
+        public List<DeletePlanModel> Plans { get; } = new();
+
+        public Task<bool> ConfirmDeleteAsync(DeletePlanModel plan)
+        {
+            Plans.Add(plan);
+            return Task.FromResult(Result);
         }
     }
 
@@ -721,6 +855,14 @@ public sealed class Phase1DEditorViewModelTests
         public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult(1);
+        }
+
+        public Task DeleteTracksAndDiscsAsync(
+            IReadOnlyCollection<int> trackIds,
+            IReadOnlyCollection<int> discIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
         }
 
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)

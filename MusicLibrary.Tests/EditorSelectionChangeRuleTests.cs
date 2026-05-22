@@ -501,6 +501,34 @@ public sealed class EditorSelectionChangeRuleTests
                 firstTrackId == 0 ? null : firstTrackId));
         }
 
+        public Task<DeletePlanModel> PreviewDeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeleteResultModel> DeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
+        }
+
+        public Task<DeleteResultModel> DeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
+        }
+
         private static DiscEditorModel Clone(DiscEditorModel source)
         {
             var result = new DiscEditorModel

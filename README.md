@@ -53,14 +53,32 @@ dotnet run --project MusicLibrary.csproj
 
 ## Import
 
-Run CSV replacement import:
+MusicLibrary normally uses SQL Server as the live store. CSV is seed/recovery input only.
+
+The CSV path is configured in `appsettings.json` under `MusicLibraryImport:SourceCsvPath`.
+Relative paths are resolved from the application base directory; the default is:
+
+```json
+"SourceCsvPath": "datasources\\music-export.csv"
+```
+
+Run a complete replacement import from the configured CSV:
 
 ```powershell
 dotnet run --project MusicLibrary.csproj -- --replace-from-csv
 ```
+
+This migrates the database, clears the current SQL catalog, imports the CSV, resets the next `DiscIndex`
+to `MAX(imported DiscIndex) + 1`, and exits.
 
 Verify CSV import encoding:
 
 ```powershell
 dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 ```
+
+Startup import settings:
+
+* `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup seeds SQL from CSV only if the database has no discs.
+* `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time the app starts. Use with care.
+* `MusicLibraryImport:SourceCsvPath`: CSV file path used by startup import and the import command-line switches.

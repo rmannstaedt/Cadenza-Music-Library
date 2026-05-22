@@ -268,6 +268,29 @@ Related:
 * `DiscRepositoryTransactionTests`
 * `docs/business-rules.md`
 
+## DiscIndex Allocation Uses A Persisted High-Water Mark
+
+Decision:
+
+Normal application-created discs allocate `Disc.DiscIndex` from an Infrastructure-owned `CatalogState.NextDiscIndex` value stored in SQL Server. Deletes do not decrement or recompute it. Complete CSV replacement import resets it to `MAX(imported DiscIndex) + 1`.
+
+Rationale:
+
+`DiscIndex` is a user-visible catalog number, and normal deletes should not make old catalog numbers silently reusable. CSV replacement import is a deliberate clean recreate of the catalog, so it should make the imported CSV numbering authoritative.
+
+Tradeoffs:
+
+* Infrastructure stores a small piece of persistence bookkeeping that is not a Domain entity.
+* Creating a disc allocates the next number in a transaction before saving the disc.
+* Failed validation should happen before allocation so invalid new-disc saves do not consume a catalog number.
+
+Related:
+
+* `DiscRepository.GetNextDiscIndexAsync`
+* `CatalogState`
+* `MusicLibraryEditingService.CreateDiscWithTrackAsync`
+* `docs/business-rules.md`
+
 ## Progressive Row Loading Keeps Preview Rows Visible
 
 Decision:

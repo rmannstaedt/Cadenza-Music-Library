@@ -427,6 +427,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
             if (TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true))
             {
+                SelectedRowRestored?.Invoke(this, SelectedRow!);
                 return;
             }
         }
