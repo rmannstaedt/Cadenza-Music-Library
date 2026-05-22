@@ -325,8 +325,7 @@ internal static class LibraryViewProjector
 
     private static string FormatGenre(TrackGenre genre)
     {
-        var display = EnumDisplay.FromTrackGenre(genre);
-        return string.IsNullOrWhiteSpace(display) ? string.Empty : display.ToLowerInvariant();
+        return EnumDisplay.FromTrackGenre(genre);
     }
 
     private static IOrderedEnumerable<Disc> ApplyViewOrdering(IEnumerable<Disc> discs, LibraryViewMode viewMode)

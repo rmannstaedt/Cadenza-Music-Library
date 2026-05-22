@@ -26,9 +26,17 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="FieldBox" TargetType="TextBox">
+            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="5,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="BorderBrush" Value="#DC2626" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <ControlTemplate x:Key="ComboBoxTextBoxTemplate" TargetType="TextBox">
             <Border Background="{TemplateBinding Background}">
@@ -133,6 +141,12 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="BorderBrush" Value="#DC2626" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="SectionBorder" TargetType="Border">
             <Setter Property="BorderBrush" Value="Black" />
@@ -262,6 +276,7 @@
                                  AutomationProperties.AutomationId="DiscTitleBox"
                                  Style="{StaticResource FieldBox}"
                                  IsEnabled="{Binding IsDiscEditable}"
+                                 Tag="{Binding HasDiscTitleValidationError}"
                                  TabIndex="10"
                                  MaxLength="256"
                                  Text="{Binding SelectedDisc.Title, UpdateSourceTrigger=PropertyChanged}" />
@@ -279,6 +294,7 @@
                                  Grid.Column="1"
                                  AutomationProperties.AutomationId="DiscIndexBox"
                                  Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasDiscIndexValidationError}"
                                  TabIndex="15"
                                  Text="{Binding SelectedDisc.DiscIndexText, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsDiscIndexEditable, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -296,6 +312,7 @@
                         <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Genre" />
                         <ComboBox Grid.Column="1"
                                   AutomationProperties.AutomationId="TrackGenreBox"
+                                  Tag="{Binding HasTrackGenreValidationError}"
                                   TabIndex="20"
                                   ItemsSource="{Binding TrackGenres}"
                                   SelectedItem="{Binding SelectedTrack.Genre, UpdateSourceTrigger=PropertyChanged}" />
@@ -323,6 +340,7 @@
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
                                   TextBoxBase.TextChanged="OnComposerLookupTextChanged"
+                                  Tag="{Binding HasTrackComposerValidationError}"
                                   TabIndex="30"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"
@@ -339,6 +357,7 @@
                                  x:Name="TrackTitleBox"
                                  AutomationProperties.AutomationId="TrackTitleBox"
                                  Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackTitleValidationError}"
                                  TabIndex="40"
                                  MaxLength="256"
                                  GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
@@ -353,6 +372,7 @@
                                  Grid.Column="1"
                                  AutomationProperties.AutomationId="OpusBox"
                                  Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackOpusValidationError}"
                                  TabIndex="50"
                                  MaxLength="128"
                                  Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
@@ -381,6 +401,7 @@
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
                                   IsEnabled="{Binding IsDiscEditable}"
+                                  Tag="{Binding HasDiscLabelValidationError}"
                                   TabIndex="110"
                                   ItemsSource="{Binding LabelLookupValues}"
                                   MaxDropDownHeight="320"
@@ -393,6 +414,7 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  Tag="{Binding HasDiscQualityValidationError}"
                                   TabIndex="120"
                                   ItemsSource="{Binding DiscQualities}"
                                   Text="{Binding SelectedDisc.Quality, UpdateSourceTrigger=PropertyChanged}" />
@@ -404,6 +426,7 @@
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
                                   TextBoxBase.TextChanged="OnComposerLookupTextChanged"
+                                  Tag="{Binding HasTrackFiledUnderValidationError}"
                                   TabIndex="130"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"
@@ -432,6 +455,7 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  Tag="{Binding HasTrackConductorValidationError}"
                                   TabIndex="60"
                                   ItemsSource="{Binding ConductorLookupValues}"
                                   MaxDropDownHeight="320"
@@ -443,6 +467,7 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  Tag="{Binding HasTrackOrchestraValidationError}"
                                   TabIndex="70"
                                   ItemsSource="{Binding OrchestraLookupValues}"
                                   MaxDropDownHeight="320"
@@ -468,6 +493,7 @@
                                  x:Name="PerformedByBox"
                                  AutomationProperties.AutomationId="PerformedByBox"
                                  Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackPerformedByValidationError}"
                                  MaxLength="1024"
                                  AcceptsReturn="True"
                                  TabIndex="80"

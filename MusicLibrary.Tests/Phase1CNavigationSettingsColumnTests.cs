@@ -321,13 +321,13 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
-    public async Task Browser_reload_after_delete_selects_nearest_surviving_row()
+    public async Task Browser_reload_after_delete_selects_next_row_in_index_view_order()
     {
         var beforeRow = Row(1, 101, "Before Row");
         var deletedRow = Row(2, 102, "Deleted Row");
         var afterRow = Row(3, 103, "After Row");
         var queryService = new FakeQueryService()
-            .WithRows("index", null, new[] { beforeRow, deletedRow, afterRow });
+            .WithRows("index", null, new[] { deletedRow, beforeRow, afterRow });
         var browser = CreateBrowser(queryService);
 
         await browser.LoadRowsAsync();
@@ -344,17 +344,104 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
-    public async Task Browser_reload_after_delete_selects_previous_row_when_deleted_row_was_last()
+    public async Task Browser_reload_after_delete_selects_next_row_in_grouped_view_order()
     {
-        var beforeRow = Row(1, 101, "Before Row");
-        var deletedRow = Row(2, 102, "Deleted Row");
+        var beforeRow = Row(1, 101, "A Before", category: "A");
+        var deletedRow = Row(2, 102, "B Deleted", category: "B");
+        var afterRow = Row(3, 103, "C After", category: "C");
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - track title", "Baroque")
+            }
+        };
         var queryService = new FakeQueryService()
-            .WithRows("index", null, new[] { beforeRow, deletedRow });
-        var browser = CreateBrowser(queryService);
+            .WithRows("composer - track title", "Baroque", new[] { deletedRow, beforeRow, afterRow });
+        var browser = CreateBrowser(queryService, settings);
 
         await browser.LoadRowsAsync();
         browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == deletedRow.DiscId);
-        queryService.WithRows("index", null, new[] { beforeRow });
+        queryService.WithRows("composer - track title", "Baroque", new[] { beforeRow, afterRow });
+
+        await browser.ReloadRowsAfterDeleteAsync(new DeletePlanModel(
+            new[] { new DeleteTrackModel(deletedRow.TrackId!.Value, deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, deletedRow.Title) },
+            new[] { new DeleteDiscModel(deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, 1) }));
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(afterRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(afterRow.TrackId);
+    }
+
+    [Fact]
+    public async Task Browser_reload_after_delete_anchors_after_last_deleted_row_in_view_order()
+    {
+        var firstDeletedRow = Row(1, 101, "A Deleted", category: "A");
+        var betweenRow = Row(2, 102, "B Between", category: "B");
+        var lastDeletedRow = Row(3, 103, "C Deleted", category: "C");
+        var afterRow = Row(4, 104, "D After", category: "D");
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - track title", "Baroque")
+            }
+        };
+        var queryService = new FakeQueryService()
+            .WithRows("composer - track title", "Baroque", new[] { firstDeletedRow, betweenRow, lastDeletedRow, afterRow });
+        var browser = CreateBrowser(queryService, settings);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == firstDeletedRow.DiscId);
+        queryService.WithRows("composer - track title", "Baroque", new[] { betweenRow, afterRow });
+
+        await browser.ReloadRowsAfterDeleteAsync(new DeletePlanModel(
+            new[]
+            {
+                new DeleteTrackModel(
+                    firstDeletedRow.TrackId!.Value,
+                    firstDeletedRow.DiscId,
+                    firstDeletedRow.DiscIndex,
+                    firstDeletedRow.DiscTitle,
+                    firstDeletedRow.Title),
+                new DeleteTrackModel(
+                    lastDeletedRow.TrackId!.Value,
+                    lastDeletedRow.DiscId,
+                    lastDeletedRow.DiscIndex,
+                    lastDeletedRow.DiscTitle,
+                    lastDeletedRow.Title)
+            },
+            new[]
+            {
+                new DeleteDiscModel(firstDeletedRow.DiscId, firstDeletedRow.DiscIndex, firstDeletedRow.DiscTitle, 1),
+                new DeleteDiscModel(lastDeletedRow.DiscId, lastDeletedRow.DiscIndex, lastDeletedRow.DiscTitle, 1)
+            }));
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(afterRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(afterRow.TrackId);
+    }
+
+    [Fact]
+    public async Task Browser_reload_after_delete_selects_previous_row_when_deleted_row_was_last_in_view_order()
+    {
+        var firstRow = Row(1, 101, "A First", category: "A");
+        var beforeRow = Row(3, 103, "B Before", category: "B");
+        var deletedRow = Row(2, 102, "C Deleted", category: "C");
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - track title", "Baroque")
+            }
+        };
+        var queryService = new FakeQueryService()
+            .WithRows("composer - track title", "Baroque", new[] { deletedRow, firstRow, beforeRow });
+        var browser = CreateBrowser(queryService, settings);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == deletedRow.DiscId);
+        queryService.WithRows("composer - track title", "Baroque", new[] { firstRow, beforeRow });
 
         await browser.ReloadRowsAfterDeleteAsync(new DeletePlanModel(
             new[] { new DeleteTrackModel(deletedRow.TrackId!.Value, deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, deletedRow.Title) },
@@ -389,15 +476,20 @@ public sealed class Phase1CNavigationSettingsColumnTests
             && view.GenreFilter == genreFilter);
     }
 
-    private static LibraryViewRow Row(int discId, int discIndex, string title)
+    private static LibraryViewRow Row(
+        int discId,
+        int discIndex,
+        string title,
+        string category = "Category",
+        string? subcategory = null)
     {
         return new LibraryViewRow(
             discId,
             discId * 10,
             discIndex,
             title,
-            "Category",
-            null,
+            category,
+            subcategory,
             title,
             null,
             null,

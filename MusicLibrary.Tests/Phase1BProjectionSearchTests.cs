@@ -38,13 +38,13 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 100
                 && row.Title == "Brandenburg Concerto"
-                && row.Genre == "baroque");
+                && row.Genre == "Baroque");
         modernRows.Should().ContainSingle()
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 200
                 && row.Title == "Blue Album"
                 && row.PerformedBy == "The Example Band"
-                && row.Genre == "modern");
+                && row.Genre == "Modern");
     }
 
     [Fact]

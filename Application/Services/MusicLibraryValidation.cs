@@ -47,7 +47,7 @@ internal static class MusicLibraryValidation
                 errors.Add($"{trackName} composer or performed by is required.");
             }
 
-            if (!TryParseDefined(track.Genre, out TrackGenre parsedGenre)
+            if (!EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
                 || parsedGenre == TrackGenre.Unknown)
             {
                 errors.Add($"{trackName} genre is required.");

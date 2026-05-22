@@ -224,7 +224,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
     {
-        var rowToSelect = FindNearestSurvivingRow(plan);
+        var rowToSelect = FindSurvivingRowAfterDelete(plan);
 
         if (rowToSelect is null)
         {
@@ -472,19 +472,26 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
-    private LibraryViewRow? FindNearestSurvivingRow(DeletePlanModel plan)
+    private LibraryViewRow? FindSurvivingRowAfterDelete(DeletePlanModel plan)
     {
-        var rows = LibraryRows.ToArray();
+        // Use the view order, not the backing collection order, so grouped/sorted views restore near what the user saw.
+        var rows = LibraryRowsView.Cast<LibraryViewRow>().ToArray();
         var deletedDiscIds = plan.Discs.Select(disc => disc.DiscId).ToHashSet();
         var deletedTrackIds = plan.Tracks.Select(track => track.TrackId).ToHashSet();
-        var firstDeletedIndex = Array.FindIndex(rows, row => IsDeletedByPlan(row, deletedDiscIds, deletedTrackIds));
+        var deletedRowIndexes = rows
+            .Select((row, index) => new { Row = row, Index = index })
+            .Where(item => IsDeletedByPlan(item.Row, deletedDiscIds, deletedTrackIds))
+            .Select(item => item.Index)
+            .ToArray();
 
-        if (firstDeletedIndex < 0)
+        if (deletedRowIndexes.Length == 0)
         {
             return selectedRow;
         }
 
-        for (var index = firstDeletedIndex; index < rows.Length; index++)
+        var anchorIndex = deletedRowIndexes[^1];
+
+        for (var index = anchorIndex + 1; index < rows.Length; index++)
         {
             if (!IsDeletedByPlan(rows[index], deletedDiscIds, deletedTrackIds))
             {
@@ -492,7 +499,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
         }
 
-        for (var index = firstDeletedIndex - 1; index >= 0; index--)
+        for (var index = anchorIndex - 1; index >= 0; index--)
         {
             if (!IsDeletedByPlan(rows[index], deletedDiscIds, deletedTrackIds))
             {

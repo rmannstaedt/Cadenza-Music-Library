@@ -77,6 +77,32 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public void Editor_workspace_lists_required_track_genres_with_display_names()
+    {
+        var workspace = CreateWorkspace(new FakeEditingService());
+
+        workspace.TrackGenres.Should().NotContain(string.Empty);
+        workspace.TrackGenres.Should().Contain(new[]
+        {
+            "Heavy Metal",
+            "Jazz & Neo",
+            "Musical & Plays",
+            "New Age",
+            "Singer-Songwriter",
+            "Classic Compilations"
+        });
+        workspace.TrackGenres.Should().NotContain(new[]
+        {
+            "HeavyMetal",
+            "JazzNeo",
+            "MusicalPlays",
+            "NewAge",
+            "SingerSongwriter",
+            "ClassicCompilations"
+        });
+    }
+
+    [Fact]
     public async Task New_track_keeps_track_title_and_clears_opus()
     {
         var editingService = new FakeEditingService();
@@ -310,17 +336,30 @@ public sealed class Phase1DEditorViewModelTests
         workspace.SelectRow(Row(10, 100, "Original Title"));
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
-        editingService.ThrowOnSave = new MusicLibraryValidationException(new[] { "Disc title is required." });
+        editingService.ThrowOnSave = new MusicLibraryValidationException(new[]
+        {
+            "Disc title is required.",
+            "Track 1 title is required.",
+            "Track 1 composer or performed by is required."
+        });
         workspace.SelectedTrack!.Title = "";
         workspace.SaveCommand.Execute(null);
-        await WaitUntilAsync(() => errors.Count == 1);
+        await WaitUntilAsync(() => workspace.HasDiscTitleValidationError);
 
         workspace.IsEditorOpen.Should().BeTrue();
         workspace.SelectedDisc.Should().NotBeNull();
         workspace.SelectedTrack.Should().NotBeNull();
         workspace.SelectedTrack!.Title.Should().Be("");
         reloadCount.Should().Be(1);
-        errors.Should().ContainSingle().Which.Should().Be("Disc title is required.");
+        errors.Should().BeEmpty();
+        workspace.HasTrackTitleValidationError.Should().BeTrue();
+        workspace.HasTrackComposerValidationError.Should().BeTrue();
+        workspace.HasTrackPerformedByValidationError.Should().BeTrue();
+
+        workspace.SelectedDisc!.Title = "Corrected title";
+
+        workspace.HasDiscTitleValidationError.Should().BeFalse();
+        workspace.HasTrackTitleValidationError.Should().BeTrue();
     }
 
     [Fact]

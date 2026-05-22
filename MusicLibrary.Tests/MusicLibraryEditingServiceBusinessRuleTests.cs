@@ -3,6 +3,7 @@ using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
+using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Tests;
 
@@ -122,6 +123,28 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
 
         repository.UpdatedDisc.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
+    [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
+    [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
+    [InlineData("New Age", TrackGenre.NewAge)]
+    [InlineData("Singer-Songwriter", TrackGenre.SingerSongwriter)]
+    [InlineData("Classic Compilations", TrackGenre.ClassicCompilations)]
+    public async Task Save_accepts_display_track_genre_names(
+        string genre,
+        TrackGenre expectedGenre)
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Tracks[0].Genre = genre;
+
+        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(expectedGenre);
     }
 
     [Fact]
