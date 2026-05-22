@@ -16,5 +16,7 @@ public sealed class Disc
 
     public string NotesMarkdown { get; set; } = string.Empty;
 
+    public DateTime LastModified { get; set; }
+
     public ICollection<Track> Tracks { get; } = new List<Track>();
 }

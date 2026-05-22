@@ -79,6 +79,6 @@ dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 
 Startup import settings:
 
-* `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup seeds SQL from CSV only if the database has no discs.
+* `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if the database has no discs. Cancelling the prompt starts with an empty catalog and prompts again on the next startup if the catalog is still empty.
 * `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time the app starts. Use with care.
-* `MusicLibraryImport:SourceCsvPath`: CSV file path used by startup import and the import command-line switches.
+* `MusicLibraryImport:SourceCsvPath`: default CSV file path used as the startup file-dialog location and by the import command-line switches.

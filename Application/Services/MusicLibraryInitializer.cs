@@ -10,17 +10,20 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
     private readonly IMusicDatabaseMigrator databaseMigrator;
     private readonly IDiscRepository discRepository;
     private readonly IMusicImportService musicImportService;
+    private readonly IStartupCsvImportPathProvider startupCsvImportPathProvider;
     private readonly MusicLibraryImportOptions importOptions;
 
     public MusicLibraryInitializer(
         IMusicDatabaseMigrator databaseMigrator,
         IDiscRepository discRepository,
         IMusicImportService musicImportService,
+        IStartupCsvImportPathProvider startupCsvImportPathProvider,
         IOptions<MusicLibraryImportOptions> importOptions)
     {
         this.databaseMigrator = databaseMigrator;
         this.discRepository = discRepository;
         this.musicImportService = musicImportService;
+        this.startupCsvImportPathProvider = startupCsvImportPathProvider;
         this.importOptions = importOptions.Value;
     }
 
@@ -46,7 +49,15 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
             return;
         }
 
-        var csvPath = ResolvePath(importOptions.SourceCsvPath);
+        var csvPath = await startupCsvImportPathProvider.SelectCsvPathAsync(
+            importOptions.SourceCsvPath,
+            cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(csvPath))
+        {
+            return;
+        }
+
         var discs = await musicImportService.ImportAsync(csvPath, cancellationToken);
 
         if (discs.Count == 0)

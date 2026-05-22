@@ -292,6 +292,38 @@ Related:
 * `MusicLibraryEditingService.CreateDiscWithTrackAsync`
 * `docs/business-rules.md`
 
+## Empty Catalog Startup Import Prompts For CSV
+
+Decision:
+
+When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a CSV file instead of silently importing the configured default CSV. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
+
+Rationale:
+
+CSV remains seed/recovery input only, but first startup should let the user choose the source file deliberately. Keeping the prompt at the WPF executable boundary preserves Application/Infrastructure separation.
+
+Related:
+
+* `MusicLibraryInitializer`
+* `IStartupCsvImportPathProvider`
+* `WpfStartupCsvImportPathProvider`
+
+## LastModified Is Stamped By Persistence
+
+Decision:
+
+`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for added or modified disc/track entities during `SaveChanges`.
+
+Rationale:
+
+The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps import, normal saves, selection edits, and future write paths consistent.
+
+Related:
+
+* `Disc.LastModified`
+* `Track.LastModified`
+* `MusicLibraryDbContext`
+
 ## Progressive Row Loading Keeps Preview Rows Visible
 
 Decision:

@@ -195,7 +195,7 @@ dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 Import-related `appsettings.json` keys:
 
 - `MusicLibraryImport:SourceCsvPath`: CSV file used for startup import and command-line import operations. Relative paths resolve from the application base directory.
-- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup seeds SQL from CSV only if no discs exist.
+- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
 - `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
 
 EF migration example:
