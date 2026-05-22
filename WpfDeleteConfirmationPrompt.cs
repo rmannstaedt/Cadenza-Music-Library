@@ -26,9 +26,15 @@ public sealed class WpfDeleteConfirmationPrompt : IDeleteConfirmationPrompt
         if (plan.DiscCount == 1 && plan.TrackCount == plan.Discs.Single().TrackCount)
         {
             var disc = plan.Discs.Single();
+            AppendDiscDeletionWarningHeader(message);
             message.AppendLine(
-                $"Delete all {disc.TrackCount} track(s) from CD {disc.DiscIndex} \"{disc.DiscTitle}\"?");
-            message.AppendLine("This will also delete the disc.");
+                $"This operation will DELETE all {disc.TrackCount} tracks from disc {disc.DiscIndex} {disc.DiscTitle}.");
+            message.AppendLine();
+            message.AppendLine("THE ENTIRE DISC WILL BE DELETED.");
+            message.AppendLine("The disc can not be restored from inside Music Library.");
+            message.AppendLine("This cannot be undone.");
+            message.AppendLine();
+            AppendDiscDeletionFooter(message);
         }
         else
         {
@@ -48,16 +54,39 @@ public sealed class WpfDeleteConfirmationPrompt : IDeleteConfirmationPrompt
         if (plan.DiscCount > 0 && plan.TrackCount != plan.Discs.Sum(disc => disc.TrackCount))
         {
             message.AppendLine();
-            message.AppendLine("This will also delete the following disc(s), because all tracks on them are being deleted:");
+            AppendDiscDeletionWarningHeader(message);
+            message.AppendLine("The following disc(s) will also be deleted because all tracks on them are being deleted:");
 
             foreach (var disc in plan.Discs)
             {
                 message.AppendLine($"- CD {disc.DiscIndex}: {disc.DiscTitle}");
             }
+
+            message.AppendLine();
+            message.AppendLine("Those discs can not be restored from inside Music Library.");
+            message.AppendLine("This cannot be undone.");
+            message.AppendLine();
+            AppendDiscDeletionFooter(message);
         }
 
-        message.AppendLine();
-        message.Append("This cannot be undone.");
+        if (plan.DiscCount == 0)
+        {
+            message.AppendLine();
+            message.Append("This cannot be undone.");
+        }
+
         return message.ToString();
+    }
+
+    private static void AppendDiscDeletionWarningHeader(StringBuilder message)
+    {
+        message.AppendLine("PLEASE READ CAREFULLY!");
+        message.AppendLine("- Ignoring this warning may have unintended and drastic consequences...");
+        message.AppendLine();
+    }
+
+    private static void AppendDiscDeletionFooter(StringBuilder message)
+    {
+        message.Append("(hot tip! press CANCEL to abort this operation!)");
     }
 }

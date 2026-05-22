@@ -97,7 +97,7 @@ public sealed class Phase2WpfUiAutomationTests
 
         FindByAutomationId(window, "StartNewDiscButton").AsButton().Invoke();
         var desktop = automation.GetDesktop();
-        WaitForWindowTitle(desktop, "New CD");
+        WaitForWindowTitle(desktop, "New disc");
 
         window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Minimized);
 

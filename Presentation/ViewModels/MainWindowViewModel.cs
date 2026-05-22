@@ -43,7 +43,8 @@ public sealed class MainWindowViewModel : ObservableObject
             Browser.ReloadRowsAsync,
             Browser.ReloadRowsAndSelectAsync,
             SetStatusMessage,
-            deleteConfirmationPrompt);
+            deleteConfirmationPrompt,
+            Browser.ReloadRowsAfterDeleteAsync);
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);

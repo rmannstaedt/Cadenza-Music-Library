@@ -28,11 +28,12 @@ The central result-view mechanics are in place and currently reported working:
 * Typed jump works after startup or after selecting a view without focusing the result grid.
 * Typed jump works for grouped and flat views, with grouped positioning using measured previous-row anchoring.
 * Live search updates as the user types, keeps text input responsive, and uses a Clear button to restore the unfiltered view.
-* The editor is a separate window, with New CD, New Music, Edit Music, and Edit Selection modes.
+* The editor is a separate window, with New disc, New Music, Edit Music, and Edit Selection modes.
 * Edit Selection reuses the editor surface for multi-track updates, excludes track Title and Opus, treats disc fields as editable, and can move selected tracks to an existing or newly-created disc index.
 * Edit Selection saves selected track updates, related disc metadata changes, and optional destination-disc creation as one repository transaction.
 * The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
-* Editor delete actions are implemented for tracks and discs. Track deletes warn when the selected delete would remove the final track from a disc and therefore delete the disc too.
+* Editor delete actions are implemented for tracks and discs. Track deletes warn when the selected delete would remove the final track from a disc and therefore delete the disc too. After confirmed delete, the browser reloads near the deleted position instead of jumping to the top when a nearby row remains.
+* New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
 * Editor delete planning/execution is isolated in `MusicLibraryDeleteService`, with `MusicLibraryEditingService` remaining the editor use-case facade.
 * Normal new-disc saves use `DiscIndexAllocator` and SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.

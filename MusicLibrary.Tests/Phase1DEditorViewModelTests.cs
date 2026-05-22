@@ -33,6 +33,8 @@ public sealed class Phase1DEditorViewModelTests
         workspace.IsEditorOpen.Should().BeTrue();
         workspace.SelectedDisc!.Id.Should().Be(10);
         workspace.SelectedDisc.Title.Should().Be("Selected Disc");
+        workspace.EditorStatusText.Should().Be("Editing track");
+        workspace.IsEditorStatusWarning.Should().BeFalse();
         editingService.LoadedDiscIds.Should().Equal(10);
     }
 
@@ -72,6 +74,69 @@ public sealed class Phase1DEditorViewModelTests
         workspace.StartNewDiscCommand.CanExecute(null).Should().BeTrue();
         workspace.StartNewTrackCommand.CanExecute(null).Should().BeTrue();
         workspace.EditSelectionCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task New_track_keeps_track_title_and_clears_opus()
+    {
+        var editingService = new FakeEditingService();
+        var disc = CreateDisc(id: 10, discIndex: 100, title: "Original Disc");
+        disc.Tracks.Single().Opus = "123";
+        disc.Tracks.Single().Conductor = "Nikolaus Harnoncourt";
+        editingService.Discs[10] = disc;
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.SelectRow(Row(10, 100, "Original Disc"));
+        workspace.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ModeTitle == "New Music" && workspace.SelectedTrack is not null);
+
+        workspace.SelectedTrack!.Title.Should().Be("Track Title");
+        workspace.SelectedTrack.Opus.Should().BeNull();
+        workspace.SelectedTrack.Composer.Should().Be("Composer");
+        workspace.SelectedTrack.Conductor.Should().Be("Nikolaus Harnoncourt");
+        workspace.ShouldFocusTrackTitle.Should().BeTrue();
+        workspace.EditorStatusText.Should().Be("New track (unsaved)");
+        workspace.IsEditorStatusWarning.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task New_disc_from_selected_row_clears_disc_title_and_opus_but_keeps_track_title()
+    {
+        var editingService = new FakeEditingService();
+        var disc = CreateDisc(id: 10, discIndex: 100, title: "Original Disc");
+        disc.Tracks.Single().Opus = "123";
+        editingService.Discs[10] = disc;
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.SelectRow(Row(10, 100, "Original Disc"));
+        workspace.StartNewDiscCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ModeTitle == "New disc" && workspace.SelectedTrack is not null);
+
+        workspace.SelectedDisc!.Title.Should().BeEmpty();
+        workspace.SelectedTrack!.Title.Should().Be("Track Title");
+        workspace.SelectedTrack.Opus.Should().BeNull();
+        workspace.ShouldFocusDiscTitle.Should().BeTrue();
+        workspace.ShouldFocusTrackTitle.Should().BeFalse();
+        workspace.EditorStatusText.Should().Be("New disc (unsaved)");
+        workspace.IsEditorStatusWarning.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task New_disc_without_selected_row_focuses_disc_title()
+    {
+        var editingService = new FakeEditingService();
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.StartNewDiscCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ModeTitle == "New disc" && workspace.SelectedTrack is not null);
+
+        workspace.SelectedDisc!.Title.Should().BeEmpty();
+        workspace.SelectedTrack!.Title.Should().BeEmpty();
+        workspace.SelectedTrack.Opus.Should().BeNull();
+        workspace.ShouldFocusDiscTitle.Should().BeTrue();
+        workspace.ShouldFocusTrackTitle.Should().BeFalse();
+        workspace.EditorStatusText.Should().Be("New disc (unsaved)");
+        workspace.IsEditorStatusWarning.Should().BeTrue();
     }
 
     [Fact]
@@ -336,6 +401,83 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Selection_editor_allows_disc_delete_when_selection_belongs_to_one_disc()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "Original Title");
+        var prompt = new RecordingDeleteConfirmationPrompt { Result = true };
+        var reloadCount = 0;
+        var workspace = CreateWorkspace(
+            editingService,
+            reloadRowsAsync: () =>
+            {
+                reloadCount++;
+                return Task.CompletedTask;
+            },
+            deleteConfirmationPrompt: prompt);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "Original Title")
+        });
+
+        workspace.DeleteDiscCommand.CanExecute(null).Should().BeTrue();
+        workspace.DeleteDiscCommand.Execute(null);
+        await WaitUntilAsync(() => editingService.DeletedDiscIds.Count == 1);
+
+        prompt.Plans.Should().ContainSingle()
+            .Which.Discs.Should().ContainSingle()
+            .Which.DiscId.Should().Be(10);
+        editingService.DeletedDiscIds.Should().Equal(10);
+        workspace.IsEditorOpen.Should().BeFalse();
+        reloadCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Selection_editor_disables_disc_delete_when_selection_spans_multiple_discs()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        var workspace = CreateWorkspace(editingService);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "First Disc"),
+            Row(20, 200, "Second Disc")
+        });
+
+        workspace.DeleteTrackCommand.CanExecute(null).Should().BeTrue();
+        workspace.DeleteDiscCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Selection_editor_status_reports_track_and_disc_counts()
+    {
+        var editingService = new FakeEditingService();
+        var disc = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "Original Title");
+        disc.Tracks.Add(new TrackEditorModel
+        {
+            Id = 101,
+            DiscId = 10,
+            Genre = "Baroque",
+            Title = "Second Track",
+            Composer = "Composer"
+        });
+        editingService.Discs[10] = disc;
+        var workspace = CreateWorkspace(editingService);
+
+        await workspace.OpenEditTrackSelectionAsync(new[]
+        {
+            Row(10, 100, "Original Title", 100),
+            Row(10, 100, "Original Title", 101)
+        });
+
+        workspace.EditorStatusText.Should().Be("Editing 2 tracks on 1 disc");
+        workspace.IsEditorStatusWarning.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Selection_editor_uses_editor_fields_except_track_title_and_opus_and_saves_changed_fields()
     {
         var editingService = new FakeEditingService();
@@ -351,6 +493,8 @@ public sealed class Phase1DEditorViewModelTests
 
         workspace.IsEditorOpen.Should().BeTrue();
         workspace.ModeTitle.Should().Be("Edit Selection");
+        workspace.EditorStatusText.Should().Be("Editing 2 tracks across 2 discs");
+        workspace.IsEditorStatusWarning.Should().BeFalse();
         workspace.IsDiscEditable.Should().BeTrue();
         workspace.IsDiscIndexEditable.Should().BeTrue();
         workspace.IsTrackTitleVisible.Should().BeFalse();
@@ -476,7 +620,8 @@ public sealed class Phase1DEditorViewModelTests
         Func<Task>? reloadRowsAsync = null,
         Action<string>? handleError = null,
         Action<string>? setStatusMessage = null,
-        IDeleteConfirmationPrompt? deleteConfirmationPrompt = null)
+        IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
+        Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null)
     {
         return new DiscEditorWorkspaceViewModel(
             editingService,
@@ -499,14 +644,15 @@ public sealed class Phase1DEditorViewModelTests
             reloadRowsAsync ?? (() => Task.CompletedTask),
             (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
             setStatusMessage ?? (_ => { }),
-            deleteConfirmationPrompt);
+            deleteConfirmationPrompt,
+            reloadRowsAfterDeleteAsync);
     }
 
-    private static LibraryViewRow Row(int discId, int discIndex, string discTitle)
+    private static LibraryViewRow Row(int discId, int discIndex, string discTitle, int? trackId = null)
     {
         return new LibraryViewRow(
             discId,
-            discId * 10,
+            trackId ?? discId * 10,
             discIndex,
             discTitle,
             "Category",

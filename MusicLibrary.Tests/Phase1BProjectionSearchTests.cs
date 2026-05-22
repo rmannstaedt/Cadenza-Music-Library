@@ -48,6 +48,24 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Neoclassical_projection_uses_classical_track_rows()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateNeoclassicalCatalog()));
+
+        var rows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "Neoclassical",
+            TestContext.Current.CancellationToken);
+
+        rows.Should().HaveCount(2);
+        rows.Should().OnlyContain(row => row.Category == "300: Neoclassical Works");
+        rows.Select(row => row.Subcategory).Should().OnlyContain(subcategory => subcategory == "Composer, Example");
+        rows.Select(row => row.Title).Should().Equal("First Piece", "Second Piece");
+    }
+
+    [Fact]
     public async Task Browser_configures_grouping_and_sorting_for_selected_view()
     {
         var canRunCommand = false;
@@ -547,6 +565,34 @@ public sealed class Phase1BProjectionSearchTests
         });
 
         return new[] { bach, blueAlbum };
+    }
+
+    private static IReadOnlyCollection<Disc> CreateNeoclassicalCatalog()
+    {
+        var disc = new Disc
+        {
+            Id = 3,
+            DiscIndex = 300,
+            Title = "Neoclassical Works"
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = 31,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Neoclassical,
+            Composer = "Example Composer",
+            Title = "First Piece"
+        });
+        disc.Tracks.Add(new Track
+        {
+            Id = 32,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Neoclassical,
+            Composer = "Example Composer",
+            Title = "Second Piece"
+        });
+
+        return new[] { disc };
     }
 
     private static IReadOnlyCollection<Disc> CreateSearchFieldCatalog()

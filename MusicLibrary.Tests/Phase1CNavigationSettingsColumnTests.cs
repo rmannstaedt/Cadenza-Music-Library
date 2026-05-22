@@ -77,6 +77,51 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Navigation_places_neoclassical_with_classical_views_before_modern_separator()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+
+        browser.NavigationItems.Select(item => item.Name).Take(8).Should().Equal(
+            "Music",
+            "Music: Baroque",
+            "Music: Classic",
+            "Music: Classic Compilations",
+            "Music: Gregorian",
+            "Music: Neoclassical",
+            string.Empty,
+            "Music: Christmas");
+
+        var separator = browser.NavigationItems.Single(item => item.IsSeparator);
+        separator.ViewOption.Should().BeNull();
+        separator.Children.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Neoclassical_uses_classical_view_set_and_layout()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+        var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classic");
+        var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
+
+        neoclassicalCategory.Children.Select(child => child.Name)
+            .Should().Equal(classicCategory.Children.Select(child => child.Name));
+        LibraryViewCatalog.IsClassicalCategory("Music: Neoclassical").Should().BeTrue();
+
+        var layout = new LibraryColumnLayoutViewModel(
+            FindView("Music: Neoclassical", "composer - opus", "Neoclassical"),
+            new FakeUserSettingsStore(),
+            _ => { });
+
+        layout.GetVisibleColumnNames().Should().Equal(
+            OpusColumnName,
+            TitleColumnName,
+            ConductorColumnName,
+            OrchestraColumnName,
+            PerformedByColumnName);
+        layout.TitleColumnHeader.Should().Be("track title");
+    }
+
+    [Fact]
     public void Column_layout_returns_expected_visible_columns_per_view()
     {
         var layout = new LibraryColumnLayoutViewModel(
@@ -273,6 +318,51 @@ public sealed class Phase1CNavigationSettingsColumnTests
         restoredRows.Should().Contain(row =>
             row.DiscId == selectedRow.DiscId
             && row.TrackId == selectedRow.TrackId);
+    }
+
+    [Fact]
+    public async Task Browser_reload_after_delete_selects_nearest_surviving_row()
+    {
+        var beforeRow = Row(1, 101, "Before Row");
+        var deletedRow = Row(2, 102, "Deleted Row");
+        var afterRow = Row(3, 103, "After Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { beforeRow, deletedRow, afterRow });
+        var browser = CreateBrowser(queryService);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == deletedRow.DiscId);
+        queryService.WithRows("index", null, new[] { beforeRow, afterRow });
+
+        await browser.ReloadRowsAfterDeleteAsync(new DeletePlanModel(
+            new[] { new DeleteTrackModel(deletedRow.TrackId!.Value, deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, deletedRow.Title) },
+            new[] { new DeleteDiscModel(deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, 1) }));
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(afterRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(afterRow.TrackId);
+    }
+
+    [Fact]
+    public async Task Browser_reload_after_delete_selects_previous_row_when_deleted_row_was_last()
+    {
+        var beforeRow = Row(1, 101, "Before Row");
+        var deletedRow = Row(2, 102, "Deleted Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { beforeRow, deletedRow });
+        var browser = CreateBrowser(queryService);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == deletedRow.DiscId);
+        queryService.WithRows("index", null, new[] { beforeRow });
+
+        await browser.ReloadRowsAfterDeleteAsync(new DeletePlanModel(
+            new[] { new DeleteTrackModel(deletedRow.TrackId!.Value, deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, deletedRow.Title) },
+            new[] { new DeleteDiscModel(deletedRow.DiscId, deletedRow.DiscIndex, deletedRow.DiscTitle, 1) }));
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(beforeRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(beforeRow.TrackId);
     }
 
     private static LibraryBrowserViewModel CreateBrowser(

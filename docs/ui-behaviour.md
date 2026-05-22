@@ -29,6 +29,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-04.2 Selecting a category node in the view navigation tree expands that category.
 - UI-04.3 Selecting a category node in the view navigation tree opens that category’s default/index child view.
 - UI-04.4 Selecting a view node selects the exact view for that node.
+- UI-04.5 The view navigation tree may include visual separator space between view families. Separator space is not a selectable category or view.
 
 ## UI-05 — Parent navigation categories expand for the selected view
 
@@ -180,11 +181,24 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row.
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
+- UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, and `Ctrl+E` enables disc editing where that action is available.
 
 ## UI-24 — Opening the editor window loads the selected disc
 
 - UI-24.1 When the editor window opens, it loads the disc associated with the selected view pane row.
 - UI-24.2 The editor window never opens unless a row is selected in the view pane.
+- UI-24.3 New track workflows may use the current row as a metadata template. Track Opus is a new-work field and must be cleared.
+- UI-24.4 New track mode keeps the templated track Title and focuses/selects it so the user can quickly replace or edit it.
+- UI-24.5 New disc workflows may use the current row as a metadata template, but Disc title and Opus are new-work fields and must be cleared.
+- UI-24.6 New disc mode keeps the templated track Title because multi-disc collections may reuse the same work title, and editing an existing title can be faster than retyping it.
+- UI-24.7 New disc mode focuses and selects the disc title field.
+- UI-24.8 When keyboard focus enters the track Title field, all text in that field is selected so typing replaces the templated value.
+- UI-24.9 When keyboard focus enters the Performed by field, all performer entries are selected, including multiple newline-separated entries, so typing replaces the full performer list.
+- UI-24.10 The editor window shows a bottom status line indicating the active editing state.
+- UI-24.11 For new unsaved records, the editor status line displays `New disc (unsaved)` or `New track (unsaved)` in red.
+- UI-24.12 For a single-track edit, the editor status line displays `Editing track`.
+- UI-24.13 For a multi-track selection edit on one disc, the editor status line displays `Editing <numtracks> tracks on 1 disc`.
+- UI-24.14 For a multi-track selection edit spanning multiple discs, the editor status line displays `Editing <numtracks> tracks across <numdisc> discs`.
 
 ## UI-25 — Text field length limits and formats are enforced
 
@@ -219,3 +233,14 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-29 — Application save behaviour when editing data
 
 - UI-29.1 Saving with the OK button persists valid changes and closes the editor window.
+- UI-29.2 The editor New track command saves the current valid edit and then reloads the editor in New track mode for the current disc.
+- UI-29.3 The editor New disc command saves the current valid edit and then reloads the editor in New disc mode.
+
+## UI-30 — Delete confirmation and return position
+
+- UI-30.1 Delete track and delete disc actions are available from the editor window when the current editor mode has enough selected data to identify what would be deleted.
+- UI-30.2 Delete actions require confirmation before deleting data.
+- UI-30.3 If deleting tracks would remove the final remaining track on a disc, the confirmation must make clear that the entire disc will also be deleted.
+- UI-30.4 Disc-delete confirmation text must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
+- UI-30.5 After a confirmed delete, the editor closes and the view pane reloads around the deleted location, selecting the next surviving row where possible or the previous surviving row when the deleted row was at the end of the view.
+- UI-30.6 If no rows remain after a confirmed delete, no row is selected.

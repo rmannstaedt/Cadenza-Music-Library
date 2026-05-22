@@ -50,3 +50,4 @@ This document describes stable application rules that should remain true even if
 - BR-09.1 Track deletes require explicit user confirmation.
 - BR-09.2 Disc deletes require explicit user confirmation and delete all tracks on the disc.
 - BR-09.3 If deleting selected tracks would leave a disc with no tracks, the confirmation must explicitly warn that the disc will also be deleted.
+- BR-09.4 A normal application delete is permanent inside Music Library; deleted discs and tracks are not recoverable through the application UI.

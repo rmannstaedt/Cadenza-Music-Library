@@ -191,7 +191,6 @@ internal static class LibraryViewProjector
             or TrackGenre.JazzNeo
             or TrackGenre.Modern
             or TrackGenre.MusicalPlays
-            or TrackGenre.Neoclassical
             or TrackGenre.NewAge
             or TrackGenre.Russian
             or TrackGenre.SingerSongwriter

@@ -80,6 +80,10 @@
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="Black" />
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                <Setter Property="Height" Value="10" />
+                                <Setter Property="Padding" Value="0" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsView}" Value="True">
                                 <Setter Property="Foreground" Value="#0F4C81" />
                             </DataTrigger>
@@ -96,6 +100,13 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="IsHitTestVisible" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 

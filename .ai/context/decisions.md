@@ -230,7 +230,7 @@ The editor is a separate application window rather than an embedded pane.
 
 Rationale:
 
-This satisfies the UI requirement that users can continue viewing and browsing the main window while editing. The editor supports New CD, New Music, and Edit Music workflows through view-model state rather than separate persistence paths.
+This satisfies the UI requirement that users can continue viewing and browsing the main window while editing. The editor supports New disc, New Music, and Edit Music workflows through view-model state rather than separate persistence paths.
 
 Implications:
 

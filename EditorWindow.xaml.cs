@@ -121,6 +121,14 @@ public partial class EditorWindow : Window
         }
     }
 
+    private void OnSelectAllTextBoxGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            textBox.SelectAll();
+        }
+    }
+
     private void OnComposerLookupTextChanged(object sender, TextChangedEventArgs e)
     {
         if (updatingComposerLookupText

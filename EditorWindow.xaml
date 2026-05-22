@@ -30,16 +30,125 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
         </Style>
+        <ControlTemplate x:Key="ComboBoxTextBoxTemplate" TargetType="TextBox">
+            <Border Background="{TemplateBinding Background}">
+                <ScrollViewer x:Name="PART_ContentHost"
+                              Focusable="False"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Hidden" />
+            </Border>
+        </ControlTemplate>
+        <ControlTemplate x:Key="FieldComboBoxToggleButtonTemplate" TargetType="ToggleButton">
+            <Border x:Name="Root"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="22" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="1"
+                            Background="#F3F4F6"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1,0,0,0" />
+                    <Path Grid.Column="1"
+                          Width="8"
+                          Height="4"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Data="M 0 0 L 4 4 L 8 0 Z"
+                          Fill="Black" />
+                </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Root" Property="Background" Value="#F3F4F6" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <!-- The default Windows ComboBox template ignores Background for the closed field face. -->
+        <ControlTemplate x:Key="FieldComboBoxTemplate" TargetType="ComboBox">
+            <Grid>
+                <ToggleButton x:Name="ToggleButton"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              ClickMode="Press"
+                              Focusable="False"
+                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                              Template="{StaticResource FieldComboBoxToggleButtonTemplate}" />
+                <ContentPresenter x:Name="ContentSite"
+                                  Margin="6,2,28,2"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center"
+                                  Content="{TemplateBinding SelectionBoxItem}"
+                                  ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  IsHitTestVisible="False" />
+                <TextBox x:Name="PART_EditableTextBox"
+                         Margin="5,1,28,1"
+                         VerticalContentAlignment="Center"
+                         Background="White"
+                         BorderThickness="0"
+                         Focusable="True"
+                         IsReadOnly="{TemplateBinding IsReadOnly}"
+                         Style="{x:Null}"
+                         Template="{StaticResource ComboBoxTextBoxTemplate}"
+                         Visibility="Hidden" />
+                <Popup x:Name="PART_Popup"
+                       AllowsTransparency="True"
+                       Focusable="False"
+                       IsOpen="{TemplateBinding IsDropDownOpen}"
+                       Placement="Bottom"
+                       PopupAnimation="Slide">
+                    <Grid MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                          MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                        <Border Background="White"
+                                BorderBrush="#707070"
+                                BorderThickness="1" />
+                        <ScrollViewer Margin="2"
+                                      SnapsToDevicePixels="True">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                        </ScrollViewer>
+                    </Grid>
+                </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEditable" Value="True">
+                    <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
+                    <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#6B7280" />
+                    <Setter Property="Background" Value="#F3F4F6" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="4,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
         </Style>
         <Style x:Key="SectionBorder" TargetType="Border">
             <Setter Property="BorderBrush" Value="Black" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="4" />
             <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style x:Key="EditorStatusText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEditorStatusWarning}" Value="True">
+                    <Setter Property="Foreground" Value="Red" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
@@ -102,6 +211,16 @@
                         Content="Cancel" />
             </StackPanel>
         </DockPanel>
+
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="#D1D5DB"
+                BorderThickness="0,1,0,0"
+                Padding="8,3"
+                Background="#F3F4F6">
+            <TextBlock AutomationProperties.AutomationId="EditorStatusText"
+                       Style="{StaticResource EditorStatusText}"
+                       Text="{Binding EditorStatusText}" />
+        </Border>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
@@ -222,6 +341,7 @@
                                  Style="{StaticResource FieldBox}"
                                  TabIndex="40"
                                  MaxLength="256"
+                                 GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
                                  Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="2"
@@ -353,6 +473,7 @@
                                  TabIndex="80"
                                  TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"
+                                 GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
                                  TextChanged="OnPerformedByTextChanged"
                                  PreviewKeyDown="OnPerformedByPreviewKeyDown"
                                  KeyDown="OnPerformedByKeyDown"

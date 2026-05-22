@@ -65,7 +65,7 @@ Dependency direction:
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
-* `EditorWindow.xaml` is the detached editor surface for New CD, New Music, Edit Music, and Edit Selection workflows.
+* `EditorWindow.xaml` is the detached editor surface for New disc, New Music, Edit Music, and Edit Selection workflows.
 * `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
 * `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
 
