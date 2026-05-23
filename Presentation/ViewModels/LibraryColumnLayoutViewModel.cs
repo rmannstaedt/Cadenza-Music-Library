@@ -27,7 +27,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     public bool ShowTitleColumn => CurrentColumnOrder.Contains(TitleColumnName);
 
-    public string TitleColumnHeader => LibraryGridLayout.IsModernView(selectedView) ? "title" : "track title";
+    public string TitleColumnHeader => LibraryGridLayout.IsModernView(selectedView) ? "disc title" : "track title";
 
     public bool ShowPerformedByColumn => CurrentColumnOrder.Contains(PerformedByColumnName);
 

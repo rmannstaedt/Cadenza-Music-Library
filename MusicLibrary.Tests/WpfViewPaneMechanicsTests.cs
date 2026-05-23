@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 
 namespace MusicLibrary.Tests;
@@ -117,6 +118,18 @@ public sealed class WpfViewPaneMechanicsTests
         managerSource.Should().Contain("DispatcherPriority.Render");
         normalizedManagerSource.Should().NotContain(
             "CompleteGroupedContextPosition(row, scrollViewer, generation),\n            DispatcherPriority.ContextIdle");
+    }
+
+    [Fact]
+    public void View_pane_restore_after_editor_close_preserves_group_context()
+    {
+        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
+        var normalizedManagerSource = managerSource.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        normalizedManagerSource.Should().Contain(
+            "PositionRow(row, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext, selectAfterPosition: false);");
+        managerSource.Should().Contain("GetGroupedContextAnchor(row)");
+        managerSource.Should().Contain("HasSameGrouping(previousRow, row)");
     }
 
     [Fact]
@@ -267,6 +280,19 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Editor_escape_key_requests_normal_window_close()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var window = document.Descendants(PresentationNamespace + "Window").Single();
+        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+
+        window.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditorPreviewKeyDown");
+        source.Should().Contain("IsEscapeKey(e)");
+        source.Should().Contain("IsComboBoxDropDownOpen");
+        source.Should().Contain("Close();");
+    }
+
+    [Fact]
     public void Editor_places_label_sound_quality_and_filed_under_in_that_visual_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -342,20 +368,30 @@ public sealed class WpfViewPaneMechanicsTests
             && element.Attribute("MaxLength")?.Value == maxLength);
     }
 
-    private static string FindRepositoryFile(string fileName)
+    private static string FindRepositoryFile(
+        string fileName,
+        [CallerFilePath] string sourceFilePath = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (directory is not null)
+        foreach (var startDirectory in new[]
+                 {
+                     Path.GetDirectoryName(sourceFilePath) ?? string.Empty,
+                     Environment.CurrentDirectory,
+                     AppContext.BaseDirectory
+                 }.Where(directory => !string.IsNullOrWhiteSpace(directory)).Distinct())
         {
-            var candidate = Path.Combine(directory.FullName, fileName);
+            var directory = new DirectoryInfo(startDirectory);
 
-            if (File.Exists(candidate))
+            while (directory is not null)
             {
-                return candidate;
-            }
+                var candidate = Path.Combine(directory.FullName, fileName);
 
-            directory = directory.Parent;
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
         }
 
         throw new FileNotFoundException($"Could not find {fileName} from {AppContext.BaseDirectory}.");

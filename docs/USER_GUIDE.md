@@ -174,7 +174,7 @@ To import only newer data from a native backup, use:
 Settings > Import new or modified library data...
 ```
 
-This option is not destructive. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and applies only rows that are newer than the matching SQL rows, or rows that are new. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import.
+This option is not destructive. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import.
 
 ## Database Setup
 

@@ -41,14 +41,17 @@ internal static class MusicLibraryValidation
             MaxLength(track.Orchestra, 256, $"{trackName} orchestra", errors);
             MaxLength(track.FiledUnder, 256, $"{trackName} filed under", errors);
             MaxLength(track.PerformedBy, 1024, $"{trackName} performed by", errors);
+            var hasValidGenre = EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
+                && parsedGenre != TrackGenre.Unknown;
+
             if (string.IsNullOrWhiteSpace(track.Composer)
-                && string.IsNullOrWhiteSpace(track.PerformedBy))
+                && string.IsNullOrWhiteSpace(track.PerformedBy)
+                && parsedGenre != TrackGenre.SoundsOther)
             {
                 errors.Add($"{trackName} composer or performed by is required.");
             }
 
-            if (!EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
-                || parsedGenre == TrackGenre.Unknown)
+            if (!hasValidGenre)
             {
                 errors.Add($"{trackName} genre is required.");
             }

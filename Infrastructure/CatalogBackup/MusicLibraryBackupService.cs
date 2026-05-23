@@ -77,6 +77,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             }
 
             var discs = await musicImportService.ImportAsync(filePath, cancellationToken);
+            ValidateImportedDiscs(discs);
             await ReplaceWithDiscsAsync(
                 discs,
                 DiscIndexAllocator.GetNextDiscIndexAfter(discs),
@@ -121,6 +122,18 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         });
 
         return result;
+    }
+
+    public async Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+        string filePath,
+        CancellationToken cancellationToken = default)
+    {
+        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var plan = await BuildIncrementalImportPlanAsync(dbContext, document, cancellationToken);
+        ValidateIncrementalImportPlan(plan);
+        return plan.ToResult();
     }
 
     private async Task ReplaceWithDiscsAsync(
@@ -299,24 +312,60 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 
         if (validateReplacementRows)
         {
-            ValidateReplacementRows(document.Discs);
+            ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
         }
     }
 
-    private static void ValidateReplacementRows(IReadOnlyCollection<MusicLibraryBackupDisc> discs)
+    private static void ValidateReplacementRows(
+        IReadOnlyCollection<MusicLibraryBackupDisc> discs,
+        bool allowLegacySoundsOtherBackupRows)
     {
         var discIndexes = new HashSet<int>();
 
         foreach (var disc in discs)
         {
-            ValidateDisc(disc, discIndexes, requireTrackIndex: false);
+            ValidateDisc(
+                disc,
+                discIndexes,
+                requireTrackIndex: false,
+                allowLegacySoundsOtherBackupRows: allowLegacySoundsOtherBackupRows);
         }
+    }
+
+    private static void ValidateImportedDiscs(IReadOnlyCollection<Disc> discs)
+    {
+        var validationRows = discs
+            .Select(disc => new MusicLibraryBackupDisc(
+                disc.DiscIndex,
+                disc.Title,
+                disc.Label,
+                disc.Quality.ToString(),
+                disc.NotesMarkdown,
+                null,
+                disc.Tracks
+                    .Select(track => new MusicLibraryBackupTrack(
+                        track.TrackIndex,
+                        track.Genre.ToString(),
+                        track.Composer,
+                        track.Opus,
+                        track.Title,
+                        track.Conductor,
+                        track.Orchestra,
+                        track.FiledUnder,
+                        track.PerformedBy,
+                        track.NotesMarkdown,
+                        null))
+                    .ToArray()))
+            .ToArray();
+
+        ValidateReplacementRows(validationRows, allowLegacySoundsOtherBackupRows: false);
     }
 
     private static void ValidateDisc(
         MusicLibraryBackupDisc disc,
         HashSet<int> discIndexes,
-        bool requireTrackIndex)
+        bool requireTrackIndex,
+        bool allowLegacySoundsOtherBackupRows)
     {
         if (disc.DiscIndex < 1)
         {
@@ -338,7 +387,12 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         var trackIndexes = new HashSet<int>();
         foreach (var track in disc.Tracks)
         {
-            ValidateTrack(track, disc.DiscIndex, trackIndexes, requireTrackIndex);
+            ValidateTrack(
+                track,
+                disc.DiscIndex,
+                trackIndexes,
+                requireTrackIndex,
+                allowLegacySoundsOtherBackupRows);
         }
     }
 
@@ -358,7 +412,8 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         MusicLibraryBackupTrack track,
         int discIndex,
         HashSet<int> trackIndexes,
-        bool requireTrackIndex)
+        bool requireTrackIndex,
+        bool allowLegacySoundsOtherBackupRows)
     {
         if (requireTrackIndex && track.TrackIndex < 1)
         {
@@ -372,10 +427,13 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 $"The backup contains duplicate track index {track.TrackIndex} on disc {discIndex}.");
         }
 
-        ValidateTrackFields(track, discIndex);
+        ValidateTrackFields(track, discIndex, allowLegacySoundsOtherBackupRows);
     }
 
-    private static void ValidateTrackFields(MusicLibraryBackupTrack track, int discIndex)
+    private static void ValidateTrackFields(
+        MusicLibraryBackupTrack track,
+        int discIndex,
+        bool allowLegacySoundsOtherBackupRows)
     {
         var genre = ValidateEnum<TrackGenre>(track.Genre, $"genre for disc {discIndex}");
 
@@ -392,7 +450,8 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         ValidateStringLength(track.FiledUnder, $"filed under for disc {discIndex}", 256);
         ValidateStringLength(track.PerformedBy, $"performed by for disc {discIndex}", 1024);
 
-        if (string.IsNullOrWhiteSpace(track.Composer)
+        if (!CanOmitComposerOrPerformer(genre, track, allowLegacySoundsOtherBackupRows)
+            && string.IsNullOrWhiteSpace(track.Composer)
             && string.IsNullOrWhiteSpace(track.PerformedBy))
         {
             throw new InvalidDataException(
@@ -440,7 +499,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         return new Track
         {
             TrackIndex = source.TrackIndex,
-            Genre = ParseEnum<TrackGenre>(source.Genre),
+            Genre = ParseTrackGenre(source),
             Composer = source.Composer.Trim(),
             Opus = NormalizeOptional(source.Opus),
             Title = source.Title.Trim(),
@@ -618,7 +677,12 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         foreach (var track in plan.AddedTracks.Concat(plan.UpdatedTracks.Select(update => update.ToImport())))
         {
             var trackIndexes = GetTrackIndexSet(trackIndexesByDisc, track.SourceDisc.DiscIndex);
-            ValidateTrack(track.SourceTrack, track.SourceDisc.DiscIndex, trackIndexes, requireTrackIndex: true);
+            ValidateTrack(
+                track.SourceTrack,
+                track.SourceDisc.DiscIndex,
+                trackIndexes,
+                requireTrackIndex: true,
+                allowLegacySoundsOtherBackupRows: true);
         }
     }
 
@@ -704,7 +768,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         return new Track
         {
             TrackIndex = source.TrackIndex,
-            Genre = ParseEnum<TrackGenre>(source.Genre),
+            Genre = ParseTrackGenre(source),
             Composer = source.Composer.Trim(),
             Opus = NormalizeOptional(source.Opus),
             Title = source.Title.Trim(),
@@ -736,7 +800,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         DateTime lastModifiedUtc)
     {
         target.TrackIndex = source.TrackIndex;
-        target.Genre = ParseEnum<TrackGenre>(source.Genre);
+        target.Genre = ParseTrackGenre(source);
         target.Composer = source.Composer.Trim();
         target.Opus = NormalizeOptional(source.Opus);
         target.Title = source.Title.Trim();
@@ -794,6 +858,33 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         where TEnum : struct, Enum
     {
         return Enum.Parse<TEnum>(value, ignoreCase: true);
+    }
+
+    private static TrackGenre ParseTrackGenre(MusicLibraryBackupTrack source)
+    {
+        var genre = ParseEnum<TrackGenre>(source.Genre);
+        return IsLegacySoundsOtherBackupRow(genre, source)
+            ? TrackGenre.SoundsOther
+            : genre;
+    }
+
+    private static bool CanOmitComposerOrPerformer(
+        TrackGenre genre,
+        MusicLibraryBackupTrack track,
+        bool allowLegacySoundsOtherBackupRows)
+    {
+        return genre == TrackGenre.SoundsOther
+            || (allowLegacySoundsOtherBackupRows && IsLegacySoundsOtherBackupRow(genre, track));
+    }
+
+    private static bool IsLegacySoundsOtherBackupRow(
+        TrackGenre genre,
+        MusicLibraryBackupTrack track)
+    {
+        // Early native backups could contain Sounds & Other rows exported as Other.
+        return genre == TrackGenre.Other
+            && string.IsNullOrWhiteSpace(track.Composer)
+            && string.IsNullOrWhiteSpace(track.PerformedBy);
     }
 
     private static string? NormalizeOptional(string? value)

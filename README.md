@@ -23,6 +23,7 @@ Human-facing documentation:
 * `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
 * `docs/PROJECT_GUIDE.md`: project guide.
 * `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 feature plan.
+* `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for save/refresh and import architecture.
 
 AI-assisted development documentation:
 

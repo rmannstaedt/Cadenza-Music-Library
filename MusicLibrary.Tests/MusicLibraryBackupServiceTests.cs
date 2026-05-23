@@ -296,6 +296,144 @@ public sealed class MusicLibraryBackupServiceTests
     }
 
     [Fact]
+    public async Task Replace_from_backup_accepts_sounds_other_track_without_composer_or_performer()
+    {
+        var databaseName = $"MusicLibrary_BackupImportSoundsOther_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            var document = new MusicLibraryBackupDocument(
+                MusicLibraryBackupService.CurrentFormatVersion,
+                DateTime.UtcNow,
+                "Music Library",
+                "1.0",
+                655,
+                new[]
+                {
+                    new MusicLibraryBackupDisc(
+                        654,
+                        "dawn chorus",
+                        string.Empty,
+                        nameof(DiscQuality.Unknown),
+                        "birdsong",
+                        DateTime.UtcNow,
+                        new[]
+                        {
+                            new MusicLibraryBackupTrack(
+                                1,
+                                nameof(TrackGenre.SoundsOther),
+                                string.Empty,
+                                null,
+                                "dawn chorus",
+                                null,
+                                null,
+                                string.Empty,
+                                null,
+                                string.Empty,
+                                DateTime.UtcNow)
+                        })
+                });
+            await WriteBackupAsync(backupPath, document, cancellationToken);
+
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verificationContext = new MusicLibraryDbContext(options);
+            var track = await verificationContext.Tracks.SingleAsync(cancellationToken);
+            track.Genre.Should().Be(TrackGenre.SoundsOther);
+            track.Composer.Should().BeEmpty();
+            track.PerformedBy.Should().BeNull();
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_backup_normalizes_legacy_other_track_without_composer_or_performer()
+    {
+        var databaseName = $"MusicLibrary_BackupImportLegacyOther_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            var document = new MusicLibraryBackupDocument(
+                MusicLibraryBackupService.CurrentFormatVersion,
+                DateTime.UtcNow,
+                "Music Library",
+                "1.0",
+                655,
+                new[]
+                {
+                    new MusicLibraryBackupDisc(
+                        654,
+                        "dawn chorus",
+                        string.Empty,
+                        nameof(DiscQuality.Unknown),
+                        "birdsong",
+                        DateTime.UtcNow,
+                        new[]
+                        {
+                            new MusicLibraryBackupTrack(
+                                1,
+                                nameof(TrackGenre.Other),
+                                string.Empty,
+                                null,
+                                "dawn chorus",
+                                null,
+                                null,
+                                string.Empty,
+                                null,
+                                string.Empty,
+                                DateTime.UtcNow)
+                        })
+                });
+            await WriteBackupAsync(backupPath, document, cancellationToken);
+
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verificationContext = new MusicLibraryDbContext(options);
+            var track = await verificationContext.Tracks.SingleAsync(cancellationToken);
+            track.Genre.Should().Be(TrackGenre.SoundsOther);
+            track.Composer.Should().BeEmpty();
+            track.PerformedBy.Should().BeNull();
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
     public async Task Replace_from_backup_does_not_clear_catalog_when_validation_fails()
     {
         var databaseName = $"MusicLibrary_BackupImportValidation_{Guid.NewGuid():N}";
@@ -455,6 +593,20 @@ public sealed class MusicLibraryBackupServiceTests
             await WriteBackupAsync(backupPath, document, cancellationToken);
 
             var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            var preview = await service.PreviewNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+
+            preview.UpdatedTrackCount.Should().Be(1);
+            preview.UpdatedDiscCount.Should().Be(0);
+            preview.SkippedDiscCount.Should().Be(1);
+            preview.SkippedTrackCount.Should().Be(1);
+
+            await using (var previewContext = new MusicLibraryDbContext(options))
+            {
+                var previewTrack = await previewContext.Tracks.SingleAsync(cancellationToken);
+                previewTrack.Title.Should().Be("Existing Track");
+                previewTrack.LastModified.Should().Be(existingModified);
+            }
 
             var result = await service.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
 
@@ -620,6 +772,95 @@ public sealed class MusicLibraryBackupServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("SoundsOther")]
+    [InlineData("other")]
+    public async Task Replace_from_import_file_accepts_sounds_other_csv_without_composer_or_performer(
+        string csvGenre)
+    {
+        var databaseName = $"MusicLibrary_BackupCsvSoundsOther_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + $"\"{csvGenre}\";\"654\";\"dawn chorus\";\"\";\"\";\"dawn chorus\";\"\";\"\";\"\";\"\";\"\";\"\";\"birdsong\";\"\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.ReplaceFromImportFileAsync(csvPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var track = await verifyContext.Tracks.SingleAsync(cancellationToken);
+            track.Genre.Should().Be(TrackGenre.SoundsOther);
+            track.Composer.Should().BeEmpty();
+            track.PerformedBy.Should().BeNull();
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_import_file_rejects_csv_rows_that_do_not_pass_save_validation()
+    {
+        var databaseName = $"MusicLibrary_BackupCsvValidation_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + "\"Modern\";\"23\";\"CSV Disc\";\"\";\"\";\"CSV Track\";\"\";\"\";\"\";\"\";\"\";\"CSV Label\";\"CSV disc notes\";\"CSV track notes\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.Invoking(candidate => candidate.ReplaceFromImportFileAsync(csvPath, cancellationToken))
+                .Should().ThrowAsync<InvalidDataException>()
+                .WithMessage("*composer or performed by*");
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var discCount = await verifyContext.Discs.CountAsync(cancellationToken);
+            discCount.Should().Be(0);
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
     [Fact]
     public async Task Replace_from_backup_rejects_rows_that_do_not_pass_save_validation()
     {
@@ -676,8 +917,8 @@ public sealed class MusicLibraryBackupServiceTests
                         {
                             new MusicLibraryBackupTrack(
                                 1,
-                                nameof(TrackGenre.Unknown),
-                                "Composer",
+                                nameof(TrackGenre.Modern),
+                                string.Empty,
                                 null,
                                 "Invalid Track",
                                 null,
@@ -694,7 +935,7 @@ public sealed class MusicLibraryBackupServiceTests
 
             await service.Invoking(candidate => candidate.ReplaceFromBackupAsync(backupPath, cancellationToken))
                 .Should().ThrowAsync<InvalidDataException>()
-                .WithMessage("*genre*");
+                .WithMessage("*composer or performed by*");
 
             await using var verifyContext = new MusicLibraryDbContext(options);
             var existingDisc = await verifyContext.Discs

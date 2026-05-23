@@ -59,7 +59,7 @@ The project has been reorganized to use a clearer AI-support structure:
 * `.ai/skills/` contains reusable operational workflows.
 * `.ai/standards/` contains architecture, coding, and UI mechanics standards.
 * `.ai/prompts/` contains onboarding prompts.
-* `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, `PROJECT_GUIDE.md`, and `POST_1_0_IMPLEMENTATION_PLAN.md`.
+* `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, `PROJECT_GUIDE.md`, `POST_1_0_IMPLEMENTATION_PLAN.md`, and `POST_1_0_REFACTOR_PLAN.md`.
 * `AGENTS.md` remains the concise agent entry point.
 * `README.md` remains the human-facing repository entry point.
 
@@ -85,6 +85,7 @@ Current important implementation state:
 * `Track` includes `TrackIndex` as a stable per-disc backup/import identity; CSV/full replacement import and repository save paths assign missing values. `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for modified rows and added rows without an explicit timestamp. Native backup restore and incremental import preserve timestamps from the backup.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
+* A post-1.0 architecture review found the current architecture acceptable, but identified controlled refactor follow-up for row identity, save completion intent, backup/import validation/mapping, incremental import planning/applying, and shared validation rules. The detailed plan is in `docs/POST_1_0_REFACTOR_PLAN.md`.
 
 ## Current View-Handling State
 
@@ -136,6 +137,7 @@ Before editing:
 Current recommended next actions:
 
 * Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The next implementation item is the editor visual rework before moving `Filed under` and adding media metadata.
+* Before larger editor/import feature work, follow `docs/POST_1_0_REFACTOR_PLAN.md`. Recommended first slices are `LibraryBrowserViewModel` row identity and explicit editor save completion intent.
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
 * The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.

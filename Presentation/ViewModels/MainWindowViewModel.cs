@@ -140,6 +140,12 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         var rows = GetRowsForSelectionEditor(Browser.SelectedRow);
 
+        if (rows.Count == 1)
+        {
+            Editor.SelectRow(rows.Single());
+            return Editor.OpenEditTrackForCurrentSelectionAsync();
+        }
+
         return Editor.OpenEditTrackSelectionAsync(rows);
     }
 
@@ -212,6 +218,24 @@ public sealed class MainWindowViewModel : ObservableObject
 
         return choice != EditorSelectionChangeChoice.Save
             || await Editor.SaveCurrentForSelectionChangeAsync();
+    }
+
+    public async Task<bool> ConfirmEditorWindowCloseAsync()
+    {
+        if (!Editor.HasUnsavedChanges)
+        {
+            return true;
+        }
+
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
+        {
+            return false;
+        }
+
+        return choice != EditorSelectionChangeChoice.Save
+            || await Editor.SaveCurrentAndReloadAsync();
     }
 
     private bool CanRunCommand()

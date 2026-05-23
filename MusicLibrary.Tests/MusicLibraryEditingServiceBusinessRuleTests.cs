@@ -106,6 +106,22 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.UpdatedDisc.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Save_accepts_sounds_other_track_without_composer_or_performed_by()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Tracks[0].Genre = "Sounds & Other";
+        disc.Tracks[0].Composer = "";
+        disc.Tracks[0].PerformedBy = "";
+
+        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(TrackGenre.SoundsOther);
+    }
+
     [Theory]
     [InlineData("<anonymous>", "")]
     [InlineData("<traditional>", "")]

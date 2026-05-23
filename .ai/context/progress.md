@@ -59,6 +59,7 @@ The repository now uses this documentation structure:
 * `docs/USER_GUIDE.md`: end-user guide for normal application use.
 * `docs/INSTALLATION.md`: end-user/admin installation, database setup, and installer build guide.
 * `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
+* `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for row identity, save completion, and backup/import structure.
 * `.ai/context/architecture.md`: current architecture and ownership map.
 * `.ai/context/decisions.md`: durable architectural and implementation decisions.
 * `.ai/context/progress.md`: current working state and near-term follow-up.
@@ -102,6 +103,7 @@ Current standards files:
 * Repository-level text search has been removed. Live search semantics now remain in Application/Presentation over projected/editor-visible fields.
 * The edit-platform architecture is currently acceptable after extracting delete planning and disc-index allocation. Further editor/repository splitting should be driven by a concrete next change rather than done pre-emptively.
 * Continue watching `DiscEditorWorkspaceViewModel` size and responsibility pressure. It is still Presentation-owned orchestration, but may deserve a focused workflow/session collaborator if editor behaviour grows again.
+* A post-1.0 architecture review found the current architecture acceptable, with controlled refactor follow-up warranted for row identity, save completion intent, and backup/import responsibilities. See `docs/POST_1_0_REFACTOR_PLAN.md`.
 * Continue watching `MainWindow.xaml.cs` size. It is allowed to hold WPF mechanics, but mechanics should remain bounded and must not turn into business logic.
 * Continue watching `LibraryViewProjector` complexity. It owns view projection rules, but strategy extraction may become appropriate if unrelated rule clusters keep accumulating.
 * Keep `AGENTS.md`, `README.md`, `docs/PROJECT_GUIDE.md`, and `.ai/context/*` aligned as the documentation structure changes.
@@ -116,6 +118,7 @@ Likely product work:
 
 Likely architecture/documentation work:
 
+* Follow `docs/POST_1_0_REFACTOR_PLAN.md` before continuing with larger editor/import changes. Start with row identity and explicit save completion naming/behavior.
 * Use `.ai/skills/documentation-refresh.md` after meaningful changes.
 * Use `.ai/skills/code-review.md` after Codex changes code.
 * Use `.ai/skills/architecture-review.md` if layer ownership or design drift becomes unclear.

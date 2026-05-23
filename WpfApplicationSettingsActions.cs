@@ -113,9 +113,16 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
 
         try
         {
+            var preview = await backupService.PreviewNewOrModifiedFromBackupAsync(dialog.FileName);
+
+            if (!ConfirmImportNewOrModifiedLibraryData(preview))
+            {
+                return null;
+            }
+
             var result = await backupService.ImportNewOrModifiedFromBackupAsync(dialog.FileName);
             MessageBox.Show(
-                $"Music Library import completed.\n\nAdded discs: {result.AddedDiscCount}\nUpdated discs: {result.UpdatedDiscCount}\nAdded tracks: {result.AddedTrackCount}\nUpdated tracks: {result.UpdatedTrackCount}\nSkipped discs: {result.SkippedDiscCount}\nSkipped tracks: {result.SkippedTrackCount}",
+                "Music Library import completed.",
                 "Import New Or Modified Library Data",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -175,5 +182,22 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
             MessageBoxResult.Cancel);
 
         return result == MessageBoxResult.OK;
+    }
+
+    private static bool ConfirmImportNewOrModifiedLibraryData(MusicLibraryBackupImportResult preview)
+    {
+        var result = MessageBox.Show(
+            $"Music Library will import the following new or modified data.\n\n{FormatImportResult(preview)}\n\nContinue?",
+            "Import New Or Modified Library Data",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Information,
+            MessageBoxResult.Cancel);
+
+        return result == MessageBoxResult.OK;
+    }
+
+    private static string FormatImportResult(MusicLibraryBackupImportResult result)
+    {
+        return $"Added discs: {result.AddedDiscCount}\nUpdated discs: {result.UpdatedDiscCount}\nAdded tracks: {result.AddedTrackCount}\nUpdated tracks: {result.UpdatedTrackCount}\nSkipped discs: {result.SkippedDiscCount}\nSkipped tracks: {result.SkippedTrackCount}";
     }
 }

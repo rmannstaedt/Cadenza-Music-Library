@@ -394,6 +394,19 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return await SaveCurrentAsync() is not null;
     }
 
+    public async Task<bool> SaveCurrentAndReloadAsync()
+    {
+        var identity = await SaveCurrentAsync();
+
+        if (identity is null)
+        {
+            return false;
+        }
+
+        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        return true;
+    }
+
     private bool CanSave()
     {
         return canRunCommand() && IsEditorOpen && SelectedDisc is not null && SelectedTrack is not null;
@@ -587,14 +600,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task SaveAndCloseAsync()
     {
-        var identity = await SaveCurrentAsync();
-
-        if (identity is null)
+        if (!await SaveCurrentAndReloadAsync())
         {
             return;
         }
 
-        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
         CloseEditor();
     }
 

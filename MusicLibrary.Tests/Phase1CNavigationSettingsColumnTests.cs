@@ -144,7 +144,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             DiscIndexColumnName,
             PerformedByColumnName,
             TitleColumnName);
-        layout.TitleColumnHeader.Should().Be("title");
+        layout.TitleColumnHeader.Should().Be("disc title");
 
         layout.SelectView(FindView("Music: Baroque", "composer - opus", "Baroque"));
 

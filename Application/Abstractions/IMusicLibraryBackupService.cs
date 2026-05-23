@@ -10,6 +10,10 @@ public interface IMusicLibraryBackupService
 
     Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default);
 
+    Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+        string filePath,
+        CancellationToken cancellationToken = default);
+
     Task<MusicLibraryBackupImportResult> ImportNewOrModifiedFromBackupAsync(
         string filePath,
         CancellationToken cancellationToken = default);

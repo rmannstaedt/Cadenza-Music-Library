@@ -122,7 +122,7 @@ namespace MusicLibrary
                 return;
             }
 
-            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync);
+            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorWindowCloseAsync);
             RestoreEditorWindowBounds(editorWindow);
             editorWindow.Closed += OnEditorWindowClosed;
             editorWindow.Show();

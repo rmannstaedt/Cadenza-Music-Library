@@ -206,7 +206,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task ReloadRowsAndSelectAsync(int discId, int trackId)
     {
-        rowToSelectAfterReload = new LibraryViewRow(
+        var rowToSelect = new LibraryViewRow(
             discId,
             trackId,
             0,
@@ -219,7 +219,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             null,
             null,
             string.Empty);
+        rowToSelectAfterReload = rowToSelect;
         await ReloadRowsAsync();
+        TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true);
     }
 
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
@@ -543,6 +545,20 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         if (ReferenceEquals(selectedRow, visibleRow))
         {
             OnPropertyChanged(nameof(SelectedRow));
+            return true;
+        }
+
+        if (selectedRow is not null && HasSameRowIdentity(selectedRow, visibleRow))
+        {
+            selectedRow = visibleRow;
+            RememberSelectedRow(SelectedView);
+            OnPropertyChanged(nameof(SelectedRow));
+
+            if (notifySelectionChanged)
+            {
+                SelectedRowChanged?.Invoke(this, selectedRow);
+            }
+
             return true;
         }
 

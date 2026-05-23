@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -96,6 +97,17 @@ public partial class EditorWindow : Window
             TrackTitleBox.Focus();
             TrackTitleBox.SelectAll();
         }
+    }
+
+    private void OnEditorPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!IsEscapeKey(e) || IsComboBoxDropDownOpen(e.OriginalSource as DependencyObject))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        Close();
     }
 
     private void OnPerformedByKeywordsClick(object sender, RoutedEventArgs e)
@@ -199,6 +211,40 @@ public partial class EditorWindow : Window
         };
 
         return key is Key.Enter or Key.Return;
+    }
+
+    private static bool IsEscapeKey(KeyEventArgs e)
+    {
+        var key = e.Key switch
+        {
+            Key.ImeProcessed => e.ImeProcessedKey,
+            Key.System => e.SystemKey,
+            _ => e.Key
+        };
+
+        return key == Key.Escape;
+    }
+
+    private static bool IsComboBoxDropDownOpen(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is ComboBox { IsDropDownOpen: true })
+            {
+                return true;
+            }
+
+            source = GetParent(source);
+        }
+
+        return false;
+    }
+
+    private static DependencyObject? GetParent(DependencyObject source)
+    {
+        return source is Visual
+            ? VisualTreeHelper.GetParent(source)
+            : LogicalTreeHelper.GetParent(source);
     }
 
     private void TryCompleteCurrentPerformerLine(TextBox textBox)

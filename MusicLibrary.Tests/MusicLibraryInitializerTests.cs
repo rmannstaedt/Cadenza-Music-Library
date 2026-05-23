@@ -129,6 +129,19 @@ public sealed class MusicLibraryInitializerTests
             return Task.CompletedTask;
         }
 
+        public Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new MusicLibraryBackupImportResult(
+                AddedDiscCount: 0,
+                UpdatedDiscCount: 0,
+                AddedTrackCount: 0,
+                UpdatedTrackCount: 0,
+                SkippedDiscCount: 0,
+                SkippedTrackCount: 0));
+        }
+
         public Task<MusicLibraryBackupImportResult> ImportNewOrModifiedFromBackupAsync(
             string filePath,
             CancellationToken cancellationToken = default)
