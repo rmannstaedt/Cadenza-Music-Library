@@ -38,13 +38,31 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 100
                 && row.Title == "Brandenburg Concerto"
-                && row.Genre == "baroque");
+                && row.Genre == "Baroque");
         modernRows.Should().ContainSingle()
             .Which.Should().Match<LibraryViewRow>(row =>
                 row.DiscIndex == 200
                 && row.Title == "Blue Album"
                 && row.PerformedBy == "The Example Band"
-                && row.Genre == "modern");
+                && row.Genre == "Modern");
+    }
+
+    [Fact]
+    public async Task Neoclassical_projection_uses_classical_track_rows()
+    {
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateNeoclassicalCatalog()));
+
+        var rows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "Neoclassical",
+            TestContext.Current.CancellationToken);
+
+        rows.Should().HaveCount(2);
+        rows.Should().OnlyContain(row => row.Category == "300: Neoclassical Works");
+        rows.Select(row => row.Subcategory).Should().OnlyContain(subcategory => subcategory == "Composer, Example");
+        rows.Select(row => row.Title).Should().Equal("First Piece", "Second Piece");
     }
 
     [Fact]
@@ -549,6 +567,34 @@ public sealed class Phase1BProjectionSearchTests
         return new[] { bach, blueAlbum };
     }
 
+    private static IReadOnlyCollection<Disc> CreateNeoclassicalCatalog()
+    {
+        var disc = new Disc
+        {
+            Id = 3,
+            DiscIndex = 300,
+            Title = "Neoclassical Works"
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = 31,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Neoclassical,
+            Composer = "Example Composer",
+            Title = "First Piece"
+        });
+        disc.Tracks.Add(new Track
+        {
+            Id = 32,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Neoclassical,
+            Composer = "Example Composer",
+            Title = "Second Piece"
+        });
+
+        return new[] { disc };
+    }
+
     private static IReadOnlyCollection<Disc> CreateSearchFieldCatalog()
     {
         var disc = new Disc
@@ -643,9 +689,17 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(false);
         }
 
-        public Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default)
+        public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult(1);
+        }
+
+        public Task DeleteTracksAndDiscsAsync(
+            IReadOnlyCollection<int> trackIds,
+            IReadOnlyCollection<int> discIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
         }
 
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
@@ -894,6 +948,34 @@ public sealed class Phase1BProjectionSearchTests
                 edit.TrackIds.Count,
                 firstTrackId == 0 ? null : Disc.Id,
                 firstTrackId == 0 ? null : firstTrackId));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeletePlanModel> PreviewDeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+        }
+
+        public Task<DeleteResultModel> DeleteTracksAsync(
+            IReadOnlyCollection<int> trackIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
+        }
+
+        public Task<DeleteResultModel> DeleteDiscAsync(
+            int discId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new DeleteResultModel(0, 0));
         }
     }
 

@@ -264,6 +264,34 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
         var firstDiscId = firstTrackId == 0 ? default(int?) : firstTrackId / 100;
         return Task.FromResult(new TrackSelectionEditResult(edit.TrackIds.Count, firstDiscId, firstTrackId));
     }
+
+    public Task<DeletePlanModel> PreviewDeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+    }
+
+    public Task<DeletePlanModel> PreviewDeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new DeletePlanModel(Array.Empty<DeleteTrackModel>(), Array.Empty<DeleteDiscModel>()));
+    }
+
+    public Task<DeleteResultModel> DeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new DeleteResultModel(0, 0));
+    }
+
+    public Task<DeleteResultModel> DeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new DeleteResultModel(0, 0));
+    }
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

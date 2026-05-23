@@ -68,10 +68,16 @@ Current important implementation state:
 * `MusicLibrary.Tests` is part of `MusicLibrary.slnx` and is runnable with `dotnet test MusicLibrary.slnx`.
 * Business validation, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke tests are in place.
 * Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
-* The editor is a detached window with New CD, New Music, Edit Music, and Edit Selection modes.
+* The editor is a detached window with New disc, New Music, Edit Music, and Edit Selection modes.
 * Edit Selection supports multi-track updates through the editor surface. It exposes the normal editor fields except track Title and Opus, assumes disc editing is enabled, and supports moving selected tracks by disc index. If the target disc index exists, tracks move to that disc; otherwise a new disc is created from the source disc template when all selected tracks come from one source disc.
 * Edit Selection persists selected track updates, related disc metadata updates, and optional destination-disc creation as one repository batch transaction. `DiscRepositoryTransactionTests` verifies rollback of a created destination disc when a later track update fails.
 * The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
+* Editor delete actions exist for tracks and discs. Deleting selected tracks that would leave a disc empty must explicitly warn that the disc will also be deleted. After confirmed delete, the browser should reload around the deleted position, selecting the next surviving row where possible.
+* New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
+* Editor delete planning/execution is isolated in Application `MusicLibraryDeleteService`; `MusicLibraryEditingService` remains the editor use-case facade.
+* Startup migration/import uses Application `MusicLibraryInitializer`. When startup import is enabled and the catalog has no discs after migration, the WPF executable supplies a CSV file picker through `IStartupCsvImportPathProvider`. Cancelling the picker leaves the app open with an empty catalog and will prompt again next startup if still empty.
+* Normal new-disc saves allocate `DiscIndex` through Infrastructure `DiscIndexAllocator` from SQL-persisted `CatalogState.NextDiscIndex`; normal deletes do not reuse deleted disc numbers. Full CSV replacement import resets this value to `MAX(imported DiscIndex) + 1`.
+* `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for added or modified disc/track rows.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
 
@@ -126,6 +132,7 @@ Current recommended next actions:
 
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
+* The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.
 * Continue keeping `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md` aligned with automated test coverage as behaviour changes.
 
 ## Verification

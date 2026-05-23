@@ -67,6 +67,8 @@ Before accepting a change, check:
 - `Disc.Id` is the internal database primary key.
 - `Disc.DiscIndex` is the required unique catalog number shown as `CD`.
 - `Track.DiscId` references `Disc.Id`, not `Disc.DiscIndex`.
+- Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
+- Full CSV replacement import is the exception: it recreates the SQL catalog from CSV and resets the next disc number to the imported maximum plus one.
 - Unknown enum values are internal only; UI should display blank instead of `Unknown`.
 - CSV import is seed/import input only. SQL Server is the persistence store.
 - CSV source encoding is Windows-1252.
@@ -96,6 +98,8 @@ Contains:
 - DTOs and edit models.
 - Validation.
 - Import options.
+- `MusicLibraryEditingService`, the editor use-case facade for save, lookup, selection-edit, and delete workflows.
+- `MusicLibraryDeleteService`, which owns delete planning and execution rules.
 - `LibraryViewProjector`, which turns persisted domain data into view rows.
 
 Application owns view projection rules because those rules are business/application behavior, not SQL behavior.
@@ -112,6 +116,7 @@ Contains:
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
 Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
+`DiscIndexAllocator` owns `CatalogState`, the Infrastructure-owned persistence bookkeeping for the next user-visible `DiscIndex`; it is not a Domain entity because it is not music catalog content.
 
 ### Presentation
 
@@ -179,11 +184,19 @@ Run CSV replacement import:
 dotnet run --project MusicLibrary.csproj -- --replace-from-csv
 ```
 
+This command migrates the database, reads `MusicLibraryImport:SourceCsvPath`, clears the current SQL catalog, imports the CSV, resets the next `DiscIndex` to `MAX(imported DiscIndex) + 1`, and exits.
+
 Verify import encoding:
 
 ```powershell
 dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 ```
+
+Import-related `appsettings.json` keys:
+
+- `MusicLibraryImport:SourceCsvPath`: CSV file used for startup import and command-line import operations. Relative paths resolve from the application base directory.
+- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
+- `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
 
 EF migration example:
 

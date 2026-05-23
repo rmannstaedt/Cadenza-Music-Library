@@ -17,6 +17,20 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<Track> Tracks => Set<Track>();
 
+    public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
+
+    public override int SaveChanges()
+    {
+        StampLastModified();
+        return base.SaveChanges();
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        StampLastModified();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.UseCollation(CaseInsensitiveCollation);
@@ -41,6 +55,8 @@ public sealed class MusicLibraryDbContext : DbContext
             .HasDefaultValue(DiscQuality.Unknown);
         discBuilder.Property(disc => disc.NotesMarkdown)
             .UseCollation(CaseInsensitiveCollation)
+            .IsRequired();
+        discBuilder.Property(disc => disc.LastModified)
             .IsRequired();
         discBuilder.HasIndex(disc => disc.DiscIndex).IsUnique();
         discBuilder.HasMany(disc => disc.Tracks)
@@ -83,7 +99,36 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.Property(track => track.NotesMarkdown)
             .UseCollation(CaseInsensitiveCollation)
             .IsRequired();
+        trackBuilder.Property(track => track.LastModified)
+            .IsRequired();
+
+        var catalogStateBuilder = modelBuilder.Entity<CatalogState>();
+        catalogStateBuilder.ToTable("CatalogState");
+        catalogStateBuilder.HasKey(catalogState => catalogState.Id);
+        catalogStateBuilder.Property(catalogState => catalogState.Id).ValueGeneratedNever();
+        catalogStateBuilder.Property(catalogState => catalogState.NextDiscIndex).IsRequired();
 
         base.OnModelCreating(modelBuilder);
+    }
+
+    private void StampLastModified()
+    {
+        var now = DateTime.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries<Disc>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified)
+            {
+                entry.Entity.LastModified = now;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Track>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified)
+            {
+                entry.Entity.LastModified = now;
+            }
+        }
     }
 }

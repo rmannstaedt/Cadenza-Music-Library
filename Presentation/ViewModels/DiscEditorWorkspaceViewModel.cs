@@ -2,6 +2,7 @@ using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Enums;
 using MusicLibrary.Presentation.Commands;
+using MusicLibrary.Presentation.Services;
 
 namespace MusicLibrary.Presentation.ViewModels;
 
@@ -12,22 +13,39 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly Func<bool> canRunCommand;
     private readonly Func<Task> reloadRowsAsync;
     private readonly Func<int, int, Task> reloadRowsAndSelectAsync;
+    private readonly Func<DeletePlanModel, Task> reloadRowsAfterDeleteAsync;
     private readonly Action<string> setStatusMessage;
+    private readonly IDeleteConfirmationPrompt deleteConfirmationPrompt;
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
     private TrackEditViewModel? selectedTrack;
     private DiscEditorModel? baselineDisc;
     private TrackEditorModel? baselineTrack;
     private IReadOnlyCollection<int> selectedTrackIds = Array.Empty<int>();
+    private IReadOnlyCollection<int> selectedDiscIds = Array.Empty<int>();
     private IReadOnlyCollection<EditorLookupValue> composerLookupValues = Array.Empty<EditorLookupValue>();
     private IReadOnlyCollection<string> conductorLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> orchestraLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> performerLookupValues = Array.Empty<string>();
     private IReadOnlyCollection<string> labelLookupValues = Array.Empty<string>();
+    private HashSet<string> saveValidationFields = new(StringComparer.Ordinal);
     private EditorMode editorMode = EditorMode.NewDisc;
     private int selectionEditLoadVersion;
     private bool isDiscEditingEnabled = true;
     private bool isEditorOpen;
+
+    private const string DiscTitleValidationField = "DiscTitle";
+    private const string DiscIndexValidationField = "DiscIndex";
+    private const string DiscLabelValidationField = "DiscLabel";
+    private const string DiscQualityValidationField = "DiscQuality";
+    private const string TrackGenreValidationField = "TrackGenre";
+    private const string TrackComposerValidationField = "TrackComposer";
+    private const string TrackTitleValidationField = "TrackTitle";
+    private const string TrackOpusValidationField = "TrackOpus";
+    private const string TrackConductorValidationField = "TrackConductor";
+    private const string TrackOrchestraValidationField = "TrackOrchestra";
+    private const string TrackFiledUnderValidationField = "TrackFiledUnder";
+    private const string TrackPerformedByValidationField = "TrackPerformedBy";
 
     public DiscEditorWorkspaceViewModel(
         IMusicLibraryEditingService editingService,
@@ -35,21 +53,23 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         Func<bool> canRunCommand,
         Func<Task> reloadRowsAsync,
         Func<int, int, Task> reloadRowsAndSelectAsync,
-        Action<string> setStatusMessage)
+        Action<string> setStatusMessage,
+        IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
+        Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null)
     {
         this.editingService = editingService;
         this.runBusyAsync = runBusyAsync;
         this.canRunCommand = canRunCommand;
         this.reloadRowsAsync = reloadRowsAsync;
         this.reloadRowsAndSelectAsync = reloadRowsAndSelectAsync;
+        this.reloadRowsAfterDeleteAsync = reloadRowsAfterDeleteAsync ?? (_ => reloadRowsAsync());
         this.setStatusMessage = setStatusMessage;
+        this.deleteConfirmationPrompt = deleteConfirmationPrompt ?? new DefaultDeleteConfirmationPrompt();
 
         DiscQualities = new[] { string.Empty }
             .Concat(Enum.GetNames<DiscQuality>().Where(name => name != nameof(DiscQuality.Unknown)))
             .ToArray();
-        TrackGenres = new[] { string.Empty }
-            .Concat(Enum.GetNames<TrackGenre>().Where(name => name != nameof(TrackGenre.Unknown)))
-            .ToArray();
+        TrackGenres = EnumDisplay.TrackGenreDisplayNames();
 
         StartNewDiscCommand = new AsyncRelayCommand(OpenNewDiscAsync, () => canRunCommand() && !IsEditorOpen);
         StartNewTrackCommand = new AsyncRelayCommand(
@@ -62,6 +82,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
         NewDiscCommand = new AsyncRelayCommand(SaveAndStartNewDiscAsync, CanSave);
         EditDiscCommand = new AsyncRelayCommand(EnableDiscEditingAsync, () => CanSave() && !IsDiscEditable);
+        DeleteTrackCommand = new AsyncRelayCommand(DeleteCurrentTracksAsync, CanDeleteTrack);
+        DeleteDiscCommand = new AsyncRelayCommand(DeleteCurrentDiscAsync, CanDeleteDisc);
         CancelCommand = new AsyncRelayCommand(CancelEditingAsync, () => canRunCommand() && IsEditorOpen);
     }
 
@@ -113,6 +135,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public AsyncRelayCommand EditDiscCommand { get; }
 
+    public AsyncRelayCommand DeleteTrackCommand { get; }
+
+    public AsyncRelayCommand DeleteDiscCommand { get; }
+
     public AsyncRelayCommand CancelCommand { get; }
 
     public DiscEditViewModel? SelectedDisc
@@ -120,9 +146,27 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         get => selectedDisc;
         private set
         {
+            var previousDisc = selectedDisc;
+
+            if (previousDisc is not null)
+            {
+                previousDisc.PropertyChanged -= OnSelectedDiscPropertyChanged;
+            }
+
             if (SetProperty(ref selectedDisc, value))
             {
+                if (selectedDisc is not null)
+                {
+                    selectedDisc.PropertyChanged += OnSelectedDiscPropertyChanged;
+                }
+
                 RefreshCommands();
+                return;
+            }
+
+            if (previousDisc is not null)
+            {
+                previousDisc.PropertyChanged += OnSelectedDiscPropertyChanged;
             }
         }
     }
@@ -159,12 +203,49 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public string ModeTitle => editorMode switch
     {
-        EditorMode.NewDisc => "New CD",
+        EditorMode.NewDisc => "New disc",
         EditorMode.NewTrack => "New Music",
         EditorMode.EditTrack => "Edit Music",
         EditorMode.EditSelection => "Edit Selection",
         _ => "Music"
     };
+
+    public string EditorStatusText => editorMode switch
+    {
+        EditorMode.NewDisc => "New disc (unsaved)",
+        EditorMode.NewTrack => "New track (unsaved)",
+        EditorMode.EditTrack => "Editing track",
+        EditorMode.EditSelection when selectedTrackIds.Count == 1 => "Editing track",
+        EditorMode.EditSelection when selectedDiscIds.Count == 1 => $"Editing {selectedTrackIds.Count} tracks on 1 disc",
+        EditorMode.EditSelection => $"Editing {selectedTrackIds.Count} tracks across {selectedDiscIds.Count} discs",
+        _ => string.Empty
+    };
+
+    public bool IsEditorStatusWarning => editorMode is EditorMode.NewDisc or EditorMode.NewTrack;
+
+    public bool HasDiscTitleValidationError => saveValidationFields.Contains(DiscTitleValidationField);
+
+    public bool HasDiscIndexValidationError => saveValidationFields.Contains(DiscIndexValidationField);
+
+    public bool HasDiscLabelValidationError => saveValidationFields.Contains(DiscLabelValidationField);
+
+    public bool HasDiscQualityValidationError => saveValidationFields.Contains(DiscQualityValidationField);
+
+    public bool HasTrackGenreValidationError => saveValidationFields.Contains(TrackGenreValidationField);
+
+    public bool HasTrackComposerValidationError => saveValidationFields.Contains(TrackComposerValidationField);
+
+    public bool HasTrackTitleValidationError => saveValidationFields.Contains(TrackTitleValidationField);
+
+    public bool HasTrackOpusValidationError => saveValidationFields.Contains(TrackOpusValidationField);
+
+    public bool HasTrackConductorValidationError => saveValidationFields.Contains(TrackConductorValidationField);
+
+    public bool HasTrackOrchestraValidationError => saveValidationFields.Contains(TrackOrchestraValidationField);
+
+    public bool HasTrackFiledUnderValidationError => saveValidationFields.Contains(TrackFiledUnderValidationField);
+
+    public bool HasTrackPerformedByValidationError => saveValidationFields.Contains(TrackPerformedByValidationField);
 
     public bool IsDiscEditable => isDiscEditingEnabled;
 
@@ -215,12 +296,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public void CloseEditor()
     {
         selectionEditLoadVersion++;
+        ClearSaveValidationFields();
         IsEditorOpen = false;
         SelectedDisc = null;
         SelectedTrack = null;
         baselineDisc = null;
         baselineTrack = null;
         selectedTrackIds = Array.Empty<int>();
+        selectedDiscIds = Array.Empty<int>();
     }
 
     public void CancelEditing()
@@ -238,6 +321,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         NewMusicCommand.RaiseCanExecuteChanged();
         NewDiscCommand.RaiseCanExecuteChanged();
         EditDiscCommand.RaiseCanExecuteChanged();
+        DeleteTrackCommand.RaiseCanExecuteChanged();
+        DeleteDiscCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
     }
 
@@ -297,6 +382,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         selectedTrackIds = selectedTracks.Select(track => track.Id).ToArray();
+        selectedDiscIds = selectedTracks.Select(track => track.DiscId).Distinct().ToArray();
         SetEditorState(
             EditorMode.EditSelection,
             CreateSelectionDisc(discs),
@@ -313,6 +399,21 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return canRunCommand() && IsEditorOpen && SelectedDisc is not null && SelectedTrack is not null;
     }
 
+    private bool CanDeleteTrack()
+    {
+        return canRunCommand()
+            && IsEditorOpen
+            && (editorMode == EditorMode.EditTrack || editorMode == EditorMode.EditSelection)
+            && GetTrackIdsForDeletion().Count > 0;
+    }
+
+    private bool CanDeleteDisc()
+    {
+        return canRunCommand()
+            && IsEditorOpen
+            && GetDiscIdForDeletion() > 0;
+    }
+
     private async Task OpenNewDiscAsync()
     {
         var template = selectedRow is null
@@ -323,7 +424,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SetEditorState(
             EditorMode.NewDisc,
             CreateNewDisc(template, templateTrack),
-            CreateNewTrack(templateTrack, discId: 0, clearOpus: false));
+            CreateNewTrack(templateTrack, discId: 0, clearTitle: false, clearOpus: true));
     }
 
     private async Task OpenNewTrackAsync()
@@ -333,7 +434,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        await OpenNewTrackForDiscAsync(selectedRow.DiscId, selectedRow.TrackId, clearOpus: false);
+        await OpenNewTrackForDiscAsync(selectedRow.DiscId, selectedRow.TrackId, clearTitle: false, clearOpus: true);
     }
 
     private async Task OpenEditTrackAsync()
@@ -354,7 +455,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SetEditorState(EditorMode.EditTrack, disc, new TrackEditViewModel(track.ToModel()));
     }
 
-    private async Task OpenNewTrackForDiscAsync(int discId, int? trackId, bool clearOpus)
+    private async Task OpenNewTrackForDiscAsync(int discId, int? trackId, bool clearTitle, bool clearOpus)
     {
         var disc = await LoadDiscTemplateAsync(discId);
         var templateTrack = FindTemplateTrack(disc, trackId);
@@ -367,7 +468,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SetEditorState(
             EditorMode.NewTrack,
             disc,
-            CreateNewTrack(templateTrack, disc.Id, clearOpus));
+            CreateNewTrack(templateTrack, disc.Id, clearTitle, clearOpus));
     }
 
     private async Task<DiscEditViewModel?> LoadDiscTemplateAsync(int discId)
@@ -409,10 +510,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(ShouldFocusDiscTitle));
         OnPropertyChanged(nameof(ShouldFocusTrackTitle));
         OnPropertyChanged(nameof(IsSelectionEditorOpen));
+        OnPropertyChanged(nameof(EditorStatusText));
+        OnPropertyChanged(nameof(IsEditorStatusWarning));
         SelectedDisc = disc;
         SelectedTrack = track;
         baselineDisc = disc.ToModel();
         baselineTrack = track.ToModel();
+        ClearSaveValidationFields();
         IsEditorOpen = true;
         setStatusMessage($"{ModeTitle}: {disc.Title}");
         _ = LoadEditorLookupsAsync(track.Genre);
@@ -451,16 +555,20 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         var model = new DiscEditorModel
         {
-            Title = template?.Title ?? string.Empty,
+            Title = string.Empty,
             Label = template?.Label ?? string.Empty,
             Quality = template?.Quality ?? string.Empty,
             NotesMarkdown = template?.NotesMarkdown ?? string.Empty
         };
-        model.Tracks.Add(CreateNewTrack(templateTrack, discId: 0, clearOpus: false).ToModel());
+        model.Tracks.Add(CreateNewTrack(templateTrack, discId: 0, clearTitle: false, clearOpus: true).ToModel());
         return new DiscEditViewModel(model);
     }
 
-    private static TrackEditViewModel CreateNewTrack(TrackEditViewModel? template, int discId, bool clearOpus)
+    private static TrackEditViewModel CreateNewTrack(
+        TrackEditViewModel? template,
+        int discId,
+        bool clearTitle,
+        bool clearOpus)
     {
         return new TrackEditViewModel(new TrackEditorModel
         {
@@ -468,7 +576,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             Genre = template?.Genre ?? string.Empty,
             Composer = template?.Composer ?? string.Empty,
             Opus = clearOpus ? null : template?.Opus,
-            Title = template?.Title ?? string.Empty,
+            Title = clearTitle ? string.Empty : template?.Title ?? string.Empty,
             Conductor = template?.Conductor,
             Orchestra = template?.Orchestra,
             FiledUnder = template?.FiledUnder,
@@ -500,7 +608,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
-        await OpenNewTrackForDiscAsync(identity.DiscId, identity.TrackId, clearOpus: true);
+        await OpenNewTrackForDiscAsync(identity.DiscId, identity.TrackId, clearTitle: false, clearOpus: true);
     }
 
     private async Task SaveAndStartNewDiscAsync()
@@ -524,6 +632,82 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    private async Task DeleteCurrentTracksAsync()
+    {
+        var trackIds = GetTrackIdsForDeletion();
+
+        if (trackIds.Count == 0)
+        {
+            return;
+        }
+
+        DeletePlanModel? plan = null;
+
+        await runBusyAsync(async () =>
+        {
+            plan = await editingService.PreviewDeleteTracksAsync(trackIds);
+        });
+
+        if (plan is null || !await deleteConfirmationPrompt.ConfirmDeleteAsync(plan))
+        {
+            return;
+        }
+
+        DeleteResultModel? result = null;
+
+        await runBusyAsync(async () =>
+        {
+            result = await editingService.DeleteTracksAsync(trackIds);
+        });
+
+        if (result is null)
+        {
+            return;
+        }
+
+        CloseEditor();
+        await reloadRowsAfterDeleteAsync(plan);
+        setStatusMessage(CreateDeleteStatusMessage(result));
+    }
+
+    private async Task DeleteCurrentDiscAsync()
+    {
+        var discId = GetDiscIdForDeletion();
+
+        if (discId is not > 0)
+        {
+            return;
+        }
+
+        DeletePlanModel? plan = null;
+
+        await runBusyAsync(async () =>
+        {
+            plan = await editingService.PreviewDeleteDiscAsync(discId.Value);
+        });
+
+        if (plan is null || !await deleteConfirmationPrompt.ConfirmDeleteAsync(plan))
+        {
+            return;
+        }
+
+        DeleteResultModel? result = null;
+
+        await runBusyAsync(async () =>
+        {
+            result = await editingService.DeleteDiscAsync(discId.Value);
+        });
+
+        if (result is null)
+        {
+            return;
+        }
+
+        CloseEditor();
+        await reloadRowsAfterDeleteAsync(plan);
+        setStatusMessage(CreateDeleteStatusMessage(result));
+    }
+
     private async Task<SavedTrackIdentity?> SaveCurrentAsync()
     {
         if (SelectedDisc is null || SelectedTrack is null)
@@ -535,20 +719,30 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
         await runBusyAsync(async () =>
         {
-            identity = editorMode switch
+            ClearSaveValidationFields();
+
+            try
             {
-                EditorMode.NewDisc => await editingService.CreateDiscWithTrackAsync(CreateDiscWithSelectedTrack()),
-                EditorMode.NewTrack when IsDiscEditable => await editingService.UpdateDiscAndAddTrackAsync(
-                    SelectedDisc.ToModel(),
-                    SelectedTrack.ToModel()),
-                EditorMode.NewTrack => await editingService.AddTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
-                EditorMode.EditTrack when IsDiscEditable => await editingService.UpdateDiscAndTrackAsync(
-                    SelectedDisc.ToModel(),
-                    SelectedTrack.ToModel()),
-                EditorMode.EditTrack => await editingService.UpdateTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
-                EditorMode.EditSelection => await SaveTrackSelectionAsync(),
-                _ => null
-            };
+                identity = editorMode switch
+                {
+                    EditorMode.NewDisc => await editingService.CreateDiscWithTrackAsync(CreateDiscWithSelectedTrack()),
+                    EditorMode.NewTrack when IsDiscEditable => await editingService.UpdateDiscAndAddTrackAsync(
+                        SelectedDisc.ToModel(),
+                        SelectedTrack.ToModel()),
+                    EditorMode.NewTrack => await editingService.AddTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
+                    EditorMode.EditTrack when IsDiscEditable => await editingService.UpdateDiscAndTrackAsync(
+                        SelectedDisc.ToModel(),
+                        SelectedTrack.ToModel()),
+                    EditorMode.EditTrack => await editingService.UpdateTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
+                    EditorMode.EditSelection => await SaveTrackSelectionAsync(),
+                    _ => null
+                };
+            }
+            catch (MusicLibraryValidationException exception)
+            {
+                SetSaveValidationFields(exception.Errors);
+                return;
+            }
 
             if (identity is not null)
             {
@@ -563,6 +757,125 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         });
 
         return identity;
+    }
+
+    private void SetSaveValidationFields(IEnumerable<string> errors)
+    {
+        saveValidationFields = errors
+            .SelectMany(GetValidationFields)
+            .ToHashSet(StringComparer.Ordinal);
+        NotifySaveValidationFieldsChanged();
+    }
+
+    private void ClearSaveValidationFields()
+    {
+        if (saveValidationFields.Count == 0)
+        {
+            return;
+        }
+
+        saveValidationFields.Clear();
+        NotifySaveValidationFieldsChanged();
+    }
+
+    private void ClearSaveValidationField(string fieldName)
+    {
+        if (saveValidationFields.Remove(fieldName))
+        {
+            NotifySaveValidationFieldsChanged();
+        }
+    }
+
+    private static IEnumerable<string> GetValidationFields(string error)
+    {
+        if (error.StartsWith("Disc title", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return DiscTitleValidationField;
+        }
+
+        if (error.StartsWith("Disc label", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return DiscLabelValidationField;
+        }
+
+        if (error.StartsWith("Disc quality", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return DiscQualityValidationField;
+        }
+
+        if (error.Contains("CD index", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Disc id", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return DiscIndexValidationField;
+        }
+
+        if (!error.StartsWith("Track ", StringComparison.OrdinalIgnoreCase))
+        {
+            yield break;
+        }
+
+        if (error.Contains("composer or performed by", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackComposerValidationField;
+            yield return TrackPerformedByValidationField;
+            yield break;
+        }
+
+        if (error.Contains("genre", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackGenreValidationField;
+        }
+
+        if (error.Contains("composer", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackComposerValidationField;
+        }
+
+        if (error.Contains("title", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackTitleValidationField;
+        }
+
+        if (error.Contains("opus", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackOpusValidationField;
+        }
+
+        if (error.Contains("conductor", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackConductorValidationField;
+        }
+
+        if (error.Contains("orchestra", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackOrchestraValidationField;
+        }
+
+        if (error.Contains("filed under", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackFiledUnderValidationField;
+        }
+
+        if (error.Contains("performed by", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return TrackPerformedByValidationField;
+        }
+    }
+
+    private void NotifySaveValidationFieldsChanged()
+    {
+        OnPropertyChanged(nameof(HasDiscTitleValidationError));
+        OnPropertyChanged(nameof(HasDiscIndexValidationError));
+        OnPropertyChanged(nameof(HasDiscLabelValidationError));
+        OnPropertyChanged(nameof(HasDiscQualityValidationError));
+        OnPropertyChanged(nameof(HasTrackGenreValidationError));
+        OnPropertyChanged(nameof(HasTrackComposerValidationError));
+        OnPropertyChanged(nameof(HasTrackTitleValidationError));
+        OnPropertyChanged(nameof(HasTrackOpusValidationError));
+        OnPropertyChanged(nameof(HasTrackConductorValidationError));
+        OnPropertyChanged(nameof(HasTrackOrchestraValidationError));
+        OnPropertyChanged(nameof(HasTrackFiledUnderValidationError));
+        OnPropertyChanged(nameof(HasTrackPerformedByValidationError));
     }
 
     private async Task<SavedTrackIdentity?> SaveTrackSelectionAsync()
@@ -675,7 +988,54 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(TrackEditViewModel.Genre))
         {
+            ClearSaveValidationField(TrackGenreValidationField);
             await LoadEditorLookupsAsync(SelectedTrack?.Genre);
+            return;
+        }
+
+        switch (e.PropertyName)
+        {
+            case nameof(TrackEditViewModel.Composer):
+                ClearSaveValidationField(TrackComposerValidationField);
+                break;
+            case nameof(TrackEditViewModel.Title):
+                ClearSaveValidationField(TrackTitleValidationField);
+                break;
+            case nameof(TrackEditViewModel.Opus):
+                ClearSaveValidationField(TrackOpusValidationField);
+                break;
+            case nameof(TrackEditViewModel.Conductor):
+                ClearSaveValidationField(TrackConductorValidationField);
+                break;
+            case nameof(TrackEditViewModel.Orchestra):
+                ClearSaveValidationField(TrackOrchestraValidationField);
+                break;
+            case nameof(TrackEditViewModel.FiledUnder):
+                ClearSaveValidationField(TrackFiledUnderValidationField);
+                break;
+            case nameof(TrackEditViewModel.PerformedBy):
+                ClearSaveValidationField(TrackPerformedByValidationField);
+                break;
+        }
+    }
+
+    private void OnSelectedDiscPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(DiscEditViewModel.Title):
+                ClearSaveValidationField(DiscTitleValidationField);
+                break;
+            case nameof(DiscEditViewModel.DiscIndex):
+            case nameof(DiscEditViewModel.DiscIndexText):
+                ClearSaveValidationField(DiscIndexValidationField);
+                break;
+            case nameof(DiscEditViewModel.Label):
+                ClearSaveValidationField(DiscLabelValidationField);
+                break;
+            case nameof(DiscEditViewModel.Quality):
+                ClearSaveValidationField(DiscQualityValidationField);
+                break;
         }
     }
 
@@ -758,6 +1118,47 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private static string DiscIndexToText(int discIndex)
     {
         return discIndex > 0 ? discIndex.ToString() : string.Empty;
+    }
+
+    private IReadOnlyCollection<int> GetTrackIdsForDeletion()
+    {
+        if (editorMode == EditorMode.EditSelection)
+        {
+            return selectedTrackIds;
+        }
+
+        return SelectedTrack?.Id > 0
+            ? new[] { SelectedTrack.Id }
+            : Array.Empty<int>();
+    }
+
+    private int? GetDiscIdForDeletion()
+    {
+        if (editorMode == EditorMode.EditTrack)
+        {
+            return SelectedDisc?.Id > 0 ? SelectedDisc.Id : null;
+        }
+
+        if (editorMode == EditorMode.EditSelection && selectedDiscIds.Count == 1)
+        {
+            return selectedDiscIds.Single();
+        }
+
+        return null;
+    }
+
+    private static string CreateDeleteStatusMessage(DeleteResultModel result)
+    {
+        if (result.DiscCount > 0)
+        {
+            return result.DiscCount == 1
+                ? $"Deleted disc and {result.TrackCount} track(s)"
+                : $"Deleted {result.DiscCount} discs and {result.TrackCount} tracks";
+        }
+
+        return result.TrackCount == 1
+            ? "Deleted track"
+            : $"Deleted {result.TrackCount} tracks";
     }
 
     private enum EditorMode

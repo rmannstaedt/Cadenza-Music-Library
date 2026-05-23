@@ -112,19 +112,33 @@ Do not add boilerplate XML comments to obvious classes, properties, or methods.
 Run after meaningful code changes:
 
 ```powershell
-dotnet build MusicLibrary.slnx
+dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 If the running app locks normal output DLLs, use:
 
 ```powershell
-dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
+dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\ /nodeReuse:false -p:UseSharedCompilation=false
+```
+
+Run tests with node reuse and shared compilation disabled so build/test runs do not leave `.NET Host` or Roslyn compiler server processes behind:
+
+```powershell
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 For documentation-only changes:
 
 * do not run a build unless source files or project files were changed
 * check for stale documentation paths and references instead
+
+After full or UI automation test runs, check for leftover processes:
+
+```powershell
+Get-Process | Where-Object { $_.ProcessName -in @('dotnet', 'MusicLibrary', 'VBCSCompiler') }
+```
+
+If leftovers exist, inspect command lines before stopping anything. Stop only processes clearly created by the build/test run, such as MSBuild node-reuse `dotnet.exe` processes, MusicLibrary UI-test app instances, or Roslyn `VBCSCompiler.exe` instances from the .NET SDK. Do not kill generic `conhost.exe` processes unless their parent/command line clearly identifies them as build/test leftovers.
 
 For WPF result-grid, typed-jump, scrolling, navigation, or column-width changes, also manually consider:
 

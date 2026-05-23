@@ -29,7 +29,12 @@ public interface IDiscRepository
         int? excludingDiscId = null,
         CancellationToken cancellationToken = default);
 
-    Task<int> GetNextDiscIndexAsync(CancellationToken cancellationToken = default);
+    Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default);
+
+    Task DeleteTracksAndDiscsAsync(
+        IReadOnlyCollection<int> trackIds,
+        IReadOnlyCollection<int> discIds,
+        CancellationToken cancellationToken = default);
 
     Task<Disc> AddDiscAsync(
         Disc disc,

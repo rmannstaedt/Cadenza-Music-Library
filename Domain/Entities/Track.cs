@@ -27,4 +27,6 @@ public sealed class Track
     public string? PerformedBy { get; set; }
 
     public string NotesMarkdown { get; set; } = string.Empty;
+
+    public DateTime LastModified { get; set; }
 }

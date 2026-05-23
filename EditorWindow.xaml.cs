@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary;
@@ -14,6 +15,7 @@ public partial class EditorWindow : Window
     private bool closingFromViewModel;
     private bool closeConfirmed;
     private bool updatingPerformedByText;
+    private bool updatingComposerLookupText;
 
     public bool IsClosing { get; private set; }
 
@@ -49,7 +51,7 @@ public partial class EditorWindow : Window
                 closeConfirmed = true;
                 IsClosing = true;
                 viewModel.CloseEditor();
-                Close();
+                _ = Dispatcher.InvokeAsync(Close, DispatcherPriority.Background);
             }
 
             return;
@@ -117,6 +119,43 @@ public partial class EditorWindow : Window
             PerformedByBox.Focus();
             PerformedByBox.CaretIndex = PerformedByBox.Text.Length;
         }
+    }
+
+    private void OnSelectAllTextBoxGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            textBox.SelectAll();
+        }
+    }
+
+    private void OnComposerLookupTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (updatingComposerLookupText
+            || sender is not ComboBox comboBox
+            || e.OriginalSource is not TextBox textBox
+            || !comboBox.IsKeyboardFocusWithin
+            || textBox.SelectionLength > 0)
+        {
+            return;
+        }
+
+        var match = EditorLookupTypeAhead.FindUniqueCompletion(
+            viewModel.ComposerLookupValues,
+            textBox.Text);
+
+        if (match is null
+            || string.Equals(match.DisplayValue, textBox.Text, StringComparison.CurrentCulture))
+        {
+            return;
+        }
+
+        updatingComposerLookupText = true;
+        textBox.Text = match.DisplayValue;
+        comboBox.Text = match.DisplayValue;
+        comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        textBox.CaretIndex = textBox.Text.Length;
+        updatingComposerLookupText = false;
     }
 
     private void OnPerformedByTextChanged(object sender, TextChangedEventArgs e)

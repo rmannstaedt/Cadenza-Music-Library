@@ -230,7 +230,7 @@ The editor is a separate application window rather than an embedded pane.
 
 Rationale:
 
-This satisfies the UI requirement that users can continue viewing and browsing the main window while editing. The editor supports New CD, New Music, and Edit Music workflows through view-model state rather than separate persistence paths.
+This satisfies the UI requirement that users can continue viewing and browsing the main window while editing. The editor supports New disc, New Music, and Edit Music workflows through view-model state rather than separate persistence paths.
 
 Implications:
 
@@ -267,6 +267,62 @@ Related:
 * `DiscRepository.UpdateDiscsAndTracksAsync`
 * `DiscRepositoryTransactionTests`
 * `docs/business-rules.md`
+
+## DiscIndex Allocation Uses A Persisted High-Water Mark
+
+Decision:
+
+Normal application-created discs allocate `Disc.DiscIndex` from an Infrastructure-owned `CatalogState.NextDiscIndex` value stored in SQL Server. Deletes do not decrement or recompute it. Complete CSV replacement import resets it to `MAX(imported DiscIndex) + 1`.
+
+Rationale:
+
+`DiscIndex` is a user-visible catalog number, and normal deletes should not make old catalog numbers silently reusable. CSV replacement import is a deliberate clean recreate of the catalog, so it should make the imported CSV numbering authoritative.
+
+Tradeoffs:
+
+* Infrastructure stores a small piece of persistence bookkeeping that is not a Domain entity.
+* Creating a disc allocates the next number in a transaction before saving the disc.
+* Failed validation should happen before allocation so invalid new-disc saves do not consume a catalog number.
+
+Related:
+
+* `DiscRepository.AllocateNextDiscIndexAsync`
+* `DiscIndexAllocator`
+* `CatalogState`
+* `MusicLibraryEditingService.CreateDiscWithTrackAsync`
+* `docs/business-rules.md`
+
+## Empty Catalog Startup Import Prompts For CSV
+
+Decision:
+
+When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a CSV file instead of silently importing the configured default CSV. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
+
+Rationale:
+
+CSV remains seed/recovery input only, but first startup should let the user choose the source file deliberately. Keeping the prompt at the WPF executable boundary preserves Application/Infrastructure separation.
+
+Related:
+
+* `MusicLibraryInitializer`
+* `IStartupCsvImportPathProvider`
+* `WpfStartupCsvImportPathProvider`
+
+## LastModified Is Stamped By Persistence
+
+Decision:
+
+`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for added or modified disc/track entities during `SaveChanges`.
+
+Rationale:
+
+The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps import, normal saves, selection edits, and future write paths consistent.
+
+Related:
+
+* `Disc.LastModified`
+* `Track.LastModified`
+* `MusicLibraryDbContext`
 
 ## Progressive Row Loading Keeps Preview Rows Visible
 

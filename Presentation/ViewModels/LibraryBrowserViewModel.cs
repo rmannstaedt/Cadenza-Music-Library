@@ -222,6 +222,23 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         await ReloadRowsAsync();
     }
 
+    public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
+    {
+        var rowToSelect = FindSurvivingRowAfterDelete(plan);
+
+        if (rowToSelect is null)
+        {
+            selectedRow = null;
+            OnPropertyChanged(nameof(SelectedRow));
+        }
+        else
+        {
+            rowToSelectAfterReload = rowToSelect;
+        }
+
+        await ReloadRowsAsync();
+    }
+
     public void RestoreSelectedRow(LibraryViewRow? row)
     {
         selectedRow = row;
@@ -427,6 +444,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
             if (TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true))
             {
+                SelectedRowRestored?.Invoke(this, SelectedRow!);
                 return;
             }
         }
@@ -452,6 +470,53 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             SelectedRow = firstRow;
             SelectedRowRestored?.Invoke(this, firstRow);
         }
+    }
+
+    private LibraryViewRow? FindSurvivingRowAfterDelete(DeletePlanModel plan)
+    {
+        // Use the view order, not the backing collection order, so grouped/sorted views restore near what the user saw.
+        var rows = LibraryRowsView.Cast<LibraryViewRow>().ToArray();
+        var deletedDiscIds = plan.Discs.Select(disc => disc.DiscId).ToHashSet();
+        var deletedTrackIds = plan.Tracks.Select(track => track.TrackId).ToHashSet();
+        var deletedRowIndexes = rows
+            .Select((row, index) => new { Row = row, Index = index })
+            .Where(item => IsDeletedByPlan(item.Row, deletedDiscIds, deletedTrackIds))
+            .Select(item => item.Index)
+            .ToArray();
+
+        if (deletedRowIndexes.Length == 0)
+        {
+            return selectedRow;
+        }
+
+        var anchorIndex = deletedRowIndexes[^1];
+
+        for (var index = anchorIndex + 1; index < rows.Length; index++)
+        {
+            if (!IsDeletedByPlan(rows[index], deletedDiscIds, deletedTrackIds))
+            {
+                return rows[index];
+            }
+        }
+
+        for (var index = anchorIndex - 1; index >= 0; index--)
+        {
+            if (!IsDeletedByPlan(rows[index], deletedDiscIds, deletedTrackIds))
+            {
+                return rows[index];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsDeletedByPlan(
+        LibraryViewRow row,
+        IReadOnlySet<int> deletedDiscIds,
+        IReadOnlySet<int> deletedTrackIds)
+    {
+        return deletedDiscIds.Contains(row.DiscId)
+            || row.TrackId is int trackId && deletedTrackIds.Contains(trackId);
     }
 
     private void RestoreSelectedRowIfVisible()

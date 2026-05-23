@@ -22,6 +22,7 @@ public static class LibraryViewCatalog
         AddClassicalViewOptions(options, "Music: Classic", "Classic");
         AddClassicalViewOptions(options, "Music: Classic Compilations", "ClassicCompilations");
         AddClassicalViewOptions(options, "Music: Gregorian", "Gregorian");
+        AddClassicalViewOptions(options, "Music: Neoclassical", "Neoclassical");
 
         AddModernViewOptions(options, "Music: Christmas", "Christmas");
         AddModernViewOptions(options, "Music: Compilations", "Compilations");
@@ -31,7 +32,6 @@ public static class LibraryViewCatalog
         AddModernViewOptions(options, "Music: Jazz & Neo", "JazzNeo");
         AddModernViewOptions(options, "Music: Modern", "Modern");
         AddModernViewOptions(options, "Music: Musical & Plays", "MusicalPlays");
-        AddModernViewOptions(options, "Music: Neoclassical", "Neoclassical");
         AddModernViewOptions(options, "Music: New Age", "NewAge");
         AddModernViewOptions(options, "Music: Russian", "Russian");
         AddModernViewOptions(options, "Music: Singer-Songwriter", "SingerSongwriter");
@@ -52,7 +52,9 @@ public static class LibraryViewCatalog
         AddClassicalCategory(rootItems, viewOptions, "Music: Classic", "Classic");
         AddClassicalCategory(rootItems, viewOptions, "Music: Classic Compilations", "ClassicCompilations");
         AddClassicalCategory(rootItems, viewOptions, "Music: Gregorian", "Gregorian");
+        AddClassicalCategory(rootItems, viewOptions, "Music: Neoclassical", "Neoclassical");
 
+        AddSeparator(rootItems);
         AddModernCategory(rootItems, viewOptions, "Music: Christmas", "Christmas");
         AddModernCategory(rootItems, viewOptions, "Music: Compilations", "Compilations");
         AddModernCategory(rootItems, viewOptions, "Music: Ethnic", "Ethnic");
@@ -61,7 +63,6 @@ public static class LibraryViewCatalog
         AddModernCategory(rootItems, viewOptions, "Music: Jazz & Neo", "JazzNeo");
         AddModernCategory(rootItems, viewOptions, "Music: Modern", "Modern");
         AddModernCategory(rootItems, viewOptions, "Music: Musical & Plays", "MusicalPlays");
-        AddModernCategory(rootItems, viewOptions, "Music: Neoclassical", "Neoclassical");
         AddModernCategory(rootItems, viewOptions, "Music: New Age", "NewAge");
         AddModernCategory(rootItems, viewOptions, "Music: Russian", "Russian");
         AddModernCategory(rootItems, viewOptions, "Music: Singer-Songwriter", "SingerSongwriter");
@@ -81,7 +82,8 @@ public static class LibraryViewCatalog
         return categoryName is "Music: Baroque"
             or "Music: Classic"
             or "Music: Classic Compilations"
-            or "Music: Gregorian";
+            or "Music: Gregorian"
+            or "Music: Neoclassical";
     }
 
     public static bool ContainsView(LibraryNavigationItem item, LibraryViewOption viewOption)
@@ -189,6 +191,11 @@ public static class LibraryViewCatalog
         bool isExpanded = false)
     {
         AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "performed by" });
+    }
+
+    private static void AddSeparator(ICollection<LibraryNavigationItem> rootItems)
+    {
+        rootItems.Add(new LibraryNavigationItem(string.Empty, isSeparator: true));
     }
 
     private static void AddCategory(

@@ -53,7 +53,11 @@ Dependency direction:
 ## Ownership
 
 * `LibraryViewProjector` in Application owns persisted-domain to `LibraryViewRow` projection and user-visible view/filtering rules.
+* `MusicLibraryEditingService` in Application is the editor use-case facade for save, lookup, selection-edit, and delete operations.
+* `MusicLibraryDeleteService` in Application owns delete preview/planning and delete execution decisions, including the rule that deleting the last selected track on a disc deletes that disc too.
+* `MusicLibraryInitializer` in Application owns startup migration/import orchestration; the WPF executable supplies the startup CSV file picker through `IStartupCsvImportPathProvider`.
 * `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
+* `DiscIndexAllocator` in Infrastructure owns persisted `DiscIndex` high-water-mark allocation and reset mechanics.
 * `LibraryBrowserViewModel` owns selected view, navigation tree state, live search text/debounce, result `ICollectionView` grouping/sorting, and selected row.
 * `LibraryRowsLoader` owns preview/full row loading, streaming batches, row cache, and background preload.
 * `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
@@ -62,7 +66,7 @@ Dependency direction:
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
-* `EditorWindow.xaml` is the detached editor surface for New CD, New Music, Edit Music, and Edit Selection workflows.
+* `EditorWindow.xaml` is the detached editor surface for New disc, New Music, Edit Music, and Edit Selection workflows.
 * `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
 * `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
 
@@ -136,6 +140,10 @@ Important identity rules:
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
+* Normal application-created `DiscIndex` values come from `DiscIndexAllocator`, which maintains an Infrastructure-owned persisted high-water mark in `CatalogState`.
+* Normal deletes do not reduce or reuse the next `DiscIndex`.
+* Full CSV replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1`.
+* `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on added or modified discs/tracks.
 
 Important display/state rules:
 

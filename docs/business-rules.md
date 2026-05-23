@@ -19,7 +19,9 @@ This document describes stable application rules that should remain true even if
 
 - BR-03.1 A disc number is a positive integer.
 - BR-03.2 Two saved discs may not use the same disc number.
-- BR-03.3 When a new disc is saved, it receives a new positive disc number which is an increment of the highest existing disc number in the database.
+- BR-03.3 During normal application use, a newly saved disc receives the next number from a persisted high-water mark.
+- BR-03.4 Normal deletes do not make deleted disc numbers available for reuse.
+- BR-03.5 Complete CSV replacement import recreates the catalog and resets the next disc number to `MAX(imported disc number) + 1`.
 
 ## BR-04 — A disc must have a title
 
@@ -42,3 +44,10 @@ This document describes stable application rules that should remain true even if
 
 - BR-08.1 When multiple selected tracks are edited together, the selected track updates, related disc metadata updates, and any newly-created destination disc are persisted as a single operation.
 - BR-08.2 If any part of a selection edit save fails, no partial selection edit changes should remain saved.
+
+## BR-09 — Deletes are explicit and confirmed
+
+- BR-09.1 Track deletes require explicit user confirmation.
+- BR-09.2 Disc deletes require explicit user confirmation and delete all tracks on the disc.
+- BR-09.3 If deleting selected tracks would leave a disc with no tracks, the confirmation must explicitly warn that the disc will also be deleted.
+- BR-09.4 A normal application delete is permanent inside Music Library; deleted discs and tracks are not recoverable through the application UI.

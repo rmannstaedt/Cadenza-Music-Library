@@ -38,6 +38,7 @@ namespace MusicLibrary
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
+                        services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
                         services.AddSingleton<MainWindowViewModel>();
                         services.AddSingleton<MainWindow>();
                         return;
@@ -59,6 +60,7 @@ namespace MusicLibrary
                     services.AddScoped<IMusicDatabaseMigrator, EfCoreMusicDatabaseMigrator>();
                     services.AddSingleton<IDiscRepository, DiscRepository>();
                     services.AddScoped<IMusicImportService, CsvMusicImportService>();
+                    services.AddScoped<IStartupCsvImportPathProvider, WpfStartupCsvImportPathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
                     services.AddSingleton<IMusicLibraryQueryService, MusicLibraryQueryService>();
                     services.AddSingleton<IMusicLibraryEditingService, MusicLibraryEditingService>();
@@ -66,6 +68,7 @@ namespace MusicLibrary
                     services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
+                    services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();
                 })

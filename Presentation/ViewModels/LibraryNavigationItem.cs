@@ -7,16 +7,22 @@ public sealed class LibraryNavigationItem : ObservableObject
     private bool isExpanded;
     private bool isSelected;
 
-    public LibraryNavigationItem(string name, LibraryViewOption? viewOption = null)
+    public LibraryNavigationItem(
+        string name,
+        LibraryViewOption? viewOption = null,
+        bool isSeparator = false)
     {
         Name = name;
         ViewOption = viewOption;
+        IsSeparator = isSeparator;
         Children = new ObservableCollection<LibraryNavigationItem>();
     }
 
     public string Name { get; }
 
     public LibraryViewOption? ViewOption { get; }
+
+    public bool IsSeparator { get; }
 
     public bool IsView => ViewOption is not null;
 

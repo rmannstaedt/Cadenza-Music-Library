@@ -8,10 +8,12 @@ namespace MusicLibrary.Application.Services;
 public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
 {
     private readonly IDiscRepository discRepository;
+    private readonly MusicLibraryDeleteService deleteService;
 
     public MusicLibraryEditingService(IDiscRepository discRepository)
     {
         this.discRepository = discRepository;
+        deleteService = new MusicLibraryDeleteService(discRepository);
     }
 
     public async Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -53,9 +55,9 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         DiscEditorModel disc,
         CancellationToken cancellationToken = default)
     {
-        disc.DiscIndex = await discRepository.GetNextDiscIndexAsync(cancellationToken);
-        MusicLibraryValidation.Validate(disc);
+        MusicLibraryValidation.Validate(CreateNewDiscValidationModel(disc));
 
+        disc.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
         var savedDisc = await discRepository.AddDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
         var savedTrack = savedDisc.Tracks.Single();
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
@@ -212,6 +214,34 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             firstTrack?.TrackId);
     }
 
+    public async Task<DeletePlanModel> PreviewDeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default)
+    {
+        return await deleteService.PreviewDeleteTracksAsync(trackIds, cancellationToken);
+    }
+
+    public async Task<DeletePlanModel> PreviewDeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        return await deleteService.PreviewDeleteDiscAsync(discId, cancellationToken);
+    }
+
+    public async Task<DeleteResultModel> DeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default)
+    {
+        return await deleteService.DeleteTracksAsync(trackIds, cancellationToken);
+    }
+
+    public async Task<DeleteResultModel> DeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default)
+    {
+        return await deleteService.DeleteDiscAsync(discId, cancellationToken);
+    }
+
     private async Task<Domain.Entities.Disc> GetRequiredDiscAsync(
         int discId,
         CancellationToken cancellationToken)
@@ -236,6 +266,19 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
     {
         var validationModel = CloneDiscWithoutTracks(disc);
         validationModel.Tracks.Add(CloneTrack(track));
+        return validationModel;
+    }
+
+    private static DiscEditorModel CreateNewDiscValidationModel(DiscEditorModel disc)
+    {
+        var validationModel = CloneDiscWithoutTracks(disc);
+        validationModel.DiscIndex = 1;
+
+        foreach (var track in disc.Tracks)
+        {
+            validationModel.Tracks.Add(CloneTrack(track));
+        }
+
         return validationModel;
     }
 

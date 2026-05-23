@@ -41,4 +41,20 @@ public interface IMusicLibraryEditingService
     Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
         TrackSelectionEditModel edit,
         CancellationToken cancellationToken = default);
+
+    Task<DeletePlanModel> PreviewDeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default);
+
+    Task<DeletePlanModel> PreviewDeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default);
+
+    Task<DeleteResultModel> DeleteTracksAsync(
+        IReadOnlyCollection<int> trackIds,
+        CancellationToken cancellationToken = default);
+
+    Task<DeleteResultModel> DeleteDiscAsync(
+        int discId,
+        CancellationToken cancellationToken = default);
 }
