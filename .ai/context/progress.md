@@ -36,6 +36,8 @@ The central result-view mechanics are in place and currently reported working:
 * New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
 * Editor delete planning/execution is isolated in `MusicLibraryDeleteService`, with `MusicLibraryEditingService` remaining the editor use-case facade.
 * Startup migrates the SQL database and, when startup import is enabled and the catalog has no discs, prompts the user for a CSV file to seed the database. Cancelling the prompt opens an empty catalog and will prompt again on the next startup if the catalog remains empty.
+* Startup now loads an installed configuration plus a per-user override from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If SQL database startup fails, the app opens a database setup dialog, saves the selected connection string to the per-user override, rebuilds the host, and retries startup. The same dialog can be opened intentionally with `--configure-database`.
+* Installer documentation and an Inno Setup skeleton exist under `docs/INSTALLATION.md` and `installer/`. The installer publishes a self-contained Windows build and ships a neutral installed configuration; SQL Server is the prerequisite, while LocalDB is only one supported option.
 * Normal new-disc saves use `DiscIndexAllocator` and SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * Discs and tracks now have `LastModified` persistence metadata, stamped in the EF context for added and modified rows.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
@@ -49,6 +51,8 @@ The repository now uses this documentation structure:
 * `README.md`: human-facing repository entry point.
 * `AGENTS.md`: concise agent entry point.
 * `docs/PROJECT_GUIDE.md`: human-facing project guide.
+* `docs/USER_GUIDE.md`: end-user guide for normal application use.
+* `docs/INSTALLATION.md`: end-user/admin installation, database setup, and installer build guide.
 * `.ai/context/architecture.md`: current architecture and ownership map.
 * `.ai/context/decisions.md`: durable architectural and implementation decisions.
 * `.ai/context/progress.md`: current working state and near-term follow-up.

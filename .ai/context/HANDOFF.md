@@ -59,7 +59,7 @@ The project has been reorganized to use a clearer AI-support structure:
 * `.ai/skills/` contains reusable operational workflows.
 * `.ai/standards/` contains architecture, coding, and UI mechanics standards.
 * `.ai/prompts/` contains onboarding prompts.
-* `docs/` contains human-facing project documentation.
+* `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, and `PROJECT_GUIDE.md`.
 * `AGENTS.md` remains the concise agent entry point.
 * `README.md` remains the human-facing repository entry point.
 
@@ -76,6 +76,8 @@ Current important implementation state:
 * New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
 * Editor delete planning/execution is isolated in Application `MusicLibraryDeleteService`; `MusicLibraryEditingService` remains the editor use-case facade.
 * Startup migration/import uses Application `MusicLibraryInitializer`. When startup import is enabled and the catalog has no discs after migration, the WPF executable supplies a CSV file picker through `IStartupCsvImportPathProvider`. Cancelling the picker leaves the app open with an empty catalog and will prompt again next startup if still empty.
+* Runtime configuration loads the installed `appsettings.json` first, then `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` as a per-user override. If SQL startup fails, `DatabaseSetupWindow` lets the user enter/test SQL Server settings, saves `ConnectionStrings:MusicLibrary` through `UserConfigurationWriter`, rebuilds the host, and retries. The same dialog can be opened intentionally with `--configure-database`.
+* Installer scaffolding lives in `installer/`: `build-installer.ps1` publishes a self-contained `win-x64` build and invokes Inno Setup, `MusicLibrary.iss` defines the setup package and Start Menu database-setup shortcut, and `appsettings.installed.json` provides the neutral installed default. Human-facing installation/database configuration docs live in `docs/INSTALLATION.md`.
 * Normal new-disc saves allocate `DiscIndex` through Infrastructure `DiscIndexAllocator` from SQL-persisted `CatalogState.NextDiscIndex`; normal deletes do not reuse deleted disc numbers. Full CSV replacement import resets this value to `MAX(imported DiscIndex) + 1`.
 * `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for added or modified disc/track rows.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.

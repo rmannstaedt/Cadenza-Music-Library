@@ -66,6 +66,7 @@ Dependency direction:
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
+* `DatabaseSetupWindow.xaml` is the WPF startup database setup surface. It collects SQL Server connection settings, tests SQL login reachability, and writes per-user configuration through executable-owned configuration helpers.
 * `EditorWindow.xaml` is the detached editor surface for New disc, New Music, Edit Music, and Edit Selection workflows.
 * `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
 * `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
@@ -144,6 +145,7 @@ Important identity rules:
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
 * Full CSV replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1`.
 * `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on added or modified discs/tracks.
+* Runtime configuration is loaded from the installed `appsettings.json` and then from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`; the per-user file can override `ConnectionStrings:MusicLibrary`.
 
 Important display/state rules:
 

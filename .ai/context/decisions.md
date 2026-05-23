@@ -308,6 +308,30 @@ Related:
 * `IStartupCsvImportPathProvider`
 * `WpfStartupCsvImportPathProvider`
 
+## Database Setup Uses A Per-User Override
+
+Decision:
+
+The installed application reads `appsettings.json` from the application directory and then a per-user override at `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If startup migration/import cannot connect to SQL Server, the WPF executable opens a database setup dialog, tests SQL login reachability, writes the chosen connection string to the per-user file, rebuilds the host, and retries startup. The same setup dialog is available through `--configure-database` so a working connection can still be changed intentionally.
+
+Rationale:
+
+The installer should not require LocalDB or assume a developer machine SQL Server name. Users should be able to configure SQL Server, SQL Server Express, LocalDB, or another reachable SQL Server instance without editing files under `Program Files`.
+
+Tradeoffs:
+
+* Database setup is a WPF executable concern because it is first-run UI and configuration composition.
+* SQL reachability testing exists in the executable so it can run before a valid DI/persistence configuration exists.
+* The setup test verifies login/server reachability through `master`; database creation and migration still happen through EF Core startup migration.
+
+Related:
+
+* `App.xaml.cs`
+* `DatabaseSetupWindow.xaml`
+* `UserConfigurationWriter`
+* `installer/MusicLibrary.iss`
+* `docs/INSTALLATION.md`
+
 ## LastModified Is Stamped By Persistence
 
 Decision:
