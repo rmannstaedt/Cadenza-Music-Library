@@ -11,6 +11,8 @@ These are project requirements. Keep the design simple, explicit, and resistant 
 - `README.md`: short repository overview, structure, and build command.
 - `AGENTS.md`: concise entry point for coding agents.
 - `docs/PROJECT_GUIDE.md`: human-facing project guide.
+- `docs/USER_GUIDE.md`: end-user guide for browsing, searching, editing, deleting, importing, and database setup.
+- `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
 - `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
 - `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
 - `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
@@ -143,6 +145,7 @@ Contains:
 - `App.xaml.cs`: dependency injection, configuration, startup import/migration flow.
 - `MainWindow.xaml`: WPF view.
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
+- `DatabaseSetupWindow.xaml`: startup database setup dialog used when the configured SQL connection cannot be reached.
 - `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
@@ -172,6 +175,14 @@ Build full solution:
 dotnet build MusicLibrary.slnx
 ```
 
+Build installer:
+
+```powershell
+.\installer\build-installer.ps1
+```
+
+Installer and end-user database setup details are documented in `docs/INSTALLATION.md`.
+
 Build executable project:
 
 ```powershell
@@ -197,6 +208,14 @@ Import-related `appsettings.json` keys:
 - `MusicLibraryImport:SourceCsvPath`: CSV file used for startup import and command-line import operations. Relative paths resolve from the application base directory.
 - `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
 - `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
+
+Runtime database configuration:
+
+- `ConnectionStrings:MusicLibrary` points to the SQL Server database used as the live store.
+- The installed `appsettings.json` beside `MusicLibrary.exe` provides the default connection string.
+- `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` is a per-user override and takes precedence over the installed file.
+- If startup cannot connect to the configured SQL Server database, the WPF executable opens the database setup dialog and saves the chosen connection string to the per-user override file.
+- The `--configure-database` command-line switch opens the same setup dialog intentionally; the installer exposes this through a Start Menu shortcut.
 
 EF migration example:
 

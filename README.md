@@ -19,6 +19,8 @@ The project is being developed toward MVVM + Clean/Layered Architecture with cle
 
 Human-facing documentation:
 
+* `docs/USER_GUIDE.md`: end-user guide.
+* `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
 * `docs/PROJECT_GUIDE.md`: project guide.
 
 AI-assisted development documentation:
@@ -49,6 +51,18 @@ dotnet test MusicLibrary.slnx
 
 ```powershell
 dotnet run --project MusicLibrary.csproj
+```
+
+## Install
+
+Music Library requires a reachable SQL Server database engine. SQL Server LocalDB is supported, but it is not required.
+
+Installation and database setup instructions are in `docs/INSTALLATION.md`. Everyday application usage is documented in `docs/USER_GUIDE.md`.
+
+The installer skeleton is under `installer/` and can be built with:
+
+```powershell
+.\installer\build-installer.ps1
 ```
 
 ## Import

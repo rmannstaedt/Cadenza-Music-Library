@@ -1,0 +1,170 @@
+# Music Library User Guide
+
+This guide explains everyday use of Music Library.
+
+## What Music Library Does
+
+Music Library manages a personal music catalog with both classical and modern music.
+
+The application stores the live catalog in SQL Server. CSV files are used for import or recovery, not as the live working file.
+
+## Main Window
+
+The main window has three main areas:
+
+- the view selector on the left
+- the search box and command buttons at the top
+- the result view in the center
+
+The status line at the bottom shows the current selection.
+
+## Choosing Views
+
+Use the view selector on the left to choose how the catalog is displayed.
+
+Selecting a music category opens its default `index` view. Selecting a child view opens that exact view.
+
+Classical-style categories, such as Baroque, Classic, Gregorian, and Neoclassical, include extended grouped views. Modern-style categories use more compact views.
+
+The result view shows the category and subcategory context above the selected music where the current view has grouping.
+
+## Result View
+
+The result view is row-based. Select whole rows, not individual cells.
+
+Columns depend on the selected view. You can resize columns, and Music Library remembers column widths per view.
+
+Column header sorting is intentionally disabled. Sorting is controlled by the selected view.
+
+## Searching
+
+Use the search box above the result view to search within the current view.
+
+Search behavior:
+
+- search updates while you type
+- search is case-insensitive
+- multiple words can be typed in any order
+- all typed words must match somewhere in the searchable fields
+- clearing the search restores the full current view
+
+Use the `Clear` button, or press `Escape` while the search box has focus, to clear the search.
+
+## Keyboard Browsing
+
+When focus is in browsing mode, the result view supports:
+
+- `Up` and `Down`: move one row
+- `PageUp` and `PageDown`: move by one page
+- `Home`: first row in the current view
+- `End`: last row in the current view
+- `Ctrl+Home`: first row and leftmost horizontal position
+- `Ctrl+End`: last row and leftmost horizontal position
+- `Left` and `Right`: horizontal scrolling
+
+Typing letters or digits performs a typed jump:
+
+- in grouped views, typed jump matches category names
+- in flat views, typed jump matches the first visible column
+- typed jump searches forward from the current selection
+
+Keyboard browsing does not apply while typing in editor fields, search fields, combo boxes, or other text-entry controls.
+
+## Opening The Editor
+
+Open the editor by:
+
+- double-clicking a row
+- selecting a row and pressing `Enter`
+- using `Open editor`
+
+The editor opens in a separate window so you can keep browsing the catalog while editing.
+
+## Editing A Track Or Disc
+
+The editor shows disc fields and track fields for the selected music.
+
+Use `OK` to save valid changes and close the editor. Use `Cancel` to discard changes and close the editor.
+
+If a required field is missing or invalid, Music Library marks the failing field border in red. Correct the marked fields and save again.
+
+Required save rules include:
+
+- disc title is required
+- every saved track needs a title
+- every saved track needs a valid genre
+- disc numbers must be positive and unique
+
+## New Track
+
+Use `New track` from the main window or `Ctrl+N` in the editor.
+
+New track starts from the selected music as a template. The track title is focused and selected so it can be replaced quickly.
+
+## New Disc
+
+Use `New disc` from the main window or `Ctrl+D` in the editor.
+
+New disc starts from the selected music as a template where useful, but the new disc title must be entered. New disc numbers are allocated from the next available catalog number and normal deletes do not reuse old disc numbers.
+
+## Edit Selection
+
+Select multiple result rows and use `Edit selection...`.
+
+Selection editing is useful when several tracks should receive the same metadata change. Track Title and Opus are excluded from selection editing, while disc fields are editable.
+
+Selection edits save as one operation. If saving fails, Music Library does not keep a partial selection edit.
+
+If you change the disc index during a selection edit:
+
+- selected tracks move to the existing disc with that number, or
+- Music Library creates a new destination disc when allowed by the selected source data
+
+## Performed By Field
+
+The `Performed by` field can contain multiple performers. In the editor, performers are shown one per line for easier editing.
+
+When saved, Music Library stores the performers in its normal semicolon-separated format.
+
+## Deleting
+
+Delete actions are available from the editor.
+
+Deleting a track or disc always requires confirmation. If deleting tracks would leave a disc empty, Music Library warns that the disc will also be deleted.
+
+Deletes cannot be undone inside Music Library.
+
+After a confirmed delete, the editor closes and the result view reloads near the deleted music where possible.
+
+## Unsaved Changes
+
+If the editor contains unsaved changes and you select another disc, close the editor, or close the application, Music Library prompts you to save, discard, or cancel.
+
+If save validation fails, the editor stays open and marks the fields that need attention.
+
+## Startup CSV Import
+
+If the configured SQL database has no discs, Music Library prompts for a CSV file at startup.
+
+Choose the CSV file to import the catalog. If you cancel, Music Library opens empty and asks again next startup if the catalog remains empty.
+
+After import, continue editing in Music Library. The SQL database is now the live catalog.
+
+## Database Setup
+
+If Music Library cannot connect to SQL Server at startup, it opens the Database Setup dialog.
+
+You can also open it from:
+
+```text
+Start Menu > Music Library > Database Setup
+```
+
+Use it to change the SQL Server instance, database name, or authentication settings.
+
+## User Settings
+
+Music Library remembers window position, selected view, and column widths.
+
+User settings are stored under `%APPDATA%`. Uninstalling the application does not automatically remove these settings or the SQL database.
+
