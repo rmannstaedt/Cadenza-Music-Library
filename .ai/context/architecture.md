@@ -55,7 +55,8 @@ Dependency direction:
 * `LibraryViewProjector` in Application owns persisted-domain to `LibraryViewRow` projection and user-visible view/filtering rules.
 * `MusicLibraryEditingService` in Application is the editor use-case facade for save, lookup, selection-edit, and delete operations.
 * `MusicLibraryDeleteService` in Application owns delete preview/planning and delete execution decisions, including the rule that deleting the last selected track on a disc deletes that disc too.
-* `MusicLibraryInitializer` in Application owns startup migration/import orchestration; the WPF executable supplies the startup CSV file picker through `IStartupCsvImportPathProvider`.
+* `MusicLibraryInitializer` in Application owns startup migration/import orchestration; the WPF executable supplies the startup import file picker through `IStartupImportFilePathProvider`.
+* `IMusicLibraryBackupService` in Application is the library backup/import contract; Infrastructure owns native JSON backup, incremental import, and SQL catalog replacement mechanics.
 * `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
 * `DiscIndexAllocator` in Infrastructure owns persisted `DiscIndex` high-water-mark allocation and reset mechanics.
 * `LibraryBrowserViewModel` owns selected view, navigation tree state, live search text/debounce, result `ICollectionView` grouping/sorting, and selected row.
@@ -63,7 +64,7 @@ Dependency direction:
 * `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
 * `LibraryGridLayout` centralizes result-grid layout policy.
 * `IUiRenderScheduler` in Presentation abstracts render/background yielding for view models that coordinate progressive row loading.
-* `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\MusicLibrary`.
+* `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\visualtech.dk\MusicLibrary`.
 * `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
 * `DatabaseSetupWindow.xaml` is the WPF startup database setup surface. It collects SQL Server connection settings, tests SQL login reachability, and writes per-user configuration through executable-owned configuration helpers.
@@ -130,6 +131,8 @@ SQL Server is the persistence store.
 
 CSV import is seed/import input only.
 
+Native full-library backup uses versioned `.musiclibrary.json` files and contains catalog data only. Replacement import accepts native JSON and Lotus Notes-compatible CSV files. Incremental new/modified import is native JSON-only because it depends on `DiscIndex`, per-disc `TrackIndex`, and `LastModified`.
+
 CSV source files are:
 
 * Windows-1252 encoded
@@ -140,12 +143,13 @@ Important identity rules:
 
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
+* `Track.TrackIndex` is a stable per-disc backup/import identity. It starts at 1 for each disc and is assigned by CSV/full replacement import and repository save paths when missing.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
 * Normal application-created `DiscIndex` values come from `DiscIndexAllocator`, which maintains an Infrastructure-owned persisted high-water mark in `CatalogState`.
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
-* Full CSV replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1`.
-* `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on added or modified discs/tracks.
-* Runtime configuration is loaded from the installed `appsettings.json` and then from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`; the per-user file can override `ConnectionStrings:MusicLibrary`.
+* Full replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1` for CSV or to the greater of backup `NextDiscIndex` and imported maximum for native JSON.
+* `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on modified discs/tracks and on added discs/tracks when no timestamp was supplied. Native backup restore and incremental import preserve supplied timestamps.
+* The installer does not ship `appsettings.json`. Runtime database configuration is loaded only from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no connection is configured, startup opens Database Setup before any database connection attempt; the LocalDB string is only a prefilled suggestion.
 
 Important display/state rules:
 

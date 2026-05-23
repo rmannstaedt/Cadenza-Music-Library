@@ -35,9 +35,14 @@ The central result-view mechanics are in place and currently reported working:
 * Editor delete actions are implemented for tracks and discs. Track deletes warn when the selected delete would remove the final track from a disc and therefore delete the disc too. After confirmed delete, the browser reloads near the deleted position instead of jumping to the top when a nearby row remains.
 * New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
 * Editor delete planning/execution is isolated in `MusicLibraryDeleteService`, with `MusicLibraryEditingService` remaining the editor use-case facade.
-* Startup migrates the SQL database and, when startup import is enabled and the catalog has no discs, prompts the user for a CSV file to seed the database. Cancelling the prompt opens an empty catalog and will prompt again on the next startup if the catalog remains empty.
-* Startup now loads an installed configuration plus a per-user override from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If SQL database startup fails, the app opens a database setup dialog, saves the selected connection string to the per-user override, rebuilds the host, and retries startup. The same dialog can be opened intentionally with `--configure-database`.
-* Installer documentation and an Inno Setup skeleton exist under `docs/INSTALLATION.md` and `installer/`. The installer publishes a self-contained Windows build and ships a neutral installed configuration; SQL Server is the prerequisite, while LocalDB is only one supported option.
+* Startup migrates the SQL database and, when startup import is enabled and the catalog has no discs, prompts the user for a native JSON backup or CSV file to seed the database. Cancelling the prompt opens an empty catalog and will prompt again on the next startup if the catalog remains empty.
+* Startup now requires a configured SQL connection before attempting database access. If no SQL connection is configured, or if SQL startup fails, the app opens Database Setup, saves the selected connection string to `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`, rebuilds the host, and retries startup. The LocalDB connection string is only a setup suggestion.
+* UI settings now use the same `%APPDATA%\visualtech.dk\MusicLibrary` folder as database setup.
+* Installer documentation and an Inno Setup skeleton exist under `docs/INSTALLATION.md` and `installer/`. The installer publishes a self-contained Windows build and does not ship `appsettings.json`; SQL Server is the prerequisite, while LocalDB is only one supported option.
+* Post-1.0 Phase 1 is implemented: a settings button now appears at the bottom of the view selector pane. `Select SQL server...` opens the existing Database Setup dialog and prompts for restart after saving.
+* Post-1.0 Phase 2 is implemented: `Export library backup...` writes a versioned `.musiclibrary.json` catalog backup through `IMusicLibraryBackupService` and Infrastructure `MusicLibraryBackupService`. The backup includes catalog data only, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and `NextDiscIndex`.
+* Post-1.0 Phase 3 is implemented and extended: `Replace library from file...` accepts native JSON backups or Lotus Notes-compatible CSV files based on file type, replaces SQL catalog data, and reloads the current view after success. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, and `LastModified`; CSV replacement assigns fresh track indexes/timestamps through normal import.
+* Incremental native import is implemented: `Import new or modified library data...` compares native JSON `LastModified` values with SQL and applies only new or newer rows. Rows without `LastModified` are skipped before validation.
 * Normal new-disc saves use `DiscIndexAllocator` and SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * Discs and tracks now have `LastModified` persistence metadata, stamped in the EF context for added and modified rows.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
@@ -105,7 +110,7 @@ Current standards files:
 
 Likely product work:
 
-* Start the post-1.0 plan with the Settings wheel and native full-library export/import so the SQL library has a viable backup path independent of the legacy Lotus Notes CSV.
+* Continue the post-1.0 plan with the editor visual rework before deeper schema/editor changes.
 * Proceed with end-user testing of the detached editor form and selection-edit workflow.
 * Continue targeted rule coverage as requirements evolve.
 

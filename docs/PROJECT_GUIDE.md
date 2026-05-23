@@ -71,7 +71,7 @@ Before accepting a change, check:
 - `Disc.DiscIndex` is the required unique catalog number shown as `CD`.
 - `Track.DiscId` references `Disc.Id`, not `Disc.DiscIndex`.
 - Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
-- Full CSV replacement import is the exception: it recreates the SQL catalog from CSV and resets the next disc number to the imported maximum plus one.
+- Full replacement import is the exception: it recreates the SQL catalog from JSON or CSV and resets the next disc number from the imported catalog.
 - Unknown enum values are internal only; UI should display blank instead of `Unknown`.
 - CSV import is seed/import input only. SQL Server is the persistence store.
 - CSV source encoding is Windows-1252.
@@ -190,13 +190,13 @@ Build executable project:
 dotnet build MusicLibrary.csproj
 ```
 
-Run CSV replacement import:
+Run replacement import from a selected native JSON backup or CSV file:
 
 ```powershell
-dotnet run --project MusicLibrary.csproj -- --replace-from-csv
+dotnet run --project MusicLibrary.csproj -- --replace-from-file
 ```
 
-This command migrates the database, reads `MusicLibraryImport:SourceCsvPath`, clears the current SQL catalog, imports the CSV, resets the next `DiscIndex` to `MAX(imported DiscIndex) + 1`, and exits.
+This command prompts for an import file, migrates the database, clears the current SQL catalog, imports the selected file, resets the next `DiscIndex` from the imported catalog, and exits. The legacy `--replace-from-csv` switch is still accepted.
 
 Verify import encoding:
 
@@ -204,19 +204,31 @@ Verify import encoding:
 dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 ```
 
-Import-related `appsettings.json` keys:
+Import-related configuration keys:
 
-- `MusicLibraryImport:SourceCsvPath`: CSV file used for startup import and command-line import operations. Relative paths resolve from the application base directory.
-- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
-- `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
+- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a native JSON backup or CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
+- `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup prompts for a native JSON backup or CSV file and performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
 
 Runtime database configuration:
 
 - `ConnectionStrings:MusicLibrary` points to the SQL Server database used as the live store.
-- The installed `appsettings.json` beside `MusicLibrary.exe` provides the default connection string.
-- `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` is a per-user override and takes precedence over the installed file.
-- If startup cannot connect to the configured SQL Server database, the WPF executable opens the database setup dialog and saves the chosen connection string to the per-user override file.
+- The installer does not ship an `appsettings.json` file and no SQL connection is assumed by default.
+- `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` stores the selected per-user connection string.
+- UI settings such as column widths and window state are stored in the same `%APPDATA%\visualtech.dk\MusicLibrary` folder.
+- Runtime startup does not read an app-local `appsettings.json`; remove the per-user file to reset database setup.
+- If no SQL connection has been configured, startup opens the database setup dialog with LocalDB shown only as a suggestion.
+- If startup cannot connect to the configured SQL Server database, the WPF executable opens the database setup dialog and saves the chosen connection string to the per-user file.
 - The `--configure-database` command-line switch opens the same setup dialog intentionally; the installer exposes this through a Start Menu shortcut.
+
+Native library backup:
+
+- `IMusicLibraryBackupService` is the Application export contract.
+- `MusicLibraryBackupService` in Infrastructure exports the full SQL catalog to a versioned `.musiclibrary.json` document, replaces the SQL catalog from native JSON or Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
+- Native backup export includes catalog data only, not UI settings.
+- Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
+- The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
+- JSON replacement import validates the backup before clearing existing SQL data. CSV replacement uses the existing CSV import parser and replacement path.
+- Incremental import validates only rows selected for import. Rows without `LastModified` are skipped before validation.
 
 EF migration example:
 

@@ -6,6 +6,8 @@ public sealed class Track
 {
     public int Id { get; set; }
 
+    public int TrackIndex { get; set; }
+
     public int DiscId { get; set; }
 
     public Disc Disc { get; set; } = null!;

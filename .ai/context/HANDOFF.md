@@ -75,11 +75,14 @@ Current important implementation state:
 * Editor delete actions exist for tracks and discs. Deleting selected tracks that would leave a disc empty must explicitly warn that the disc will also be deleted. After confirmed delete, the browser should reload around the deleted position, selecting the next surviving row where possible.
 * New track workflows clear Opus, keep the templated track Title, and focus/select the Title field. New disc workflows clear Disc title and Opus, keep the templated track Title, and focus the Disc title field. Tabbing into track Title or Performed by selects all existing text, with Performed by selecting the full multi-line performer list. The editor bottom status line shows the active mode, with new unsaved disc/track states shown in red and multi-track selection edits including track/disc counts.
 * Editor delete planning/execution is isolated in Application `MusicLibraryDeleteService`; `MusicLibraryEditingService` remains the editor use-case facade.
-* Startup migration/import uses Application `MusicLibraryInitializer`. When startup import is enabled and the catalog has no discs after migration, the WPF executable supplies a CSV file picker through `IStartupCsvImportPathProvider`. Cancelling the picker leaves the app open with an empty catalog and will prompt again next startup if still empty.
-* Runtime configuration loads the installed `appsettings.json` first, then `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` as a per-user override. If SQL startup fails, `DatabaseSetupWindow` lets the user enter/test SQL Server settings, saves `ConnectionStrings:MusicLibrary` through `UserConfigurationWriter`, rebuilds the host, and retries. The same dialog can be opened intentionally with `--configure-database`.
-* Installer scaffolding lives in `installer/`: `build-installer.ps1` publishes a self-contained `win-x64` build and invokes Inno Setup, `MusicLibrary.iss` defines the setup package and Start Menu database-setup shortcut, and `appsettings.installed.json` provides the neutral installed default. Human-facing installation/database configuration docs live in `docs/INSTALLATION.md`.
-* Normal new-disc saves allocate `DiscIndex` through Infrastructure `DiscIndexAllocator` from SQL-persisted `CatalogState.NextDiscIndex`; normal deletes do not reuse deleted disc numbers. Full CSV replacement import resets this value to `MAX(imported DiscIndex) + 1`.
-* `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for added or modified disc/track rows.
+* Startup migration/import uses Application `MusicLibraryInitializer`. When startup import is enabled and the catalog has no discs after migration, the WPF executable supplies a JSON/CSV import file picker through `IStartupImportFilePathProvider`. Cancelling the picker leaves the app open with an empty catalog and will prompt again next startup if still empty.
+* The installer does not ship `appsettings.json`, and runtime startup does not read an app-local `appsettings.json`. Runtime configuration reads `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` as the selected per-user SQL connection. If no SQL connection is configured, or if SQL startup fails, `DatabaseSetupWindow` lets the user enter/test SQL Server settings, saves `ConnectionStrings:MusicLibrary` through `UserConfigurationWriter`, rebuilds the host, and retries. The LocalDB connection string is only a dialog suggestion. The same dialog can be opened intentionally with `--configure-database`.
+* Post-1.0 Phase 1 is implemented: the left view selector pane has a bottom settings button. The menu contains active `Export library backup...`, active `Replace library from file...`, active `Import new or modified library data...`, and active `Select SQL server...` wired through `IApplicationSettingsActions` / `WpfApplicationSettingsActions`.
+* Post-1.0 Phase 2 is implemented: `IMusicLibraryBackupService` and Infrastructure `MusicLibraryBackupService` export catalog data as versioned `.musiclibrary.json`. The backup includes discs, tracks, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and next disc index, but not UI settings.
+* Post-1.0 Phase 3 is implemented and extended: `MusicLibraryBackupService.ReplaceFromImportFileAsync` replaces the SQL catalog from native JSON backups or Lotus Notes-compatible CSV files based on file type. `ImportNewOrModifiedFromBackupAsync` applies only native JSON rows with `DiscIndex`, per-disc `TrackIndex`, and newer `LastModified`; rows without `LastModified` are ignored before validation.
+* Installer scaffolding lives in `installer/`: `build-installer.ps1` publishes a self-contained `win-x64` build and invokes Inno Setup, and `MusicLibrary.iss` defines the setup package and Start Menu database-setup shortcut. Human-facing installation/database configuration docs live in `docs/INSTALLATION.md`.
+* Normal new-disc saves allocate `DiscIndex` through Infrastructure `DiscIndexAllocator` from SQL-persisted `CatalogState.NextDiscIndex`; normal deletes do not reuse deleted disc numbers. Full replacement import resets this value from the imported JSON/CSV catalog.
+* `Track` includes `TrackIndex` as a stable per-disc backup/import identity; CSV/full replacement import and repository save paths assign missing values. `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for modified rows and added rows without an explicit timestamp. Native backup restore and incremental import preserve timestamps from the backup.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
 
@@ -92,7 +95,7 @@ Important points:
 * Selecting a navigation category opens its default `index` child view.
 * Navigation rows have full-row click selection and remain visibly selected when focus moves away.
 * Result-grid columns are rebuilt per selected view to avoid stale WPF `DataGridColumn` state.
-* Result-grid column widths persist per view in `%APPDATA%\MusicLibrary\column-widths.json`.
+* Result-grid column widths persist per view in `%APPDATA%\visualtech.dk\MusicLibrary\column-widths.json`.
 * Header-click sorting is disabled; ViewModel sorting/grouping is authoritative.
 * Result grid is row-selection oriented: full-row selection, extended multi-selection for selection editing, no cell focus rectangle, no row headers.
 * Live search should keep text input responsive before result updates complete.
@@ -132,7 +135,7 @@ Before editing:
 
 Current recommended next actions:
 
-* Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The agreed first implementation item is the Settings wheel, followed by native full-library export/import before deeper schema/editor changes.
+* Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The next implementation item is the editor visual rework before moving `Filed under` and adding media metadata.
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
 * The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.

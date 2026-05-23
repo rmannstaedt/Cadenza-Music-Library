@@ -27,13 +27,16 @@ This plan records the agreed direction after Music Library v1.0. It should guide
 
 ## Phase 1 - Settings Wheel
 
+Status: implemented.
+
 Add a settings button at the bottom of the view selector pane.
 
 Initial actions:
 
-- `Export library backup...`
-- `Replace library from backup...`
-- `Select SQL server...`
+- `Export library backup...` (implemented)
+- `Replace library from file...` (implemented)
+- `Import new or modified library data...` (implemented)
+- `Select SQL server...` (implemented)
 
 Notes:
 
@@ -43,6 +46,8 @@ Notes:
 - The button should not interfere with persisted selected view state.
 
 ## Phase 2 - Native Full-Library Export
+
+Status: implemented.
 
 Create a Music Library native export format for complete backups.
 
@@ -63,6 +68,8 @@ The export should include:
 - tracks
 - disc user-visible identifiers
 - catalog state needed to preserve next disc-number allocation
+- stable `DiscIndex` and per-disc `TrackIndex` identities for later incremental import
+- `LastModified` timestamps for later incremental import
 
 The export should not include:
 
@@ -81,6 +88,8 @@ Expected behavior:
 
 ## Phase 3 - Native Full-Library Import
 
+Status: implemented.
+
 Add full-library import from the native export format.
 
 Expected behavior:
@@ -95,10 +104,27 @@ Expected behavior:
 
 Important constraints:
 
+- replacement import also accepts Lotus Notes-compatible CSV files by file type, using the existing CSV parser and replacement rules
 - legacy CSV import remains seed/recovery input for old data, but should not be treated as the future full-library backup format
 - replacement import should be atomic where practical
 - invalid or unsupported export versions should fail safely before clearing existing data
-- user-facing wording should prefer `Replace library from backup...` rather than a milder import label
+- user-facing wording should make the destructive nature clear; the implemented action uses `Replace library from file...` because it accepts both native JSON backups and legacy CSV files
+
+## Phase 3a - Incremental Native Import
+
+Status: implemented.
+
+Add non-destructive import of new or modified catalog data from the native JSON backup format.
+
+Expected behavior:
+
+- user chooses any native JSON backup file by file type
+- imported rows must have stable `DiscIndex` and per-disc `TrackIndex` identities
+- rows without `LastModified` are ignored before validation
+- remaining selected rows are validated normally
+- rows are applied only when new or newer than matching SQL data
+- supplied `LastModified` values are preserved
+- UI reloads after import
 
 ## Phase 4 - Editor Visual Rework
 

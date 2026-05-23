@@ -134,9 +134,15 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)")
                         .UseCollation("Latin1_General_100_CI_AS");
 
+                    b.Property<int>("TrackIndex")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DiscId");
+
+                    b.HasIndex("DiscId", "TrackIndex")
+                        .IsUnique();
 
                     b.ToTable("Tracks", (string)null);
                 });

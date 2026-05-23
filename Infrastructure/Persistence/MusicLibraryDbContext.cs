@@ -19,6 +19,8 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
 
+    public bool PreserveSuppliedLastModified { get; set; }
+
     public override int SaveChanges()
     {
         StampLastModified();
@@ -67,6 +69,7 @@ public sealed class MusicLibraryDbContext : DbContext
         var trackBuilder = modelBuilder.Entity<Track>();
         trackBuilder.ToTable("Tracks");
         trackBuilder.HasKey(track => track.Id);
+        trackBuilder.Property(track => track.TrackIndex).IsRequired();
         trackBuilder.Property(track => track.Genre)
             .UseCollation(CaseInsensitiveCollation)
             .HasConversion<string>()
@@ -101,6 +104,7 @@ public sealed class MusicLibraryDbContext : DbContext
             .IsRequired();
         trackBuilder.Property(track => track.LastModified)
             .IsRequired();
+        trackBuilder.HasIndex(track => new { track.DiscId, track.TrackIndex }).IsUnique();
 
         var catalogStateBuilder = modelBuilder.Entity<CatalogState>();
         catalogStateBuilder.ToTable("CatalogState");
@@ -117,7 +121,11 @@ public sealed class MusicLibraryDbContext : DbContext
 
         foreach (var entry in ChangeTracker.Entries<Disc>())
         {
-            if (entry.State is EntityState.Added or EntityState.Modified)
+            if (entry.State == EntityState.Added && entry.Entity.LastModified == default)
+            {
+                entry.Entity.LastModified = now;
+            }
+            else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
                 entry.Entity.LastModified = now;
             }
@@ -125,7 +133,11 @@ public sealed class MusicLibraryDbContext : DbContext
 
         foreach (var entry in ChangeTracker.Entries<Track>())
         {
-            if (entry.State is EntityState.Added or EntityState.Modified)
+            if (entry.State == EntityState.Added && entry.Entity.LastModified == default)
+            {
+                entry.Entity.LastModified = now;
+            }
+            else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
                 entry.Entity.LastModified = now;
             }

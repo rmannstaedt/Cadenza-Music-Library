@@ -60,6 +60,8 @@ Music Library requires a reachable SQL Server database engine. SQL Server LocalD
 
 Installation and database setup instructions are in `docs/INSTALLATION.md`. Everyday application usage is documented in `docs/USER_GUIDE.md`.
 
+The installer does not ship an `appsettings.json` file. On first startup, Music Library opens Database Setup if no SQL Server connection has been selected; the LocalDB value shown there is only a prefilled suggestion.
+
 The installer skeleton is under `installer/` and can be built with:
 
 ```powershell
@@ -70,21 +72,13 @@ The installer skeleton is under `installer/` and can be built with:
 
 MusicLibrary normally uses SQL Server as the live store. CSV is seed/recovery input only.
 
-The CSV path is configured in `appsettings.json` under `MusicLibraryImport:SourceCsvPath`.
-Relative paths are resolved from the application base directory; the default is:
-
-```json
-"SourceCsvPath": "datasources\\music-export.csv"
-```
-
-Run a complete replacement import from the configured CSV:
+Run a complete replacement import from a selected native JSON backup or CSV file:
 
 ```powershell
-dotnet run --project MusicLibrary.csproj -- --replace-from-csv
+dotnet run --project MusicLibrary.csproj -- --replace-from-file
 ```
 
-This migrates the database, clears the current SQL catalog, imports the CSV, resets the next `DiscIndex`
-to `MAX(imported DiscIndex) + 1`, and exits.
+This prompts for an import file, migrates the database, clears the current SQL catalog, imports the selected file, resets the next `DiscIndex` from the imported catalog, and exits. The legacy `--replace-from-csv` switch is still accepted.
 
 Verify CSV import encoding:
 
@@ -94,6 +88,5 @@ dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
 
 Startup import settings:
 
-* `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a CSV file if the database has no discs. Cancelling the prompt starts with an empty catalog and prompts again on the next startup if the catalog is still empty.
-* `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup performs a full replacement import every time the app starts. Use with care.
-* `MusicLibraryImport:SourceCsvPath`: default CSV file path used as the startup file-dialog location and by the import command-line switches.
+* `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a JSON or CSV import file if the database has no discs. Cancelling the prompt starts with an empty catalog and prompts again on the next startup if the catalog is still empty.
+* `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup prompts for a JSON or CSV import file and performs a full replacement import every time the app starts. Use with care.

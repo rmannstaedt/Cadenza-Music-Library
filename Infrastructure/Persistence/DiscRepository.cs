@@ -37,6 +37,7 @@ public sealed class DiscRepository : IDiscRepository
         {
             await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+            AssignMissingTrackIndexes(discList);
             await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
             await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
                 dbContext,
@@ -64,6 +65,7 @@ public sealed class DiscRepository : IDiscRepository
 
             if (discList.Count > 0)
             {
+                AssignMissingTrackIndexes(discList);
                 await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
             }
 
@@ -268,6 +270,7 @@ public sealed class DiscRepository : IDiscRepository
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         NormalizeDisc(disc);
+        AssignMissingTrackIndexes(disc);
         await dbContext.Discs.AddAsync(disc, cancellationToken);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -288,6 +291,7 @@ public sealed class DiscRepository : IDiscRepository
 
         track.Id = 0;
         track.DiscId = discId;
+        track.TrackIndex = await GetNextTrackIndexAsync(dbContext, discId, cancellationToken);
         NormalizeTrack(track);
         await dbContext.Tracks.AddAsync(track, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -436,6 +440,7 @@ public sealed class DiscRepository : IDiscRepository
             var entities = await dbContext.Tracks
                 .Where(track => trackIds.Contains(track.Id))
                 .ToDictionaryAsync(track => track.Id, cancellationToken);
+            var nextTrackIndexesByDiscId = new Dictionary<int, int>();
 
             foreach (var sourceTrack in tracks)
             {
@@ -444,9 +449,20 @@ public sealed class DiscRepository : IDiscRepository
                     throw new InvalidOperationException("One or more selected tracks no longer exist.");
                 }
 
-                entity.DiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
+                var targetDiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
                     ? newDiscId.Value
                     : sourceTrack.DiscId;
+
+                if (entity.DiscId != targetDiscId)
+                {
+                    entity.TrackIndex = await GetNextTrackIndexAsync(
+                        dbContext,
+                        targetDiscId,
+                        nextTrackIndexesByDiscId,
+                        cancellationToken);
+                }
+
+                entity.DiscId = targetDiscId;
                 entity.Genre = sourceTrack.Genre;
                 entity.Composer = sourceTrack.Composer.Trim();
                 entity.Opus = NormalizeOptional(sourceTrack.Opus);
@@ -513,6 +529,62 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         return query;
+    }
+
+    private static void AssignMissingTrackIndexes(IEnumerable<Disc> discs)
+    {
+        foreach (var disc in discs)
+        {
+            AssignMissingTrackIndexes(disc);
+        }
+    }
+
+    private static void AssignMissingTrackIndexes(Disc disc)
+    {
+        var nextTrackIndex = disc.Tracks
+            .Where(track => track.TrackIndex > 0)
+            .Select(track => track.TrackIndex)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        foreach (var track in disc.Tracks.Where(track => track.TrackIndex <= 0))
+        {
+            track.TrackIndex = nextTrackIndex++;
+        }
+    }
+
+    private static async Task<int> GetNextTrackIndexAsync(
+        MusicLibraryDbContext dbContext,
+        int discId,
+        CancellationToken cancellationToken)
+    {
+        return await GetNextTrackIndexAsync(
+            dbContext,
+            discId,
+            new Dictionary<int, int>(),
+            cancellationToken);
+    }
+
+    private static async Task<int> GetNextTrackIndexAsync(
+        MusicLibraryDbContext dbContext,
+        int discId,
+        Dictionary<int, int> nextTrackIndexesByDiscId,
+        CancellationToken cancellationToken)
+    {
+        if (nextTrackIndexesByDiscId.TryGetValue(discId, out var nextTrackIndex))
+        {
+            nextTrackIndexesByDiscId[discId] = nextTrackIndex + 1;
+            return nextTrackIndex;
+        }
+
+        var highestTrackIndex = await dbContext.Tracks
+            .Where(track => track.DiscId == discId)
+            .Select(track => (int?)track.TrackIndex)
+            .MaxAsync(cancellationToken);
+
+        nextTrackIndex = highestTrackIndex.GetValueOrDefault() + 1;
+        nextTrackIndexesByDiscId[discId] = nextTrackIndex + 1;
+        return nextTrackIndex;
     }
 
 }

@@ -1,4 +1,3 @@
-using System.IO;
 using Microsoft.Extensions.Options;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Options;
@@ -9,21 +8,21 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
 {
     private readonly IMusicDatabaseMigrator databaseMigrator;
     private readonly IDiscRepository discRepository;
-    private readonly IMusicImportService musicImportService;
-    private readonly IStartupCsvImportPathProvider startupCsvImportPathProvider;
+    private readonly IMusicLibraryBackupService backupService;
+    private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
     private readonly MusicLibraryImportOptions importOptions;
 
     public MusicLibraryInitializer(
         IMusicDatabaseMigrator databaseMigrator,
         IDiscRepository discRepository,
-        IMusicImportService musicImportService,
-        IStartupCsvImportPathProvider startupCsvImportPathProvider,
+        IMusicLibraryBackupService backupService,
+        IStartupImportFilePathProvider startupImportFilePathProvider,
         IOptions<MusicLibraryImportOptions> importOptions)
     {
         this.databaseMigrator = databaseMigrator;
         this.discRepository = discRepository;
-        this.musicImportService = musicImportService;
-        this.startupCsvImportPathProvider = startupCsvImportPathProvider;
+        this.backupService = backupService;
+        this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
     }
 
@@ -33,9 +32,14 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
 
         if (importOptions.ReplaceDatabaseFromCsvOnStartup)
         {
-            var replacementCsvPath = ResolvePath(importOptions.SourceCsvPath);
-            var replacementDiscs = await musicImportService.ImportAsync(replacementCsvPath, cancellationToken);
-            await discRepository.ReplaceAllAsync(replacementDiscs, cancellationToken);
+            var replacementFilePath = await startupImportFilePathProvider.SelectImportFilePathAsync(cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(replacementFilePath))
+            {
+                return;
+            }
+
+            await backupService.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
             return;
         }
 
@@ -49,32 +53,13 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
             return;
         }
 
-        var csvPath = await startupCsvImportPathProvider.SelectCsvPathAsync(
-            importOptions.SourceCsvPath,
-            cancellationToken);
+        var importFilePath = await startupImportFilePathProvider.SelectImportFilePathAsync(cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(csvPath))
+        if (string.IsNullOrWhiteSpace(importFilePath))
         {
             return;
         }
 
-        var discs = await musicImportService.ImportAsync(csvPath, cancellationToken);
-
-        if (discs.Count == 0)
-        {
-            return;
-        }
-
-        await discRepository.AddRangeAsync(discs, cancellationToken);
-    }
-
-    private static string ResolvePath(string configuredPath)
-    {
-        if (Path.IsPathRooted(configuredPath))
-        {
-            return configuredPath;
-        }
-
-        return Path.Combine(AppContext.BaseDirectory, configuredPath);
+        await backupService.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
     }
 }

@@ -55,15 +55,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="appsettings.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <Content Include="datasources\music-export.csv">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-
-  <ItemGroup>
     <None Include=".ai\context\architecture.md" />
     <None Include=".ai\context\decisions.md" />
     <None Include=".ai\context\HANDOFF.md" />

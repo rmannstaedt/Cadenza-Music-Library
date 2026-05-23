@@ -15,7 +15,7 @@ public sealed class CsvMusicImportService : IMusicImportService
     {
         if (!File.Exists(csvPath))
         {
-            throw new FileNotFoundException("The configured CSV source file could not be found.", csvPath);
+            throw new FileNotFoundException("The selected CSV source file could not be found.", csvPath);
         }
 
         var discsByKey = new Dictionary<int, Disc>();
@@ -67,6 +67,7 @@ public sealed class CsvMusicImportService : IMusicImportService
 
             disc.Tracks.Add(new Track
             {
+                TrackIndex = disc.Tracks.Count + 1,
                 Genre = ParseGenre(record.Genre),
                 Composer = record.Composer,
                 Opus = record.Opus,

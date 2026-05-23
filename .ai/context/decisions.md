@@ -127,7 +127,7 @@ Related:
 
 Decision:
 
-Result-grid widths are persisted per view in `%APPDATA%\MusicLibrary\column-widths.json`.
+Result-grid widths are persisted per view in `%APPDATA%\visualtech.dk\MusicLibrary\column-widths.json`.
 
 Rules:
 
@@ -296,7 +296,7 @@ Related:
 
 Decision:
 
-When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a CSV file instead of silently importing the configured default CSV. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
+When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a native JSON backup or CSV file instead of silently importing a configured default file. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
 
 Rationale:
 
@@ -305,18 +305,18 @@ CSV remains seed/recovery input only, but first startup should let the user choo
 Related:
 
 * `MusicLibraryInitializer`
-* `IStartupCsvImportPathProvider`
-* `WpfStartupCsvImportPathProvider`
+* `IStartupImportFilePathProvider`
+* `WpfStartupImportFilePathProvider`
 
 ## Database Setup Uses A Per-User Override
 
 Decision:
 
-The installed application reads `appsettings.json` from the application directory and then a per-user override at `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If startup migration/import cannot connect to SQL Server, the WPF executable opens a database setup dialog, tests SQL login reachability, writes the chosen connection string to the per-user file, rebuilds the host, and retries startup. The same setup dialog is available through `--configure-database` so a working connection can still be changed intentionally.
+The installed application does not ship or read an app-local `appsettings.json` file at runtime. It reads the per-user configuration at `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no SQL connection is configured, startup opens Database Setup before any database connection attempt. If startup migration/import cannot connect to SQL Server, the WPF executable opens the same dialog, tests SQL login reachability, writes the chosen connection string to the per-user file, rebuilds the host, and retries startup. The same setup dialog is available through `--configure-database` so a working connection can still be changed intentionally.
 
 Rationale:
 
-The installer should not require LocalDB or assume a developer machine SQL Server name. Users should be able to configure SQL Server, SQL Server Express, LocalDB, or another reachable SQL Server instance without editing files under `Program Files`.
+The installer should not require LocalDB, assume a developer machine SQL Server name, or install a connection string. Users should be able to configure SQL Server, SQL Server Express, LocalDB, or another reachable SQL Server instance without editing files under `Program Files`. The LocalDB connection string is only a setup-dialog suggestion, not an automatic fallback.
 
 Tradeoffs:
 
@@ -332,15 +332,41 @@ Related:
 * `installer/MusicLibrary.iss`
 * `docs/INSTALLATION.md`
 
+## Native Full-Library Backup Uses Versioned JSON
+
+Decision:
+
+Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
+
+Rationale:
+
+The SQL library needs a self-contained backup path independent of the legacy Lotus Notes CSV shape. JSON preserves the disc-with-tracks structure, supports future schema/version evolution, and avoids flattening catalog data back into a legacy import format.
+
+Implications:
+
+* `IMusicLibraryBackupService` defines the Application contract.
+* `MusicLibraryBackupService` in Infrastructure owns SQL reads, JSON serialization, JSON replacement, CSV replacement dispatch, and incremental JSON import.
+* Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
+* Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
+* JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
+* Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+
+Related:
+
+* `Application/Abstractions/IMusicLibraryBackupService.cs`
+* `Application/Models/MusicLibraryBackupDocument.cs`
+* `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
 ## LastModified Is Stamped By Persistence
 
 Decision:
 
-`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for added or modified disc/track entities during `SaveChanges`.
+`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for modified disc/track entities and for added entities whose timestamp has not already been set. Native backup restore and incremental import may set the timestamp explicitly so restored catalog metadata is preserved.
 
 Rationale:
 
-The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps import, normal saves, selection edits, and future write paths consistent.
+The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps normal saves, selection edits, and future write paths consistent while still allowing backup import paths to preserve existing timestamps.
 
 Related:
 

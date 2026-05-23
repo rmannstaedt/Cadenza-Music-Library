@@ -383,6 +383,18 @@ namespace MusicLibrary
             FocusLibraryRowsGrid();
         }
 
+        private void OnSettingsButtonClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { ContextMenu: { } contextMenu } button)
+            {
+                return;
+            }
+
+            contextMenu.PlacementTarget = button;
+            contextMenu.Placement = PlacementMode.Bottom;
+            contextMenu.IsOpen = true;
+        }
+
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             await viewModel.SelectRowsAndRefreshSelectionEditorAsync(GetSelectedTrackRows());
