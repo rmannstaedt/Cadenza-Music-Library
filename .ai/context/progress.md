@@ -53,6 +53,7 @@ The repository now uses this documentation structure:
 * `docs/PROJECT_GUIDE.md`: human-facing project guide.
 * `docs/USER_GUIDE.md`: end-user guide for normal application use.
 * `docs/INSTALLATION.md`: end-user/admin installation, database setup, and installer build guide.
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
 * `.ai/context/architecture.md`: current architecture and ownership map.
 * `.ai/context/decisions.md`: durable architectural and implementation decisions.
 * `.ai/context/progress.md`: current working state and near-term follow-up.
@@ -104,6 +105,7 @@ Current standards files:
 
 Likely product work:
 
+* Start the post-1.0 plan with the Settings wheel and native full-library export/import so the SQL library has a viable backup path independent of the legacy Lotus Notes CSV.
 * Proceed with end-user testing of the detached editor form and selection-edit workflow.
 * Continue targeted rule coverage as requirements evolve.
 

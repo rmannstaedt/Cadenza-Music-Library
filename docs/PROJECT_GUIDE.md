@@ -13,6 +13,7 @@ These are project requirements. Keep the design simple, explicit, and resistant 
 - `docs/PROJECT_GUIDE.md`: human-facing project guide.
 - `docs/USER_GUIDE.md`: end-user guide for browsing, searching, editing, deleting, importing, and database setup.
 - `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
+- `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
 - `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
 - `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
 - `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.

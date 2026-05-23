@@ -59,7 +59,7 @@ The project has been reorganized to use a clearer AI-support structure:
 * `.ai/skills/` contains reusable operational workflows.
 * `.ai/standards/` contains architecture, coding, and UI mechanics standards.
 * `.ai/prompts/` contains onboarding prompts.
-* `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, and `PROJECT_GUIDE.md`.
+* `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, `PROJECT_GUIDE.md`, and `POST_1_0_IMPLEMENTATION_PLAN.md`.
 * `AGENTS.md` remains the concise agent entry point.
 * `README.md` remains the human-facing repository entry point.
 
@@ -132,6 +132,7 @@ Before editing:
 
 Current recommended next actions:
 
+* Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The agreed first implementation item is the Settings wheel, followed by native full-library export/import before deeper schema/editor changes.
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
 * The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.

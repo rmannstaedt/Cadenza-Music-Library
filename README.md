@@ -22,6 +22,7 @@ Human-facing documentation:
 * `docs/USER_GUIDE.md`: end-user guide.
 * `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
 * `docs/PROJECT_GUIDE.md`: project guide.
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 feature plan.
 
 AI-assisted development documentation:
 
