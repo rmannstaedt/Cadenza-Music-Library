@@ -10,6 +10,10 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropIndex(
+                name: "IX_Tracks_DiscId",
+                table: "Tracks");
+
             migrationBuilder.AddColumn<int>(
                 name: "TrackIndex",
                 table: "Tracks",
@@ -49,6 +53,11 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "TrackIndex",
                 table: "Tracks");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Tracks_DiscId",
+                table: "Tracks",
+                column: "DiscId");
         }
     }
 }

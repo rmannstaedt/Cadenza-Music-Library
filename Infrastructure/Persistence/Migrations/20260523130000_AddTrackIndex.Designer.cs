@@ -142,8 +142,6 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscId");
-
                     b.HasIndex("DiscId", "TrackIndex")
                         .IsUnique();
 
