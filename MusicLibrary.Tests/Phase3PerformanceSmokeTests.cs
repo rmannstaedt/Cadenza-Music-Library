@@ -82,8 +82,9 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
-        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
-        var cancelButton = FindByAutomationId(editorWindow, "EditorCancelButton").AsButton();
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "Edit Music");
+        var cancelButton = WaitForAutomationId(desktop, "EditorCancelButton").AsButton();
 
         var stopwatch = Stopwatch.StartNew();
         cancelButton.Invoke();
@@ -102,8 +103,9 @@ public sealed class Phase3PerformanceSmokeTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
         SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
-        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
-        var doneButton = FindByAutomationId(editorWindow, "EditorDoneButton").AsButton();
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "Edit Music");
+        var doneButton = WaitForAutomationId(desktop, "EditorDoneButton").AsButton();
 
         var stopwatch = Stopwatch.StartNew();
         doneButton.Invoke();

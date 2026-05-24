@@ -242,6 +242,10 @@ public sealed class WpfViewPaneMechanicsTests
         {
             "DiscTitleBox",
             "DiscIndexBox",
+            "DiscLabelBox",
+            "SoundQualityBox",
+            "FiledUnderBox",
+            "DiscNotesBox",
             "TrackGenreBox",
             "ComposerBox",
             "TrackTitleBox",
@@ -249,11 +253,7 @@ public sealed class WpfViewPaneMechanicsTests
             "ConductorBox",
             "OrchestraBox",
             "PerformedByBox",
-            "TrackNotesBox",
-            "DiscNotesBox",
-            "DiscLabelBox",
-            "SoundQualityBox",
-            "FiledUnderBox"
+            "TrackNotesBox"
         };
 
         var actualOrder = document
@@ -293,10 +293,10 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_places_label_sound_quality_and_filed_under_in_that_visual_order()
+    public void Editor_places_disc_metadata_in_expected_visual_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var rightSideFieldIds = document
+        var discMetadataFieldIds = document
             .Descendants(PresentationNamespace + "ComboBox")
             .Where(element => HasAutomationId(element, "DiscLabelBox")
                 || HasAutomationId(element, "SoundQualityBox")
@@ -305,7 +305,7 @@ public sealed class WpfViewPaneMechanicsTests
             .Select(GetAutomationId)
             .ToArray();
 
-        rightSideFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
+        discMetadataFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
     }
 
     [Fact]

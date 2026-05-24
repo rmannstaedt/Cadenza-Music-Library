@@ -128,6 +128,8 @@ Expected behavior:
 
 ## Phase 4 - Editor Visual Rework
 
+Status: implemented.
+
 Rework the editor layout to clearly separate disc-level fields from track/music fields.
 
 Disc section:
@@ -154,6 +156,7 @@ Notes:
 
 - This phase may start as a visual rework, but should be coordinated with the following data-model changes.
 - Keep validation feedback clear: failing fields should keep their red border behavior.
+- Implemented as a visual/layout rework only; `Filed under` still uses the existing track-backed binding until Phase 5 moves ownership.
 
 ## Phase 5 - Move Filed Under To Disc
 

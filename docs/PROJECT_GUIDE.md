@@ -148,7 +148,7 @@ Contains:
 - `MainWindow.xaml`: WPF view.
 - `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
 - `DatabaseSetupWindow.xaml`: startup database setup dialog used when the configured SQL connection cannot be reached.
-- `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing.
+- `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing and visually separated disc/track field sections.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
 

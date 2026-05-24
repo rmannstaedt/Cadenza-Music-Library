@@ -68,7 +68,7 @@ Current important implementation state:
 * `MusicLibrary.Tests` is part of `MusicLibrary.slnx` and is runnable with `dotnet test MusicLibrary.slnx`.
 * Business validation, projection/search, settings/navigation/columns, editor view-model behaviour, WPF UI automation, and performance smoke tests are in place.
 * Live search updates as the user types and uses Clear/Escape to restore the unfiltered view.
-* The editor is a detached window with New disc, New Music, Edit Music, and Edit Selection modes.
+* The editor is a detached window with New disc, New Music, Edit Music, and Edit Selection modes. The current layout visually separates disc-level fields and notes from track/music fields and notes.
 * Edit Selection supports multi-track updates through the editor surface. It exposes the normal editor fields except track Title and Opus, assumes disc editing is enabled, and supports moving selected tracks by disc index. If the target disc index exists, tracks move to that disc; otherwise a new disc is created from the source disc template when all selected tracks come from one source disc.
 * Edit Selection persists selected track updates, related disc metadata updates, and optional destination-disc creation as one repository batch transaction. `DiscRepositoryTransactionTests` verifies rollback of a created destination disc when a later track update fails.
 * The editor uses saved SQL data for genre-sensitive lookup dropdowns. Composer and Filed under use composer list/display formatting, and Performed by displays one value per line while persisting semicolon-separated performer values.
@@ -136,7 +136,7 @@ Before editing:
 
 Current recommended next actions:
 
-* Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The next implementation item is the editor visual rework before moving `Filed under` and adding media metadata.
+* Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. Phase 4 editor visual rework is implemented; the next implementation item is Phase 5, moving `Filed under` to disc ownership.
 * The agreed refactor plan in `docs/POST_1_0_REFACTOR_PLAN.md` is implemented. Before larger post-1.0 feature work, use a focused code review for the touched area rather than continuing structural refactoring by default.
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
