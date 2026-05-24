@@ -258,6 +258,29 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public async Task Browser_catalog_replacement_reload_drops_stale_internal_identity_and_selects_first_visible_row()
+    {
+        var oldRow = Row(1, 101, "Old Row");
+        var replacementRow = Row(50, 201, "Replacement Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { oldRow });
+        var browser = CreateBrowser(queryService);
+        var restoredRows = new List<LibraryViewRow>();
+        browser.SelectedRowRestored += (_, row) => restoredRows.Add(row);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        queryService.WithRows("index", null, new[] { replacementRow });
+
+        await browser.ReloadRowsAfterCatalogReplacementAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(replacementRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(replacementRow.TrackId);
+        restoredRows.Should().ContainSingle(row => row.DiscId == replacementRow.DiscId);
+    }
+
+    [Fact]
     public async Task Remembered_selected_row_is_not_persisted_across_browser_instances()
     {
         var row = Row(1, 101, "Session Row");

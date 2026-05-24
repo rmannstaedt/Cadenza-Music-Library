@@ -28,7 +28,7 @@ public static class EnumDisplay
     public static IReadOnlyCollection<string> TrackGenreDisplayNames()
     {
         return Enum.GetValues<TrackGenre>()
-            .Where(genre => genre != TrackGenre.Unknown)
+            .Where(genre => genre != TrackGenre.Unknown && genre != TrackGenre.Other)
             .Select(FromTrackGenre)
             .ToArray();
     }

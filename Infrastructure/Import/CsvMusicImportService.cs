@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using Microsoft.VisualBasic.FileIO;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -39,17 +40,13 @@ public sealed class CsvMusicImportService : IMusicImportService
 
             var fields = parser.ReadFields();
 
-            if (fields is null || fields.Length == 0)
+            if (fields is null || fields.Length == 0 || IsBlankRow(fields))
             {
                 continue;
             }
 
             var record = MapRecord(fields, headerLookup);
-
-            if (record.CdKey <= 0 || string.IsNullOrWhiteSpace(record.CdTitle) || string.IsNullOrWhiteSpace(record.Title))
-            {
-                continue;
-            }
+            ValidateRecord(record);
 
             if (!discsByKey.TryGetValue(record.CdKey, out var disc))
             {
@@ -96,6 +93,29 @@ public sealed class CsvMusicImportService : IMusicImportService
         return lookup;
     }
 
+    private static bool IsBlankRow(IReadOnlyList<string> fields)
+    {
+        return fields.All(string.IsNullOrWhiteSpace);
+    }
+
+    private static void ValidateRecord(MusicLibraryCsvRecord record)
+    {
+        if (record.CdKey <= 0)
+        {
+            throw new InvalidDataException("The CSV import contains a row with a non-positive CDkey.");
+        }
+
+        if (string.IsNullOrWhiteSpace(record.CdTitle))
+        {
+            throw new InvalidDataException("The CSV import contains a row without a disc title.");
+        }
+
+        if (string.IsNullOrWhiteSpace(record.Title))
+        {
+            throw new InvalidDataException("The CSV import contains a row without a track title.");
+        }
+    }
+
     private static MusicLibraryCsvRecord MapRecord(IReadOnlyList<string> fields, IReadOnlyDictionary<string, int> headerLookup)
     {
         var cdTitle = GetValue(fields, headerLookup, "CDtitle");
@@ -138,45 +158,31 @@ public sealed class CsvMusicImportService : IMusicImportService
             return result;
         }
 
-        throw new FormatException($"The '{columnName}' column must contain a numeric value.");
+        throw new InvalidDataException($"The CSV import contains a row where '{columnName}' is not numeric.");
     }
 
     private static TrackGenre ParseGenre(string value)
     {
-        return value.Trim().ToLowerInvariant() switch
+        var trimmedValue = value.Trim();
+
+        if (trimmedValue.Equals("other", StringComparison.OrdinalIgnoreCase))
         {
-            "baroque" => TrackGenre.Baroque,
-            "classic" => TrackGenre.Classic,
-            "classic compilations" => TrackGenre.ClassicCompilations,
-            "christmas" => TrackGenre.Christmas,
-            "compilations" => TrackGenre.Compilations,
-            "contemporary" => TrackGenre.Contemporary,
-            "ethnic" => TrackGenre.Ethnic,
-            "folk" => TrackGenre.Folk,
-            "chamber" => TrackGenre.Chamber,
-            "gregorian" => TrackGenre.Gregorian,
-            "heavy metal" => TrackGenre.HeavyMetal,
-            "jazz & neo" => TrackGenre.JazzNeo,
+            return TrackGenre.SoundsOther;
+        }
+
+        if (EnumDisplay.TryParseTrackGenre(trimmedValue, out var genre))
+        {
+            return genre;
+        }
+
+        return trimmedValue.ToLowerInvariant() switch
+        {
             "jazz and neo" => TrackGenre.JazzNeo,
-            "modern" => TrackGenre.Modern,
-            "musical & plays" => TrackGenre.MusicalPlays,
             "musical and plays" => TrackGenre.MusicalPlays,
-            "neoclassical" => TrackGenre.Neoclassical,
-            "new age" => TrackGenre.NewAge,
-            "opera" => TrackGenre.Opera,
-            "romantic" => TrackGenre.Romantic,
-            "russian" => TrackGenre.Russian,
-            "singer-songwriter" => TrackGenre.SingerSongwriter,
             "singer songwriter" => TrackGenre.SingerSongwriter,
-            "other" => TrackGenre.SoundsOther,
-            "sounds & other" => TrackGenre.SoundsOther,
             "sounds and other" => TrackGenre.SoundsOther,
             "sounds other" => TrackGenre.SoundsOther,
-            "soundsother" => TrackGenre.SoundsOther,
-            "techno" => TrackGenre.Techno,
-            "vocal" => TrackGenre.Vocal,
-            "" => TrackGenre.Unknown,
-            _ => TrackGenre.Other
+            _ => throw new InvalidDataException($"The CSV import contains an unsupported genre '{value}'.")
         };
     }
 

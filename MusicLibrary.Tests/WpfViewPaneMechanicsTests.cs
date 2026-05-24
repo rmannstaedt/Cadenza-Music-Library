@@ -313,7 +313,7 @@ public sealed class WpfViewPaneMechanicsTests
     {
         var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
 
-        source.Should().Contain("new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)");
+        source.Should().Contain("new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorWindowCloseAsync)");
         source.Should().NotContain("Owner = this");
         source.Should().Contain("CenterEditorWindowOverMainWindow");
         source.Should().Contain("editorWindow.Activate();");

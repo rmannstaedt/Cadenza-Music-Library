@@ -179,7 +179,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
         if (await applicationSettingsActions.ReplaceLibraryFromBackupAsync())
         {
-            await Browser.ReloadRowsAsync();
+            SelectRows(Array.Empty<LibraryViewRow>());
+            await Browser.ReloadRowsAfterCatalogReplacementAsync();
             StatusMessage = "Library replaced from backup";
         }
     }
@@ -217,7 +218,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return choice != EditorSelectionChangeChoice.Save
-            || await Editor.SaveCurrentForSelectionChangeAsync();
+            || await Editor.SaveCurrentWithoutBrowserReloadAsync();
     }
 
     public async Task<bool> ConfirmEditorWindowCloseAsync()
@@ -235,7 +236,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return choice != EditorSelectionChangeChoice.Save
-            || await Editor.SaveCurrentAndReloadAsync();
+            || await Editor.SaveCurrentAndReloadBrowserSelectionAsync();
     }
 
     private bool CanRunCommand()
@@ -300,10 +301,24 @@ public sealed class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        if (!await ConfirmEditorExternalCloseAsync())
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
         {
             RestoreAcceptedSelection();
             return false;
+        }
+
+        if (choice == EditorSelectionChangeChoice.Save)
+        {
+            if (!await Editor.SaveCurrentWithoutBrowserReloadAsync())
+            {
+                RestoreAcceptedSelection();
+                return false;
+            }
+
+            await Browser.ReloadRowsAsync();
+            requestedRow = Browser.SelectedRow;
         }
 
         await LoadEditorForAcceptedSelectionAsync(requestedRow);

@@ -98,7 +98,8 @@ public sealed class Phase1DEditorViewModelTests
             "MusicalPlays",
             "NewAge",
             "SingerSongwriter",
-            "ClassicCompilations"
+            "ClassicCompilations",
+            "Other"
         });
     }
 

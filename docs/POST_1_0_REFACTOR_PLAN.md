@@ -30,6 +30,8 @@ The current architecture is acceptable. These refactors are not emergency repair
 
 ## Refactor 1 - Library Row Identity
 
+Status: implemented.
+
 ### Current Problem
 
 `LibraryBrowserViewModel.ReloadRowsAndSelectAsync` currently creates a synthetic `LibraryViewRow` with blank display fields to carry only `DiscId` and `TrackId` identity through reload.
@@ -38,7 +40,7 @@ This works, but it obscures intent and contributed to stale selected-row behavio
 
 ### Proposed Shape
 
-Start with the smallest local refactor:
+Implemented as the smallest local refactor:
 
 - Add a private `readonly record struct LibraryRowIdentity(int DiscId, int? TrackId)` inside `LibraryBrowserViewModel`.
 - Replace synthetic `LibraryViewRow` identity markers with `LibraryRowIdentity`.
@@ -55,6 +57,8 @@ If later needed, promote the identity type to Application near `LibraryViewRow`.
 
 ## Refactor 2 - Explicit Editor Save Completion
 
+Status: implemented.
+
 ### Current Problem
 
 `DiscEditorWorkspaceViewModel` has multiple save routes:
@@ -70,7 +74,7 @@ The current behavior is correct, but route-specific save methods make it easy fo
 
 Smallest safe option:
 
-- Rename current public save helpers so their intent is unmistakable:
+- Renamed current public save helpers so their intent is unmistakable:
   - `SaveCurrentForSelectionChangeAsync` -> `SaveCurrentWithoutBrowserReloadAsync`
   - `SaveCurrentAndReloadAsync` -> `SaveCurrentAndReloadBrowserSelectionAsync`
 
@@ -86,6 +90,8 @@ If another save route is added, consider replacing route-specific methods with:
 - manual check: OK save updates the view; Escape > Save updates the view; selection-change save keeps editor state coherent.
 
 ## Refactor 3 - Backup Validator And Mapper
+
+Status: implemented.
 
 ### Current Problem
 
@@ -105,7 +111,7 @@ The layer is correct, but the class has too many reasons to change.
 
 ### Proposed Shape
 
-Extract internal Infrastructure collaborators first, without changing the public `IMusicLibraryBackupService` contract:
+Implemented internal Infrastructure collaborators without changing the public `IMusicLibraryBackupService` contract:
 
 - `MusicLibraryBackupValidator`
   - validates document structure
@@ -119,7 +125,7 @@ Extract internal Infrastructure collaborators first, without changing the public
   - assigns missing track indexes for full replacement import
   - preserves legacy `Other` to `SoundsOther` normalization for native backups
 
-Keep orchestration, EF context creation, execution strategy, and transactions in `MusicLibraryBackupService` during this first extraction.
+`MusicLibraryBackupService` still owns file IO, EF context creation, execution strategy, transactions, catalog replacement orchestration, and incremental import orchestration. Incremental plan models are internal Infrastructure types so validation can inspect a plan without moving planning/apply behavior yet.
 
 ### Verification
 
@@ -131,13 +137,15 @@ Keep orchestration, EF context creation, execution strategy, and transactions in
 
 ## Refactor 4 - Incremental Import Planner And Applier
 
+Status: implemented.
+
 ### Current Problem
 
 Preview and apply both build the same incremental import plan inside `MusicLibraryBackupService`. The logic is correct, but it mixes comparison, validation, SQL entity references, and result counting.
 
 ### Proposed Shape
 
-Only do this after Refactor 3, and only if the class still feels heavy.
+Implemented internal Infrastructure collaborators:
 
 - `IncrementalMusicLibraryImportPlanner`
   - compares backup rows with existing SQL state
@@ -163,6 +171,8 @@ Keep `MusicLibraryBackupService` responsible for:
 
 ## Refactor 5 - Shared Validation Rules
 
+Status: implemented.
+
 ### Current Problem
 
 Editor save validation and import validation intentionally live in different layers, but they share some field rules:
@@ -175,11 +185,11 @@ Keeping the rules duplicated risks future drift.
 
 ### Proposed Shape
 
-Add a small Application-owned rules helper, for example `MusicLibraryFieldRules`, containing pure rule constants and predicates:
+Implemented a small Application-owned rules helper, `MusicLibraryFieldRules`, containing pure rule constants and predicates:
 
 - maximum field lengths
 - `CanOmitComposerOrPerformer(TrackGenre genre)`
-- possibly field display names if that stays useful
+- user-selectable track genre detection
 
 Use it from:
 
@@ -212,6 +222,6 @@ If a refactor destabilizes behavior:
 
 ## Recommended Next Step
 
-Start with Refactor 1 and Refactor 2. They are small and directly protect the save/view-refresh behavior that recently regressed.
+Refactor 1 through Refactor 5 are implemented.
 
-Then run a code review before extracting backup validator/mapper code.
+Before larger post-1.0 feature work, run the normal focused code review for the touched area rather than continuing structural refactoring by default.

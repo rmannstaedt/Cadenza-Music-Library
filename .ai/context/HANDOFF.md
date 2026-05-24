@@ -85,7 +85,7 @@ Current important implementation state:
 * `Track` includes `TrackIndex` as a stable per-disc backup/import identity; CSV/full replacement import and repository save paths assign missing values. `Disc` and `Track` include `LastModified`; `MusicLibraryDbContext` stamps UTC timestamps for modified rows and added rows without an explicit timestamp. Native backup restore and incremental import preserve timestamps from the backup.
 * `LibraryRowsLoader` owns startup/view-switch preview rows, full row streaming, batching, cache, and background preload.
 * WPF render/background yielding for progressive loading is isolated behind `IUiRenderScheduler` and implemented by `WpfUiRenderScheduler`.
-* A post-1.0 architecture review found the current architecture acceptable, but identified controlled refactor follow-up for row identity, save completion intent, backup/import validation/mapping, incremental import planning/applying, and shared validation rules. The detailed plan is in `docs/POST_1_0_REFACTOR_PLAN.md`.
+* A post-1.0 architecture review found the current architecture acceptable, but identified controlled refactor follow-up for row identity, save completion intent, backup/import validation/mapping, incremental import planning/applying, and shared validation rules. Refactor 1 through Refactor 5 are implemented. The detailed plan is in `docs/POST_1_0_REFACTOR_PLAN.md`.
 
 ## Current View-Handling State
 
@@ -137,7 +137,7 @@ Before editing:
 Current recommended next actions:
 
 * Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. The next implementation item is the editor visual rework before moving `Filed under` and adding media metadata.
-* Before larger editor/import feature work, follow `docs/POST_1_0_REFACTOR_PLAN.md`. Recommended first slices are `LibraryBrowserViewModel` row identity and explicit editor save completion intent.
+* The agreed refactor plan in `docs/POST_1_0_REFACTOR_PLAN.md` is implemented. Before larger post-1.0 feature work, use a focused code review for the touched area rather than continuing structural refactoring by default.
 * Proceed with end-user testing for the editor and selection-edit workflows.
 * Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
 * The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.

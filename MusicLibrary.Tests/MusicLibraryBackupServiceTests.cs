@@ -773,6 +773,55 @@ public sealed class MusicLibraryBackupServiceTests
     }
 
     [Theory]
+    [InlineData("HeavyMetal", TrackGenre.HeavyMetal)]
+    [InlineData("JazzNeo", TrackGenre.JazzNeo)]
+    [InlineData("MusicalPlays", TrackGenre.MusicalPlays)]
+    [InlineData("NewAge", TrackGenre.NewAge)]
+    [InlineData("SingerSongwriter", TrackGenre.SingerSongwriter)]
+    [InlineData("ClassicCompilations", TrackGenre.ClassicCompilations)]
+    public async Task Replace_from_import_file_accepts_compact_enum_style_csv_genres(
+        string csvGenre,
+        TrackGenre expectedGenre)
+    {
+        var databaseName = $"MusicLibrary_BackupCsvCompactGenre_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + $"\"{csvGenre}\";\"23\";\"CSV Disc\";\"Composer\";\"\";\"CSV Track\";\"\";\"\";\"\";\"\";\"\";\"CSV Label\";\"CSV disc notes\";\"CSV track notes\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.ReplaceFromImportFileAsync(csvPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var track = await verifyContext.Tracks.SingleAsync(cancellationToken);
+            track.Genre.Should().Be(expectedGenre);
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Theory]
     [InlineData("SoundsOther")]
     [InlineData("other")]
     public async Task Replace_from_import_file_accepts_sounds_other_csv_without_composer_or_performer(
@@ -849,6 +898,120 @@ public sealed class MusicLibraryBackupServiceTests
             await service.Invoking(candidate => candidate.ReplaceFromImportFileAsync(csvPath, cancellationToken))
                 .Should().ThrowAsync<InvalidDataException>()
                 .WithMessage("*composer or performed by*");
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var discCount = await verifyContext.Discs.CountAsync(cancellationToken);
+            discCount.Should().Be(0);
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", "CSV Disc", "CSV Track", "*non-positive CDkey*")]
+    [InlineData("23", "", "", "*without a disc title*")]
+    public async Task Replace_from_import_file_rejects_invalid_csv_catalog_rows_without_clearing_existing_data(
+        string cdKey,
+        string cdTitle,
+        string trackTitle,
+        string expectedMessage)
+    {
+        var databaseName = $"MusicLibrary_BackupCsvInvalidCatalogRow_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+                var existingDisc = new Disc
+                {
+                    DiscIndex = 11,
+                    Title = "Existing Disc",
+                    Label = string.Empty,
+                    Quality = DiscQuality.Unknown,
+                    NotesMarkdown = string.Empty
+                };
+                existingDisc.Tracks.Add(new Track
+                {
+                    TrackIndex = 1,
+                    Genre = TrackGenre.Modern,
+                    Composer = "Existing Composer",
+                    Title = "Existing Track",
+                    NotesMarkdown = string.Empty
+                });
+                await dbContext.Discs.AddAsync(existingDisc, cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + $"\"Modern\";\"{cdKey}\";\"{cdTitle}\";\"Composer\";\"\";\"{trackTitle}\";\"\";\"\";\"\";\"\";\"\";\"CSV Label\";\"CSV disc notes\";\"CSV track notes\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.Invoking(candidate => candidate.ReplaceFromImportFileAsync(csvPath, cancellationToken))
+                .Should().ThrowAsync<InvalidDataException>()
+                .WithMessage(expectedMessage);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var verifyDisc = await verifyContext.Discs
+                .Include(disc => disc.Tracks)
+                .SingleAsync(cancellationToken);
+            verifyDisc.DiscIndex.Should().Be(11);
+            verifyDisc.Title.Should().Be("Existing Disc");
+            verifyDisc.Tracks.Single().Title.Should().Be("Existing Track");
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_import_file_rejects_csv_rows_with_unsupported_genre()
+    {
+        var databaseName = $"MusicLibrary_BackupCsvUnsupportedGenre_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + "\"Mystery\";\"23\";\"CSV Disc\";\"Composer\";\"\";\"CSV Track\";\"\";\"\";\"\";\"\";\"\";\"CSV Label\";\"CSV disc notes\";\"CSV track notes\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.Invoking(candidate => candidate.ReplaceFromImportFileAsync(csvPath, cancellationToken))
+                .Should().ThrowAsync<InvalidDataException>()
+                .WithMessage("*unsupported genre*");
 
             await using var verifyContext = new MusicLibraryDbContext(options);
             var discCount = await verifyContext.Discs.CountAsync(cancellationToken);

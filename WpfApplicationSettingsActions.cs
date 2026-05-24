@@ -26,7 +26,7 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
         var dialog = new SaveFileDialog
         {
             Title = "Export Music Library Backup",
-            Filter = "Music Library backup (*.musiclibrary.json)|*.musiclibrary.json|JSON files (*.json)|*.json|All files (*.*)|*.*",
+            Filter = "JSON files (*.json)|*.json",
             DefaultExt = ".musiclibrary.json",
             AddExtension = true,
             OverwritePrompt = true,
@@ -62,7 +62,7 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
         var dialog = new OpenFileDialog
         {
             Title = "Replace Music Library From File",
-            Filter = "Import files (*.musiclibrary.json;*.json;*.csv)|*.musiclibrary.json;*.json;*.csv|Music Library backup (*.musiclibrary.json)|*.musiclibrary.json|JSON files (*.json)|*.json|CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+            Filter = "CSV files (*.csv)|*.csv|JSON files (*.json)|*.json",
             CheckFileExists = true
         };
 
@@ -102,7 +102,7 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
         var dialog = new OpenFileDialog
         {
             Title = "Import New Or Modified Library Data",
-            Filter = "Music Library backup (*.musiclibrary.json)|*.musiclibrary.json|JSON files (*.json)|*.json|All files (*.*)|*.*",
+            Filter = "JSON files (*.json)|*.json",
             CheckFileExists = true
         };
 

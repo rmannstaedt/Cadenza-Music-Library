@@ -389,12 +389,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             CreateSelectionTrack(selectedTracks));
     }
 
-    public async Task<bool> SaveCurrentForSelectionChangeAsync()
+    public async Task<bool> SaveCurrentWithoutBrowserReloadAsync()
     {
         return await SaveCurrentAsync() is not null;
     }
 
-    public async Task<bool> SaveCurrentAndReloadAsync()
+    public async Task<bool> SaveCurrentAndReloadBrowserSelectionAsync()
     {
         var identity = await SaveCurrentAsync();
 
@@ -600,7 +600,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task SaveAndCloseAsync()
     {
-        if (!await SaveCurrentAndReloadAsync())
+        if (!await SaveCurrentAndReloadBrowserSelectionAsync())
         {
             return;
         }

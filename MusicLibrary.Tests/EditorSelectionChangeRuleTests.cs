@@ -181,6 +181,31 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Selection_change_save_success_reloads_browser_rows_before_loading_new_selection()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.EditingService.AfterUpdateTrack = track =>
+        {
+            fixture.QueryService.Rows[0] = Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                fixture.FirstRow.TrackId);
+        };
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Saved Change";
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Beethoven Symphonies");
+
+        fixture.ViewModel.Browser.LibraryRows
+            .Single(row => row.TrackId == fixture.FirstRow.TrackId)
+            .Title.Should().Be("Saved Change");
+        fixture.ViewModel.Browser.SelectedRow!.DiscId.Should().Be(fixture.SecondRow.DiscId);
+    }
+
+    [Fact]
     public async Task External_editor_close_cancel_keeps_editor_open_with_unsaved_changes()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);

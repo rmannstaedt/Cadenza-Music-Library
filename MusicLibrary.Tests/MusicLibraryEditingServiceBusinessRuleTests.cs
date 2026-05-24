@@ -91,6 +91,21 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task Save_rejects_internal_other_track_genre()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Tracks[0].Genre = "Other";
+
+        var act = () => service.SaveDiscAsync(disc);
+
+        var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
+        exception.Which.Errors.Should().Contain("Track 1 genre is required.");
+        repository.UpdatedDisc.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Save_rejects_track_without_composer_or_performed_by()
     {
         var repository = new FakeDiscRepository();
