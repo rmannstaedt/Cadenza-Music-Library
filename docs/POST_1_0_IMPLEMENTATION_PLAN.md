@@ -157,6 +157,7 @@ Notes:
 - This phase may start as a visual rework, but should be coordinated with the following data-model changes.
 - Keep validation feedback clear: failing fields should keep their red border behavior.
 - Implemented as a visual/layout rework only; `Filed under` still uses the existing track-backed binding until Phase 5 moves ownership.
+- The implemented layout keeps compact disc metadata above the track fields, while Music Notes and Disc notes are adjacent near the bottom because both can contain longer text.
 
 ## Phase 5 - Move Filed Under To Disc
 
@@ -185,7 +186,7 @@ Migration rule:
 
 Add disc-level media metadata.
 
-Media enum:
+Media enum as a drop-down box:
 
 - `CD`
 - `BluRay`

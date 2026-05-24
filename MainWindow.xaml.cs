@@ -124,6 +124,7 @@ namespace MusicLibrary
 
             editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorWindowCloseAsync);
             RestoreEditorWindowBounds(editorWindow);
+            editorWindow.Closing += OnEditorWindowClosing;
             editorWindow.Closed += OnEditorWindowClosed;
             editorWindow.Show();
             editorWindow.Activate();
@@ -138,15 +139,26 @@ namespace MusicLibrary
 
             var window = editorWindow;
             editorWindow = null;
+            window.Closing -= OnEditorWindowClosing;
             window.Closed -= OnEditorWindowClosed;
             SaveEditorWindowBounds(window);
             window.CloseFromViewModel();
+        }
+
+        private void OnEditorWindowClosing(object? sender, CancelEventArgs e)
+        {
+            if (!e.Cancel && sender is EditorWindow window)
+            {
+                SaveEditorWindowBounds(window);
+            }
         }
 
         private void OnEditorWindowClosed(object? sender, EventArgs e)
         {
             if (sender is EditorWindow window)
             {
+                window.Closing -= OnEditorWindowClosing;
+                window.Closed -= OnEditorWindowClosed;
                 SaveEditorWindowBounds(window);
             }
 

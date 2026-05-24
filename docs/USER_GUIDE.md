@@ -82,7 +82,7 @@ The editor opens in a separate window so you can keep browsing the catalog while
 
 ## Editing A Track Or Disc
 
-The editor shows disc fields first, then track fields below a divider. Disc notes belong with the disc fields; Music Notes belongs with the track fields.
+The editor shows compact disc metadata first, then track fields below a divider. Music Notes and Disc notes are shown together near the bottom so longer notes do not push the track fields down.
 
 Use `OK` to save valid changes and close the editor. Use `Cancel` to discard changes and close the editor.
 

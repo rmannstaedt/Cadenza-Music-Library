@@ -170,6 +170,10 @@ public sealed class WpfViewPaneMechanicsTests
         var fieldComboBoxTemplate = document
             .Descendants(PresentationNamespace + "ControlTemplate")
             .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldComboBoxTemplate");
+        var editableTextBox = fieldComboBoxTemplate
+            .Descendants(PresentationNamespace + "TextBox")
+            .Single(element => element.Attributes().Any(attribute =>
+                attribute.Name.LocalName == "Name" && attribute.Value == "PART_EditableTextBox"));
 
         comboBoxStyle
             .Descendants(PresentationNamespace + "Setter")
@@ -180,10 +184,16 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => element.Attribute("Property")?.Value == "Template")
             .Attribute("Value")?.Value.Should().Contain("FieldComboBoxTemplate");
         fieldComboBoxTemplate
-            .Descendants(PresentationNamespace + "TextBox")
-            .Single(element => element.Attributes().Any(attribute =>
-                attribute.Name.LocalName == "Name" && attribute.Value == "PART_EditableTextBox"))
-            .Attribute("Background")?.Value.Should().Be("White");
+            .Element(PresentationNamespace + "Grid")!
+            .Elements(PresentationNamespace + "Border")
+            .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "2")
+            .Attribute("Background")?.Value.Should().Contain("TemplateBinding Background");
+        editableTextBox.Attribute("Grid.Column")?.Value.Should().Be("0");
+        editableTextBox.Attribute("Background")?.Value.Should().Be("Transparent");
+        editableTextBox.Attribute("Margin")?.Value.Should().Be("5,0,2,0");
+        fieldComboBoxTemplate.Descendants(PresentationNamespace + "ToggleButton")
+            .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == "ToggleButton")
+            .Attribute("Grid.Column")?.Value.Should().Be("1");
     }
 
     [Fact]
@@ -242,18 +252,18 @@ public sealed class WpfViewPaneMechanicsTests
         {
             "DiscTitleBox",
             "DiscIndexBox",
+            "FiledUnderBox",
             "DiscLabelBox",
             "SoundQualityBox",
-            "FiledUnderBox",
-            "DiscNotesBox",
             "TrackGenreBox",
+            "ConductorBox",
+            "OrchestraBox",
             "ComposerBox",
             "TrackTitleBox",
             "OpusBox",
-            "ConductorBox",
-            "OrchestraBox",
             "PerformedByBox",
-            "TrackNotesBox"
+            "TrackNotesBox",
+            "DiscNotesBox"
         };
 
         var actualOrder = document
@@ -293,19 +303,121 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_places_disc_metadata_in_expected_visual_order()
+    public void Editor_places_disc_metadata_in_expected_tab_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var discMetadataFieldIds = document
-            .Descendants(PresentationNamespace + "ComboBox")
+            .Descendants()
             .Where(element => HasAutomationId(element, "DiscLabelBox")
                 || HasAutomationId(element, "SoundQualityBox")
                 || HasAutomationId(element, "FiledUnderBox"))
-            .OrderBy(element => int.Parse(element.Attribute("Grid.Row")!.Value))
+            .OrderBy(element => int.Parse(element.Attribute("TabIndex")!.Value))
             .Select(GetAutomationId)
             .ToArray();
 
-        discMetadataFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
+        discMetadataFieldIds.Should().Equal("FiledUnderBox", "DiscLabelBox", "SoundQualityBox");
+    }
+
+    [Fact]
+    public void Editor_places_media_with_filed_under_disc_metadata()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var filedUnderSection = SectionBorderForAutomationId(document, "FiledUnderBox");
+        var discHeaderSection = SectionBorderForAutomationId(document, "DiscTitleBox");
+        var mediaField = FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "MediaBox");
+
+        SectionBorderForAutomationId(document, "MediaBox").Should().BeSameAs(filedUnderSection);
+        mediaField.Attribute("Text")?.Value.Should().Be("CD");
+        mediaField.Attribute("Text")?.Value.Should().NotContain("Binding");
+        mediaField.Attribute("IsReadOnly")?.Value.Should().Be("True");
+        mediaField.Attribute("IsTabStop")?.Value.Should().Be("False");
+        filedUnderSection.Descendants(PresentationNamespace + "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value)
+            .Should().Contain(new[] { "Media", "Filed under" });
+        discHeaderSection.Descendants(PresentationNamespace + "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value)
+            .Should().NotContain("Media");
+    }
+
+    [Fact]
+    public void Editor_places_music_and_disc_notes_together_in_that_order()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var notesPanel = FindTextBox(
+                document.Descendants(PresentationNamespace + "TextBox"),
+                "TrackNotesBox")
+            .Parent;
+
+        notesPanel.Should().NotBeNull();
+        notesPanel!.Name.LocalName.Should().Be("StackPanel");
+        notesPanel.Elements(PresentationNamespace + "TextBox")
+            .Select(GetAutomationId)
+            .Should().Equal("TrackNotesBox", "DiscNotesBox");
+    }
+
+    [Fact]
+    public void Editor_keeps_single_row_sections_from_stretching_to_neighbor_height()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+
+        SectionBorderForAutomationId(document, "FiledUnderBox")
+            .Attribute("VerticalAlignment")?.Value.Should().Be("Top");
+        SectionBorderForAutomationId(document, "TrackGenreBox")
+            .Attribute("VerticalAlignment")?.Value.Should().Be("Top");
+    }
+
+    [Fact]
+    public void Editor_stacks_left_and_right_track_sections_independently()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+
+        StackPanelForAutomationId(document, "ComposerBox")
+            .Should().BeSameAs(StackPanelForAutomationId(document, "TrackGenreBox"));
+        StackPanelForAutomationId(document, "PerformedByBox")
+            .Should().BeSameAs(StackPanelForAutomationId(document, "ConductorBox"));
+    }
+
+    [Fact]
+    public void Editor_performed_by_section_keeps_empty_second_row()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var performedByGrid = SectionBorderForAutomationId(document, "PerformedByBox")
+            .Elements(PresentationNamespace + "Grid")
+            .Single();
+
+        performedByGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
+            .Elements(PresentationNamespace + "RowDefinition")
+            .Select(row => row.Attribute("Height")?.Value ?? "Auto")
+            .Should().Equal("Auto", "22");
+    }
+
+    [Fact]
+    public void Editor_uses_lightweight_disc_track_divider()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var divider = document.Descendants(PresentationNamespace + "Border")
+            .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "3"
+                && element.Attribute("Background")?.Value == "Black"
+                && element.Attribute("Grid.Row")?.Value == "2");
+
+        divider.Attribute("Height")?.Value.Should().Be("0.5");
+    }
+
+    [Fact]
+    public void Editor_uses_consistent_section_air()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var sectionBorderStyle = document.Descendants(PresentationNamespace + "Style")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "SectionBorder");
+
+        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(element => element.Attribute("Property")?.Value == "Margin")
+            .Attribute("Value")?.Value.Should().Be("0,0,0,16");
+        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(element => element.Attribute("Property")?.Value == "BorderBrush")
+            .Attribute("Value")?.Value.Should().Be("#6B7280");
+        SectionBorderForAutomationId(document, "DiscTitleBox")
+            .Attribute("Margin")?.Value.Should().Be("0,0,0,16");
     }
 
     [Fact]
@@ -317,6 +429,17 @@ public sealed class WpfViewPaneMechanicsTests
         source.Should().NotContain("Owner = this");
         source.Should().Contain("CenterEditorWindowOverMainWindow");
         source.Should().Contain("editorWindow.Activate();");
+    }
+
+    [Fact]
+    public void Main_window_saves_editor_bounds_when_editor_starts_closing()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("editorWindow.Closing += OnEditorWindowClosing;");
+        source.Should().Contain("private void OnEditorWindowClosing(object? sender, CancelEventArgs e)");
+        source.Should().Contain("if (!e.Cancel && sender is EditorWindow window)");
+        source.Should().Contain("SaveEditorWindowBounds(window);");
     }
 
     private static XElement LoadLibraryRowsGrid()
@@ -344,6 +467,23 @@ public sealed class WpfViewPaneMechanicsTests
         return element.Attributes()
             .Single(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
             .Value;
+    }
+
+    private static XElement SectionBorderForAutomationId(XDocument document, string automationId)
+    {
+        var element = document.Descendants()
+            .Single(candidate => HasAutomationId(candidate, automationId));
+
+        return element.Ancestors(PresentationNamespace + "Border")
+            .First(border => border.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true);
+    }
+
+    private static XElement StackPanelForAutomationId(XDocument document, string automationId)
+    {
+        var element = document.Descendants()
+            .Single(candidate => HasAutomationId(candidate, automationId));
+
+        return element.Ancestors(PresentationNamespace + "StackPanel").First();
     }
 
     private static string KeyBindingCommand(

@@ -28,7 +28,7 @@ The central result-view mechanics are in place and currently reported working:
 * Typed jump works after startup or after selecting a view without focusing the result grid.
 * Typed jump works for grouped and flat views, with grouped positioning using measured previous-row anchoring.
 * Live search updates as the user types, keeps text input responsive, and uses a Clear button to restore the unfiltered view.
-* The editor is a separate window, with New disc, New Music, Edit Music, and Edit Selection modes. Its layout now visually separates disc-level fields and notes from track/music fields and notes.
+* The editor is a separate window, with New disc, New Music, Edit Music, and Edit Selection modes. Its layout keeps compact disc metadata above the track fields and places Music Notes and Disc notes together near the bottom.
 * Edit Selection reuses the editor surface for multi-track updates, excludes track Title and Opus, treats disc fields as editable, and can move selected tracks to an existing or newly-created disc index.
 * Edit Selection saves selected track updates, related disc metadata changes, and optional destination-disc creation as one repository transaction.
 * The editor samples saved SQL data for genre-sensitive lookup values. Composer and Filed under use composer-style lookup display, Conductor/Orchestra/Label/Sound quality use editable dropdowns, and Performed by supports newline-separated editor text with a keyword selector while saving semicolon-separated values.
