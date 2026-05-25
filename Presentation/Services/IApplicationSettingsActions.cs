@@ -11,4 +11,8 @@ public interface IApplicationSettingsActions
     Task<MusicLibraryBackupImportResult?> ImportNewOrModifiedLibraryBackupAsync();
 
     Task SelectSqlServerAsync();
+
+    Task ShowAboutAsync();
+
+    Task CheckForUpdatesAsync();
 }

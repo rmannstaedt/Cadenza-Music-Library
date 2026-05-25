@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
         Title="{Binding ModeTitle}"
+        Icon="Assets/Icons/MusicLibrary.ico"
         MinHeight="{x:Static services:WindowBoundsPlacement.EditorMinimumHeight}"
         MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
         Height="676"

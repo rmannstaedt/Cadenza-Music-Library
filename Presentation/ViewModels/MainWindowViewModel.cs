@@ -63,6 +63,12 @@ public sealed class MainWindowViewModel : ObservableObject
         SelectSqlServerCommand = new AsyncRelayCommand(
             SelectSqlServerAsync,
             () => CanRunCommand() && this.applicationSettingsActions is not null);
+        ShowAboutCommand = new AsyncRelayCommand(
+            ShowAboutAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null);
+        CheckForUpdatesCommand = new AsyncRelayCommand(
+            CheckForUpdatesAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
@@ -85,6 +91,10 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand SelectSqlServerCommand { get; }
 
+    public AsyncRelayCommand ShowAboutCommand { get; }
+
+    public AsyncRelayCommand CheckForUpdatesCommand { get; }
+
     public bool IsBusy
     {
         get => isBusy;
@@ -99,6 +109,8 @@ public sealed class MainWindowViewModel : ObservableObject
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
                 ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
                 SelectSqlServerCommand.RaiseCanExecuteChanged();
+                ShowAboutCommand.RaiseCanExecuteChanged();
+                CheckForUpdatesCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -152,6 +164,17 @@ public sealed class MainWindowViewModel : ObservableObject
     private Task SelectSqlServerAsync()
     {
         return applicationSettingsActions?.SelectSqlServerAsync() ?? Task.CompletedTask;
+    }
+
+    private Task ShowAboutAsync()
+    {
+        return applicationSettingsActions?.ShowAboutAsync() ?? Task.CompletedTask;
+    }
+
+    private Task CheckForUpdatesAsync()
+    {
+        return RunBusyAsync(() =>
+            applicationSettingsActions?.CheckForUpdatesAsync() ?? Task.CompletedTask);
     }
 
     private Task ExportLibraryBackupAsync()
