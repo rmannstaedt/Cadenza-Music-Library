@@ -8,6 +8,7 @@ public sealed class LibraryRowsLoader
 {
     private const int InitialRowBatchSize = 150;
     private const int SearchRowBatchSize = 25;
+    private const int PreviewDiscCount = 150;
 
     private readonly IMusicLibraryQueryService queryService;
     private readonly IUiRenderScheduler uiRenderScheduler;
@@ -40,13 +41,20 @@ public sealed class LibraryRowsLoader
         }
 
         applyUpdate(LibraryRowsLoadUpdate.ClearRows());
+        var previewWasShown = await TryLoadPreviewRowsAsync(request, applyUpdate);
+
+        if (!request.IsCurrentRequest())
+        {
+            return LibraryRowsLoadResult.Superseded;
+        }
+
         var rows = queryService.StreamRowsAsync(
             request.SearchText,
             request.View.Mode,
             request.View.Name,
             request.View.GenreFilter);
 
-        return await AddRowsInBatchesAsync(rows, request, applyUpdate, generation);
+        return await AddRowsInBatchesAsync(rows, request, applyUpdate, generation, previewWasShown);
     }
 
     public void Invalidate()
@@ -89,11 +97,14 @@ public sealed class LibraryRowsLoader
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate,
-        int generation)
+        int generation,
+        bool previewWasShown)
     {
         var loadedRows = new List<LibraryViewRow>();
         var isSearchActive = !string.IsNullOrWhiteSpace(request.SearchText);
         var batchSize = isSearchActive ? SearchRowBatchSize : InitialRowBatchSize;
+        var showFirstFullBatch = !previewWasShown;
+        var partialRowsShown = false;
         var rowBatch = new List<LibraryViewRow>(batchSize);
         var rowCount = 0;
 
@@ -104,8 +115,14 @@ public sealed class LibraryRowsLoader
                 return LibraryRowsLoadResult.Superseded;
             }
 
-            rowBatch.Add(row);
             loadedRows.Add(row);
+
+            if (!showFirstFullBatch)
+            {
+                continue;
+            }
+
+            rowBatch.Add(row);
 
             if (rowBatch.Count < batchSize)
             {
@@ -115,13 +132,24 @@ public sealed class LibraryRowsLoader
             applyUpdate(LibraryRowsLoadUpdate.AddRows(rowBatch));
             rowCount += rowBatch.Count;
             rowBatch.Clear();
+            partialRowsShown = true;
 
             applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded, still loading..."));
             await uiRenderScheduler.YieldForBackgroundAsync();
             batchSize = int.MaxValue;
         }
 
-        if (rowBatch.Count > 0)
+        if (!request.IsCurrentRequest())
+        {
+            return LibraryRowsLoadResult.Superseded;
+        }
+
+        if (previewWasShown || partialRowsShown)
+        {
+            applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(loadedRows));
+            rowCount = loadedRows.Count;
+        }
+        else if (rowBatch.Count > 0)
         {
             applyUpdate(LibraryRowsLoadUpdate.AddRows(rowBatch));
             rowCount += rowBatch.Count;
@@ -130,6 +158,37 @@ public sealed class LibraryRowsLoader
         applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded"));
         CacheRows(LibraryRowsCacheKey.From(request.View, request.SearchText), loadedRows, generation);
         return LibraryRowsLoadResult.Completed;
+    }
+
+    private async Task<bool> TryLoadPreviewRowsAsync(
+        LibraryRowsLoadRequest request,
+        Action<LibraryRowsLoadUpdate> applyUpdate)
+    {
+        if (!string.IsNullOrWhiteSpace(request.SearchText))
+        {
+            return false;
+        }
+
+        var previewRows = await queryService.SearchPreviewRowsAsync(
+            request.View.Mode,
+            request.View.Name,
+            request.View.GenreFilter,
+            PreviewDiscCount);
+
+        if (!request.IsCurrentRequest())
+        {
+            return false;
+        }
+
+        if (previewRows.Count == 0)
+        {
+            return false;
+        }
+
+        applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(previewRows));
+        applyUpdate(LibraryRowsLoadUpdate.Status($"{previewRows.Count} rows loaded, still loading..."));
+        await uiRenderScheduler.YieldForRenderAsync();
+        return true;
     }
 
     private async Task PreloadRowsCacheAsync(

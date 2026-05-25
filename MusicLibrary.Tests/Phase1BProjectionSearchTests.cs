@@ -431,6 +431,91 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Initial_view_load_renders_preview_rows_before_full_rows()
+    {
+        var previewRows = new[]
+        {
+            Row(1, 100, "Preview Track", "Preview Composer")
+        };
+        var fullRows = Enumerable.Range(1, 6000)
+            .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
+            .ToArray();
+        var queryService = new FakeQueryService(fullRows)
+            .WithPreviewRows(previewRows);
+        var renderYieldCount = 0;
+        var backgroundYieldCount = 0;
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            new RecordingUiRenderScheduler(
+                onRender: () => renderYieldCount++,
+                onBackground: () => backgroundYieldCount++));
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+
+        var result = await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, string.Empty, () => true),
+            updates.Add);
+
+        result.Should().Be(LibraryRowsLoadResult.Completed);
+        queryService.PreviewRowsCallCount.Should().Be(1);
+        queryService.StreamRowsCallCount.Should().Be(1);
+        renderYieldCount.Should().Be(1);
+        backgroundYieldCount.Should().Be(0);
+        updates.Select(update => update.Kind).Should().Equal(
+            LibraryRowsLoadUpdateKind.ClearRows,
+            LibraryRowsLoadUpdateKind.ReplaceRows,
+            LibraryRowsLoadUpdateKind.Status,
+            LibraryRowsLoadUpdateKind.ReplaceRows,
+            LibraryRowsLoadUpdateKind.Status);
+        updates[1].Rows.Should().Equal(previewRows);
+        updates[3].Rows.Should().Equal(fullRows);
+        updates[2].Message.Should().Be("1 rows loaded, still loading...");
+        updates[4].Message.Should().Be($"{fullRows.Length} rows loaded");
+    }
+
+    [Fact]
+    public async Task Search_load_does_not_render_unfiltered_preview_rows()
+    {
+        var previewRows = new[]
+        {
+            Row(1, 100, "Preview Track", "Preview Composer")
+        };
+        var searchRows = new[]
+        {
+            Row(2, 200, "Search Result", "Search Composer")
+        };
+        var queryService = new FakeQueryService(Array.Empty<LibraryViewRow>())
+            .WithPreviewRows(previewRows)
+            .WithSearchRows("bach", searchRows);
+        var renderYieldCount = 0;
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            new RecordingUiRenderScheduler(
+                onRender: () => renderYieldCount++,
+                onBackground: () => { }));
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+
+        var result = await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, "bach", () => true),
+            updates.Add);
+
+        result.Should().Be(LibraryRowsLoadResult.Completed);
+        queryService.PreviewRowsCallCount.Should().Be(0);
+        queryService.StreamRowsCallCount.Should().Be(1);
+        renderYieldCount.Should().Be(0);
+        updates
+            .Where(update => update.Kind is LibraryRowsLoadUpdateKind.ReplaceRows or LibraryRowsLoadUpdateKind.AddRows)
+            .SelectMany(update => update.Rows)
+            .Should()
+            .Equal(searchRows);
+    }
+
+    [Fact]
     public async Task Invalidate_prevents_in_flight_preload_from_repopulating_rows_cache()
     {
         var staleRows = new[] { Row(1, 100, "Stale cached row", "Old") };
@@ -770,6 +855,8 @@ public sealed class Phase1BProjectionSearchTests
 
         public int StreamRowsCallCount { get; private set; }
 
+        public int PreviewRowsCallCount { get; private set; }
+
         public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
         {
             rowsBySearch[searchText] = rows.ToArray();
@@ -820,7 +907,8 @@ public sealed class Phase1BProjectionSearchTests
             int discCount,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(previewRows);
+            PreviewRowsCallCount++;
+            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(previewRows.Take(discCount).ToArray());
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
