@@ -202,8 +202,8 @@ Watch for:
 
 When these appear, consider using:
 
-* `.ai/skills/architecture-review.md`
-* `.ai/skills/refactor-planning.md`
+* `architecture-review` skill from the global SKILLS repository
+* `refactor-planning` skill from the global SKILLS repository
 
 ## Review Questions
 
@@ -219,7 +219,7 @@ Before making architecture-relevant changes, ask:
 
 ## Escalation
 
-Use `architecture-review.md` when:
+Use the `architecture-review` skill when:
 
 * layer boundaries may be drifting
 * ownership is unclear
@@ -227,7 +227,7 @@ Use `architecture-review.md` when:
 * a large class or service may have multiple responsibilities
 * you need a design sanity check before continuing
 
-Use `refactor-planning.md` when:
+Use the `refactor-planning` skill when:
 
 * architecture review finds structural drift
 * a persistent bug suggests unclear ownership

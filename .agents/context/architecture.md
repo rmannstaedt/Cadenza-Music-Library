@@ -10,15 +10,15 @@ This file records the current architecture and ownership map. Stable architectur
 
 For stable architecture rules, see:
 
-* `.ai/standards/architecture-principles.md`
+* `.agents/standards/architecture-principles.md`
 
 For coding conventions, comments, safe editing habits, and verification expectations, see:
 
-* `.ai/standards/coding-standards.md`
+* `.agents/standards/coding-standards.md`
 
 For detailed WPF result-grid, navigation tree, scrolling, column-width, and typed-jump mechanics, see:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Architectural Direction
 
@@ -123,7 +123,7 @@ Typed jump is handled at window level, ignores text-entry controls, buffers lett
 
 For detailed WPF mechanics, pitfalls, and manual test cases, see:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Persistence And Import
 

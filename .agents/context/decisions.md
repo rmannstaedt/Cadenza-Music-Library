@@ -8,15 +8,15 @@ Use this file for decisions that future sessions should preserve, revisit carefu
 
 For current architecture, see:
 
-* `.ai/context/architecture.md`
+* `.agents/context/architecture.md`
 
 For stable architecture rules, see:
 
-* `.ai/standards/architecture-principles.md`
+* `.agents/standards/architecture-principles.md`
 
 For detailed WPF result-grid, scrolling, column, and typed-jump mechanics, see:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Decision Format
 
@@ -51,8 +51,8 @@ Implications:
 
 Related:
 
-* `.ai/standards/architecture-principles.md`
-* `.ai/context/architecture.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/context/architecture.md`
 
 ## View Projection Belongs In Application
 
@@ -74,8 +74,8 @@ Related:
 
 * `LibraryViewProjector`
 * `DiscRepository`
-* `.ai/skills/architecture-review.md`
-* `.ai/skills/refactor-planning.md`
+* `architecture-review` skill from the global SKILLS repository
+* `refactor-planning` skill from the global SKILLS repository
 
 ## Repositories Stay Persistence-Focused
 
@@ -121,7 +121,7 @@ Related:
 * `MainWindow.xaml.cs`
 * `LibraryColumnLayoutViewModel`
 * `LibraryGridLayout`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Column Width Persistence
 
@@ -150,7 +150,7 @@ Related:
 * `JsonUserSettingsStore`
 * `LibraryGridLayout`
 * `LibraryColumnLayoutViewModel`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Header Sorting Disabled
 
@@ -196,7 +196,7 @@ Related:
 
 * `MainWindow.xaml`
 * `MainWindow.xaml.cs`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Automated Test Stack
 
@@ -494,7 +494,7 @@ Related:
 * `IUiRenderScheduler`
 * `WpfUiRenderScheduler`
 * `Phase1BProjectionSearchTests.Preview_rows_are_not_cleared_to_an_empty_grid_before_full_rows_arrive`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 * `docs/quality-requirements.md`
 
 ## Navigation Category Opens Default Index View
@@ -516,7 +516,7 @@ Related:
 
 * `LibraryBrowserViewModel`
 * navigation tree mechanics
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Typed Jump Navigation
 
@@ -546,7 +546,7 @@ Related:
 * `MainWindow.xaml.cs`
 * `LibraryViewRow`
 * `LibraryColumnLayoutViewModel`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## WPF Scroll Positioning Must Be Measured
 
@@ -573,7 +573,7 @@ Implications:
 Related:
 
 * `MainWindow.xaml.cs`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Column Virtualization Remains Disabled For Result Grid
 
@@ -594,7 +594,7 @@ Related:
 
 * `MainWindow.xaml`
 * result-grid mechanics
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Build Verification With Running App
 
@@ -617,4 +617,4 @@ Related:
 
 * `README.md`
 * `AGENTS.md`
-* `.ai/standards/coding-standards.md`
+* `.agents/standards/coding-standards.md`

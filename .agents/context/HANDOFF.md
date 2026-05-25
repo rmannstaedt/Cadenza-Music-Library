@@ -10,16 +10,16 @@ Read these before editing:
 
 * `AGENTS.md`
 * `README.md`
-* `.ai/context/architecture.md`
-* `.ai/context/decisions.md`
-* `.ai/context/progress.md`
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
+* `.agents/context/architecture.md`
+* `.agents/context/decisions.md`
+* `.agents/context/progress.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/standards/coding-standards.md`
 * `docs/PROJECT_GUIDE.md`
 
 If the task touches WPF result-grid behavior, navigation tree behavior, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Project Context
 
@@ -55,10 +55,10 @@ Preserve dependency direction and ownership:
 
 The project has been reorganized to use a clearer AI-support structure:
 
-* `.ai/context/` contains architecture memory, decisions, progress, and handoff context.
-* `.ai/skills/` contains reusable operational workflows.
-* `.ai/standards/` contains architecture, coding, and UI mechanics standards.
-* `.ai/prompts/` contains onboarding prompts.
+* `.agents/context/` contains architecture memory, decisions, progress, and handoff context.
+* `.agents/standards/` contains architecture, coding, and UI mechanics standards.
+* `.agents/prompts/` contains onboarding prompts.
+* The global SKILLS repository contains reusable operational workflows.
 * `docs/` contains human-facing project documentation, including `USER_GUIDE.md`, `INSTALLATION.md`, `PROJECT_GUIDE.md`, `POST_1_0_IMPLEMENTATION_PLAN.md`, and `POST_1_0_REFACTOR_PLAN.md`.
 * `AGENTS.md` remains the concise agent entry point.
 * `README.md` remains the human-facing repository entry point.
@@ -115,7 +115,7 @@ Important points:
 
 For detailed WPF rules, pitfalls, and manual test cases, read:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Known Pitfalls
 
@@ -137,14 +137,14 @@ Before editing:
 1. Read the files listed in this handoff.
 2. Inspect the current repository state; this repo has moved quickly.
 3. Confirm whether the requested task is documentation, review, refactor planning, code review, or implementation.
-4. Use the matching skill file from `.ai/skills/` when appropriate.
+4. Use the matching skill from the global SKILLS repository when appropriate.
 
 Current recommended next actions:
 
 * Follow `docs/POST_1_0_IMPLEMENTATION_PLAN.md` for post-1.0 work. Phases 1 through 8 are implemented; continue end-user testing and use focused code review before larger follow-up changes.
 * The agreed refactor plan in `docs/POST_1_0_REFACTOR_PLAN.md` is implemented. Before larger post-1.0 feature work, use a focused code review for the touched area rather than continuing structural refactoring by default.
 * Proceed with end-user testing for the editor and selection-edit workflows.
-* Use `.ai/skills/refactor-planning.md` before another major row loading, live search, navigation, or editor workflow refactor.
+* Use `refactor-planning` from the global SKILLS repository before another major row loading, live search, navigation, or editor workflow refactor.
 * The edit platform is currently acceptable after the delete-service and disc-index allocator extractions. Watch `DiscEditorWorkspaceViewModel` and `DiscRepository`, but avoid further splitting unless a concrete change makes ownership unclear.
 * Continue keeping `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md` aligned with automated test coverage as behaviour changes.
 

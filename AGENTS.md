@@ -2,8 +2,10 @@
 
 Read this file before making changes.
 
-This repository uses documentation under `docs/` as the baseline source of truth. The `.ai/` directory, when present,
-provides additional context, standards, skills, and handoff material for AI-assisted work.
+This repository uses documentation under `docs/` as the baseline source of truth. The `.agents/` directory, when present,
+provides additional context, standards, prompts, and handoff material for AI-assisted work.
+
+Reusable skills are not stored in this repository. Use the matching skills from the global SKILLS repository when a task calls for them.
 
 Do not edit files before reading the relevant context.
 
@@ -12,27 +14,27 @@ Do not edit files before reading the relevant context.
 Always read:
 
 * `README.md`
-* `.ai/context/architecture.md`
-* `.ai/context/decisions.md`
-* `.ai/context/progress.md`
-* `.ai/context/HANDOFF.md`
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
+* `.agents/context/architecture.md`
+* `.agents/context/decisions.md`
+* `.agents/context/progress.md`
+* `.agents/context/HANDOFF.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/standards/coding-standards.md`
 * `docs/PROJECT_GUIDE.md`
 
 If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Skills
 
-Use the skill files in `.ai/skills/` when the task matches:
+Use the matching skill from the global SKILLS repository when the task matches:
 
-* `.ai/skills/documentation-refresh.md` — update project documentation and context files.
-* `.ai/skills/architecture-review.md` — assess architecture, layering, ownership, or design drift.
-* `.ai/skills/code-review.md` — review changed code for bugs, regressions, edge cases, and verification gaps.
-* `.ai/skills/refactor-planning.md` — evaluate and plan a refactor before editing.
-* `.ai/skills/handoff-generation.md` — prepare continuation context for a later session.
+* `documentation-refresh` — update project documentation and context files.
+* `architecture-review` — assess architecture, layering, ownership, or design drift.
+* `code-review` — review changed code for bugs, regressions, edge cases, and verification gaps.
+* `refactor-planning` — evaluate and plan a refactor before editing.
+* `handoff-generation` — prepare continuation context for a later session.
 
 ## Guardrails
 

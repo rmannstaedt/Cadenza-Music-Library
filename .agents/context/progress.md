@@ -6,12 +6,12 @@ It should stay current and concise. Do not let it become a historical dump or a 
 
 For stable architecture, see:
 
-* `.ai/context/architecture.md`
-* `.ai/standards/architecture-principles.md`
+* `.agents/context/architecture.md`
+* `.agents/standards/architecture-principles.md`
 
 For detailed WPF mechanics and regression tests, see:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Current State
 
@@ -65,27 +65,27 @@ The repository now uses this documentation structure:
 * `docs/INSTALLATION.md`: end-user/admin installation, database setup, and installer build guide.
 * `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
 * `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for row identity, save completion, and backup/import structure.
-* `.ai/context/architecture.md`: current architecture and ownership map.
-* `.ai/context/decisions.md`: durable architectural and implementation decisions.
-* `.ai/context/progress.md`: current working state and near-term follow-up.
-* `.ai/context/HANDOFF.md`: continuation context for later sessions.
-* `.ai/skills/`: reusable operational workflows.
-* `.ai/standards/`: stable architecture, coding, and UI mechanics standards.
-* `.ai/prompts/onboarding.md`: startup prompt for new Codex sessions.
+* `.agents/context/architecture.md`: current architecture and ownership map.
+* `.agents/context/decisions.md`: durable architectural and implementation decisions.
+* `.agents/context/progress.md`: current working state and near-term follow-up.
+* `.agents/context/HANDOFF.md`: continuation context for later sessions.
+* `.agents/standards/`: stable architecture, coding, and UI mechanics standards.
+* `.agents/prompts/onboarding.md`: startup prompt for new Codex sessions.
+* Global SKILLS repository: reusable operational workflows.
 
-Current skill files:
+Current reusable skills live in the global SKILLS repository:
 
-* `.ai/skills/documentation-refresh.md`
-* `.ai/skills/architecture-review.md`
-* `.ai/skills/code-review.md`
-* `.ai/skills/refactor-planning.md`
-* `.ai/skills/handoff-generation.md`
+* `documentation-refresh`
+* `architecture-review`
+* `code-review`
+* `refactor-planning`
+* `handoff-generation`
 
 Current standards files:
 
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/standards/coding-standards.md`
+* `.agents/standards/ui-mechanics.md`
 
 ## Recent UI Lessons
 
@@ -98,7 +98,7 @@ Current standards files:
 * Startup loading must not clear preview rows to an empty grid while the full result set is still loading.
 * The first full-load batch should be small enough to render quickly; later batches should be large enough to avoid excessive incremental UI churn.
 * While row loading is incomplete, status text should say that loading is still in progress, not only show a row count.
-* Detailed WPF result-view lessons now live in `.ai/standards/ui-mechanics.md`.
+* Detailed WPF result-view lessons now live in `.agents/standards/ui-mechanics.md`.
 
 ## Current Open Items
 
@@ -111,7 +111,7 @@ Current standards files:
 * A post-1.0 architecture review found the current architecture acceptable, with controlled refactor follow-up warranted for row identity, save completion intent, backup/import responsibilities, and shared validation rules. Refactor 1 through Refactor 5 are implemented. See `docs/POST_1_0_REFACTOR_PLAN.md`.
 * Continue watching `MainWindow.xaml.cs` size. It is allowed to hold WPF mechanics, but mechanics should remain bounded and must not turn into business logic.
 * Continue watching `LibraryViewProjector` complexity. It owns view projection rules, but strategy extraction may become appropriate if unrelated rule clusters keep accumulating.
-* Keep `AGENTS.md`, `README.md`, `docs/PROJECT_GUIDE.md`, and `.ai/context/*` aligned as the documentation structure changes.
+* Keep `AGENTS.md`, `README.md`, `docs/PROJECT_GUIDE.md`, and `.agents/context/*` aligned as the documentation structure changes.
 
 ## Likely Near-Term Work
 
@@ -124,11 +124,11 @@ Likely product work:
 Likely architecture/documentation work:
 
 * The agreed refactor plan in `docs/POST_1_0_REFACTOR_PLAN.md` is implemented. Before larger post-1.0 feature work, use a focused code review for the touched area rather than continuing structural refactoring by default.
-* Use `.ai/skills/documentation-refresh.md` after meaningful changes.
-* Use `.ai/skills/code-review.md` after Codex changes code.
-* Use `.ai/skills/architecture-review.md` if layer ownership or design drift becomes unclear.
-* Use `.ai/skills/refactor-planning.md` before structural refactors.
-* Use `.ai/skills/handoff-generation.md` before pausing work or switching tasks.
+* Use `documentation-refresh` from the global SKILLS repository after meaningful changes.
+* Use `code-review` from the global SKILLS repository after Codex changes code.
+* Use `architecture-review` from the global SKILLS repository if layer ownership or design drift becomes unclear.
+* Use `refactor-planning` from the global SKILLS repository before structural refactors.
+* Use `handoff-generation` from the global SKILLS repository before pausing work or switching tasks.
 
 ## Verification Notes
 

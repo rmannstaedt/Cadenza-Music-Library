@@ -6,20 +6,20 @@ Read first:
 
 * `AGENTS.md`
 * `README.md`
-* `.ai/context/architecture.md`
-* `.ai/context/decisions.md`
-* `.ai/context/progress.md`
-* `.ai/context/HANDOFF.md`
+* `.agents/context/architecture.md`
+* `.agents/context/decisions.md`
+* `.agents/context/progress.md`
+* `.agents/context/HANDOFF.md`
 * `docs/PROJECT_GUIDE.md`
 
 Also read these standards before making design or code changes:
 
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/standards/coding-standards.md`
 
 If the upcoming work may touch WPF result-grid behavior, navigation tree behavior, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 
-* `.ai/standards/ui-mechanics.md`
+* `.agents/standards/ui-mechanics.md`
 
 Then report:
 

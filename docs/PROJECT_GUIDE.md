@@ -15,12 +15,12 @@ These are project requirements. Keep the design simple, explicit, and resistant 
 - `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
 - `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
 - `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for row identity, save completion, and backup/import structure.
-- `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
-- `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
-- `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
-- `.ai/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+- `.agents/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
+- `.agents/standards/*`: project standards for architecture, coding, and UI mechanics.
+- `.agents/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+- Global SKILLS repository: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
 
-For the current architecture decision summary, see `.ai/context/architecture.md`.
+For the current architecture decision summary, see `.agents/context/architecture.md`.
 
 Projects:
 
@@ -171,7 +171,7 @@ The result grid is a row-oriented browsing surface:
 - Live search updates as search text changes and can be cleared to restore the unfiltered view.
 - Large views may show preview rows while the full result set continues loading.
 
-Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.ai/standards/ui-mechanics.md`.
+Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.agents/standards/ui-mechanics.md`.
 
 ## Build Commands
 

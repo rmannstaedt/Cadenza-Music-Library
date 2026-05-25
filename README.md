@@ -12,7 +12,7 @@ The project is being developed toward MVVM + Clean/Layered Architecture with cle
 * `Presentation/` / `MusicLibrary.Presentation`: MVVM view models, commands, navigation/layout helpers, and UI settings storage.
 * Root WPF executable / `MusicLibrary`: `App.xaml`, `MainWindow.xaml`, composition root, and WPF-only mechanics.
 * `MusicLibrary.Tests/`: xUnit, FluentAssertions, FlaUI UI automation, and performance smoke tests.
-* `.ai/`: AI-assisted development context, decisions, progress, skills, prompts, and standards.
+* `.agents/`: AI-assisted development context, decisions, progress, prompts, and standards.
 * `docs/`: human-facing project documentation.
 
 ## Documentation
@@ -28,12 +28,13 @@ Human-facing documentation:
 AI-assisted development documentation:
 
 * `AGENTS.md`: concise agent entry point.
-* `.ai/context/architecture.md`: current architecture summary.
-* `.ai/context/decisions.md`: decision notes.
-* `.ai/context/progress.md`: current progress.
-* `.ai/context/HANDOFF.md`: continuation handoff.
-* `.ai/standards/`: architecture, coding, and UI mechanics standards.
-* `.ai/skills/`: reusable operational workflows.
+* `.agents/context/architecture.md`: current architecture summary.
+* `.agents/context/decisions.md`: decision notes.
+* `.agents/context/progress.md`: current progress.
+* `.agents/context/HANDOFF.md`: continuation handoff.
+* `.agents/standards/`: architecture, coding, and UI mechanics standards.
+* `.agents/prompts/`: onboarding and continuation prompts.
+* Global SKILLS repository: reusable operational workflows used by AI coding tools.
 
 Agents and AI coding tools should read `AGENTS.md` before making changes.
 

@@ -4,7 +4,7 @@ Use this file for day-to-day implementation standards, local code quality, comme
 
 For architecture and layer ownership rules, also read:
 
-* `.ai/standards/architecture-principles.md`
+* `.agents/standards/architecture-principles.md`
 
 ## General Editing Rules
 
@@ -162,12 +162,12 @@ Before finishing, check:
 * whether new abstractions are justified
 * whether comments remain accurate
 * whether verification was run or explicitly skipped with a reason
-* whether documentation or `.ai/context/*` should be updated
+* whether documentation or `.agents/context/*` should be updated
 
 If the change reveals broader architecture drift, recommend:
 
-* `.ai/skills/architecture-review.md`
+* `architecture-review` skill from the global SKILLS repository
 
 If the change reveals structural friction that may justify refactoring, recommend:
 
-* `.ai/skills/refactor-planning.md`
+* `refactor-planning` skill from the global SKILLS repository
