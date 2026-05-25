@@ -8,12 +8,16 @@ namespace MusicLibrary.Application.Services;
 public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
 {
     private readonly IDiscRepository discRepository;
+    private readonly ILibraryViewRowSource? libraryViewRowSource;
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
-    public MusicLibraryQueryService(IDiscRepository discRepository)
+    public MusicLibraryQueryService(
+        IDiscRepository discRepository,
+        ILibraryViewRowSource? libraryViewRowSource = null)
     {
         this.discRepository = discRepository;
+        this.libraryViewRowSource = libraryViewRowSource;
     }
 
     public async Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
@@ -50,6 +54,24 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         int discCount,
         CancellationToken cancellationToken = default)
     {
+        if (libraryViewRowSource is not null)
+        {
+            var sourceRows = await libraryViewRowSource
+                .GetPreviewTrackRowsAsync(
+                    GetPreviewRowShape(viewMode, viewName, genreFilter),
+                    viewMode,
+                    viewName,
+                    genreFilter,
+                    discCount,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return sourceRows
+                .Select(row => LibraryViewProjector.BuildRow(row, viewMode, viewName, genreFilter))
+                .Where(row => row is not null)
+                .Select(row => row!)
+                .ToArray();
+        }
+
         var discs = await discRepository.GetPreviewDiscsWithTracksAsync(genreFilter, discCount, cancellationToken)
             .ConfigureAwait(false);
         return await Task.Run(
@@ -65,6 +87,21 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (CanUseMusicIndexFastPath(searchText, viewMode, viewName, genreFilter)
+            && libraryViewRowSource is not null)
+        {
+            await foreach (var sourceRow in libraryViewRowSource
+                .StreamIndexTrackRowsAsync(cancellationToken)
+                .WithCancellation(cancellationToken)
+                .ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return LibraryViewProjector.BuildMusicIndexRow(sourceRow);
+            }
+
+            yield break;
+        }
+
         var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
         var projectedRows = await Task.Run(
                 () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter).ToArray(),
@@ -76,6 +113,33 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
             cancellationToken.ThrowIfCancellationRequested();
             yield return row;
         }
+    }
+
+    private static bool CanUseMusicIndexFastPath(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        return string.IsNullOrWhiteSpace(searchText)
+            && viewMode == LibraryViewMode.AllDiscs
+            && viewName == "index"
+            && string.IsNullOrWhiteSpace(genreFilter);
+    }
+
+    private static LibraryPreviewRowShape GetPreviewRowShape(
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        if (LibraryViewProjector.IsModernGenreFilter(genreFilter))
+        {
+            return LibraryPreviewRowShape.ModernDiscRows;
+        }
+
+        return viewMode == LibraryViewMode.AllDiscs && viewName == "index"
+            ? LibraryPreviewRowShape.IndexDiscTrackRows
+            : LibraryPreviewRowShape.TrackRows;
     }
 
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
@@ -149,7 +213,8 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
     {
         var query = discs.AsEnumerable();
 
-        if (Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter))
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
@@ -173,9 +238,16 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         {
             Id = disc.Id,
             DiscIndex = disc.DiscIndex,
+            Media = disc.Media,
             Title = disc.Title,
             Label = disc.Label,
             Quality = disc.Quality,
+            FiledUnder = disc.FiledUnder,
+            FileFormat = disc.FileFormat,
+            FileSampleRate = disc.FileSampleRate,
+            FileBitDepth = disc.FileBitDepth,
+            FileCodec = disc.FileCodec,
+            FileBitRate = disc.FileBitRate,
             NotesMarkdown = disc.NotesMarkdown
         };
 
@@ -191,7 +263,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 Title = track.Title,
                 Conductor = track.Conductor,
                 Orchestra = track.Orchestra,
-                FiledUnder = track.FiledUnder,
                 PerformedBy = track.PerformedBy,
                 NotesMarkdown = track.NotesMarkdown
             });
@@ -208,6 +279,13 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 disc.DiscIndex.ToString(),
                 disc.Title,
                 disc.Label,
+                disc.FiledUnder,
+                EnumDisplay.FromDiscMedia(disc.Media),
+                EnumDisplay.FromDiscFileFormat(disc.FileFormat),
+                disc.FileSampleRate,
+                disc.FileBitDepth,
+                disc.FileCodec,
+                disc.FileBitRate,
                 EnumDisplay.FromDiscQuality(disc.Quality),
                 disc.NotesMarkdown,
                 EnumDisplay.FromTrackGenre(track.Genre),
@@ -216,7 +294,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 track.Opus,
                 track.Conductor,
                 track.Orchestra,
-                track.FiledUnder,
                 track.PerformedBy,
                 track.NotesMarkdown
             },

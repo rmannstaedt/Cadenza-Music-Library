@@ -84,7 +84,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
         browser.NavigationItems.Select(item => item.Name).Take(8).Should().Equal(
             "Music",
             "Music: Baroque",
-            "Music: Classic",
+            "Music: Classical",
             "Music: Classic Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
@@ -100,7 +100,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
     public void Neoclassical_uses_classical_view_set_and_layout()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
-        var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classic");
+        var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classical");
         var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
 
         neoclassicalCategory.Children.Select(child => child.Name)
@@ -144,7 +144,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             DiscIndexColumnName,
             PerformedByColumnName,
             TitleColumnName);
-        layout.TitleColumnHeader.Should().Be("title");
+        layout.TitleColumnHeader.Should().Be("disc title");
 
         layout.SelectView(FindView("Music: Baroque", "composer - opus", "Baroque"));
 
@@ -255,6 +255,29 @@ public sealed class Phase1CNavigationSettingsColumnTests
         await browser.ReloadRowsAsync();
 
         browser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Browser_catalog_replacement_reload_drops_stale_internal_identity_and_selects_first_visible_row()
+    {
+        var oldRow = Row(1, 101, "Old Row");
+        var replacementRow = Row(50, 201, "Replacement Row");
+        var queryService = new FakeQueryService()
+            .WithRows("index", null, new[] { oldRow });
+        var browser = CreateBrowser(queryService);
+        var restoredRows = new List<LibraryViewRow>();
+        browser.SelectedRowRestored += (_, row) => restoredRows.Add(row);
+
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows.Single();
+        queryService.WithRows("index", null, new[] { replacementRow });
+
+        await browser.ReloadRowsAfterCatalogReplacementAsync();
+
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(replacementRow.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(replacementRow.TrackId);
+        restoredRows.Should().ContainSingle(row => row.DiscId == replacementRow.DiscId);
     }
 
     [Fact]

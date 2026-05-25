@@ -8,6 +8,10 @@ public sealed class TrackSelectionEditModel
 
     public string DiscTitle { get; init; } = string.Empty;
 
+    public bool ApplyDiscMedia { get; init; }
+
+    public string DiscMedia { get; init; } = "CD";
+
     public bool ApplyDiscLabel { get; init; }
 
     public string DiscLabel { get; init; } = string.Empty;
@@ -15,6 +19,30 @@ public sealed class TrackSelectionEditModel
     public bool ApplyDiscQuality { get; init; }
 
     public string DiscQuality { get; init; } = string.Empty;
+
+    public bool ApplyDiscFiledUnder { get; init; }
+
+    public string? DiscFiledUnder { get; init; }
+
+    public bool ApplyDiscFileFormat { get; init; }
+
+    public string DiscFileFormat { get; init; } = string.Empty;
+
+    public bool ApplyDiscFileSampleRate { get; init; }
+
+    public string? DiscFileSampleRate { get; init; }
+
+    public bool ApplyDiscFileBitDepth { get; init; }
+
+    public string? DiscFileBitDepth { get; init; }
+
+    public bool ApplyDiscFileCodec { get; init; }
+
+    public string? DiscFileCodec { get; init; }
+
+    public bool ApplyDiscFileBitRate { get; init; }
+
+    public string? DiscFileBitRate { get; init; }
 
     public bool ApplyDiscNotes { get; init; }
 
@@ -39,10 +67,6 @@ public sealed class TrackSelectionEditModel
     public bool ApplyOrchestra { get; init; }
 
     public string? Orchestra { get; init; }
-
-    public bool ApplyFiledUnder { get; init; }
-
-    public string? FiledUnder { get; init; }
 
     public bool ApplyTrackNotes { get; init; }
 

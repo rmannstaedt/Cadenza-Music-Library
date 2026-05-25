@@ -19,7 +19,7 @@ public static class LibraryViewCatalog
         });
 
         AddClassicalViewOptions(options, "Music: Baroque", "Baroque");
-        AddClassicalViewOptions(options, "Music: Classic", "Classic");
+        AddClassicalViewOptions(options, "Music: Classical", "Classical");
         AddClassicalViewOptions(options, "Music: Classic Compilations", "ClassicCompilations");
         AddClassicalViewOptions(options, "Music: Gregorian", "Gregorian");
         AddClassicalViewOptions(options, "Music: Neoclassical", "Neoclassical");
@@ -49,7 +49,7 @@ public static class LibraryViewCatalog
 
         AddGeneralMusicCategory(rootItems, viewOptions, isExpanded: true);
         AddClassicalCategory(rootItems, viewOptions, "Music: Baroque", "Baroque");
-        AddClassicalCategory(rootItems, viewOptions, "Music: Classic", "Classic");
+        AddClassicalCategory(rootItems, viewOptions, "Music: Classical", "Classical");
         AddClassicalCategory(rootItems, viewOptions, "Music: Classic Compilations", "ClassicCompilations");
         AddClassicalCategory(rootItems, viewOptions, "Music: Gregorian", "Gregorian");
         AddClassicalCategory(rootItems, viewOptions, "Music: Neoclassical", "Neoclassical");
@@ -80,10 +80,24 @@ public static class LibraryViewCatalog
     public static bool IsClassicalCategory(string categoryName)
     {
         return categoryName is "Music: Baroque"
-            or "Music: Classic"
+            or "Music: Classical"
             or "Music: Classic Compilations"
             or "Music: Gregorian"
             or "Music: Neoclassical";
+    }
+
+    public static string NormalizeCategoryName(string categoryName)
+    {
+        return categoryName == "Music: Classic"
+            ? "Music: Classical"
+            : categoryName;
+    }
+
+    public static string? NormalizeGenreFilter(string? genreFilter)
+    {
+        return string.Equals(genreFilter, "Classic", StringComparison.OrdinalIgnoreCase)
+            ? "Classical"
+            : genreFilter;
     }
 
     public static bool ContainsView(LibraryNavigationItem item, LibraryViewOption viewOption)

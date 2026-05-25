@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using Microsoft.Data.SqlClient;
 using System.Data.Common;
 using System.IO;
@@ -10,6 +9,7 @@ using System.Windows;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
+using MusicLibrary.Infrastructure.Backup;
 using MusicLibrary.Infrastructure.Import;
 using MusicLibrary.Infrastructure.Persistence;
 using MusicLibrary.Presentation.Services;
@@ -31,8 +31,8 @@ namespace MusicLibrary
             return Host.CreateDefaultBuilder()
                 .ConfigureAppConfiguration(configuration =>
                 {
+                    configuration.Sources.Clear();
                     configuration.SetBasePath(AppContext.BaseDirectory);
-                    configuration.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false);
                     configuration.AddJsonFile(UserConfigurationPaths.AppSettingsPath, optional: true, reloadOnChange: false);
                 })
                 .ConfigureServices((context, services) =>
@@ -67,8 +67,10 @@ namespace MusicLibrary
 
                     services.AddScoped<IMusicDatabaseMigrator, EfCoreMusicDatabaseMigrator>();
                     services.AddSingleton<IDiscRepository, DiscRepository>();
-                    services.AddScoped<IMusicImportService, CsvMusicImportService>();
-                    services.AddScoped<IStartupCsvImportPathProvider, WpfStartupCsvImportPathProvider>();
+                    services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
+                    services.AddSingleton<IMusicImportService, CsvMusicImportService>();
+                    services.AddSingleton<IMusicLibraryBackupService, MusicLibraryBackupService>();
+                    services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
                     services.AddSingleton<IMusicLibraryQueryService, MusicLibraryQueryService>();
                     services.AddSingleton<IMusicLibraryEditingService, MusicLibraryEditingService>();
@@ -77,6 +79,7 @@ namespace MusicLibrary
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
+                    services.AddSingleton<IApplicationSettingsActions, WpfApplicationSettingsActions>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();
                 })
@@ -85,6 +88,7 @@ namespace MusicLibrary
 
         protected override async void OnStartup(StartupEventArgs e)
         {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
             base.OnStartup(e);
 
             while (true)
@@ -109,9 +113,26 @@ namespace MusicLibrary
                         return;
                     }
 
-                    if (e.Args.Contains("--replace-from-csv", StringComparer.OrdinalIgnoreCase))
+                    var configuration = currentHost.Services.GetRequiredService<IConfiguration>();
+
+                    if (!HasConfiguredMusicLibraryConnection(configuration))
                     {
-                        await ReplaceDatabaseFromCsvAsync(scope.ServiceProvider);
+                        await StopAndDisposeHostAsync();
+
+                        if (!TryConfigureDatabaseConnection(
+                            DatabaseConnectionDefaults.ConnectionString,
+                            "Select the SQL Server database Music Library should use. The values shown are only a suggestion."))
+                        {
+                            Shutdown();
+                            return;
+                        }
+
+                        continue;
+                    }
+
+                    if (HasReplaceFromFileArgument(e.Args))
+                    {
+                        await ReplaceDatabaseFromImportFileAsync(scope.ServiceProvider);
                         Shutdown();
                         return;
                     }
@@ -127,6 +148,8 @@ namespace MusicLibrary
                     await initializer.InitializeAsync();
 
                     var mainWindow = currentHost.Services.GetRequiredService<MainWindow>();
+                    MainWindow = mainWindow;
+                    ShutdownMode = ShutdownMode.OnMainWindowClose;
                     mainWindow.Show();
                     return;
                 }
@@ -148,21 +171,22 @@ namespace MusicLibrary
             }
         }
 
-        private static async Task ReplaceDatabaseFromCsvAsync(IServiceProvider serviceProvider)
+        private static async Task ReplaceDatabaseFromImportFileAsync(IServiceProvider serviceProvider)
         {
             var databaseMigrator = serviceProvider.GetRequiredService<IMusicDatabaseMigrator>();
-            var importService = serviceProvider.GetRequiredService<IMusicImportService>();
-            var discRepository = serviceProvider.GetRequiredService<IDiscRepository>();
-            var importOptions = serviceProvider.GetRequiredService<IOptions<MusicLibraryImportOptions>>().Value;
+            var backupService = serviceProvider.GetRequiredService<IMusicLibraryBackupService>();
+            var importFilePathProvider = serviceProvider.GetRequiredService<IStartupImportFilePathProvider>();
 
             await databaseMigrator.MigrateAsync();
 
-            var csvPath = Path.IsPathRooted(importOptions.SourceCsvPath)
-                ? importOptions.SourceCsvPath
-                : Path.Combine(AppContext.BaseDirectory, importOptions.SourceCsvPath);
+            var filePath = await importFilePathProvider.SelectImportFilePathAsync();
 
-            var discs = await importService.ImportAsync(csvPath);
-            await discRepository.ReplaceAllAsync(discs);
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                return;
+            }
+
+            await backupService.ReplaceFromImportFileAsync(filePath);
         }
 
         private static async Task VerifyImportEncodingAsync(IServiceProvider serviceProvider)
@@ -220,6 +244,7 @@ namespace MusicLibrary
             {
                 host.Dispose();
                 host = null;
+                SqlConnection.ClearAllPools();
             }
         }
 
@@ -233,8 +258,19 @@ namespace MusicLibrary
         private static bool IsCommandLineMode(string[] args)
         {
             return args.Contains("--configure-database", StringComparer.OrdinalIgnoreCase)
-                || args.Contains("--replace-from-csv", StringComparer.OrdinalIgnoreCase)
+                || HasReplaceFromFileArgument(args)
                 || args.Contains("--verify-import-encoding", StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static bool HasReplaceFromFileArgument(string[] args)
+        {
+            return args.Contains("--replace-from-file", StringComparer.OrdinalIgnoreCase)
+                || args.Contains("--replace-from-csv", StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static bool HasConfiguredMusicLibraryConnection(IConfiguration configuration)
+        {
+            return !string.IsNullOrWhiteSpace(configuration.GetConnectionString("MusicLibrary"));
         }
 
         private static bool ContainsDatabaseException(Exception exception)

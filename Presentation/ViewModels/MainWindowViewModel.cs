@@ -11,6 +11,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private string statusMessage = "Ready";
     private string? errorMessage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
+    private readonly IApplicationSettingsActions? applicationSettingsActions;
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
     private bool isRestoringSelection;
@@ -22,9 +23,11 @@ public sealed class MainWindowViewModel : ObservableObject
         IEditorSelectionChangePrompt? editorSelectionChangePrompt = null,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         IUiRenderScheduler? uiRenderScheduler = null,
-        LibraryRowsLoader? rowsLoader = null)
+        LibraryRowsLoader? rowsLoader = null,
+        IApplicationSettingsActions? applicationSettingsActions = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
+        this.applicationSettingsActions = applicationSettingsActions;
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
             uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
@@ -48,6 +51,18 @@ public sealed class MainWindowViewModel : ObservableObject
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
+        ExportLibraryBackupCommand = new AsyncRelayCommand(
+            ExportLibraryBackupAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null);
+        ReplaceLibraryFromBackupCommand = new AsyncRelayCommand(
+            ReplaceLibraryFromBackupAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null && !Editor.IsEditorOpen);
+        ImportNewOrModifiedLibraryBackupCommand = new AsyncRelayCommand(
+            ImportNewOrModifiedLibraryBackupAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null && !Editor.IsEditorOpen);
+        SelectSqlServerCommand = new AsyncRelayCommand(
+            SelectSqlServerAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
@@ -62,6 +77,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand OpenSelectionEditorCommand { get; }
 
+    public AsyncRelayCommand ExportLibraryBackupCommand { get; }
+
+    public AsyncRelayCommand ReplaceLibraryFromBackupCommand { get; }
+
+    public AsyncRelayCommand ImportNewOrModifiedLibraryBackupCommand { get; }
+
+    public AsyncRelayCommand SelectSqlServerCommand { get; }
+
     public bool IsBusy
     {
         get => isBusy;
@@ -72,6 +95,10 @@ public sealed class MainWindowViewModel : ObservableObject
                 Browser.RefreshCommands();
                 Editor.RefreshCommands();
                 OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+                ExportLibraryBackupCommand.RaiseCanExecuteChanged();
+                ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
+                ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
+                SelectSqlServerCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -113,7 +140,67 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         var rows = GetRowsForSelectionEditor(Browser.SelectedRow);
 
+        if (rows.Count == 1)
+        {
+            Editor.SelectRow(rows.Single());
+            return Editor.OpenEditTrackForCurrentSelectionAsync();
+        }
+
         return Editor.OpenEditTrackSelectionAsync(rows);
+    }
+
+    private Task SelectSqlServerAsync()
+    {
+        return applicationSettingsActions?.SelectSqlServerAsync() ?? Task.CompletedTask;
+    }
+
+    private Task ExportLibraryBackupAsync()
+    {
+        return RunBusyAsync(() =>
+            applicationSettingsActions?.ExportLibraryBackupAsync() ?? Task.CompletedTask);
+    }
+
+    private Task ReplaceLibraryFromBackupAsync()
+    {
+        return RunBusyAsync(ReplaceLibraryFromBackupAndReloadAsync);
+    }
+
+    private Task ImportNewOrModifiedLibraryBackupAsync()
+    {
+        return RunBusyAsync(ImportNewOrModifiedLibraryBackupAndReloadAsync);
+    }
+
+    private async Task ReplaceLibraryFromBackupAndReloadAsync()
+    {
+        if (applicationSettingsActions is null)
+        {
+            return;
+        }
+
+        if (await applicationSettingsActions.ReplaceLibraryFromBackupAsync())
+        {
+            SelectRows(Array.Empty<LibraryViewRow>());
+            await Browser.ReloadRowsAfterCatalogReplacementAsync();
+            StatusMessage = "Library replaced from backup";
+        }
+    }
+
+    private async Task ImportNewOrModifiedLibraryBackupAndReloadAsync()
+    {
+        if (applicationSettingsActions is null)
+        {
+            return;
+        }
+
+        var result = await applicationSettingsActions.ImportNewOrModifiedLibraryBackupAsync();
+
+        if (result is not null)
+        {
+            await Browser.ReloadRowsAsync();
+            StatusMessage = result.AppliedCount == 0
+                ? "No new or modified library data imported"
+                : "New or modified library data imported";
+        }
     }
 
     public async Task<bool> ConfirmEditorExternalCloseAsync()
@@ -131,7 +218,25 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return choice != EditorSelectionChangeChoice.Save
-            || await Editor.SaveCurrentForSelectionChangeAsync();
+            || await Editor.SaveCurrentWithoutBrowserReloadAsync();
+    }
+
+    public async Task<bool> ConfirmEditorWindowCloseAsync()
+    {
+        if (!Editor.HasUnsavedChanges)
+        {
+            return true;
+        }
+
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
+        {
+            return false;
+        }
+
+        return choice != EditorSelectionChangeChoice.Save
+            || await Editor.SaveCurrentAndReloadBrowserSelectionAsync();
     }
 
     private bool CanRunCommand()
@@ -159,6 +264,8 @@ public sealed class MainWindowViewModel : ObservableObject
         if (e.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen))
         {
             OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+            ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
+            ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -194,10 +301,24 @@ public sealed class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        if (!await ConfirmEditorExternalCloseAsync())
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
+
+        if (choice == EditorSelectionChangeChoice.Cancel)
         {
             RestoreAcceptedSelection();
             return false;
+        }
+
+        if (choice == EditorSelectionChangeChoice.Save)
+        {
+            if (!await Editor.SaveCurrentWithoutBrowserReloadAsync())
+            {
+                RestoreAcceptedSelection();
+                return false;
+            }
+
+            await Browser.ReloadRowsAsync();
+            requestedRow = Browser.SelectedRow;
         }
 
         await LoadEditorForAcceptedSelectionAsync(requestedRow);

@@ -304,9 +304,16 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         {
             Id = disc.Id,
             DiscIndex = disc.DiscIndex,
+            Media = disc.Media,
             Title = disc.Title,
             Label = disc.Label,
             Quality = disc.Quality,
+            FiledUnder = disc.FiledUnder,
+            FileFormat = disc.FileFormat,
+            FileSampleRate = disc.FileSampleRate,
+            FileBitDepth = disc.FileBitDepth,
+            FileCodec = disc.FileCodec,
+            FileBitRate = disc.FileBitRate,
             NotesMarkdown = disc.NotesMarkdown
         };
     }
@@ -323,7 +330,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             Title = track.Title,
             Conductor = track.Conductor,
             Orchestra = track.Orchestra,
-            FiledUnder = track.FiledUnder,
             PerformedBy = track.PerformedBy,
             NotesMarkdown = track.NotesMarkdown
         };
@@ -345,11 +351,17 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             && !edit.ApplyConductor
             && !edit.ApplyOrchestra
             && !edit.ApplyComposer
-            && !edit.ApplyFiledUnder
             && !edit.ApplyTrackNotes
             && !edit.ApplyDiscTitle
+            && !edit.ApplyDiscMedia
             && !edit.ApplyDiscLabel
             && !edit.ApplyDiscQuality
+            && !edit.ApplyDiscFiledUnder
+            && !edit.ApplyDiscFileFormat
+            && !edit.ApplyDiscFileSampleRate
+            && !edit.ApplyDiscFileBitDepth
+            && !edit.ApplyDiscFileCodec
+            && !edit.ApplyDiscFileBitRate
             && !edit.ApplyDiscNotes
             && !edit.ApplyDiscIndex)
         {
@@ -395,7 +407,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             Title = source.Title,
             Conductor = edit.ApplyConductor ? edit.Conductor : source.Conductor,
             Orchestra = edit.ApplyOrchestra ? edit.Orchestra : source.Orchestra,
-            FiledUnder = edit.ApplyFiledUnder ? edit.FiledUnder : source.FiledUnder,
             PerformedBy = edit.ApplyPerformedBy ? edit.PerformedBy : source.PerformedBy,
             NotesMarkdown = edit.ApplyTrackNotes ? edit.TrackNotesMarkdown : source.NotesMarkdown
         };
@@ -408,6 +419,11 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             disc.Title = edit.DiscTitle;
         }
 
+        if (edit.ApplyDiscMedia)
+        {
+            disc.Media = EnumDisplay.ToDiscMedia(edit.DiscMedia);
+        }
+
         if (edit.ApplyDiscLabel)
         {
             disc.Label = edit.DiscLabel;
@@ -417,6 +433,38 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         {
             disc.Quality = EnumDisplay.ToDiscQuality(edit.DiscQuality);
         }
+
+        if (edit.ApplyDiscFiledUnder)
+        {
+            disc.FiledUnder = edit.DiscFiledUnder;
+        }
+
+        if (edit.ApplyDiscFileFormat)
+        {
+            disc.FileFormat = EnumDisplay.ToDiscFileFormat(edit.DiscFileFormat);
+        }
+
+        if (edit.ApplyDiscFileSampleRate)
+        {
+            disc.FileSampleRate = edit.DiscFileSampleRate;
+        }
+
+        if (edit.ApplyDiscFileBitDepth)
+        {
+            disc.FileBitDepth = edit.DiscFileBitDepth;
+        }
+
+        if (edit.ApplyDiscFileCodec)
+        {
+            disc.FileCodec = edit.DiscFileCodec;
+        }
+
+        if (edit.ApplyDiscFileBitRate)
+        {
+            disc.FileBitRate = edit.DiscFileBitRate;
+        }
+
+        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
 
         if (edit.ApplyDiscNotes)
         {
@@ -481,7 +529,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             Title = track.Title,
             Conductor = track.Conductor,
             Orchestra = track.Orchestra,
-            FiledUnder = track.FiledUnder,
             PerformedBy = track.PerformedBy,
             NotesMarkdown = track.NotesMarkdown
         };
@@ -492,9 +539,16 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         return new Disc
         {
             DiscIndex = discIndex,
+            Media = source.Media,
             Title = source.Title,
             Label = source.Label,
             Quality = source.Quality,
+            FiledUnder = source.FiledUnder,
+            FileFormat = source.FileFormat,
+            FileSampleRate = source.FileSampleRate,
+            FileBitDepth = source.FileBitDepth,
+            FileCodec = source.FileCodec,
+            FileBitRate = source.FileBitRate,
             NotesMarkdown = source.NotesMarkdown
         };
     }
@@ -503,7 +557,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         IEnumerable<Track> tracks,
         string? genre)
     {
-        return Enum.TryParse<TrackGenre>(genre, ignoreCase: true, out var parsedGenre)
+        return !string.IsNullOrWhiteSpace(genre)
+            && EnumDisplay.TryParseTrackGenre(genre, out var parsedGenre)
             && parsedGenre != TrackGenre.Unknown
             ? tracks.Where(track => track.Genre == parsedGenre)
             : tracks;

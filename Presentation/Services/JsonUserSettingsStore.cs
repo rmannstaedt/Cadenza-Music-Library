@@ -7,24 +7,39 @@ namespace MusicLibrary.Presentation.Services;
 
 public sealed class JsonUserSettingsStore : IUserSettingsStore
 {
-    private static readonly string ColumnWidthsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MusicLibrary",
-        "column-widths.json");
-    private static readonly string UiStatePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MusicLibrary",
-        "ui-state.json");
+    private const string AppName = "MusicLibrary";
+    private const string CompanyName = "visualtech.dk";
+    private const string ColumnWidthsFileName = "column-widths.json";
+    private const string UiStateFileName = "ui-state.json";
+
+    private readonly string columnWidthsPath;
+    private readonly string uiStatePath;
+
+    public JsonUserSettingsStore()
+        : this(GetCurrentSettingsDirectory())
+    {
+    }
+
+    public JsonUserSettingsStore(string settingsDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(settingsDirectory))
+        {
+            throw new ArgumentException("Settings directory is required.", nameof(settingsDirectory));
+        }
+
+        columnWidthsPath = Path.Combine(settingsDirectory, ColumnWidthsFileName);
+        uiStatePath = Path.Combine(settingsDirectory, UiStateFileName);
+    }
 
     public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
     {
-        if (!File.Exists(ColumnWidthsPath))
+        if (!File.Exists(columnWidthsPath))
         {
             return new Dictionary<string, Dictionary<string, DataGridLength>>();
         }
 
         var storedWidths = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, StoredColumnWidth>>>(
-            File.ReadAllText(ColumnWidthsPath));
+            File.ReadAllText(columnWidthsPath));
 
         if (storedWidths is null)
         {
@@ -54,7 +69,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
                 }
             }
 
-            result[viewWidths.Key] = widths;
+            result[NormalizeViewKey(viewWidths.Key)] = widths;
         }
 
         return result;
@@ -72,22 +87,30 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
                     UnitType = columnWidth.Value.UnitType
                 }));
 
-        WriteJson(ColumnWidthsPath, storedWidths);
+        WriteJson(columnWidthsPath, storedWidths);
     }
 
     public StoredUiState? LoadUiState()
     {
-        if (!File.Exists(UiStatePath))
+        if (!File.Exists(uiStatePath))
         {
             return null;
         }
 
-        return JsonSerializer.Deserialize<StoredUiState>(File.ReadAllText(UiStatePath));
+        return JsonSerializer.Deserialize<StoredUiState>(File.ReadAllText(uiStatePath));
     }
 
     public void SaveUiState(StoredUiState state)
     {
-        WriteJson(UiStatePath, state);
+        WriteJson(uiStatePath, state);
+    }
+
+    private static string GetCurrentSettingsDirectory()
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            CompanyName,
+            AppName);
     }
 
     private static bool IsUsableStoredColumnWidth(DataGridLength width)
@@ -96,6 +119,13 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             && !double.IsNaN(width.Value)
             && !double.IsInfinity(width.Value)
             && width.Value >= LibraryGridLayout.MinimumStoredColumnWidth;
+    }
+
+    private static string NormalizeViewKey(string viewKey)
+    {
+        return viewKey.StartsWith("Music: Classic\\", StringComparison.Ordinal)
+            ? $"Music: Classical\\{viewKey["Music: Classic\\".Length..]}"
+            : viewKey;
     }
 
     private static void WriteJson<T>(string path, T value)

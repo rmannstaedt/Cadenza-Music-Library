@@ -84,6 +84,7 @@ public sealed class Phase1DEditorViewModelTests
         workspace.TrackGenres.Should().NotContain(string.Empty);
         workspace.TrackGenres.Should().Contain(new[]
         {
+            "Classical",
             "Heavy Metal",
             "Jazz & Neo",
             "Musical & Plays",
@@ -98,8 +99,46 @@ public sealed class Phase1DEditorViewModelTests
             "MusicalPlays",
             "NewAge",
             "SingerSongwriter",
-            "ClassicCompilations"
+            "ClassicCompilations",
+            "Classic",
+            "Other"
         });
+    }
+
+    [Fact]
+    public void Editor_workspace_lists_disc_media_and_file_metadata_choices()
+    {
+        var workspace = CreateWorkspace(new FakeEditingService());
+
+        workspace.DiscMediaValues.Should().Equal("CD", "blu-ray", "file");
+        workspace.DiscFileFormats.Should().Equal("Lossless", "Lossy");
+        workspace.FileSampleRates.Should().Contain(new[] { "44.1 kHz", "96 kHz", "300+ kHz" });
+        workspace.FileBitDepths.Should().Equal("16 bit", "24 bit", "32 bit");
+        workspace.FileCodecs.Should().Contain(new[] { "MP3", "Ogg Vorbis", "<other>" });
+        workspace.FileBitRates.Should().Contain(new[] { "128 kbps", "320 kbps", "500+ kbps" });
+    }
+
+    [Fact]
+    public void Disc_edit_view_model_defaults_file_format_and_clears_file_fields_when_media_changes()
+    {
+        var disc = new DiscEditViewModel(new DiscEditorModel());
+
+        disc.Media.Should().Be("CD");
+
+        disc.Media = "file";
+
+        disc.IsFileMedia.Should().BeTrue();
+        disc.FileFormat.Should().Be("Lossless");
+        disc.IsLosslessFile.Should().BeTrue();
+
+        disc.FileSampleRate = "96 kHz";
+        disc.FileBitDepth = "24 bit";
+        disc.Media = "CD";
+
+        disc.IsFileMedia.Should().BeFalse();
+        disc.FileFormat.Should().BeEmpty();
+        disc.FileSampleRate.Should().BeNull();
+        disc.FileBitDepth.Should().BeNull();
     }
 
     [Fact]
@@ -139,6 +178,7 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.ModeTitle == "New disc" && workspace.SelectedTrack is not null);
 
         workspace.SelectedDisc!.Title.Should().BeEmpty();
+        workspace.SelectedDisc.Media.Should().Be("CD");
         workspace.SelectedTrack!.Title.Should().Be("Track Title");
         workspace.SelectedTrack.Opus.Should().BeNull();
         workspace.ShouldFocusDiscTitle.Should().BeTrue();
@@ -157,6 +197,7 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.ModeTitle == "New disc" && workspace.SelectedTrack is not null);
 
         workspace.SelectedDisc!.Title.Should().BeEmpty();
+        workspace.SelectedDisc.Media.Should().Be("CD");
         workspace.SelectedTrack!.Title.Should().BeEmpty();
         workspace.SelectedTrack.Opus.Should().BeNull();
         workspace.ShouldFocusDiscTitle.Should().BeTrue();
@@ -378,6 +419,8 @@ public sealed class Phase1DEditorViewModelTests
         workspace.EditDiscCommand.Execute(null);
         await WaitUntilAsync(() => workspace.IsDiscEditable);
 
+        workspace.ShouldFocusDiscTitle.Should().BeTrue();
+        workspace.ShouldFocusTrackTitle.Should().BeFalse();
         workspace.EditDiscCommand.CanExecute(null).Should().BeFalse();
         workspace.SelectedDisc!.Title = "Changed Disc";
         workspace.SelectedTrack!.Title = "Changed Track";
@@ -541,6 +584,10 @@ public sealed class Phase1DEditorViewModelTests
         workspace.SelectedDisc!.DiscIndexText.Should().BeEmpty();
 
         workspace.SelectedDisc.DiscIndexText = "300";
+        workspace.SelectedDisc.Media = "file";
+        workspace.SelectedDisc.FileSampleRate = "96 kHz";
+        workspace.SelectedDisc.FileBitDepth = "24 bit";
+        workspace.SelectedDisc.FiledUnder = "New Filed Under";
         workspace.SelectedTrack!.Genre = "Modern";
         workspace.SelectedTrack.Conductor = "New Conductor";
         workspace.SelectedTrack.Title = "Ignored Title";
@@ -555,6 +602,16 @@ public sealed class Phase1DEditorViewModelTests
         edit.DiscIndex.Should().Be(300);
         edit.ApplyGenre.Should().BeTrue();
         edit.Genre.Should().Be("Modern");
+        edit.ApplyDiscMedia.Should().BeTrue();
+        edit.DiscMedia.Should().Be("file");
+        edit.ApplyDiscFileFormat.Should().BeTrue();
+        edit.DiscFileFormat.Should().Be("Lossless");
+        edit.ApplyDiscFileSampleRate.Should().BeTrue();
+        edit.DiscFileSampleRate.Should().Be("96 kHz");
+        edit.ApplyDiscFileBitDepth.Should().BeTrue();
+        edit.DiscFileBitDepth.Should().Be("24 bit");
+        edit.ApplyDiscFiledUnder.Should().BeTrue();
+        edit.DiscFiledUnder.Should().Be("New Filed Under");
         edit.ApplyConductor.Should().BeTrue();
         edit.Conductor.Should().Be("New Conductor");
         edit.ApplyOrchestra.Should().BeFalse();
@@ -715,7 +772,8 @@ public sealed class Phase1DEditorViewModelTests
             Id = id,
             DiscIndex = discIndex,
             Title = title,
-            Label = "Label"
+            Label = "Label",
+            FiledUnder = "Filed Under"
         };
         disc.Tracks.Add(new TrackEditorModel
         {
@@ -950,6 +1008,7 @@ public sealed class Phase1DEditorViewModelTests
                 Title = source.Title,
                 Label = source.Label,
                 Quality = source.Quality,
+                FiledUnder = source.FiledUnder,
                 NotesMarkdown = source.NotesMarkdown
             };
 
@@ -965,7 +1024,6 @@ public sealed class Phase1DEditorViewModelTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown
                 });

@@ -1,7 +1,7 @@
 #define MyAppName "Music Library"
 #define MyAppExeName "MusicLibrary.exe"
 #define MyAppPublisher "visualtech.dk"
-#define MyAppVersion "1.0"
+#define MyAppVersion "1.2"
 #define PublishDir "..\artifacts\publish\win-x64"
 #define OutputDir "..\artifacts\installer"
 
@@ -34,7 +34,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "appsettings.json"
-Source: "appsettings.installed.json"; DestDir: "{app}"; DestName: "appsettings.json"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

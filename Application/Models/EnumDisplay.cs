@@ -9,6 +9,22 @@ public static class EnumDisplay
         return quality == DiscQuality.Unknown ? string.Empty : quality.ToString();
     }
 
+    public static string FromDiscMedia(DiscMedia media)
+    {
+        return media switch
+        {
+            DiscMedia.Unknown => string.Empty,
+            DiscMedia.BluRay => "blu-ray",
+            DiscMedia.File => "file",
+            _ => media.ToString()
+        };
+    }
+
+    public static string FromDiscFileFormat(DiscFileFormat format)
+    {
+        return format == DiscFileFormat.Unknown ? string.Empty : format.ToString();
+    }
+
     public static string FromTrackGenre(TrackGenre genre)
     {
         return genre switch
@@ -28,7 +44,7 @@ public static class EnumDisplay
     public static IReadOnlyCollection<string> TrackGenreDisplayNames()
     {
         return Enum.GetValues<TrackGenre>()
-            .Where(genre => genre != TrackGenre.Unknown)
+            .Where(genre => genre != TrackGenre.Unknown && genre != TrackGenre.Other)
             .Select(FromTrackGenre)
             .ToArray();
     }
@@ -38,6 +54,26 @@ public static class EnumDisplay
         return string.IsNullOrWhiteSpace(value)
             ? DiscQuality.Unknown
             : Enum.Parse<DiscQuality>(value, ignoreCase: true);
+    }
+
+    public static DiscMedia ToDiscMedia(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DiscMedia.CD;
+        }
+
+        var trimmedValue = value.Trim();
+        return trimmedValue.Equals("blu-ray", StringComparison.OrdinalIgnoreCase)
+            ? DiscMedia.BluRay
+            : Enum.Parse<DiscMedia>(trimmedValue, ignoreCase: true);
+    }
+
+    public static DiscFileFormat ToDiscFileFormat(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? DiscFileFormat.Unknown
+            : Enum.Parse<DiscFileFormat>(value, ignoreCase: true);
     }
 
     public static TrackGenre ToTrackGenre(string? value)
@@ -57,6 +93,12 @@ public static class EnumDisplay
         }
 
         var trimmedValue = value.Trim();
+
+        if (trimmedValue.Equals("Classic", StringComparison.OrdinalIgnoreCase))
+        {
+            genre = TrackGenre.Classical;
+            return true;
+        }
 
         foreach (var candidate in Enum.GetValues<TrackGenre>())
         {

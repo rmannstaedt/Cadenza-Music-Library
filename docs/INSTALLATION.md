@@ -4,9 +4,9 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 1.0 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 1.2 is packaged as a normal Windows setup program built with Inno Setup.
 
-Music Library stores its live catalog in SQL Server. CSV files are used only for initial import, replacement import, or recovery.
+Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
 ## Requirements
 
@@ -49,17 +49,17 @@ The installer creates:
 
 On startup, Music Library:
 
-1. reads the installed configuration
-2. reads the per-user configuration override, if present
-3. connects to SQL Server
+1. reads the per-user database configuration, if present
+2. opens Database Setup if no SQL Server connection has been selected yet
+3. connects to the selected SQL Server database
 4. creates or migrates the database when permissions allow
-5. prompts for a CSV file if the database has no discs
+5. prompts for an initial JSON or CSV import file if the database has no discs
 
-If you cancel the CSV prompt, Music Library opens with an empty catalog. If the catalog is still empty next time the application starts, the CSV prompt appears again.
+If you cancel the import prompt, Music Library opens with an empty catalog. If the catalog is still empty next time the application starts, the import prompt appears again.
 
 ## Database Setup Dialog
 
-The Database Setup dialog appears automatically if the configured SQL connection fails. You can also open it from the Start Menu shortcut named `Database Setup`.
+The Database Setup dialog appears automatically if the configured SQL connection fails. You can also open it from the in-app settings button with `Select SQL server...`, or from the Start Menu shortcut named `Database Setup`.
 
 Fields:
 
@@ -110,12 +110,17 @@ Password=<your password>
 
 ## Configuration Files
 
-Music Library reads configuration in this order:
+Music Library normally stores database configuration and local UI settings in:
 
-1. `appsettings.json` beside `MusicLibrary.exe`
-2. `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`
+```text
+%APPDATA%\visualtech.dk\MusicLibrary
+```
 
-The per-user file takes precedence. The Database Setup dialog writes the per-user file so normal users do not need to edit files under `Program Files`.
+The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. Window state and column width settings are stored in the same folder.
+
+The installer does not ship an `appsettings.json` file. On first startup, Music Library prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Music Library does not automatically connect to LocalDB when no connection has been configured.
+
+Music Library does not read an app-local `appsettings.json` at runtime. To reset database setup, remove the per-user `appsettings.json` file above. To reset all local application settings, remove the folder.
 
 The connection string key is:
 
@@ -127,27 +132,51 @@ The connection string key is:
 }
 ```
 
-## CSV Import
+## Initial Data Import
 
-When the database is empty, Music Library prompts for a CSV file.
+When the database is empty, Music Library prompts for an initial import file. You may select either a native `.musiclibrary.json` / `.json` backup or a Lotus Notes-compatible `.csv` file.
 
-The CSV file must use the Music Library export format:
+CSV files must use the Music Library export format:
 
 - Windows-1252 encoding
 - semicolon-delimited fields
 - quoted fields
 
-After import, SQL Server becomes the live source of truth. Editing the CSV file later does not change the application database.
+After import, SQL Server becomes the live source of truth. Editing the source import file later does not change the application database.
+
+## Native Library Backups
+
+After installation and import, use:
+
+```text
+Settings > Export library backup...
+```
+
+The backup file uses the `.musiclibrary.json` extension and contains catalog data only. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
+
+To replace the catalog from a native backup or Lotus Notes-compatible CSV file, use:
+
+```text
+Settings > Replace library from file...
+```
+
+This clears and replaces the SQL catalog. Native JSON files are validated before replacement; CSV files use the legacy CSV parser and replacement rules. Keep a separate backup if you might need the current catalog again.
 
 ## Reconfiguring The Database
 
-Use the Start Menu shortcut:
+Use the in-app settings button:
+
+```text
+Settings > Select SQL server...
+```
+
+Or use the Start Menu shortcut:
 
 ```text
 Music Library > Database Setup
 ```
 
-Save the new connection, then start Music Library normally.
+Save the new connection, then restart Music Library.
 
 ## Uninstall
 
@@ -178,4 +207,3 @@ artifacts\installer
 ```
 
 If Inno Setup is not installed or `ISCC.exe` is not on `PATH`, the script reports that directly.
-

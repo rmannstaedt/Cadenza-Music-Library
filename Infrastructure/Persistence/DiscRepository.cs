@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
-using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Infrastructure.Persistence;
 
@@ -37,6 +37,7 @@ public sealed class DiscRepository : IDiscRepository
         {
             await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+            AssignMissingTrackIndexes(discList);
             await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
             await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
                 dbContext,
@@ -64,6 +65,7 @@ public sealed class DiscRepository : IDiscRepository
 
             if (discList.Count > 0)
             {
+                AssignMissingTrackIndexes(discList);
                 await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
             }
 
@@ -103,9 +105,9 @@ public sealed class DiscRepository : IDiscRepository
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var query = dbContext.Discs.AsNoTracking();
-        var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
 
-        if (hasGenreFilter)
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
@@ -268,6 +270,7 @@ public sealed class DiscRepository : IDiscRepository
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         NormalizeDisc(disc);
+        AssignMissingTrackIndexes(disc);
         await dbContext.Discs.AddAsync(disc, cancellationToken);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -288,6 +291,7 @@ public sealed class DiscRepository : IDiscRepository
 
         track.Id = 0;
         track.DiscId = discId;
+        track.TrackIndex = await GetNextTrackIndexAsync(dbContext, discId, cancellationToken);
         NormalizeTrack(track);
         await dbContext.Tracks.AddAsync(track, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -317,7 +321,6 @@ public sealed class DiscRepository : IDiscRepository
         entity.Title = track.Title.Trim();
         entity.Conductor = NormalizeOptional(track.Conductor);
         entity.Orchestra = NormalizeOptional(track.Orchestra);
-        entity.FiledUnder = NormalizeOptional(track.FiledUnder);
         entity.PerformedBy = NormalizeOptional(track.PerformedBy);
         entity.NotesMarkdown = track.NotesMarkdown;
 
@@ -342,8 +345,15 @@ public sealed class DiscRepository : IDiscRepository
 
         NormalizeDisc(disc);
         entity.DiscIndex = disc.DiscIndex;
+        entity.Media = disc.Media;
         entity.Title = disc.Title;
         entity.Label = disc.Label;
+        entity.FiledUnder = disc.FiledUnder;
+        entity.FileFormat = disc.FileFormat;
+        entity.FileSampleRate = disc.FileSampleRate;
+        entity.FileBitDepth = disc.FileBitDepth;
+        entity.FileCodec = disc.FileCodec;
+        entity.FileBitRate = disc.FileBitRate;
         entity.Quality = disc.Quality;
         entity.NotesMarkdown = disc.NotesMarkdown;
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
@@ -364,7 +374,6 @@ public sealed class DiscRepository : IDiscRepository
             track.Title = sourceTrack.Title;
             track.Conductor = sourceTrack.Conductor;
             track.Orchestra = sourceTrack.Orchestra;
-            track.FiledUnder = sourceTrack.FiledUnder;
             track.PerformedBy = sourceTrack.PerformedBy;
             track.NotesMarkdown = sourceTrack.NotesMarkdown;
         }
@@ -398,8 +407,15 @@ public sealed class DiscRepository : IDiscRepository
                 var newDisc = new Disc
                 {
                     DiscIndex = discToCreate.DiscIndex,
+                    Media = discToCreate.Media,
                     Title = discToCreate.Title,
                     Label = discToCreate.Label,
+                    FiledUnder = discToCreate.FiledUnder,
+                    FileFormat = discToCreate.FileFormat,
+                    FileSampleRate = discToCreate.FileSampleRate,
+                    FileBitDepth = discToCreate.FileBitDepth,
+                    FileCodec = discToCreate.FileCodec,
+                    FileBitRate = discToCreate.FileBitRate,
                     Quality = discToCreate.Quality,
                     NotesMarkdown = discToCreate.NotesMarkdown
                 };
@@ -426,8 +442,15 @@ public sealed class DiscRepository : IDiscRepository
                 }
 
                 NormalizeDiscMetadata(sourceDisc);
+                entity.Media = sourceDisc.Media;
                 entity.Title = sourceDisc.Title;
                 entity.Label = sourceDisc.Label;
+                entity.FiledUnder = sourceDisc.FiledUnder;
+                entity.FileFormat = sourceDisc.FileFormat;
+                entity.FileSampleRate = sourceDisc.FileSampleRate;
+                entity.FileBitDepth = sourceDisc.FileBitDepth;
+                entity.FileCodec = sourceDisc.FileCodec;
+                entity.FileBitRate = sourceDisc.FileBitRate;
                 entity.Quality = sourceDisc.Quality;
                 entity.NotesMarkdown = sourceDisc.NotesMarkdown;
             }
@@ -436,6 +459,7 @@ public sealed class DiscRepository : IDiscRepository
             var entities = await dbContext.Tracks
                 .Where(track => trackIds.Contains(track.Id))
                 .ToDictionaryAsync(track => track.Id, cancellationToken);
+            var nextTrackIndexesByDiscId = new Dictionary<int, int>();
 
             foreach (var sourceTrack in tracks)
             {
@@ -444,16 +468,26 @@ public sealed class DiscRepository : IDiscRepository
                     throw new InvalidOperationException("One or more selected tracks no longer exist.");
                 }
 
-                entity.DiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
+                var targetDiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
                     ? newDiscId.Value
                     : sourceTrack.DiscId;
+
+                if (entity.DiscId != targetDiscId)
+                {
+                    entity.TrackIndex = await GetNextTrackIndexAsync(
+                        dbContext,
+                        targetDiscId,
+                        nextTrackIndexesByDiscId,
+                        cancellationToken);
+                }
+
+                entity.DiscId = targetDiscId;
                 entity.Genre = sourceTrack.Genre;
                 entity.Composer = sourceTrack.Composer.Trim();
                 entity.Opus = NormalizeOptional(sourceTrack.Opus);
                 entity.Title = sourceTrack.Title.Trim();
                 entity.Conductor = NormalizeOptional(sourceTrack.Conductor);
                 entity.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
-                entity.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
                 entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
                 entity.NotesMarkdown = sourceTrack.NotesMarkdown;
                 savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
@@ -471,6 +505,8 @@ public sealed class DiscRepository : IDiscRepository
     {
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
+        disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
+        NormalizeFileMetadata(disc);
     }
 
     private static string? NormalizeOptional(string? value)
@@ -483,6 +519,8 @@ public sealed class DiscRepository : IDiscRepository
     {
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
+        disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
+        NormalizeFileMetadata(disc);
 
         foreach (var track in disc.Tracks)
         {
@@ -497,22 +535,88 @@ public sealed class DiscRepository : IDiscRepository
         track.Title = track.Title.Trim();
         track.Conductor = NormalizeOptional(track.Conductor);
         track.Orchestra = NormalizeOptional(track.Orchestra);
-        track.FiledUnder = NormalizeOptional(track.FiledUnder);
         track.PerformedBy = NormalizeOptional(track.PerformedBy);
+    }
+
+    private static void NormalizeFileMetadata(Disc disc)
+    {
+        disc.FileSampleRate = NormalizeOptional(disc.FileSampleRate);
+        disc.FileBitDepth = NormalizeOptional(disc.FileBitDepth);
+        disc.FileCodec = NormalizeOptional(disc.FileCodec);
+        disc.FileBitRate = NormalizeOptional(disc.FileBitRate);
+
+        DiscMediaMetadataRules.NormalizeFileMetadata(
+            disc,
+            defaultUnknownFileFormatToLossless: true);
     }
 
     private static IQueryable<Disc> ApplyGenreFilter(
         IQueryable<Disc> query,
         string? genreFilter)
     {
-        var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
-
-        if (hasGenreFilter)
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
 
         return query;
+    }
+
+    private static void AssignMissingTrackIndexes(IEnumerable<Disc> discs)
+    {
+        foreach (var disc in discs)
+        {
+            AssignMissingTrackIndexes(disc);
+        }
+    }
+
+    private static void AssignMissingTrackIndexes(Disc disc)
+    {
+        var nextTrackIndex = disc.Tracks
+            .Where(track => track.TrackIndex > 0)
+            .Select(track => track.TrackIndex)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        foreach (var track in disc.Tracks.Where(track => track.TrackIndex <= 0))
+        {
+            track.TrackIndex = nextTrackIndex++;
+        }
+    }
+
+    private static async Task<int> GetNextTrackIndexAsync(
+        MusicLibraryDbContext dbContext,
+        int discId,
+        CancellationToken cancellationToken)
+    {
+        return await GetNextTrackIndexAsync(
+            dbContext,
+            discId,
+            new Dictionary<int, int>(),
+            cancellationToken);
+    }
+
+    private static async Task<int> GetNextTrackIndexAsync(
+        MusicLibraryDbContext dbContext,
+        int discId,
+        Dictionary<int, int> nextTrackIndexesByDiscId,
+        CancellationToken cancellationToken)
+    {
+        if (nextTrackIndexesByDiscId.TryGetValue(discId, out var nextTrackIndex))
+        {
+            nextTrackIndexesByDiscId[discId] = nextTrackIndex + 1;
+            return nextTrackIndex;
+        }
+
+        var highestTrackIndex = await dbContext.Tracks
+            .Where(track => track.DiscId == discId)
+            .Select(track => (int?)track.TrackIndex)
+            .MaxAsync(cancellationToken);
+
+        nextTrackIndex = highestTrackIndex.GetValueOrDefault() + 1;
+        nextTrackIndexesByDiscId[discId] = nextTrackIndex + 1;
+        return nextTrackIndex;
     }
 
 }

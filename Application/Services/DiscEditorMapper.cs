@@ -11,9 +11,16 @@ internal static class DiscEditorMapper
         {
             Id = disc.Id,
             DiscIndex = disc.DiscIndex,
+            Media = EnumDisplay.FromDiscMedia(disc.Media),
             Title = disc.Title,
             Label = disc.Label,
             Quality = EnumDisplay.FromDiscQuality(disc.Quality),
+            FiledUnder = disc.FiledUnder,
+            FileFormat = EnumDisplay.FromDiscFileFormat(disc.FileFormat),
+            FileSampleRate = disc.FileSampleRate,
+            FileBitDepth = disc.FileBitDepth,
+            FileCodec = disc.FileCodec,
+            FileBitRate = disc.FileBitRate,
             NotesMarkdown = disc.NotesMarkdown
         };
 
@@ -29,7 +36,6 @@ internal static class DiscEditorMapper
                 Title = track.Title,
                 Conductor = track.Conductor,
                 Orchestra = track.Orchestra,
-                FiledUnder = track.FiledUnder,
                 PerformedBy = track.PerformedBy,
                 NotesMarkdown = track.NotesMarkdown
             });
@@ -44,11 +50,20 @@ internal static class DiscEditorMapper
         {
             Id = model.Id,
             DiscIndex = model.DiscIndex,
+            Media = EnumDisplay.ToDiscMedia(model.Media),
             Title = model.Title,
             Label = model.Label,
             Quality = EnumDisplay.ToDiscQuality(model.Quality),
+            FiledUnder = model.FiledUnder,
+            FileFormat = EnumDisplay.ToDiscFileFormat(model.FileFormat),
+            FileSampleRate = model.FileSampleRate,
+            FileBitDepth = model.FileBitDepth,
+            FileCodec = model.FileCodec,
+            FileBitRate = model.FileBitRate,
             NotesMarkdown = model.NotesMarkdown
         };
+
+        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
 
         foreach (var trackModel in model.Tracks)
         {
@@ -62,7 +77,6 @@ internal static class DiscEditorMapper
                 Title = trackModel.Title,
                 Conductor = trackModel.Conductor,
                 Orchestra = trackModel.Orchestra,
-                FiledUnder = trackModel.FiledUnder,
                 PerformedBy = trackModel.PerformedBy,
                 NotesMarkdown = trackModel.NotesMarkdown
             });
@@ -83,9 +97,9 @@ internal static class DiscEditorMapper
             Title = model.Title,
             Conductor = model.Conductor,
             Orchestra = model.Orchestra,
-            FiledUnder = model.FiledUnder,
             PerformedBy = model.PerformedBy,
             NotesMarkdown = model.NotesMarkdown
         };
     }
+
 }

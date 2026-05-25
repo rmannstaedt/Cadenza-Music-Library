@@ -135,7 +135,7 @@ internal sealed class LibraryRowsGridViewManager
         libraryRowsGrid.Dispatcher.InvokeAsync(
             () =>
             {
-                PositionRow(row, LibraryRowsGridRowPosition.AlignToTop, selectAfterPosition: false);
+                PositionRow(row, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext, selectAfterPosition: false);
                 libraryRowsGrid.Dispatcher.InvokeAsync(
                     () =>
                     {
@@ -412,13 +412,15 @@ internal sealed class LibraryRowsGridViewManager
 
     private bool TryEnsureGroupedRowHeaderContext(ScrollViewer scrollViewer, LibraryViewRow row)
     {
-        if (libraryRowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
+        var anchorRow = GetGroupedContextAnchor(row);
+
+        if (libraryRowsGrid.ItemContainerGenerator.ContainerFromItem(anchorRow) is not DataGridRow dataGridRow)
         {
             return false;
         }
 
         var rowTop = dataGridRow.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
-        var minimumRowTop = GetRowsViewportTop(scrollViewer) + GetGroupedHeaderReserve(row);
+        var minimumRowTop = GetRowsViewportTop(scrollViewer) + GetGroupedHeaderReserve(anchorRow);
 
         if (rowTop >= minimumRowTop)
         {
@@ -428,6 +430,32 @@ internal sealed class LibraryRowsGridViewManager
         var targetOffset = scrollViewer.VerticalOffset + rowTop - minimumRowTop;
         scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
         return true;
+    }
+
+    private LibraryViewRow GetGroupedContextAnchor(LibraryViewRow row)
+    {
+        var rowIndex = GetDisplayedRowIndex(row);
+
+        if (rowIndex <= 0 || libraryRowsGrid.Items[rowIndex - 1] is not LibraryViewRow previousRow)
+        {
+            return row;
+        }
+
+        return HasSameGrouping(previousRow, row) ? previousRow : row;
+    }
+
+    private int GetDisplayedRowIndex(LibraryViewRow rowToFind)
+    {
+        for (var index = 0; index < libraryRowsGrid.Items.Count; index++)
+        {
+            if (libraryRowsGrid.Items[index] is LibraryViewRow row
+                && HasSameRowIdentity(row, rowToFind))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static double GetGroupedHeaderReserve(LibraryViewRow row)
@@ -484,6 +512,12 @@ internal sealed class LibraryRowsGridViewManager
     {
         return left.DiscId == right.DiscId
             && left.TrackId == right.TrackId;
+    }
+
+    private static bool HasSameGrouping(LibraryViewRow left, LibraryViewRow right)
+    {
+        return string.Equals(left.Category, right.Category, StringComparison.Ordinal)
+            && string.Equals(left.Subcategory, right.Subcategory, StringComparison.Ordinal);
     }
 
     private static T? FindDescendant<T>(DependencyObject dependencyObject)

@@ -8,6 +8,8 @@ internal sealed class MusicLibraryCsvRecord
 
     public string CdTitle { get; init; } = string.Empty;
 
+    public string? Media { get; init; }
+
     public string Composer { get; init; } = string.Empty;
 
     public string? Opus { get; init; }

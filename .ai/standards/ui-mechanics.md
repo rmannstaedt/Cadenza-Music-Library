@@ -49,7 +49,7 @@ Keep column virtualization disabled unless there is a measured reason to re-enab
 
 ## Column Widths
 
-* Persist widths per view in `%APPDATA%\MusicLibrary\column-widths.json`.
+* Persist widths per view in `%APPDATA%\visualtech.dk\MusicLibrary\column-widths.json`.
 * Treat view/category names as persisted keys.
 * Ignore saved widths below `LibraryGridLayout.MinimumStoredColumnWidth`.
 * Save actual widths after resize completion.

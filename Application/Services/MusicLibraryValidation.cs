@@ -14,8 +14,10 @@ internal static class MusicLibraryValidation
         {
             errors.Add("CD index must be a positive number.");
         }
-        MaxLength(disc.Title, 256, "Disc title", errors);
-        MaxLength(disc.Label, 256, "Disc label", errors);
+        MaxLength(disc.Title, MusicLibraryFieldRules.DiscTitleMaxLength, "Disc title", errors);
+        MaxLength(disc.Label, MusicLibraryFieldRules.DiscLabelMaxLength, "Disc label", errors);
+        MaxLength(disc.FiledUnder, MusicLibraryFieldRules.DiscFiledUnderMaxLength, "Disc filed under", errors);
+        ValidateDiscMedia(disc, errors);
 
         if (disc.Tracks.Count == 0)
         {
@@ -33,22 +35,24 @@ internal static class MusicLibraryValidation
             var track = disc.Tracks[index];
             var trackName = $"Track {index + 1}";
 
-            MaxLength(track.Composer, 256, $"{trackName} composer", errors);
-            MaxLength(track.Opus, 128, $"{trackName} opus", errors);
+            MaxLength(track.Composer, MusicLibraryFieldRules.TrackComposerMaxLength, $"{trackName} composer", errors);
+            MaxLength(track.Opus, MusicLibraryFieldRules.TrackOpusMaxLength, $"{trackName} opus", errors);
             Require(track.Title, $"{trackName} title is required.", errors);
-            MaxLength(track.Title, 256, $"{trackName} title", errors);
-            MaxLength(track.Conductor, 256, $"{trackName} conductor", errors);
-            MaxLength(track.Orchestra, 256, $"{trackName} orchestra", errors);
-            MaxLength(track.FiledUnder, 256, $"{trackName} filed under", errors);
-            MaxLength(track.PerformedBy, 1024, $"{trackName} performed by", errors);
+            MaxLength(track.Title, MusicLibraryFieldRules.TrackTitleMaxLength, $"{trackName} title", errors);
+            MaxLength(track.Conductor, MusicLibraryFieldRules.TrackConductorMaxLength, $"{trackName} conductor", errors);
+            MaxLength(track.Orchestra, MusicLibraryFieldRules.TrackOrchestraMaxLength, $"{trackName} orchestra", errors);
+            MaxLength(track.PerformedBy, MusicLibraryFieldRules.TrackPerformedByMaxLength, $"{trackName} performed by", errors);
+            var hasValidGenre = EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
+                && MusicLibraryFieldRules.IsUserSelectableTrackGenre(parsedGenre);
+
             if (string.IsNullOrWhiteSpace(track.Composer)
-                && string.IsNullOrWhiteSpace(track.PerformedBy))
+                && string.IsNullOrWhiteSpace(track.PerformedBy)
+                && !MusicLibraryFieldRules.CanOmitComposerOrPerformer(parsedGenre))
             {
                 errors.Add($"{trackName} composer or performed by is required.");
             }
 
-            if (!EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
-                || parsedGenre == TrackGenre.Unknown)
+            if (!hasValidGenre)
             {
                 errors.Add($"{trackName} genre is required.");
             }
@@ -65,6 +69,77 @@ internal static class MusicLibraryValidation
     {
         return Enum.TryParse(value, ignoreCase: true, out result)
             && Enum.IsDefined(result);
+    }
+
+    private static void ValidateDiscMedia(DiscEditorModel disc, ICollection<string> errors)
+    {
+        DiscMedia media;
+
+        try
+        {
+            media = EnumDisplay.ToDiscMedia(disc.Media);
+        }
+        catch
+        {
+            errors.Add("Disc media is invalid.");
+            return;
+        }
+
+        if (media == DiscMedia.Unknown)
+        {
+            errors.Add("Disc media is invalid.");
+            return;
+        }
+
+        if (media != DiscMedia.File)
+        {
+            return;
+        }
+
+        DiscFileFormat fileFormat;
+
+        try
+        {
+            fileFormat = EnumDisplay.ToDiscFileFormat(disc.FileFormat);
+        }
+        catch
+        {
+            errors.Add("Disc file format is invalid.");
+            return;
+        }
+
+        if (fileFormat == DiscFileFormat.Unknown)
+        {
+            errors.Add("Disc file format is required.");
+        }
+
+        MaxLength(disc.FileSampleRate, MusicLibraryFieldRules.DiscFileMetadataMaxLength, "Disc file sample rate", errors);
+        MaxLength(disc.FileBitDepth, MusicLibraryFieldRules.DiscFileMetadataMaxLength, "Disc file bit depth", errors);
+        MaxLength(disc.FileCodec, MusicLibraryFieldRules.DiscFileMetadataMaxLength, "Disc file codec", errors);
+        MaxLength(disc.FileBitRate, MusicLibraryFieldRules.DiscFileMetadataMaxLength, "Disc file bit rate", errors);
+
+        if (!MusicLibraryFieldRules.IsAllowedFileSampleRate(disc.FileSampleRate))
+        {
+            errors.Add("Disc file sample rate is invalid.");
+        }
+
+        if (fileFormat == DiscFileFormat.Lossless
+            && !MusicLibraryFieldRules.IsAllowedFileBitDepth(disc.FileBitDepth))
+        {
+            errors.Add("Disc file bit depth is invalid.");
+        }
+
+        if (fileFormat == DiscFileFormat.Lossy
+            && !MusicLibraryFieldRules.IsAllowedFileCodec(disc.FileCodec))
+        {
+            errors.Add("Disc file codec is invalid.");
+        }
+
+        if (fileFormat == DiscFileFormat.Lossy
+            && !MusicLibraryFieldRules.IsAllowedFileBitRate(disc.FileBitRate))
+        {
+            errors.Add("Disc file bit rate is invalid.");
+        }
     }
 
     private static void Require(string? value, string message, ICollection<string> errors)

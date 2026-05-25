@@ -122,8 +122,9 @@ namespace MusicLibrary
                 return;
             }
 
-            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync);
+            editorWindow = new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorWindowCloseAsync);
             RestoreEditorWindowBounds(editorWindow);
+            editorWindow.Closing += OnEditorWindowClosing;
             editorWindow.Closed += OnEditorWindowClosed;
             editorWindow.Show();
             editorWindow.Activate();
@@ -138,15 +139,26 @@ namespace MusicLibrary
 
             var window = editorWindow;
             editorWindow = null;
+            window.Closing -= OnEditorWindowClosing;
             window.Closed -= OnEditorWindowClosed;
             SaveEditorWindowBounds(window);
             window.CloseFromViewModel();
+        }
+
+        private void OnEditorWindowClosing(object? sender, CancelEventArgs e)
+        {
+            if (!e.Cancel && sender is EditorWindow window)
+            {
+                SaveEditorWindowBounds(window);
+            }
         }
 
         private void OnEditorWindowClosed(object? sender, EventArgs e)
         {
             if (sender is EditorWindow window)
             {
+                window.Closing -= OnEditorWindowClosing;
+                window.Closed -= OnEditorWindowClosed;
                 SaveEditorWindowBounds(window);
             }
 
@@ -381,6 +393,18 @@ namespace MusicLibrary
         private void OnClearSearchButtonClick(object sender, RoutedEventArgs e)
         {
             FocusLibraryRowsGrid();
+        }
+
+        private void OnSettingsButtonClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { ContextMenu: { } contextMenu } button)
+            {
+                return;
+            }
+
+            contextMenu.PlacementTarget = button;
+            contextMenu.Placement = PlacementMode.Bottom;
+            contextMenu.IsOpen = true;
         }
 
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)

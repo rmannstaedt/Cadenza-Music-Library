@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -18,6 +19,8 @@ public sealed class MusicLibraryDbContext : DbContext
     public DbSet<Track> Tracks => Set<Track>();
 
     public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
+
+    public bool PreserveSuppliedLastModified { get; set; }
 
     public override int SaveChanges()
     {
@@ -39,6 +42,12 @@ public sealed class MusicLibraryDbContext : DbContext
         discBuilder.ToTable("Discs");
         discBuilder.HasKey(disc => disc.Id);
         discBuilder.Property(disc => disc.DiscIndex).IsRequired();
+        discBuilder.Property(disc => disc.Media)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(DiscMedia.CD);
         discBuilder.Property(disc => disc.Title)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256)
@@ -47,6 +56,27 @@ public sealed class MusicLibraryDbContext : DbContext
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256)
             .IsRequired();
+        discBuilder.Property(disc => disc.FiledUnder)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256);
+        discBuilder.Property(disc => disc.FileFormat)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(DiscFileFormat.Unknown);
+        discBuilder.Property(disc => disc.FileSampleRate)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileBitDepth)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileCodec)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileBitRate)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
         discBuilder.Property(disc => disc.Quality)
             .UseCollation(CaseInsensitiveCollation)
             .HasConversion<string>()
@@ -67,9 +97,12 @@ public sealed class MusicLibraryDbContext : DbContext
         var trackBuilder = modelBuilder.Entity<Track>();
         trackBuilder.ToTable("Tracks");
         trackBuilder.HasKey(track => track.Id);
+        trackBuilder.Property(track => track.TrackIndex).IsRequired();
         trackBuilder.Property(track => track.Genre)
             .UseCollation(CaseInsensitiveCollation)
-            .HasConversion<string>()
+            .HasConversion(
+                genre => genre.ToString(),
+                value => EnumDisplay.ToTrackGenre(value))
             .HasMaxLength(64)
             .IsRequired()
             .HasDefaultValue(TrackGenre.Unknown);
@@ -90,9 +123,6 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.Property(track => track.Orchestra)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256);
-        trackBuilder.Property(track => track.FiledUnder)
-            .UseCollation(CaseInsensitiveCollation)
-            .HasMaxLength(256);
         trackBuilder.Property(track => track.PerformedBy)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(1024);
@@ -101,6 +131,7 @@ public sealed class MusicLibraryDbContext : DbContext
             .IsRequired();
         trackBuilder.Property(track => track.LastModified)
             .IsRequired();
+        trackBuilder.HasIndex(track => new { track.DiscId, track.TrackIndex }).IsUnique();
 
         var catalogStateBuilder = modelBuilder.Entity<CatalogState>();
         catalogStateBuilder.ToTable("CatalogState");
@@ -117,7 +148,11 @@ public sealed class MusicLibraryDbContext : DbContext
 
         foreach (var entry in ChangeTracker.Entries<Disc>())
         {
-            if (entry.State is EntityState.Added or EntityState.Modified)
+            if (entry.State == EntityState.Added && entry.Entity.LastModified == default)
+            {
+                entry.Entity.LastModified = now;
+            }
+            else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
                 entry.Entity.LastModified = now;
             }
@@ -125,7 +160,11 @@ public sealed class MusicLibraryDbContext : DbContext
 
         foreach (var entry in ChangeTracker.Entries<Track>())
         {
-            if (entry.State is EntityState.Added or EntityState.Modified)
+            if (entry.State == EntityState.Added && entry.Entity.LastModified == default)
+            {
+                entry.Entity.LastModified = now;
+            }
+            else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
                 entry.Entity.LastModified = now;
             }

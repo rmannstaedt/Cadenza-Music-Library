@@ -29,6 +29,20 @@
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontSize" Value="12" />
         </Style>
+        <Style x:Key="SettingsButton" TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="8,6,8,8" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="ToolTip" Value="Settings" />
+        </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -126,6 +140,31 @@
                            Text="Music Library"
                            FontSize="13"
                            Margin="10,6,8,2" />
+
+                <Button x:Name="SettingsButton"
+                        DockPanel.Dock="Bottom"
+                        AutomationProperties.AutomationId="SettingsButton"
+                        Style="{StaticResource SettingsButton}"
+                        Content="&#xE713;"
+                        Click="OnSettingsButtonClick">
+                    <Button.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="Export library backup..."
+                                      AutomationProperties.AutomationId="ExportLibraryBackupMenuItem"
+                                      Command="{Binding ExportLibraryBackupCommand}" />
+                            <MenuItem Header="Replace library from file..."
+                                      AutomationProperties.AutomationId="ReplaceLibraryFromBackupMenuItem"
+                                      Command="{Binding ReplaceLibraryFromBackupCommand}" />
+                            <MenuItem Header="Import new or modified library data..."
+                                      AutomationProperties.AutomationId="ImportNewOrModifiedLibraryBackupMenuItem"
+                                      Command="{Binding ImportNewOrModifiedLibraryBackupCommand}" />
+                            <Separator />
+                            <MenuItem Header="Select SQL server..."
+                                      AutomationProperties.AutomationId="SelectSqlServerMenuItem"
+                                      Command="{Binding SelectSqlServerCommand}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
 
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"

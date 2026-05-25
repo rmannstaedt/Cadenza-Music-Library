@@ -1,0 +1,103 @@
+using System.Windows.Controls;
+using FluentAssertions;
+using MusicLibrary.Presentation.Services;
+
+namespace MusicLibrary.Tests;
+
+public sealed class JsonUserSettingsStoreTests
+{
+    [Fact]
+    public void SaveColumnWidths_writes_to_current_settings_directory()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        store.SaveColumnWidths(new Dictionary<string, Dictionary<string, DataGridLength>>
+        {
+            ["Music: Classic\\index"] = new()
+            {
+                ["track title"] = new DataGridLength(240)
+            }
+        });
+
+        File.Exists(Path.Combine(currentDirectory, "column-widths.json")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void LoadColumnWidths_maps_legacy_classic_view_key_to_classical()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        store.SaveColumnWidths(new Dictionary<string, Dictionary<string, DataGridLength>>
+        {
+            ["Music: Classic\\index"] = new()
+            {
+                ["Title"] = new DataGridLength(240)
+            }
+        });
+
+        var widths = store.LoadColumnWidths();
+
+        widths.Should().ContainKey("Music: Classical\\index");
+        widths.Should().NotContainKey("Music: Classic\\index");
+    }
+
+    [Fact]
+    public void SaveUiState_writes_to_current_settings_directory()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        store.SaveUiState(new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+        });
+
+        File.Exists(Path.Combine(currentDirectory, "ui-state.json")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void LoadUiState_reads_from_current_settings_directory()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        store.SaveUiState(new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+        });
+
+        var state = store.LoadUiState();
+
+        state.Should().NotBeNull();
+        state!.SelectedView.Should().Be(new StoredSelectedView("Music: Gregorian", "index", "Gregorian"));
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "MusicLibraryTests",
+                Guid.NewGuid().ToString("N"));
+
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ public enum TrackGenre
 {
     Unknown = 0,
     Baroque = 1,
-    Classic = 2,
+    Classical = 2,
     Romantic = 3,
     Modern = 4,
     Contemporary = 5,

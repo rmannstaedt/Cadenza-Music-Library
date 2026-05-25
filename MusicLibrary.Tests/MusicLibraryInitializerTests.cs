@@ -5,40 +5,39 @@ using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
-using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Tests;
 
 public sealed class MusicLibraryInitializerTests
 {
     [Fact]
-    public async Task Empty_catalog_prompts_for_csv_and_imports_selected_file()
+    public async Task Empty_catalog_prompts_for_import_file_and_imports_selected_file()
     {
         var repository = new FakeDiscRepository();
-        var importService = new FakeMusicImportService();
-        var selectedPath = Path.Combine("C:", "Import", "music.csv");
-        var pathProvider = new FakeStartupCsvImportPathProvider(selectedPath);
-        var initializer = CreateInitializer(repository, importService, pathProvider);
+        var backupService = new FakeMusicLibraryBackupService();
+        var selectedPath = Path.Combine("C:", "Import", "music.musiclibrary.json");
+        var pathProvider = new FakeStartupImportFilePathProvider(selectedPath);
+        var initializer = CreateInitializer(repository, backupService, pathProvider);
 
         await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        pathProvider.RequestedConfiguredPaths.Should().ContainSingle().Which.Should().Be("datasources\\music-export.csv");
-        importService.ImportedPaths.Should().ContainSingle().Which.Should().Be(selectedPath);
-        repository.AddedDiscs.Should().ContainSingle();
+        pathProvider.PromptCount.Should().Be(1);
+        backupService.ReplacedImportFilePaths.Should().ContainSingle().Which.Should().Be(selectedPath);
+        repository.AddedDiscs.Should().BeEmpty();
     }
 
     [Fact]
     public async Task Empty_catalog_cancel_starts_without_importing()
     {
         var repository = new FakeDiscRepository();
-        var importService = new FakeMusicImportService();
-        var pathProvider = new FakeStartupCsvImportPathProvider(null);
-        var initializer = CreateInitializer(repository, importService, pathProvider);
+        var backupService = new FakeMusicLibraryBackupService();
+        var pathProvider = new FakeStartupImportFilePathProvider(null);
+        var initializer = CreateInitializer(repository, backupService, pathProvider);
 
         await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        pathProvider.RequestedConfiguredPaths.Should().ContainSingle();
-        importService.ImportedPaths.Should().BeEmpty();
+        pathProvider.PromptCount.Should().Be(1);
+        backupService.ReplacedImportFilePaths.Should().BeEmpty();
         repository.AddedDiscs.Should().BeEmpty();
     }
 
@@ -46,70 +45,49 @@ public sealed class MusicLibraryInitializerTests
     public async Task Existing_catalog_does_not_prompt_for_csv()
     {
         var repository = new FakeDiscRepository { HasAnyResult = true };
-        var importService = new FakeMusicImportService();
-        var pathProvider = new FakeStartupCsvImportPathProvider(Path.Combine("C:", "Import", "music.csv"));
-        var initializer = CreateInitializer(repository, importService, pathProvider);
+        var backupService = new FakeMusicLibraryBackupService();
+        var pathProvider = new FakeStartupImportFilePathProvider(Path.Combine("C:", "Import", "music.musiclibrary.json"));
+        var initializer = CreateInitializer(repository, backupService, pathProvider);
 
         await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        pathProvider.RequestedConfiguredPaths.Should().BeEmpty();
-        importService.ImportedPaths.Should().BeEmpty();
+        pathProvider.PromptCount.Should().Be(0);
+        backupService.ReplacedImportFilePaths.Should().BeEmpty();
         repository.AddedDiscs.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Replacement_import_uses_configured_path_without_prompting()
+    public async Task Replacement_import_prompts_for_import_file()
     {
         var repository = new FakeDiscRepository { HasAnyResult = true };
-        var importService = new FakeMusicImportService();
-        var pathProvider = new FakeStartupCsvImportPathProvider(Path.Combine("C:", "Import", "music.csv"));
+        var backupService = new FakeMusicLibraryBackupService();
+        var pathProvider = new FakeStartupImportFilePathProvider(Path.Combine("C:", "Import", "music.csv"));
         var options = new MusicLibraryImportOptions
         {
-            ReplaceDatabaseFromCsvOnStartup = true,
-            SourceCsvPath = "datasources\\music-export.csv"
+            ReplaceDatabaseFromCsvOnStartup = true
         };
-        var initializer = CreateInitializer(repository, importService, pathProvider, options);
+        var initializer = CreateInitializer(repository, backupService, pathProvider, options);
 
         await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        pathProvider.RequestedConfiguredPaths.Should().BeEmpty();
-        importService.ImportedPaths.Should().ContainSingle()
-            .Which.Should().EndWith(Path.Combine("datasources", "music-export.csv"));
-        repository.ReplacedDiscs.Should().ContainSingle();
+        pathProvider.PromptCount.Should().Be(1);
+        backupService.ReplacedImportFilePaths.Should().ContainSingle().Which.Should().Be(Path.Combine("C:", "Import", "music.csv"));
+        repository.ReplacedDiscs.Should().BeEmpty();
         repository.AddedDiscs.Should().BeEmpty();
     }
 
     private static MusicLibraryInitializer CreateInitializer(
         FakeDiscRepository repository,
-        FakeMusicImportService importService,
-        FakeStartupCsvImportPathProvider pathProvider,
+        FakeMusicLibraryBackupService backupService,
+        FakeStartupImportFilePathProvider pathProvider,
         MusicLibraryImportOptions? options = null)
     {
         return new MusicLibraryInitializer(
             new FakeMusicDatabaseMigrator(),
             repository,
-            importService,
+            backupService,
             pathProvider,
             Options.Create(options ?? new MusicLibraryImportOptions()));
-    }
-
-    private static Disc CreateDisc()
-    {
-        var disc = new Disc
-        {
-            Id = 1,
-            DiscIndex = 1,
-            Title = "Imported Disc"
-        };
-        disc.Tracks.Add(new Track
-        {
-            Id = 1,
-            DiscId = 1,
-            Genre = TrackGenre.Baroque,
-            Title = "Imported Track",
-            Composer = "Imported Composer"
-        });
-        return disc;
     }
 
     private sealed class FakeMusicDatabaseMigrator : IMusicDatabaseMigrator
@@ -120,29 +98,61 @@ public sealed class MusicLibraryInitializerTests
         }
     }
 
-    private sealed class FakeStartupCsvImportPathProvider(string? path) : IStartupCsvImportPathProvider
+    private sealed class FakeStartupImportFilePathProvider(string? path) : IStartupImportFilePathProvider
     {
-        public List<string> RequestedConfiguredPaths { get; } = new();
+        public int PromptCount { get; private set; }
 
-        public Task<string?> SelectCsvPathAsync(
-            string configuredPath,
-            CancellationToken cancellationToken = default)
+        public Task<string?> SelectImportFilePathAsync(CancellationToken cancellationToken = default)
         {
-            RequestedConfiguredPaths.Add(configuredPath);
+            PromptCount++;
             return Task.FromResult(path);
         }
     }
 
-    private sealed class FakeMusicImportService : IMusicImportService
+    private sealed class FakeMusicLibraryBackupService : IMusicLibraryBackupService
     {
-        public List<string> ImportedPaths { get; } = new();
+        public List<string> ReplacedImportFilePaths { get; } = new();
 
-        public Task<IReadOnlyCollection<Disc>> ImportAsync(
-            string csvPath,
+        public Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default)
+        {
+            return ReplaceFromImportFileAsync(filePath, cancellationToken);
+        }
+
+        public Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default)
+        {
+            ReplacedImportFilePaths.Add(filePath);
+            return Task.CompletedTask;
+        }
+
+        public Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+            string filePath,
             CancellationToken cancellationToken = default)
         {
-            ImportedPaths.Add(csvPath);
-            return Task.FromResult<IReadOnlyCollection<Disc>>(new[] { CreateDisc() });
+            return Task.FromResult(new MusicLibraryBackupImportResult(
+                AddedDiscCount: 0,
+                UpdatedDiscCount: 0,
+                AddedTrackCount: 0,
+                UpdatedTrackCount: 0,
+                SkippedDiscCount: 0,
+                SkippedTrackCount: 0));
+        }
+
+        public Task<MusicLibraryBackupImportResult> ImportNewOrModifiedFromBackupAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new MusicLibraryBackupImportResult(
+                AddedDiscCount: 0,
+                UpdatedDiscCount: 0,
+                AddedTrackCount: 0,
+                UpdatedTrackCount: 0,
+                SkippedDiscCount: 0,
+                SkippedTrackCount: 0));
         }
     }
 

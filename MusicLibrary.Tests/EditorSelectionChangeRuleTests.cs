@@ -28,7 +28,7 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
-    public async Task Selection_editor_command_is_enabled_only_when_track_rows_are_selected()
+    public async Task Selection_editor_command_opens_full_editor_for_single_track_row()
     {
         var fixture = await CreateFixtureAsync();
 
@@ -44,12 +44,30 @@ public sealed class EditorSelectionChangeRuleTests
         fixture.ViewModel.OpenSelectionEditorCommand.Execute(null);
         await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
 
-        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Selection");
+        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Music");
+        fixture.ViewModel.Editor.IsTrackTitleVisible.Should().BeTrue();
+        fixture.ViewModel.Editor.IsOpusVisible.Should().BeTrue();
         fixture.ViewModel.OpenSelectionEditorCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Selection_editor_reload_uses_requested_row_when_selected_items_snapshot_is_stale()
+    public async Task Selection_editor_command_opens_selection_editor_for_multiple_track_rows()
+    {
+        var fixture = await CreateFixtureAsync();
+
+        fixture.ViewModel.SelectRows(new[] { fixture.FirstRow, fixture.SecondRow });
+
+        fixture.ViewModel.OpenSelectionEditorCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+
+        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Selection");
+        fixture.ViewModel.Editor.IsTrackTitleVisible.Should().BeFalse();
+        fixture.ViewModel.Editor.IsOpusVisible.Should().BeFalse();
+        fixture.ViewModel.OpenSelectionEditorCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Editor_reload_uses_requested_row_when_selected_items_snapshot_is_stale()
     {
         var fixture = await CreateFixtureAsync();
 
@@ -68,13 +86,16 @@ public sealed class EditorSelectionChangeRuleTests
     {
         var fixture = await CreateFixtureAsync();
 
-        fixture.ViewModel.SelectRows(new[] { fixture.FirstRow });
+        fixture.ViewModel.SelectRows(new[] { fixture.FirstRow, fixture.SecondRow });
         await fixture.ViewModel.OpenEditorForSelectedRowsAsync();
-        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Bela Bartok");
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "Edit Selection");
+        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Selection");
 
         await fixture.ViewModel.SelectRowsAndRefreshSelectionEditorAsync(new[] { fixture.SecondRow });
 
         fixture.ViewModel.Editor.SelectedDisc!.Title.Should().Be("Beethoven Symphonies");
+        fixture.ViewModel.Editor.ModeTitle.Should().Be("Edit Music");
+        fixture.ViewModel.Editor.IsTrackTitleVisible.Should().BeTrue();
         fixture.Prompt.RequestCount.Should().Be(0);
     }
 
@@ -160,6 +181,31 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Selection_change_save_success_reloads_browser_rows_before_loading_new_selection()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.EditingService.AfterUpdateTrack = track =>
+        {
+            fixture.QueryService.Rows[0] = Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                fixture.FirstRow.TrackId);
+        };
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Saved Change";
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Title == "Beethoven Symphonies");
+
+        fixture.ViewModel.Browser.LibraryRows
+            .Single(row => row.TrackId == fixture.FirstRow.TrackId)
+            .Title.Should().Be("Saved Change");
+        fixture.ViewModel.Browser.SelectedRow!.DiscId.Should().Be(fixture.SecondRow.DiscId);
+    }
+
+    [Fact]
     public async Task External_editor_close_cancel_keeps_editor_open_with_unsaved_changes()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
@@ -204,6 +250,33 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Editor_window_close_save_reloads_browser_rows_before_allowing_close()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.EditingService.AfterUpdateTrack = track =>
+        {
+            fixture.QueryService.Rows[0] = Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                fixture.FirstRow.TrackId);
+        };
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Saved Change";
+
+        var canClose = await fixture.ViewModel.ConfirmEditorWindowCloseAsync();
+        await WaitUntilAsync(() => fixture.ViewModel.Browser.SelectedRow?.Title == "Saved Change");
+
+        canClose.Should().BeTrue();
+        fixture.ViewModel.Browser.LibraryRows
+            .Single(row => row.TrackId == fixture.FirstRow.TrackId)
+            .Title.Should().Be("Saved Change");
+        fixture.ViewModel.Browser.SelectedRow!.Title.Should().Be("Saved Change");
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task External_editor_close_save_failure_keeps_editor_open()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);
@@ -237,12 +310,13 @@ public sealed class EditorSelectionChangeRuleTests
 
         await viewModel.InitializeAsync();
 
-        return new Fixture(viewModel, editingService, prompt, firstRow, secondRow);
+        return new Fixture(viewModel, editingService, queryService, prompt, firstRow, secondRow);
     }
 
     private sealed record Fixture(
         MainWindowViewModel ViewModel,
         FakeEditingService EditingService,
+        FakeQueryService QueryService,
         FakePrompt Prompt,
         LibraryViewRow FirstRow,
         LibraryViewRow SecondRow)
@@ -333,12 +407,12 @@ public sealed class EditorSelectionChangeRuleTests
 
     private sealed class FakeQueryService : IMusicLibraryQueryService
     {
-        private readonly IReadOnlyList<LibraryViewRow> rows;
-
-        public FakeQueryService(IReadOnlyList<LibraryViewRow> rows)
+        public FakeQueryService(IEnumerable<LibraryViewRow> rows)
         {
-            this.rows = rows;
+            Rows = rows.ToList();
         }
+
+        public List<LibraryViewRow> Rows { get; }
 
         public Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
             string? searchText,
@@ -366,7 +440,7 @@ public sealed class EditorSelectionChangeRuleTests
             int discCount,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(rows.Take(discCount).ToArray());
+            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Rows.Take(discCount).ToArray());
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
@@ -396,8 +470,8 @@ public sealed class EditorSelectionChangeRuleTests
         private IEnumerable<LibraryViewRow> FilterRows(string? searchText)
         {
             return string.IsNullOrWhiteSpace(searchText)
-                ? rows
-                : rows.Where(row => row.DiscTitle.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                ? Rows
+                : Rows.Where(row => row.DiscTitle.Contains(searchText, StringComparison.OrdinalIgnoreCase)
                     || row.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -409,6 +483,8 @@ public sealed class EditorSelectionChangeRuleTests
         public List<TrackEditorModel> UpdatedTracks { get; } = new();
 
         public Exception? ThrowOnSave { get; set; }
+
+        public Action<TrackEditorModel>? AfterUpdateTrack { get; set; }
 
         public Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
@@ -468,6 +544,7 @@ public sealed class EditorSelectionChangeRuleTests
             }
 
             UpdatedTracks.Add(track);
+            AfterUpdateTrack?.Invoke(track);
             return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
         }
 
@@ -482,6 +559,7 @@ public sealed class EditorSelectionChangeRuleTests
             }
 
             UpdatedTracks.Add(track);
+            AfterUpdateTrack?.Invoke(track);
             return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
         }
 
@@ -538,6 +616,7 @@ public sealed class EditorSelectionChangeRuleTests
                 Title = source.Title,
                 Label = source.Label,
                 Quality = source.Quality,
+                FiledUnder = source.FiledUnder,
                 NotesMarkdown = source.NotesMarkdown
             };
 
@@ -553,7 +632,6 @@ public sealed class EditorSelectionChangeRuleTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown
                 });

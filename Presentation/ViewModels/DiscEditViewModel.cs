@@ -46,6 +46,40 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
         }
     }
 
+    public string Media
+    {
+        get => Model.Media;
+        set
+        {
+            if (!SetModelProperty(Model.Media, value, newValue => Model.Media = newValue))
+            {
+                return;
+            }
+
+            if (IsFileMedia)
+            {
+                if (string.IsNullOrWhiteSpace(FileFormat))
+                {
+                    FileFormat = "Lossless";
+                }
+            }
+            else
+            {
+                FileFormat = string.Empty;
+                FileSampleRate = null;
+                FileBitDepth = null;
+                FileCodec = null;
+                FileBitRate = null;
+            }
+
+            OnPropertyChanged(nameof(IsFileMedia));
+            OnPropertyChanged(nameof(IsLosslessFile));
+            OnPropertyChanged(nameof(IsLossyFile));
+        }
+    }
+
+    public bool IsFileMedia => string.Equals(Media, "file", StringComparison.OrdinalIgnoreCase);
+
     public string Title
     {
         get => Model.Title;
@@ -64,6 +98,67 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
         set => SetModelProperty(Model.Quality, value, newValue => Model.Quality = newValue);
     }
 
+    public string? FiledUnder
+    {
+        get => Model.FiledUnder;
+        set => SetModelProperty(Model.FiledUnder, value, newValue => Model.FiledUnder = newValue);
+    }
+
+    public string FileFormat
+    {
+        get => Model.FileFormat;
+        set
+        {
+            if (!SetModelProperty(Model.FileFormat, value, newValue => Model.FileFormat = newValue))
+            {
+                return;
+            }
+
+            if (IsLosslessFile)
+            {
+                FileCodec = null;
+                FileBitRate = null;
+            }
+            else if (IsLossyFile)
+            {
+                FileBitDepth = null;
+            }
+
+            OnPropertyChanged(nameof(IsLosslessFile));
+            OnPropertyChanged(nameof(IsLossyFile));
+        }
+    }
+
+    public bool IsLosslessFile => IsFileMedia
+        && string.Equals(FileFormat, "Lossless", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsLossyFile => IsFileMedia
+        && string.Equals(FileFormat, "Lossy", StringComparison.OrdinalIgnoreCase);
+
+    public string? FileSampleRate
+    {
+        get => Model.FileSampleRate;
+        set => SetModelProperty(Model.FileSampleRate, value, newValue => Model.FileSampleRate = newValue);
+    }
+
+    public string? FileBitDepth
+    {
+        get => Model.FileBitDepth;
+        set => SetModelProperty(Model.FileBitDepth, value, newValue => Model.FileBitDepth = newValue);
+    }
+
+    public string? FileCodec
+    {
+        get => Model.FileCodec;
+        set => SetModelProperty(Model.FileCodec, value, newValue => Model.FileCodec = newValue);
+    }
+
+    public string? FileBitRate
+    {
+        get => Model.FileBitRate;
+        set => SetModelProperty(Model.FileBitRate, value, newValue => Model.FileBitRate = newValue);
+    }
+
     public string NotesMarkdown
     {
         get => Model.NotesMarkdown;
@@ -78,9 +173,16 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
         {
             Id = Model.Id,
             DiscIndex = Model.DiscIndex,
+            Media = Model.Media,
             Title = Model.Title,
             Label = Model.Label,
             Quality = Model.Quality,
+            FiledUnder = Model.FiledUnder,
+            FileFormat = Model.FileFormat,
+            FileSampleRate = Model.FileSampleRate,
+            FileBitDepth = Model.FileBitDepth,
+            FileCodec = Model.FileCodec,
+            FileBitRate = Model.FileBitRate,
             NotesMarkdown = Model.NotesMarkdown
         };
 

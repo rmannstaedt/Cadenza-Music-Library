@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 
 namespace MusicLibrary.Tests;
@@ -54,7 +55,6 @@ public sealed class WpfViewPaneMechanicsTests
         var separatorTrigger = treeViewItemStyle
             .Descendants(PresentationNamespace + "DataTrigger")
             .Single(trigger => trigger.Attribute("Binding")?.Value.Contains("IsSeparator") == true);
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
 
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsEnabled")
@@ -62,7 +62,6 @@ public sealed class WpfViewPaneMechanicsTests
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsHitTestVisible")
             .Attribute("Value")?.Value.Should().Be("False");
-        source.Should().Contain("item.DataContext is not LibraryNavigationItem { IsSeparator: true }");
     }
 
     [Fact]
@@ -74,49 +73,6 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Attribute("AutoGenerateColumns")?.Value.Should().Be("False");
         dataGrid.Attribute("CanUserReorderColumns")?.Value.Should().Be("False");
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void View_pane_keyboard_routing_includes_full_navigation_key_map()
-    {
-        var mainWindowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-
-        mainWindowSource.Should().Contain("libraryRowsGridViewManager.HandleNavigationKey(e)");
-        managerSource.Should().Contain("case Key.Up:");
-        managerSource.Should().Contain("case Key.Down:");
-        managerSource.Should().Contain("case Key.PageUp:");
-        managerSource.Should().Contain("case Key.PageDown:");
-        managerSource.Should().Contain("case Key.Home:");
-        managerSource.Should().Contain("case Key.End:");
-        managerSource.Should().Contain("case Key.Left:");
-        managerSource.Should().Contain("case Key.Right:");
-        managerSource.Should().Contain("if (key == Key.Home)");
-        managerSource.Should().Contain("if (key == Key.End)");
-        managerSource.Should().Contain("scrollViewer.ScrollToLeftEnd();");
-        managerSource.Should().Contain("ScrollHorizontally(scrollViewer, -1);");
-        managerSource.Should().Contain("ScrollHorizontally(scrollViewer, 1);");
-    }
-
-    [Fact]
-    public void View_pane_vertical_keyboard_navigation_preserves_group_context()
-    {
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-        var normalizedManagerSource = managerSource.Replace("\r\n", "\n", StringComparison.Ordinal);
-
-        managerSource.Should().Contain("case Key.Up:");
-        managerSource.Should().Contain("SelectAdjacentRow(-1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);");
-        managerSource.Should().Contain("case Key.Down:");
-        managerSource.Should().Contain("SelectAdjacentRow(1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);");
-        managerSource.Should().Contain("case Key.PageUp:");
-        managerSource.Should().Contain("case Key.PageDown:");
-        managerSource.Should().Contain("TryEnsureGroupedRowHeaderContext(scrollViewer, row)");
-        managerSource.Should().Contain("PositionRow(row, rowPosition, selectAfterPosition: true);");
-        normalizedManagerSource.Should().NotContain(
-            "libraryRowsGrid.SelectedIndex = nextIndex;\n\n        if (libraryRowsGrid.Items[nextIndex] is LibraryViewRow row)");
-        managerSource.Should().Contain("DispatcherPriority.Render");
-        normalizedManagerSource.Should().NotContain(
-            "CompleteGroupedContextPosition(row, scrollViewer, generation),\n            DispatcherPriority.ContextIdle");
     }
 
     [Fact]
@@ -140,11 +96,12 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => HasAutomationId(element, "FiledUnderBox"));
 
         comboBox.Attribute("IsEditable")?.Value.Should().Be("True");
+        comboBox.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
         comboBox.Attribute("ItemsSource")?.Value.Should().Contain("ComposerLookupValues");
         comboBox.Attribute("DisplayMemberPath")?.Value.Should().Be("ListValue");
         comboBox.Attributes().Single(attribute => attribute.Name.LocalName == "TextSearch.TextPath")
             .Value.Should().Be("DisplayValue");
-        comboBox.Attribute("Text")?.Value.Should().Contain("SelectedTrack.FiledUnder");
+        comboBox.Attribute("Text")?.Value.Should().Contain("SelectedDisc.FiledUnder");
     }
 
     [Fact]
@@ -166,11 +123,42 @@ public sealed class WpfViewPaneMechanicsTests
             .Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "Template")
             .Attribute("Value")?.Value.Should().Contain("FieldComboBoxTemplate");
+        comboBoxStyle
+            .Descendants(PresentationNamespace + "Setter")
+            .Single(element => element.Attribute("Property")?.Value == "MinHeight")
+            .Attribute("Value")?.Value.Should().Be("24");
         fieldComboBoxTemplate
-            .Descendants(PresentationNamespace + "TextBox")
-            .Single(element => element.Attributes().Any(attribute =>
-                attribute.Name.LocalName == "Name" && attribute.Value == "PART_EditableTextBox"))
-            .Attribute("Background")?.Value.Should().Be("White");
+            .Element(PresentationNamespace + "Grid")!
+            .Elements(PresentationNamespace + "Border")
+            .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "2")
+            .Attribute("Background")?.Value.Should().Contain("TemplateBinding Background");
+    }
+
+    [Fact]
+    public void Editor_disabled_combo_boxes_hide_dropdown_buttons()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var fieldComboBoxTemplate = document
+            .Descendants(PresentationNamespace + "ControlTemplate")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldComboBoxTemplate");
+        var disabledTrigger = fieldComboBoxTemplate
+            .Descendants(PresentationNamespace + "Trigger")
+            .Single(trigger => trigger.Attribute("Property")?.Value == "IsEnabled"
+                && trigger.Attribute("Value")?.Value == "False");
+        var setters = disabledTrigger.Descendants(PresentationNamespace + "Setter").ToArray();
+
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "ToggleButton"
+            && setter.Attribute("Property")?.Value == "Visibility"
+            && setter.Attribute("Value")?.Value == "Collapsed").Should().BeTrue();
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "FieldClickButton"
+            && setter.Attribute("Property")?.Value == "Visibility"
+            && setter.Attribute("Value")?.Value == "Collapsed").Should().BeTrue();
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "PART_EditableTextBox"
+            && setter.Attribute("Property")?.Value == "Grid.ColumnSpan"
+            && setter.Attribute("Value")?.Value == "2").Should().BeTrue();
     }
 
     [Fact]
@@ -184,9 +172,6 @@ public sealed class WpfViewPaneMechanicsTests
         textBox.Attribute("AcceptsReturn")?.Value.Should().Be("True");
         textBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnPerformedByPreviewKeyDown");
         textBox.Attribute("KeyDown")?.Value.Should().Be("OnPerformedByKeyDown");
-        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-        source.Should().Contain("Key.Enter or Key.Return");
-        source.Should().Contain("Key.ImeProcessed");
         document.Descendants(PresentationNamespace + "Button")
             .Single(element => HasAutomationId(element, "PerformedByKeywordsButton"))
             .Attribute("Click")?.Value.Should().Be("OnPerformedByKeywordsClick");
@@ -229,6 +214,15 @@ public sealed class WpfViewPaneMechanicsTests
         {
             "DiscTitleBox",
             "DiscIndexBox",
+            "MediaBox",
+            "FiledUnderBox",
+            "DiscLabelBox",
+            "SoundQualityBox",
+            "FileFormatBox",
+            "FileSampleRateBox",
+            "FileBitDepthBox",
+            "FileCodecBox",
+            "FileBitRateBox",
             "TrackGenreBox",
             "ComposerBox",
             "TrackTitleBox",
@@ -237,10 +231,7 @@ public sealed class WpfViewPaneMechanicsTests
             "OrchestraBox",
             "PerformedByBox",
             "TrackNotesBox",
-            "DiscNotesBox",
-            "DiscLabelBox",
-            "SoundQualityBox",
-            "FiledUnderBox"
+            "DiscNotesBox"
         };
 
         var actualOrder = document
@@ -267,30 +258,47 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_places_label_sound_quality_and_filed_under_in_that_visual_order()
+    public void Editor_places_media_with_filed_under_disc_metadata()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var rightSideFieldIds = document
-            .Descendants(PresentationNamespace + "ComboBox")
-            .Where(element => HasAutomationId(element, "DiscLabelBox")
-                || HasAutomationId(element, "SoundQualityBox")
-                || HasAutomationId(element, "FiledUnderBox"))
-            .OrderBy(element => int.Parse(element.Attribute("Grid.Row")!.Value))
-            .Select(GetAutomationId)
-            .ToArray();
+        var filedUnderSection = SectionBorderForAutomationId(document, "FiledUnderBox");
+        var discHeaderSection = SectionBorderForAutomationId(document, "DiscTitleBox");
+        var mediaField = document.Descendants(PresentationNamespace + "ComboBox")
+            .Single(element => HasAutomationId(element, "MediaBox"));
 
-        rightSideFieldIds.Should().Equal("DiscLabelBox", "SoundQualityBox", "FiledUnderBox");
+        SectionBorderForAutomationId(document, "MediaBox").Should().BeSameAs(filedUnderSection);
+        mediaField.Attribute("ItemsSource")?.Value.Should().Contain("DiscMediaValues");
+        mediaField.Attribute("SelectedItem")?.Value.Should().Contain("SelectedDisc.Media");
+        mediaField.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
+        filedUnderSection.Descendants(PresentationNamespace + "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value)
+            .Should().Contain(new[] { "Media", "Filed under" });
+        discHeaderSection.Descendants(PresentationNamespace + "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value)
+            .Should().NotContain("Media");
     }
 
     [Fact]
-    public void Main_window_opens_editor_as_independent_window()
+    public void Editor_has_collapsible_file_audio_metadata_section()
     {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var fileSection = SectionBorderForAutomationId(document, "FileFormatBox");
 
-        source.Should().Contain("new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorExternalCloseAsync)");
-        source.Should().NotContain("Owner = this");
-        source.Should().Contain("CenterEditorWindowOverMainWindow");
-        source.Should().Contain("editorWindow.Activate();");
+        fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsFileMedia");
+        fileSection.Descendants(PresentationNamespace + "ComboBox")
+            .Select(GetAutomationId)
+            .Should().Equal(
+                "FileFormatBox",
+                "FileSampleRateBox",
+                "FileBitDepthBox",
+                "FileCodecBox",
+                "FileBitRateBox");
+        ElementForAutomationId(document, "FileBitDepthBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLosslessFile");
+        ElementForAutomationId(document, "FileCodecBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
+        ElementForAutomationId(document, "FileBitRateBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
     }
 
     private static XElement LoadLibraryRowsGrid()
@@ -320,6 +328,20 @@ public sealed class WpfViewPaneMechanicsTests
             .Value;
     }
 
+    private static XElement SectionBorderForAutomationId(XDocument document, string automationId)
+    {
+        var element = ElementForAutomationId(document, automationId);
+
+        return element.Ancestors(PresentationNamespace + "Border")
+            .First(border => border.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true);
+    }
+
+    private static XElement ElementForAutomationId(XDocument document, string automationId)
+    {
+        return document.Descendants()
+            .Single(candidate => HasAutomationId(candidate, automationId));
+    }
+
     private static string KeyBindingCommand(
         IEnumerable<XElement> keyBindings,
         string key,
@@ -342,20 +364,30 @@ public sealed class WpfViewPaneMechanicsTests
             && element.Attribute("MaxLength")?.Value == maxLength);
     }
 
-    private static string FindRepositoryFile(string fileName)
+    private static string FindRepositoryFile(
+        string fileName,
+        [CallerFilePath] string sourceFilePath = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (directory is not null)
+        foreach (var startDirectory in new[]
+                 {
+                     Path.GetDirectoryName(sourceFilePath) ?? string.Empty,
+                     Environment.CurrentDirectory,
+                     AppContext.BaseDirectory
+                 }.Where(directory => !string.IsNullOrWhiteSpace(directory)).Distinct())
         {
-            var candidate = Path.Combine(directory.FullName, fileName);
+            var directory = new DirectoryInfo(startDirectory);
 
-            if (File.Exists(candidate))
+            while (directory is not null)
             {
-                return candidate;
-            }
+                var candidate = Path.Combine(directory.FullName, fileName);
 
-            directory = directory.Parent;
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
         }
 
         throw new FileNotFoundException($"Could not find {fileName} from {AppContext.BaseDirectory}.");

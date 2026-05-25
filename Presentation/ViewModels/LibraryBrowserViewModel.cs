@@ -20,7 +20,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
     private LibraryViewRow? selectedRow;
-    private LibraryViewRow? rowToSelectAfterReload;
+    private LibraryRowIdentity? rowToSelectAfterReload;
     private LibraryViewRow? rowToRestoreAfterViewLoad;
     private LibraryNavigationItem? selectedNavigationItem;
     private ObservableCollection<LibraryViewRow> libraryRows;
@@ -204,22 +204,34 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    public async Task ReloadRowsAfterCatalogReplacementAsync()
+    {
+        selectedRowsByView.Clear();
+        rowToSelectAfterReload = null;
+        rowToRestoreAfterViewLoad = null;
+        shouldRestoreSelectionAfterViewLoad = false;
+        shouldFallbackToFirstRowAfterViewLoad = false;
+        ClearSelectedRow();
+
+        rowsLoader.Invalidate();
+        await LoadRowsAsync();
+
+        var firstVisibleRow = LibraryRowsView.Cast<LibraryViewRow>().FirstOrDefault();
+        if (firstVisibleRow is not null)
+        {
+            SelectedRow = firstVisibleRow;
+            SelectedRowRestored?.Invoke(this, firstVisibleRow);
+        }
+
+        StartCatalogPreload();
+    }
+
     public async Task ReloadRowsAndSelectAsync(int discId, int trackId)
     {
-        rowToSelectAfterReload = new LibraryViewRow(
-            discId,
-            trackId,
-            0,
-            string.Empty,
-            string.Empty,
-            null,
-            string.Empty,
-            null,
-            null,
-            null,
-            null,
-            string.Empty);
+        var rowToSelect = new LibraryRowIdentity(discId, trackId);
+        rowToSelectAfterReload = rowToSelect;
         await ReloadRowsAsync();
+        TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true);
     }
 
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
@@ -233,7 +245,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
         else
         {
-            rowToSelectAfterReload = rowToSelect;
+            rowToSelectAfterReload = LibraryRowIdentity.From(rowToSelect);
         }
 
         await ReloadRowsAsync();
@@ -437,9 +449,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void RestoreSelectedRowAfterRowsLoaded()
     {
-        if (rowToSelectAfterReload is not null)
+        if (rowToSelectAfterReload is { } rowToSelect)
         {
-            var rowToSelect = rowToSelectAfterReload;
             rowToSelectAfterReload = null;
 
             if (TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true))
@@ -533,6 +544,11 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private bool TrySelectVisibleRow(LibraryViewRow rowToRestore, bool notifySelectionChanged)
     {
+        return TrySelectVisibleRow(LibraryRowIdentity.From(rowToRestore), notifySelectionChanged);
+    }
+
+    private bool TrySelectVisibleRow(LibraryRowIdentity rowToRestore, bool notifySelectionChanged)
+    {
         var visibleRow = LibraryRows.FirstOrDefault(row => HasSameRowIdentity(row, rowToRestore));
 
         if (visibleRow is null)
@@ -543,6 +559,20 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         if (ReferenceEquals(selectedRow, visibleRow))
         {
             OnPropertyChanged(nameof(SelectedRow));
+            return true;
+        }
+
+        if (selectedRow is not null && HasSameRowIdentity(selectedRow, visibleRow))
+        {
+            selectedRow = visibleRow;
+            RememberSelectedRow(SelectedView);
+            OnPropertyChanged(nameof(SelectedRow));
+
+            if (notifySelectionChanged)
+            {
+                SelectedRowChanged?.Invoke(this, selectedRow);
+            }
+
             return true;
         }
 
@@ -561,8 +591,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private static bool HasSameRowIdentity(LibraryViewRow left, LibraryViewRow right)
     {
-        return left.DiscId == right.DiscId
-            && left.TrackId == right.TrackId;
+        return LibraryRowIdentity.From(left) == LibraryRowIdentity.From(right);
+    }
+
+    private static bool HasSameRowIdentity(LibraryViewRow row, LibraryRowIdentity identity)
+    {
+        return LibraryRowIdentity.From(row) == identity;
     }
 
     private void StartCatalogPreload()
@@ -600,10 +634,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 return null;
             }
 
+            var categoryName = LibraryViewCatalog.NormalizeCategoryName(state.SelectedView.CategoryName);
+            var genreFilter = LibraryViewCatalog.NormalizeGenreFilter(state.SelectedView.GenreFilter);
+
             return ViewOptions.SingleOrDefault(option =>
-                option.CategoryName == state.SelectedView.CategoryName
+                option.CategoryName == categoryName
                 && option.Name == state.SelectedView.Name
-                && option.GenreFilter == state.SelectedView.GenreFilter);
+                && option.GenreFilter == genreFilter);
         }
         catch (Exception)
         {
@@ -679,6 +716,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 view.CategoryName,
                 view.Name,
                 view.GenreFilter);
+        }
+    }
+
+    private readonly record struct LibraryRowIdentity(int DiscId, int? TrackId)
+    {
+        public static LibraryRowIdentity From(LibraryViewRow row)
+        {
+            return new LibraryRowIdentity(row.DiscId, row.TrackId);
         }
     }
 }

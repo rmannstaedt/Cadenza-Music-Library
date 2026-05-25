@@ -2,6 +2,8 @@ using System.IO;
 using System.Text;
 using Microsoft.VisualBasic.FileIO;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -15,10 +17,11 @@ public sealed class CsvMusicImportService : IMusicImportService
     {
         if (!File.Exists(csvPath))
         {
-            throw new FileNotFoundException("The configured CSV source file could not be found.", csvPath);
+            throw new FileNotFoundException("The selected CSV source file could not be found.", csvPath);
         }
 
         var discsByKey = new Dictionary<int, Disc>();
+        var discsWithExplicitMedia = new HashSet<int>();
 
         using var parser = new TextFieldParser(csvPath, SourceEncoding);
         parser.SetDelimiters(";");
@@ -30,26 +33,34 @@ public sealed class CsvMusicImportService : IMusicImportService
             return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
         }
 
-        var header = parser.ReadFields() ?? Array.Empty<string>();
-        var headerLookup = BuildHeaderLookup(header);
+        var firstRow = parser.ReadFields() ?? Array.Empty<string>();
+        var headerLookup = BuildHeaderLookup(firstRow);
+        var hasHeader = headerLookup.ContainsKey("CDkey");
+        var pendingFields = hasHeader ? null : firstRow;
+        var rowNumber = 1;
 
-        while (!parser.EndOfData)
+        while (pendingFields is not null || !parser.EndOfData)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var fields = parser.ReadFields();
+            var fields = pendingFields;
+            pendingFields = null;
 
-            if (fields is null || fields.Length == 0)
+            if (fields is null)
+            {
+                fields = parser.ReadFields();
+                rowNumber++;
+            }
+
+            if (fields is null || fields.Length == 0 || IsBlankRow(fields))
             {
                 continue;
             }
 
-            var record = MapRecord(fields, headerLookup);
-
-            if (record.CdKey <= 0 || string.IsNullOrWhiteSpace(record.CdTitle) || string.IsNullOrWhiteSpace(record.Title))
-            {
-                continue;
-            }
+            var record = hasHeader
+                ? MapHeaderedRecord(fields, headerLookup, rowNumber)
+                : MapHeaderlessRecord(fields, rowNumber);
+            ValidateRecord(record);
 
             if (!discsByKey.TryGetValue(record.CdKey, out var disc))
             {
@@ -58,22 +69,39 @@ public sealed class CsvMusicImportService : IMusicImportService
                     DiscIndex = record.CdKey,
                     Title = record.CdTitle,
                     Label = record.Label ?? string.Empty,
+                    FiledUnder = record.FiledAs ?? record.Composer,
+                    Media = ParseDiscMedia(record.Media),
                     Quality = ParseDiscQuality(record.SoundQuality),
                     NotesMarkdown = record.CdNotes ?? string.Empty
                 };
 
                 discsByKey.Add(record.CdKey, disc);
             }
+            else if (string.IsNullOrWhiteSpace(disc.FiledUnder))
+            {
+                disc.FiledUnder = record.FiledAs ?? record.Composer;
+            }
+
+            if (!string.IsNullOrWhiteSpace(record.Media))
+            {
+                disc.Media = ParseDiscMedia(record.Media);
+                NormalizeFileMetadata(disc);
+                discsWithExplicitMedia.Add(record.CdKey);
+            }
+            else if (!discsWithExplicitMedia.Contains(record.CdKey))
+            {
+                ApplyMediaInference(disc, record);
+            }
 
             disc.Tracks.Add(new Track
             {
+                TrackIndex = disc.Tracks.Count + 1,
                 Genre = ParseGenre(record.Genre),
                 Composer = record.Composer,
                 Opus = record.Opus,
                 Title = record.Title,
                 Conductor = record.Conductor,
                 Orchestra = record.Orchestra,
-                FiledUnder = record.FiledAs ?? record.Composer,
                 PerformedBy = record.PerformedBy,
                 NotesMarkdown = record.Notes ?? string.Empty
             });
@@ -89,13 +117,44 @@ public sealed class CsvMusicImportService : IMusicImportService
 
         for (var index = 0; index < header.Count; index++)
         {
-            lookup[header[index]] = index;
+            lookup[NormalizeHeaderName(header[index])] = index;
         }
 
         return lookup;
     }
 
-    private static MusicLibraryCsvRecord MapRecord(IReadOnlyList<string> fields, IReadOnlyDictionary<string, int> headerLookup)
+    private static string NormalizeHeaderName(string value)
+    {
+        return value.Trim().TrimStart('\uFEFF');
+    }
+
+    private static bool IsBlankRow(IReadOnlyList<string> fields)
+    {
+        return fields.All(string.IsNullOrWhiteSpace);
+    }
+
+    private static void ValidateRecord(MusicLibraryCsvRecord record)
+    {
+        if (record.CdKey <= 0)
+        {
+            throw new InvalidDataException("The CSV import contains a row with a non-positive CDkey.");
+        }
+
+        if (string.IsNullOrWhiteSpace(record.CdTitle))
+        {
+            throw new InvalidDataException("The CSV import contains a row without a disc title.");
+        }
+
+        if (string.IsNullOrWhiteSpace(record.Title))
+        {
+            throw new InvalidDataException("The CSV import contains a row without a track title.");
+        }
+    }
+
+    private static MusicLibraryCsvRecord MapHeaderedRecord(
+        IReadOnlyList<string> fields,
+        IReadOnlyDictionary<string, int> headerLookup,
+        int rowNumber)
     {
         var cdTitle = GetValue(fields, headerLookup, "CDtitle");
         var title = GetValue(fields, headerLookup, "title");
@@ -103,8 +162,9 @@ public sealed class CsvMusicImportService : IMusicImportService
         return new MusicLibraryCsvRecord
         {
             Genre = GetValue(fields, headerLookup, "genre") ?? string.Empty,
-            CdKey = ParseRequiredInt(GetValue(fields, headerLookup, "CDkey"), "CDkey"),
+            CdKey = ParseRequiredInt(GetValue(fields, headerLookup, "CDkey"), "CDkey", rowNumber),
             CdTitle = cdTitle ?? title ?? string.Empty,
+            Media = GetValue(fields, headerLookup, "media"),
             Composer = GetValue(fields, headerLookup, "composer") ?? string.Empty,
             Opus = GetValue(fields, headerLookup, "opus"),
             Title = title ?? cdTitle ?? string.Empty,
@@ -119,6 +179,26 @@ public sealed class CsvMusicImportService : IMusicImportService
         };
     }
 
+    private static MusicLibraryCsvRecord MapHeaderlessRecord(IReadOnlyList<string> fields, int rowNumber)
+    {
+        var title = GetValue(fields, 3);
+
+        return new MusicLibraryCsvRecord
+        {
+            CdKey = ParseRequiredInt(GetValue(fields, 0), "CDkey", rowNumber),
+            Composer = GetValue(fields, 1) ?? string.Empty,
+            Opus = GetValue(fields, 2),
+            Title = title ?? string.Empty,
+            CdTitle = title ?? string.Empty,
+            Conductor = GetValue(fields, 4),
+            Orchestra = GetValue(fields, 5),
+            Genre = GetValue(fields, 6) ?? string.Empty,
+            Notes = GetValue(fields, 7),
+            FiledAs = GetValue(fields, 8),
+            PerformedBy = GetValue(fields, 9)
+        };
+    }
+
     private static string? GetValue(IReadOnlyList<string> fields, IReadOnlyDictionary<string, int> headerLookup, string columnName)
     {
         if (!headerLookup.TryGetValue(columnName, out var index) || index >= fields.Count)
@@ -126,53 +206,62 @@ public sealed class CsvMusicImportService : IMusicImportService
             return null;
         }
 
-        var value = fields[index].Trim();
-        return string.IsNullOrWhiteSpace(value) ? null : value;
+        return NormalizeCsvValue(fields[index]);
     }
 
-    private static int ParseRequiredInt(string? value, string columnName)
+    private static string? GetValue(IReadOnlyList<string> fields, int index)
+    {
+        return index >= fields.Count
+            ? null
+            : NormalizeCsvValue(fields[index]);
+    }
+
+    private static string? NormalizeCsvValue(string? value)
+    {
+        var trimmedValue = value?.Trim();
+
+        if (string.IsNullOrWhiteSpace(trimmedValue)
+            || trimmedValue.Equals("NULL", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return trimmedValue;
+    }
+
+    private static int ParseRequiredInt(string? value, string columnName, int rowNumber)
     {
         if (int.TryParse(value, out var result))
         {
             return result;
         }
 
-        throw new FormatException($"The '{columnName}' column must contain a numeric value.");
+        throw new InvalidDataException(
+            $"The CSV import contains row {rowNumber} where '{columnName}' is not numeric.");
     }
 
     private static TrackGenre ParseGenre(string value)
     {
-        return value.Trim().ToLowerInvariant() switch
+        var trimmedValue = value.Trim();
+
+        if (trimmedValue.Equals("other", StringComparison.OrdinalIgnoreCase))
         {
-            "baroque" => TrackGenre.Baroque,
-            "classic" => TrackGenre.Classic,
-            "classic compilations" => TrackGenre.ClassicCompilations,
-            "christmas" => TrackGenre.Christmas,
-            "compilations" => TrackGenre.Compilations,
-            "contemporary" => TrackGenre.Contemporary,
-            "ethnic" => TrackGenre.Ethnic,
-            "folk" => TrackGenre.Folk,
-            "chamber" => TrackGenre.Chamber,
-            "gregorian" => TrackGenre.Gregorian,
-            "heavy metal" => TrackGenre.HeavyMetal,
-            "jazz & neo" => TrackGenre.JazzNeo,
+            return TrackGenre.SoundsOther;
+        }
+
+        if (EnumDisplay.TryParseTrackGenre(trimmedValue, out var genre))
+        {
+            return genre;
+        }
+
+        return trimmedValue.ToLowerInvariant() switch
+        {
             "jazz and neo" => TrackGenre.JazzNeo,
-            "modern" => TrackGenre.Modern,
-            "musical & plays" => TrackGenre.MusicalPlays,
             "musical and plays" => TrackGenre.MusicalPlays,
-            "neoclassical" => TrackGenre.Neoclassical,
-            "new age" => TrackGenre.NewAge,
-            "opera" => TrackGenre.Opera,
-            "romantic" => TrackGenre.Romantic,
-            "russian" => TrackGenre.Russian,
-            "singer-songwriter" => TrackGenre.SingerSongwriter,
             "singer songwriter" => TrackGenre.SingerSongwriter,
-            "sounds & other" => TrackGenre.SoundsOther,
             "sounds and other" => TrackGenre.SoundsOther,
-            "techno" => TrackGenre.Techno,
-            "vocal" => TrackGenre.Vocal,
-            "" => TrackGenre.Unknown,
-            _ => TrackGenre.Other
+            "sounds other" => TrackGenre.SoundsOther,
+            _ => throw new InvalidDataException($"The CSV import contains an unsupported genre '{value}'.")
         };
     }
 
@@ -191,6 +280,42 @@ public sealed class CsvMusicImportService : IMusicImportService
         return Enum.TryParse<DiscQuality>(normalizedValue, ignoreCase: true, out var quality)
             ? quality
             : DiscQuality.Unknown;
+    }
+
+    private static DiscMedia ParseDiscMedia(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? DiscMedia.CD
+            : EnumDisplay.ToDiscMedia(value);
+    }
+
+    private static void ApplyMediaInference(Disc disc, MusicLibraryCsvRecord record)
+    {
+        if (disc.Media == DiscMedia.File)
+        {
+            return;
+        }
+
+        if (!SuggestsLosslessFile(record.CdNotes) && !SuggestsLosslessFile(record.Notes))
+        {
+            return;
+        }
+
+        disc.Media = DiscMedia.File;
+        disc.FileFormat = DiscFileFormat.Lossless;
+    }
+
+    private static void NormalizeFileMetadata(Disc disc)
+    {
+        DiscMediaMetadataRules.NormalizeFileMetadata(
+            disc,
+            defaultUnknownFileFormatToLossless: true);
+    }
+
+    private static bool SuggestsLosslessFile(string? value)
+    {
+        return value?.Contains("download", StringComparison.OrdinalIgnoreCase) == true
+            || value?.Contains("FLAC", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private static Encoding CreateSourceEncoding()

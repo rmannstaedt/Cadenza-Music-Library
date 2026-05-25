@@ -91,6 +91,21 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task Save_rejects_internal_other_track_genre()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Tracks[0].Genre = "Other";
+
+        var act = () => service.SaveDiscAsync(disc);
+
+        var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
+        exception.Which.Errors.Should().Contain("Track 1 genre is required.");
+        repository.UpdatedDisc.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Save_rejects_track_without_composer_or_performed_by()
     {
         var repository = new FakeDiscRepository();
@@ -104,6 +119,22 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         var exception = await act.Should().ThrowAsync<MusicLibraryValidationException>();
         exception.Which.Errors.Should().Contain("Track 1 composer or performed by is required.");
         repository.UpdatedDisc.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Save_accepts_sounds_other_track_without_composer_or_performed_by()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Tracks[0].Genre = "Sounds & Other";
+        disc.Tracks[0].Composer = "";
+        disc.Tracks[0].PerformedBy = "";
+
+        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(TrackGenre.SoundsOther);
     }
 
     [Theory]
@@ -126,6 +157,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Theory]
+    [InlineData("Classic", TrackGenre.Classical)]
+    [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
     [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
     [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
@@ -239,6 +272,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             TrackIds = new[] { 11 },
             ApplyDiscTitle = true,
             DiscTitle = "Updated Disc",
+            ApplyDiscFiledUnder = true,
+            DiscFiledUnder = "Updated Filed Under",
             ApplyConductor = true,
             Conductor = "New Conductor"
         }, TestContext.Current.CancellationToken);
@@ -247,6 +282,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.BatchUpdateCallCount.Should().Be(1);
         repository.UpdatedDisc.Should().NotBeNull();
         repository.UpdatedDisc!.Title.Should().Be("Updated Disc");
+        repository.UpdatedDisc.FiledUnder.Should().Be("Updated Filed Under");
         repository.UpdatedTracks.Should().ContainSingle()
             .Which.Conductor.Should().Be("New Conductor");
     }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using FluentAssertions;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 using MusicLibrary.Infrastructure.Persistence;
@@ -118,6 +119,111 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
+    public async Task Index_preview_rows_start_at_lowest_disc_index_not_title_order()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var firstDisc = CreateDisc();
+            firstDisc.DiscIndex = 1;
+            firstDisc.Title = "Z First Disc";
+            firstDisc.Tracks.Single().Title = "Disc One Track";
+
+            var alphabeticallyEarlyDisc = CreateDisc();
+            alphabeticallyEarlyDisc.DiscIndex = 8;
+            alphabeticallyEarlyDisc.Title = "(Bach Oboenkonzerte)";
+            alphabeticallyEarlyDisc.Tracks.Single().Title = "Disc Eight Track";
+
+            var repository = new DiscRepository(factory);
+            await repository.AddRangeAsync(
+                new[] { alphabeticallyEarlyDisc, firstDisc },
+                TestContext.Current.CancellationToken);
+
+            var rowSource = new EfCoreLibraryViewRowSource(factory);
+            var rows = await rowSource.GetPreviewTrackRowsAsync(
+                LibraryPreviewRowShape.IndexDiscTrackRows,
+                LibraryViewMode.AllDiscs,
+                "index",
+                null,
+                1,
+                TestContext.Current.CancellationToken);
+
+            rows.Should().ContainSingle()
+                .Which.Should().Match<CatalogTrackRow>(row =>
+                    row.DiscIndex == 1
+                    && row.TrackTitle == "Disc One Track");
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Conductor_preview_rows_follow_conductor_view_order()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var firstDisc = CreateDisc();
+            firstDisc.DiscIndex = 1;
+            firstDisc.Title = "Disc One";
+            firstDisc.Tracks.Single().Conductor = "Zed Conductor";
+            firstDisc.Tracks.Single().Title = "Disc One Track";
+
+            var laterDiscWithFirstConductor = CreateDisc();
+            laterDiscWithFirstConductor.DiscIndex = 8;
+            laterDiscWithFirstConductor.Title = "Disc Eight";
+            laterDiscWithFirstConductor.Tracks.Single().Conductor = "Aardvark Conductor";
+            laterDiscWithFirstConductor.Tracks.Single().Title = "Disc Eight Track";
+
+            var repository = new DiscRepository(factory);
+            await repository.AddRangeAsync(
+                new[] { firstDisc, laterDiscWithFirstConductor },
+                TestContext.Current.CancellationToken);
+
+            var rowSource = new EfCoreLibraryViewRowSource(factory);
+            var rows = await rowSource.GetPreviewTrackRowsAsync(
+                LibraryPreviewRowShape.TrackRows,
+                LibraryViewMode.ByConductor,
+                "conductor",
+                null,
+                1,
+                TestContext.Current.CancellationToken);
+
+            rows.Should().ContainSingle()
+                .Which.Should().Match<CatalogTrackRow>(row =>
+                    row.DiscIndex == 8
+                    && row.Conductor == "Aardvark Conductor"
+                    && row.TrackTitle == "Disc Eight Track");
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Added_discs_and_tracks_receive_last_modified_timestamp()
     {
         var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
@@ -143,6 +249,163 @@ public sealed class DiscRepositoryTransactionTests
 
             savedDisc.LastModified.Should().BeOnOrAfter(beforeSave);
             savedDisc.Tracks.Single().LastModified.Should().BeOnOrAfter(beforeSave);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Add_range_assigns_missing_track_indexes_per_disc()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var firstDisc = CreateDisc();
+            firstDisc.Tracks.Add(new Track
+            {
+                Genre = TrackGenre.Classical,
+                Composer = "Composer",
+                Title = "Second Track",
+                NotesMarkdown = ""
+            });
+            var secondDisc = CreateDisc();
+            secondDisc.DiscIndex = 101;
+            secondDisc.Tracks.Add(new Track
+            {
+                TrackIndex = 7,
+                Genre = TrackGenre.Classical,
+                Composer = "Composer",
+                Title = "Existing Indexed Track",
+                NotesMarkdown = ""
+            });
+            secondDisc.Tracks.Add(new Track
+            {
+                Genre = TrackGenre.Classical,
+                Composer = "Composer",
+                Title = "Missing Indexed Track",
+                NotesMarkdown = ""
+            });
+
+            await repository.AddRangeAsync(new[] { firstDisc, secondDisc }, TestContext.Current.CancellationToken);
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var savedDiscs = await verificationContext.Discs
+                .Include(disc => disc.Tracks)
+                .OrderBy(disc => disc.DiscIndex)
+                .ToArrayAsync(TestContext.Current.CancellationToken);
+
+            savedDiscs[0].Tracks
+                .OrderBy(track => track.Title)
+                .Select(track => track.TrackIndex)
+                .Should().Equal(1, 2);
+            savedDiscs[1].Tracks
+                .OrderBy(track => track.Title)
+                .Select(track => track.TrackIndex)
+                .Should().Equal(7, 8, 9);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Add_track_assigns_next_track_index_on_disc()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var disc = CreateDisc();
+            disc.Tracks.Single().TrackIndex = 4;
+            await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
+
+            await repository.AddTrackAsync(
+                disc.Id,
+                new Track
+                {
+                    TrackIndex = 1,
+                    Genre = TrackGenre.Classical,
+                    Composer = "Composer",
+                    Title = "New Track",
+                    NotesMarkdown = ""
+                },
+                TestContext.Current.CancellationToken);
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var trackIndexes = await verificationContext.Tracks
+                .OrderBy(track => track.Title)
+                .Select(track => track.TrackIndex)
+                .ToArrayAsync(TestContext.Current.CancellationToken);
+
+            trackIndexes.Should().Equal(4, 5);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Selection_batch_move_assigns_next_track_index_on_target_disc()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var sourceDisc = CreateDisc();
+            var targetDisc = CreateDisc();
+            targetDisc.DiscIndex = 101;
+            targetDisc.Tracks.Single().TrackIndex = 3;
+            await repository.AddRangeAsync(new[] { sourceDisc, targetDisc }, TestContext.Current.CancellationToken);
+
+            var trackToMove = sourceDisc.Tracks.Single();
+            trackToMove.DiscId = targetDisc.Id;
+            await repository.UpdateDiscsAndTracksAsync(
+                Array.Empty<Disc>(),
+                new[] { trackToMove },
+                discToCreate: null,
+                TestContext.Current.CancellationToken);
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var movedTrack = await verificationContext.Tracks
+                .SingleAsync(track => track.Id == trackToMove.Id, TestContext.Current.CancellationToken);
+
+            movedTrack.DiscId.Should().Be(targetDisc.Id);
+            movedTrack.TrackIndex.Should().Be(4);
         }
         finally
         {
@@ -253,7 +516,7 @@ public sealed class DiscRepositoryTransactionTests
             {
                 new Track
                 {
-                    Genre = TrackGenre.Classic,
+                    Genre = TrackGenre.Classical,
                     Composer = "Composer",
                     Title = "Existing Track",
                     NotesMarkdown = ""
@@ -268,7 +531,7 @@ public sealed class DiscRepositoryTransactionTests
         {
             Id = 999_999,
             DiscId = 0,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Composer",
             Title = "Missing Track",
             NotesMarkdown = ""

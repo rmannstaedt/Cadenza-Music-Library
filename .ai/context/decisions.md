@@ -127,7 +127,7 @@ Related:
 
 Decision:
 
-Result-grid widths are persisted per view in `%APPDATA%\MusicLibrary\column-widths.json`.
+Result-grid widths are persisted per view in `%APPDATA%\visualtech.dk\MusicLibrary\column-widths.json`.
 
 Rules:
 
@@ -296,7 +296,7 @@ Related:
 
 Decision:
 
-When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a CSV file instead of silently importing the configured default CSV. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
+When startup import is enabled and the SQL catalog has no discs after migration, the app prompts the user for a native JSON backup or CSV file instead of silently importing a configured default file. Cancelling the prompt opens the app with an empty catalog; if the catalog remains empty, startup prompts again next time.
 
 Rationale:
 
@@ -305,18 +305,18 @@ CSV remains seed/recovery input only, but first startup should let the user choo
 Related:
 
 * `MusicLibraryInitializer`
-* `IStartupCsvImportPathProvider`
-* `WpfStartupCsvImportPathProvider`
+* `IStartupImportFilePathProvider`
+* `WpfStartupImportFilePathProvider`
 
 ## Database Setup Uses A Per-User Override
 
 Decision:
 
-The installed application reads `appsettings.json` from the application directory and then a per-user override at `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If startup migration/import cannot connect to SQL Server, the WPF executable opens a database setup dialog, tests SQL login reachability, writes the chosen connection string to the per-user file, rebuilds the host, and retries startup. The same setup dialog is available through `--configure-database` so a working connection can still be changed intentionally.
+The installed application does not ship or read an app-local `appsettings.json` file at runtime. It reads the per-user configuration at `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no SQL connection is configured, startup opens Database Setup before any database connection attempt. If startup migration/import cannot connect to SQL Server, the WPF executable opens the same dialog, tests SQL login reachability, writes the chosen connection string to the per-user file, rebuilds the host, and retries startup. The same setup dialog is available through `--configure-database` so a working connection can still be changed intentionally.
 
 Rationale:
 
-The installer should not require LocalDB or assume a developer machine SQL Server name. Users should be able to configure SQL Server, SQL Server Express, LocalDB, or another reachable SQL Server instance without editing files under `Program Files`.
+The installer should not require LocalDB, assume a developer machine SQL Server name, or install a connection string. Users should be able to configure SQL Server, SQL Server Express, LocalDB, or another reachable SQL Server instance without editing files under `Program Files`. The LocalDB connection string is only a setup-dialog suggestion, not an automatic fallback.
 
 Tradeoffs:
 
@@ -332,15 +332,137 @@ Related:
 * `installer/MusicLibrary.iss`
 * `docs/INSTALLATION.md`
 
+## Filed Under Belongs To Disc
+
+Decision:
+
+`Filed under` is disc-level catalog metadata. It is stored on `Disc.FiledUnder`, edited through the disc editor model/view model, projected and searched from the disc, exported on native backup discs, and populated from Lotus Notes CSV `FiledAs` at disc level.
+
+Rationale:
+
+The field describes how a disc should be cataloged. Treating it as track metadata created unnecessary duplication and made multi-track discs vulnerable to inconsistent values.
+
+Implications:
+
+* Migration `MoveFiledUnderToDisc` moves the first non-empty track value per disc, ordered by `TrackIndex` and `Id`, before removing `Tracks.FiledUnder`.
+* Native backup format version 4 writes `FiledUnder` on discs.
+* Replacement import still accepts version 3 backups and converts legacy track-level `FiledUnder` values to the disc.
+* Selection edit treats `Filed under` as a disc field.
+
+Related:
+
+* `Disc.FiledUnder`
+* `TrackSelectionEditModel.ApplyDiscFiledUnder`
+* `MusicLibraryBackupDocument`
+* `CsvMusicImportService`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
+## Media And File Audio Metadata Belong To Disc
+
+Decision:
+
+`Media` and optional file-audio metadata are disc-level catalog metadata. `Media` is stored on `Disc.Media`, defaults to `CD`, and may be `CD`, `BluRay`, or `File`. File format, sample rate, bit depth, codec, and bit rate are meaningful only when `Media` is `File`.
+
+Rationale:
+
+Media type describes the carrier or source for the disc-level catalog entry, not an individual track. Keeping it on `Disc` avoids duplicated track values and matches the editor's disc/track separation.
+
+Implications:
+
+* Native backup format version 5 writes media and file-audio metadata on discs.
+* JSON and CSV replacement import honor explicit media values.
+* Notes-based `download`/`FLAC` inference only applies when imported media is missing or blank, and infers `File` + `Lossless`.
+* Changing media from `File` to `CD` or `BluRay` clears file-only metadata.
+
+Related:
+
+* `Disc.Media`
+* `Disc.FileFormat`
+* `MusicLibraryBackupDocument`
+* `CsvMusicImportService`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
+## Classic Genre Is Normalized To Classical
+
+Decision:
+
+The former `Classic` genre is now `Classical` in the domain enum, UI, and newly written data. Imports and editor input accept both `Classic` and `Classical`, but normalize to `Classical`.
+
+Rationale:
+
+`Classical` is the correct user-facing category name. Accepting both spellings keeps native JSON backups, Lotus Notes-compatible CSV imports, and user-entered values tolerant during the transition.
+
+Implications:
+
+* No SQL data migration converts existing rows in place; full replacement import is the intended refresh path.
+* EF materialization accepts legacy `Classic` string values and maps them to `TrackGenre.Classical`.
+* Legacy UI state keys for `Music: Classic` are mapped to `Music: Classical` when selected views or column widths are loaded.
+
+Related:
+
+* `TrackGenre.Classical`
+* `EnumDisplay.TryParseTrackGenre`
+* `LibraryViewCatalog`
+* `JsonUserSettingsStore`
+* `CsvMusicImportService`
+* `MusicLibraryBackupMapper`
+
+## CSV Import Supports Headered And Headerless Legacy Shapes
+
+Decision:
+
+CSV replacement import accepts both the headered Lotus Notes-compatible CSV shape and the headerless Music Library v1 SQL export shape.
+
+Rationale:
+
+Music Library still needs to seed or recover catalogs from legacy exports. Some v1 SQL exports have no header row, so treating the first row as a header causes the `CDkey` lookup to fail. Supporting the shape explicitly keeps initial import robust without weakening native JSON backup as the preferred future format.
+
+Implications:
+
+* Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`.
+* Literal SQL `NULL` field values are treated as empty.
+* Headered CSV remains the normal Lotus Notes-compatible path and still supports optional columns such as `media`.
+
+Related:
+
+* `CsvMusicImportService`
+* `MusicLibraryBackupService.ReplaceFromImportFileAsync`
+
+## Native Full-Library Backup Uses Versioned JSON
+
+Decision:
+
+Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, disc-level `FiledUnder`, media/file-audio metadata, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
+
+Rationale:
+
+The SQL library needs a self-contained backup path independent of the legacy Lotus Notes CSV shape. JSON preserves the disc-with-tracks structure, supports future schema/version evolution, and avoids flattening catalog data back into a legacy import format.
+
+Implications:
+
+* `IMusicLibraryBackupService` defines the Application contract.
+* `MusicLibraryBackupService` in Infrastructure owns SQL reads, JSON serialization, JSON replacement, CSV replacement dispatch, and incremental JSON import.
+* Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
+* Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
+* JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
+* Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+
+Related:
+
+* `Application/Abstractions/IMusicLibraryBackupService.cs`
+* `Application/Models/MusicLibraryBackupDocument.cs`
+* `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
 ## LastModified Is Stamped By Persistence
 
 Decision:
 
-`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for added or modified disc/track entities during `SaveChanges`.
+`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for modified disc/track entities and for added entities whose timestamp has not already been set. Native backup restore and incremental import may set the timestamp explicitly so restored catalog metadata is preserved.
 
 Rationale:
 
-The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps import, normal saves, selection edits, and future write paths consistent.
+The timestamp is persistence housekeeping rather than user-facing editor behavior. Centralizing it in the EF context keeps normal saves, selection edits, and future write paths consistent while still allowing backup import paths to preserve existing timestamps.
 
 Related:
 

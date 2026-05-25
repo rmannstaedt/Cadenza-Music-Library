@@ -60,6 +60,8 @@ Use the skill files in `.ai/skills/` when the task matches:
 
 * `Disc.Id` is the internal database primary key.
 * `Disc.DiscIndex` is the required unique user-visible catalog identifier.
+* `Disc.FiledUnder` is disc-level catalog metadata.
+* `Disc.Media` and file-audio metadata are disc-level catalog metadata.
 * Tracks reference `Disc.Id`, never `Disc.DiscIndex`.
 * CSV import is seed/import input only; SQL Server is the persistence store.
 * CSV source encoding is Windows-1252.

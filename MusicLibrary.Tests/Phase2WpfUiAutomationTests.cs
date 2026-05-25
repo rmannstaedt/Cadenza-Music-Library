@@ -204,7 +204,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Edit_selection_button_opens_selection_editor_for_selected_track()
+    public void Edit_selection_menu_opens_full_editor_for_single_selected_track()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -214,13 +214,13 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionMenu").AsButton().Invoke();
 
         var desktop = automation.GetDesktop();
-        WaitForWindowTitle(desktop, "Edit Selection");
-        FindByAutomationId(desktop, "DiscIndexBox").Should().NotBeNull();
-        desktop.FindFirstDescendant(condition => condition.ByAutomationId("TrackTitleBox")).Should().BeNull();
+        WaitForWindowTitle(desktop, "Edit Music");
+        FindByAutomationId(desktop, "TrackTitleBox").Should().NotBeNull();
+        FindByAutomationId(desktop, "TrackGenreBox").Should().NotBeNull();
     }
 
     [Fact]
-    public void Cancel_after_new_track_keeps_origin_row_selected_for_selection_editing()
+    public void Cancel_after_new_track_keeps_origin_row_selected_for_single_track_editing()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -244,8 +244,9 @@ public sealed class Phase2WpfUiAutomationTests
         WaitUntil(() => FindByAutomationId(window, "EditSelectionMenu").AsButton().IsEnabled);
         FindByAutomationId(window, "EditSelectionMenu").AsButton().Invoke();
 
-        WaitForWindowTitle(desktop, "Edit Selection");
-        FindByAutomationId(desktop, "DiscIndexBox").Should().NotBeNull();
+        WaitForWindowTitle(desktop, "Edit Music");
+        FindByAutomationId(desktop, "TrackTitleBox").Should().NotBeNull();
+        FindByAutomationId(desktop, "TrackGenreBox").Should().NotBeNull();
     }
 
     [Fact]

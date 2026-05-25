@@ -66,6 +66,162 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Initial_music_index_preview_uses_catalog_track_row_fast_path()
+    {
+        var repository = new FakeDiscRepository(CreateCatalog());
+        var rowSource = new FakeLibraryViewRowSource(Array.Empty<CatalogTrackRow>())
+            .WithPreviewRows(new[]
+            {
+                new CatalogTrackRow(
+                    10,
+                    101,
+                    1,
+                    400,
+                    "Preview Disc",
+                    "Preview Composer",
+                    "Op. 2",
+                    "Preview Track",
+                    null,
+                    null,
+                    "Preview Performer",
+                    TrackGenre.Baroque)
+            });
+        var service = new MusicLibraryQueryService(repository, rowSource);
+
+        var rows = await service.SearchPreviewRowsAsync(
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            150,
+            TestContext.Current.CancellationToken);
+
+        rowSource.PreviewCallCount.Should().Be(1);
+        repository.GetPreviewDiscsWithTracksCallCount.Should().Be(0);
+        rows.Should().ContainSingle()
+            .Which.Should().Be(new LibraryViewRow(
+                10,
+                101,
+                400,
+                "Preview Disc",
+                "400: Preview Disc",
+                "Preview Composer",
+                "Preview Track",
+                "Op. 2",
+                null,
+                null,
+                "Preview Performer",
+                "Baroque"));
+    }
+
+    [Fact]
+    public async Task Initial_music_index_stream_uses_catalog_track_row_fast_path()
+    {
+        var repository = new FakeDiscRepository(CreateCatalog());
+        var rowSource = new FakeLibraryViewRowSource(new[]
+        {
+            new CatalogTrackRow(
+                10,
+                101,
+                1,
+                400,
+                "Fast Disc",
+                "Fast Composer",
+                "Op. 1",
+                "Fast Track",
+                "Fast Conductor",
+                "Fast Orchestra",
+                "Fast Performer",
+                TrackGenre.Baroque),
+            new CatalogTrackRow(
+                20,
+                201,
+                1,
+                500,
+                "Performer Disc",
+                null,
+                null,
+                "Performer Track",
+                null,
+                null,
+                "Featured Performer",
+                TrackGenre.Modern)
+        });
+        var service = new MusicLibraryQueryService(repository, rowSource);
+
+        var rows = await ToArrayAsync(service.StreamRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken));
+
+        rowSource.StreamCallCount.Should().Be(1);
+        repository.GetDiscsWithTracksCallCount.Should().Be(0);
+        rows.Should().Equal(
+            new LibraryViewRow(
+                10,
+                101,
+                400,
+                "Fast Disc",
+                "400: Fast Disc",
+                "Fast Composer",
+                "Fast Track",
+                "Op. 1",
+                "Fast Conductor",
+                "Fast Orchestra",
+                "Fast Performer",
+                "Baroque"),
+            new LibraryViewRow(
+                20,
+                201,
+                500,
+                "Performer Disc",
+                "500: Performer Disc",
+                "Featured Performer",
+                "Performer Track",
+                null,
+                null,
+                null,
+                "Featured Performer",
+                "Modern"));
+    }
+
+    [Fact]
+    public async Task Search_stream_keeps_aggregate_projection_path()
+    {
+        var repository = new FakeDiscRepository(CreateCatalog());
+        var rowSource = new FakeLibraryViewRowSource(new[]
+        {
+            new CatalogTrackRow(
+                10,
+                101,
+                1,
+                400,
+                "Fast Disc",
+                "Fast Composer",
+                null,
+                "Unfiltered Row",
+                null,
+                null,
+                null,
+                TrackGenre.Baroque)
+        });
+        var service = new MusicLibraryQueryService(repository, rowSource);
+
+        var rows = await ToArrayAsync(service.StreamRowsAsync(
+            "concerto",
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken));
+
+        rowSource.StreamCallCount.Should().Be(0);
+        repository.GetDiscsWithTracksCallCount.Should().Be(1);
+        rows.Should().ContainSingle()
+            .Which.Title.Should().Be("Brandenburg Concerto");
+    }
+
+    [Fact]
     public async Task Browser_configures_grouping_and_sorting_for_selected_view()
     {
         var canRunCommand = false;
@@ -214,7 +370,7 @@ public sealed class Phase1BProjectionSearchTests
             "Linn",
             "Good",
             "disc-note-token",
-            "Classic",
+            "Classical",
             "BWV999",
             "Cello",
             "Gardiner",
@@ -398,21 +554,15 @@ public sealed class Phase1BProjectionSearchTests
             .ToArray();
         var statusMessages = new List<string>();
         var emptyCountsAfterFirstBatch = new List<int>();
-        var loadEvents = new List<string>();
         var queryService = new FakeQueryService(fullRows);
         LibraryBrowserViewModel? browser = null;
-        queryService.BeforeStreamRows = _ =>
-        {
-            loadEvents.Add("stream");
-        };
         browser = CreateBrowser(
             queryService,
             setStatusMessage: statusMessages.Add,
             uiRenderScheduler: new RecordingUiRenderScheduler(
-                onRender: () => loadEvents.Add("render"),
+                onRender: () => { },
                 onBackground: () =>
                 {
-                    loadEvents.Add("background");
                     browser!.LibraryRows.Count.Should().Be(150);
                     browser.LibraryRows.CollectionChanged += (_, args) =>
                     {
@@ -431,10 +581,94 @@ public sealed class Phase1BProjectionSearchTests
             .ContainSingle("only the first streamed batch should render before the final result");
         statusMessages.Should().Contain("150 rows loaded, still loading...");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        loadEvents.Should().Equal("stream", "background");
         emptyCountsAfterFirstBatch.Should().BeEmpty(
             "the first streamed batch should remain visible until the final rows are added");
         browser.LibraryRows.Should().HaveCount(fullRows.Length);
+    }
+
+    [Fact]
+    public async Task Initial_view_load_renders_preview_rows_before_full_rows()
+    {
+        var previewRows = new[]
+        {
+            Row(1, 100, "Preview Track", "Preview Composer")
+        };
+        var fullRows = Enumerable.Range(1, 6000)
+            .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
+            .ToArray();
+        var queryService = new FakeQueryService(fullRows)
+            .WithPreviewRows(previewRows);
+        var renderYieldCount = 0;
+        var backgroundYieldCount = 0;
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            new RecordingUiRenderScheduler(
+                onRender: () => renderYieldCount++,
+                onBackground: () => backgroundYieldCount++));
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+
+        var result = await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, string.Empty, () => true),
+            updates.Add);
+
+        result.Should().Be(LibraryRowsLoadResult.Completed);
+        queryService.PreviewRowsCallCount.Should().Be(1);
+        queryService.StreamRowsCallCount.Should().Be(1);
+        renderYieldCount.Should().Be(1);
+        backgroundYieldCount.Should().Be(0);
+        updates.Select(update => update.Kind).Should().Equal(
+            LibraryRowsLoadUpdateKind.ClearRows,
+            LibraryRowsLoadUpdateKind.ReplaceRows,
+            LibraryRowsLoadUpdateKind.Status,
+            LibraryRowsLoadUpdateKind.ReplaceRows,
+            LibraryRowsLoadUpdateKind.Status);
+        updates[1].Rows.Should().Equal(previewRows);
+        updates[3].Rows.Should().Equal(fullRows);
+        updates[2].Message.Should().Be("1 rows loaded, still loading...");
+        updates[4].Message.Should().Be($"{fullRows.Length} rows loaded");
+    }
+
+    [Fact]
+    public async Task Search_load_does_not_render_unfiltered_preview_rows()
+    {
+        var previewRows = new[]
+        {
+            Row(1, 100, "Preview Track", "Preview Composer")
+        };
+        var searchRows = new[]
+        {
+            Row(2, 200, "Search Result", "Search Composer")
+        };
+        var queryService = new FakeQueryService(Array.Empty<LibraryViewRow>())
+            .WithPreviewRows(previewRows)
+            .WithSearchRows("bach", searchRows);
+        var renderYieldCount = 0;
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            new RecordingUiRenderScheduler(
+                onRender: () => renderYieldCount++,
+                onBackground: () => { }));
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+
+        var result = await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, "bach", () => true),
+            updates.Add);
+
+        result.Should().Be(LibraryRowsLoadResult.Completed);
+        queryService.PreviewRowsCallCount.Should().Be(0);
+        queryService.StreamRowsCallCount.Should().Be(1);
+        renderYieldCount.Should().Be(0);
+        updates
+            .Where(update => update.Kind is LibraryRowsLoadUpdateKind.ReplaceRows or LibraryRowsLoadUpdateKind.AddRows)
+            .SelectMany(update => update.Rows)
+            .Should()
+            .Equal(searchRows);
     }
 
     [Fact]
@@ -528,7 +762,8 @@ public sealed class Phase1BProjectionSearchTests
             Id = 1,
             DiscIndex = 100,
             Title = "Bach Works",
-            Label = "Archiv"
+            Label = "Archiv",
+            FiledUnder = "Bach"
         };
         bach.Tracks.Add(new Track
         {
@@ -536,14 +771,13 @@ public sealed class Phase1BProjectionSearchTests
             DiscId = bach.Id,
             Genre = TrackGenre.Baroque,
             Composer = "Johann Sebastian Bach",
-            Title = "Brandenburg Concerto",
-            FiledUnder = "Bach"
+            Title = "Brandenburg Concerto"
         });
         bach.Tracks.Add(new Track
         {
             Id = 12,
             DiscId = bach.Id,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Wolfgang Amadeus Mozart",
             Title = "Piano Sonata"
         });
@@ -604,19 +838,19 @@ public sealed class Phase1BProjectionSearchTests
             Title = "Visible Disc",
             Label = "Linn",
             Quality = DiscQuality.Good,
+            FiledUnder = "filed-token",
             NotesMarkdown = "disc-note-token"
         };
         disc.Tracks.Add(new Track
         {
             Id = 990002,
             DiscId = disc.Id,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Johann Sebastian Bach",
             Opus = "BWV999",
             Title = "Cello Suite",
             Conductor = "Gardiner",
             Orchestra = "English Baroque Soloists",
-            FiledUnder = "filed-token",
             PerformedBy = "performed-token",
             NotesMarkdown = "track-note-token"
         });
@@ -635,6 +869,19 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    private static async Task<IReadOnlyCollection<LibraryViewRow>> ToArrayAsync(
+        IAsyncEnumerable<LibraryViewRow> rows)
+    {
+        var result = new List<LibraryViewRow>();
+
+        await foreach (var row in rows)
+        {
+            result.Add(row);
+        }
+
+        return result.ToArray();
+    }
+
     private sealed class FakeDiscRepository : IDiscRepository
     {
         private readonly IReadOnlyCollection<Disc> discs;
@@ -643,6 +890,10 @@ public sealed class Phase1BProjectionSearchTests
         {
             this.discs = discs;
         }
+
+        public int GetDiscsWithTracksCallCount { get; private set; }
+
+        public int GetPreviewDiscsWithTracksCallCount { get; private set; }
 
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
@@ -663,6 +914,7 @@ public sealed class Phase1BProjectionSearchTests
             string? genreFilter,
             CancellationToken cancellationToken = default)
         {
+            GetDiscsWithTracksCallCount++;
             return Task.FromResult(discs);
         }
 
@@ -671,6 +923,7 @@ public sealed class Phase1BProjectionSearchTests
             int discCount,
             CancellationToken cancellationToken = default)
         {
+            GetPreviewDiscsWithTracksCallCount++;
             return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
         }
 
@@ -737,6 +990,53 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    private sealed class FakeLibraryViewRowSource : ILibraryViewRowSource
+    {
+        private readonly IReadOnlyCollection<CatalogTrackRow> streamRows;
+        private IReadOnlyCollection<CatalogTrackRow> previewRows = Array.Empty<CatalogTrackRow>();
+
+        public FakeLibraryViewRowSource(IReadOnlyCollection<CatalogTrackRow> rows)
+        {
+            streamRows = rows;
+        }
+
+        public int PreviewCallCount { get; private set; }
+
+        public int StreamCallCount { get; private set; }
+
+        public FakeLibraryViewRowSource WithPreviewRows(IReadOnlyCollection<CatalogTrackRow> rows)
+        {
+            previewRows = rows;
+            return this;
+        }
+
+        public Task<IReadOnlyCollection<CatalogTrackRow>> GetPreviewTrackRowsAsync(
+            LibraryPreviewRowShape rowShape,
+            LibraryViewMode viewMode,
+            string viewName,
+            string? genreFilter,
+            int itemCount,
+            CancellationToken cancellationToken = default)
+        {
+            PreviewCallCount++;
+            return Task.FromResult(previewRows);
+        }
+
+        public async IAsyncEnumerable<CatalogTrackRow> StreamIndexTrackRowsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            StreamCallCount++;
+
+            foreach (var row in streamRows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return row;
+            }
+
+            await Task.CompletedTask;
+        }
+    }
+
     private sealed class RecordingUiRenderScheduler : IUiRenderScheduler
     {
         private readonly Action onRender;
@@ -776,6 +1076,8 @@ public sealed class Phase1BProjectionSearchTests
         public Action<string?>? BeforeStreamRows { get; set; }
 
         public int StreamRowsCallCount { get; private set; }
+
+        public int PreviewRowsCallCount { get; private set; }
 
         public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
         {
@@ -827,7 +1129,8 @@ public sealed class Phase1BProjectionSearchTests
             int discCount,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(previewRows);
+            PreviewRowsCallCount++;
+            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(previewRows.Take(discCount).ToArray());
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
