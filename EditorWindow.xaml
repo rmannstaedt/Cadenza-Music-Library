@@ -11,6 +11,8 @@
         PreviewKeyDown="OnEditorPreviewKeyDown">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <GridLength x:Key="FieldActionColumnWidth">22</GridLength>
+        <GridLength x:Key="FieldActionGapWidth">4</GridLength>
         <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="MinWidth" Value="86" />
             <Setter Property="Margin" Value="3,2" />
@@ -75,7 +77,7 @@
             <Grid SnapsToDevicePixels="True">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition />
-                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0"
                         Grid.ColumnSpan="2"
@@ -155,6 +157,7 @@
             <Setter Property="BorderBrush" Value="#9CA3AF" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="4,2" />
+            <Setter Property="MinHeight" Value="24" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
@@ -168,7 +171,7 @@
         <Style x:Key="SectionBorder" TargetType="Border">
             <Setter Property="BorderBrush" Value="#6B7280" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="4" />
+            <Setter Property="Padding" Value="8" />
             <Setter Property="Margin" Value="0,0,0,16" />
         </Style>
         <Style x:Key="EditorStatusText" TargetType="TextBlock">
@@ -327,6 +330,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -344,6 +348,7 @@
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Filed under" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
+                                  Grid.ColumnSpan="2"
                                   AutomationProperties.AutomationId="FiledUnderBox"
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
@@ -367,6 +372,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -376,6 +382,7 @@
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Label" />
                         <ComboBox Grid.Row="0"
                                   Grid.Column="1"
+                                  Grid.ColumnSpan="2"
                                   AutomationProperties.AutomationId="DiscLabelBox"
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
@@ -389,6 +396,7 @@
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Sound quality" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
+                                  Grid.ColumnSpan="2"
                                   AutomationProperties.AutomationId="SoundQualityBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
@@ -408,167 +416,161 @@
                         Margin="0,6,0,20"
                         Background="Black" />
 
-                <StackPanel Grid.Row="3"
-                            Grid.Column="0"
-                            Grid.RowSpan="2">
-                    <Border Style="{StaticResource SectionBorder}"
-                            VerticalAlignment="Top">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Genre" />
-                            <ComboBox Grid.Column="1"
-                                      AutomationProperties.AutomationId="TrackGenreBox"
-                                      Tag="{Binding HasTrackGenreValidationError}"
-                                      TabIndex="50"
-                                      ItemsSource="{Binding TrackGenres}"
-                                      SelectedItem="{Binding SelectedTrack.Genre, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
-                    </Border>
+                <Border Grid.Row="3"
+                        Grid.Column="0"
+                        Style="{StaticResource SectionBorder}"
+                        VerticalAlignment="Top">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Genre" />
+                        <ComboBox Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="TrackGenreBox"
+                                  Tag="{Binding HasTrackGenreValidationError}"
+                                  TabIndex="50"
+                                  ItemsSource="{Binding TrackGenres}"
+                                  SelectedItem="{Binding SelectedTrack.Genre, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                </Border>
 
-                    <Border Style="{StaticResource SectionBorder}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Composed by" />
-                            <ComboBox Grid.Row="0"
-                                      Grid.Column="1"
-                                      AutomationProperties.AutomationId="ComposerBox"
-                                      IsEditable="True"
-                                      IsTextSearchEnabled="True"
-                                      StaysOpenOnEdit="True"
-                                      TextBoxBase.TextChanged="OnComposerLookupTextChanged"
-                                      Tag="{Binding HasTrackComposerValidationError}"
-                                      TabIndex="80"
-                                      ItemsSource="{Binding ComposerLookupValues}"
-                                      DisplayMemberPath="ListValue"
-                                      TextSearch.TextPath="DisplayValue"
-                                      MaxDropDownHeight="320"
-                                      Text="{Binding SelectedTrack.Composer, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Grid.Row="1"
-                                       Grid.Column="0"
-                                       Style="{StaticResource FieldLabel}"
-                                       Text="Title"
-                                       Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBox Grid.Row="1"
-                                     Grid.Column="1"
-                                     x:Name="TrackTitleBox"
-                                     AutomationProperties.AutomationId="TrackTitleBox"
-                                     Style="{StaticResource FieldBox}"
-                                     Tag="{Binding HasTrackTitleValidationError}"
-                                     TabIndex="90"
-                                     MaxLength="256"
-                                     GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
-                                     Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock Grid.Row="2"
-                                       Grid.Column="0"
-                                       Style="{StaticResource FieldLabel}"
-                                       Text="Opus"
-                                       Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBox Grid.Row="2"
-                                     Grid.Column="1"
-                                     AutomationProperties.AutomationId="OpusBox"
-                                     Style="{StaticResource FieldBox}"
-                                     Tag="{Binding HasTrackOpusValidationError}"
-                                     TabIndex="100"
-                                     MaxLength="128"
-                                     Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        </Grid>
-                    </Border>
-                </StackPanel>
+                <Border Grid.Row="4"
+                        Grid.Column="0"
+                        Style="{StaticResource SectionBorder}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Composed by" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="ComposerBox"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnComposerLookupTextChanged"
+                                  Tag="{Binding HasTrackComposerValidationError}"
+                                  TabIndex="80"
+                                  ItemsSource="{Binding ComposerLookupValues}"
+                                  DisplayMemberPath="ListValue"
+                                  TextSearch.TextPath="DisplayValue"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Composer, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Title"
+                                   Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBox Grid.Row="1"
+                                 Grid.Column="1"
+                                 x:Name="TrackTitleBox"
+                                 AutomationProperties.AutomationId="TrackTitleBox"
+                                 Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackTitleValidationError}"
+                                 TabIndex="90"
+                                 MaxLength="256"
+                                 GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
+                                 Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Opus"
+                                   Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBox Grid.Row="2"
+                                 Grid.Column="1"
+                                 AutomationProperties.AutomationId="OpusBox"
+                                 Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackOpusValidationError}"
+                                 TabIndex="100"
+                                 MaxLength="128"
+                                 Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </Grid>
+                </Border>
 
-                <StackPanel Grid.Row="3"
-                            Grid.Column="2"
-                            Grid.RowSpan="2">
-                    <Border Style="{StaticResource SectionBorder}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Conductor" />
-                            <ComboBox Grid.Row="0"
-                                      Grid.Column="1"
-                                      AutomationProperties.AutomationId="ConductorBox"
-                                      IsEditable="True"
-                                      IsTextSearchEnabled="True"
-                                      StaysOpenOnEdit="True"
-                                      Tag="{Binding HasTrackConductorValidationError}"
-                                      TabIndex="60"
-                                      ItemsSource="{Binding ConductorLookupValues}"
-                                      MaxDropDownHeight="320"
-                                      Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Orchestra" />
-                            <ComboBox Grid.Row="1"
-                                      Grid.Column="1"
-                                      AutomationProperties.AutomationId="OrchestraBox"
-                                      IsEditable="True"
-                                      IsTextSearchEnabled="True"
-                                      StaysOpenOnEdit="True"
-                                      Tag="{Binding HasTrackOrchestraValidationError}"
-                                      TabIndex="70"
-                                      ItemsSource="{Binding OrchestraLookupValues}"
-                                      MaxDropDownHeight="320"
-                                      Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
-                    </Border>
-
-                    <Border Style="{StaticResource SectionBorder}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="22" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Performed by" />
-                            <TextBox Grid.Row="0"
-                                     Grid.Column="1"
-                                     x:Name="PerformedByBox"
-                                     AutomationProperties.AutomationId="PerformedByBox"
-                                     Style="{StaticResource FieldBox}"
-                                     Tag="{Binding HasTrackPerformedByValidationError}"
-                                     MaxLength="1024"
-                                     AcceptsReturn="True"
-                                     TabIndex="110"
-                                     TextWrapping="Wrap"
-                                     VerticalScrollBarVisibility="Auto"
-                                     GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
-                                     TextChanged="OnPerformedByTextChanged"
-                                     PreviewKeyDown="OnPerformedByPreviewKeyDown"
-                                     KeyDown="OnPerformedByKeyDown"
-                                     Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" />
-                            <Button Grid.Row="0"
-                                    Grid.Column="2"
-                                    AutomationProperties.AutomationId="PerformedByKeywordsButton"
-                                    Margin="4,0,0,0"
-                                    Padding="6,1"
-                                    VerticalAlignment="Top"
-                                    IsTabStop="False"
-                                    Content="..."
-                                    ToolTip="Select performers"
-                                    Click="OnPerformedByKeywordsClick" />
-                        </Grid>
-                    </Border>
-                </StackPanel>
+                <Border Grid.Row="4"
+                        Grid.Column="2"
+                        Style="{StaticResource SectionBorder}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionGapWidth}" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Conductor" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="3"
+                                  AutomationProperties.AutomationId="ConductorBox"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasTrackConductorValidationError}"
+                                  TabIndex="60"
+                                  ItemsSource="{Binding ConductorLookupValues}"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Orchestra" />
+                        <ComboBox Grid.Row="1"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="3"
+                                  AutomationProperties.AutomationId="OrchestraBox"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasTrackOrchestraValidationError}"
+                                  TabIndex="70"
+                                  ItemsSource="{Binding OrchestraLookupValues}"
+                                  MaxDropDownHeight="320"
+                                  Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Performed by" />
+                        <TextBox Grid.Row="2"
+                                 Grid.Column="1"
+                                 x:Name="PerformedByBox"
+                                 AutomationProperties.AutomationId="PerformedByBox"
+                                 Style="{StaticResource FieldBox}"
+                                 Tag="{Binding HasTrackPerformedByValidationError}"
+                                 MaxLength="1024"
+                                 AcceptsReturn="True"
+                                 TabIndex="110"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
+                                 TextChanged="OnPerformedByTextChanged"
+                                 PreviewKeyDown="OnPerformedByPreviewKeyDown"
+                                 KeyDown="OnPerformedByKeyDown"
+                                 Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Row="2"
+                                Grid.Column="3"
+                                AutomationProperties.AutomationId="PerformedByKeywordsButton"
+                                Margin="0"
+                                Padding="0"
+                                MinHeight="24"
+                                VerticalAlignment="Top"
+                                IsTabStop="False"
+                                Content="..."
+                                ToolTip="Select performers"
+                                Click="OnPerformedByKeywordsClick" />
+                    </Grid>
+                </Border>
 
                 <StackPanel Grid.Row="5"
                             Grid.Column="0"

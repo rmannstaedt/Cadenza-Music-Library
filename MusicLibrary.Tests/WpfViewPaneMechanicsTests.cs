@@ -183,6 +183,10 @@ public sealed class WpfViewPaneMechanicsTests
             .Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "Template")
             .Attribute("Value")?.Value.Should().Contain("FieldComboBoxTemplate");
+        comboBoxStyle
+            .Descendants(PresentationNamespace + "Setter")
+            .Single(element => element.Attribute("Property")?.Value == "MinHeight")
+            .Attribute("Value")?.Value.Should().Be("24");
         fieldComboBoxTemplate
             .Element(PresentationNamespace + "Grid")!
             .Elements(PresentationNamespace + "Border")
@@ -340,6 +344,33 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Editor_reserves_action_column_for_dropdown_aligned_field_rows()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var actionColumnWidth = document.Descendants(PresentationNamespace + "GridLength")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldActionColumnWidth");
+        var actionGapWidth = document.Descendants(PresentationNamespace + "GridLength")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldActionGapWidth");
+
+        actionColumnWidth.Value.Should().Be("22");
+        actionGapWidth.Value.Should().Be("4");
+        FieldGridColumnWidth(document, "FiledUnderBox", 2).Should().Contain("FieldActionColumnWidth");
+        FieldGridColumnWidth(document, "ComposerBox", 2).Should().Contain("FieldActionColumnWidth");
+        FieldGridColumnWidth(document, "PerformedByBox", 2).Should().Contain("FieldActionGapWidth");
+        FieldGridColumnWidth(document, "PerformedByBox", 3).Should().Contain("FieldActionColumnWidth");
+        ElementForAutomationId(document, "FiledUnderBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
+        ElementForAutomationId(document, "ComposerBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
+        ElementForAutomationId(document, "ConductorBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
+        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.ColumnSpan").Should().BeNull();
+        ElementForAutomationId(document, "OpusBox").Attribute("Grid.ColumnSpan").Should().BeNull();
+        ElementForAutomationId(document, "PerformedByBox").Attribute("Grid.ColumnSpan").Should().BeNull();
+        ElementForAutomationId(document, "PerformedByKeywordsButton")
+            .Attribute("Grid.Column")?.Value.Should().Be("3");
+        ElementForAutomationId(document, "PerformedByKeywordsButton")
+            .Attribute("MinHeight")?.Value.Should().Be("24");
+    }
+
+    [Fact]
     public void Editor_places_music_and_disc_notes_together_in_that_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -367,28 +398,44 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_stacks_left_and_right_track_sections_independently()
+    public void Editor_places_genre_on_its_own_track_row()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var genreSection = SectionBorderForAutomationId(document, "TrackGenreBox");
 
-        StackPanelForAutomationId(document, "ComposerBox")
-            .Should().BeSameAs(StackPanelForAutomationId(document, "TrackGenreBox"));
-        StackPanelForAutomationId(document, "PerformedByBox")
-            .Should().BeSameAs(StackPanelForAutomationId(document, "ConductorBox"));
+        genreSection.Attribute("Grid.Row")?.Value.Should().Be("3");
+        genreSection.Attribute("Grid.Column")?.Value.Should().Be("0");
+        var sectionAtRightOfGenreRow = document.Descendants(PresentationNamespace + "Border")
+            .Where(element => element.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true)
+            .Where(element => element.Attribute("Grid.Row")?.Value == "3")
+            .Where(element => element.Attribute("Grid.Column")?.Value == "2")
+            .ToArray();
+
+        sectionAtRightOfGenreRow.Should().BeEmpty();
     }
 
     [Fact]
-    public void Editor_performed_by_section_keeps_empty_second_row()
+    public void Editor_combines_performance_fields_aligned_with_track_title_fields()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var performedByGrid = SectionBorderForAutomationId(document, "PerformedByBox")
+        var trackTitleSection = SectionBorderForAutomationId(document, "ComposerBox");
+        var performanceSection = SectionBorderForAutomationId(document, "ConductorBox");
+        var performanceGrid = performanceSection
             .Elements(PresentationNamespace + "Grid")
             .Single();
 
-        performedByGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
+        trackTitleSection.Attribute("Grid.Row")?.Value.Should().Be("4");
+        trackTitleSection.Attribute("Grid.Column")?.Value.Should().Be("0");
+        performanceSection.Attribute("Grid.Row")?.Value.Should().Be("4");
+        performanceSection.Attribute("Grid.Column")?.Value.Should().Be("2");
+        SectionBorderForAutomationId(document, "OrchestraBox").Should().BeSameAs(performanceSection);
+        SectionBorderForAutomationId(document, "PerformedByBox").Should().BeSameAs(performanceSection);
+        performanceGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
             .Elements(PresentationNamespace + "RowDefinition")
             .Select(row => row.Attribute("Height")?.Value ?? "Auto")
-            .Should().Equal("Auto", "22");
+            .Should().Equal("Auto", "Auto", "Auto");
+        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
+            .Attribute("Grid.Row")?.Value.Should().Be("2");
     }
 
     [Fact]
@@ -413,6 +460,9 @@ public sealed class WpfViewPaneMechanicsTests
         sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "Margin")
             .Attribute("Value")?.Value.Should().Be("0,0,0,16");
+        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(element => element.Attribute("Property")?.Value == "Padding")
+            .Attribute("Value")?.Value.Should().Be("8");
         sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "BorderBrush")
             .Attribute("Value")?.Value.Should().Be("#6B7280");
@@ -471,19 +521,28 @@ public sealed class WpfViewPaneMechanicsTests
 
     private static XElement SectionBorderForAutomationId(XDocument document, string automationId)
     {
-        var element = document.Descendants()
-            .Single(candidate => HasAutomationId(candidate, automationId));
+        var element = ElementForAutomationId(document, automationId);
 
         return element.Ancestors(PresentationNamespace + "Border")
             .First(border => border.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true);
     }
 
-    private static XElement StackPanelForAutomationId(XDocument document, string automationId)
+    private static XElement ElementForAutomationId(XDocument document, string automationId)
     {
-        var element = document.Descendants()
+        return document.Descendants()
             .Single(candidate => HasAutomationId(candidate, automationId));
+    }
 
-        return element.Ancestors(PresentationNamespace + "StackPanel").First();
+    private static string FieldGridColumnWidth(XDocument document, string automationId, int columnIndex)
+    {
+        return ElementForAutomationId(document, automationId)
+            .Ancestors(PresentationNamespace + "Grid")
+            .First()
+            .Element(PresentationNamespace + "Grid.ColumnDefinitions")!
+            .Elements(PresentationNamespace + "ColumnDefinition")
+            .ElementAt(columnIndex)
+            .Attribute("Width")!
+            .Value;
     }
 
     private static string KeyBindingCommand(
