@@ -1,6 +1,7 @@
 param(
     [string]$Configuration = "Release",
-    [string]$Runtime = "win-x64"
+    [string]$Runtime = "win-x64",
+    [switch]$SkipPublish
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,13 +14,16 @@ $scriptPath = Join-Path $PSScriptRoot "MusicLibrary.iss"
 New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 
-dotnet publish (Join-Path $root "MusicLibrary.csproj") `
-    -c $Configuration `
-    -r $Runtime `
-    --self-contained true `
-    -p:PublishSingleFile=true `
-    -p:UseSharedCompilation=false `
-    -o $publishDir
+if (-not $SkipPublish)
+{
+    dotnet publish (Join-Path $root "MusicLibrary.csproj") `
+        -c $Configuration `
+        -r $Runtime `
+        --self-contained true `
+        -p:PublishSingleFile=true `
+        -p:UseSharedCompilation=false `
+        -o $publishDir
+}
 
 $innoCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
 $innoCompilerPath = if ($null -ne $innoCommand) { $innoCommand.Source } else { $null }

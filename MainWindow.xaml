@@ -162,6 +162,13 @@
                             <MenuItem Header="Select SQL server..."
                                       AutomationProperties.AutomationId="SelectSqlServerMenuItem"
                                       Command="{Binding SelectSqlServerCommand}" />
+                            <Separator />
+                            <MenuItem Header="Check for updates..."
+                                      AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
+                                      Command="{Binding CheckForUpdatesCommand}" />
+                            <MenuItem Header="About Music Library"
+                                      AutomationProperties.AutomationId="AboutMusicLibraryMenuItem"
+                                      Command="{Binding ShowAboutCommand}" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

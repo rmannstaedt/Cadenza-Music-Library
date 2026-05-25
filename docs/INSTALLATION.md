@@ -178,6 +178,18 @@ Music Library > Database Setup
 
 Save the new connection, then restart Music Library.
 
+## Checking For Updates
+
+Use:
+
+```text
+Settings > Check for updates...
+```
+
+Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v1.2`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
+
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-1.2.exe`.
+
 ## Uninstall
 
 Uninstall Music Library from Windows Settings or Control Panel.
@@ -199,6 +211,8 @@ Install Inno Setup 6, then run:
 ```powershell
 .\installer\build-installer.ps1
 ```
+
+To build it from Visual Studio, publish the `MusicLibrary` project with the `MusicLibraryInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
 
 The script publishes a self-contained `win-x64` build and invokes the Inno Setup compiler. Installer output is written to:
 
