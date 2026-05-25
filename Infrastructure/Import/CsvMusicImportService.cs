@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.VisualBasic.FileIO;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -306,21 +307,9 @@ public sealed class CsvMusicImportService : IMusicImportService
 
     private static void NormalizeFileMetadata(Disc disc)
     {
-        if (disc.Media == DiscMedia.File)
-        {
-            if (disc.FileFormat == DiscFileFormat.Unknown)
-            {
-                disc.FileFormat = DiscFileFormat.Lossless;
-            }
-
-            return;
-        }
-
-        disc.FileFormat = DiscFileFormat.Unknown;
-        disc.FileSampleRate = null;
-        disc.FileBitDepth = null;
-        disc.FileCodec = null;
-        disc.FileBitRate = null;
+        DiscMediaMetadataRules.NormalizeFileMetadata(
+            disc,
+            defaultUnknownFileFormatToLossless: true);
     }
 
     private static bool SuggestsLosslessFile(string? value)

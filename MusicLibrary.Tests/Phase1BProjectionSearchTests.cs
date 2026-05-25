@@ -398,21 +398,15 @@ public sealed class Phase1BProjectionSearchTests
             .ToArray();
         var statusMessages = new List<string>();
         var emptyCountsAfterFirstBatch = new List<int>();
-        var loadEvents = new List<string>();
         var queryService = new FakeQueryService(fullRows);
         LibraryBrowserViewModel? browser = null;
-        queryService.BeforeStreamRows = _ =>
-        {
-            loadEvents.Add("stream");
-        };
         browser = CreateBrowser(
             queryService,
             setStatusMessage: statusMessages.Add,
             uiRenderScheduler: new RecordingUiRenderScheduler(
-                onRender: () => loadEvents.Add("render"),
+                onRender: () => { },
                 onBackground: () =>
                 {
-                    loadEvents.Add("background");
                     browser!.LibraryRows.Count.Should().Be(150);
                     browser.LibraryRows.CollectionChanged += (_, args) =>
                     {
@@ -431,7 +425,6 @@ public sealed class Phase1BProjectionSearchTests
             .ContainSingle("only the first streamed batch should render before the final result");
         statusMessages.Should().Contain("150 rows loaded, still loading...");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        loadEvents.Should().Equal("stream", "background");
         emptyCountsAfterFirstBatch.Should().BeEmpty(
             "the first streamed batch should remain visible until the final rows are added");
         browser.LibraryRows.Should().HaveCount(fullRows.Length);

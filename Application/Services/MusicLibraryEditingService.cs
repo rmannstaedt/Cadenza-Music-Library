@@ -464,7 +464,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             disc.FileBitRate = edit.DiscFileBitRate;
         }
 
-        NormalizeFileMetadata(disc);
+        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
 
         if (edit.ApplyDiscNotes)
         {
@@ -551,30 +551,6 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             FileBitRate = source.FileBitRate,
             NotesMarkdown = source.NotesMarkdown
         };
-    }
-
-    private static void NormalizeFileMetadata(Disc disc)
-    {
-        if (disc.Media == DiscMedia.File)
-        {
-            if (disc.FileFormat == DiscFileFormat.Lossless)
-            {
-                disc.FileCodec = null;
-                disc.FileBitRate = null;
-            }
-            else if (disc.FileFormat == DiscFileFormat.Lossy)
-            {
-                disc.FileBitDepth = null;
-            }
-
-            return;
-        }
-
-        disc.FileFormat = DiscFileFormat.Unknown;
-        disc.FileSampleRate = null;
-        disc.FileBitDepth = null;
-        disc.FileCodec = null;
-        disc.FileBitRate = null;
     }
 
     private static IEnumerable<Track> FilterTracksByGenre(

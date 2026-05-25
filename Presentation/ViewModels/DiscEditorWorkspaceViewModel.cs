@@ -35,25 +35,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private bool isDiscEditingEnabled = true;
     private bool isEditorOpen;
 
-    private const string DiscTitleValidationField = "DiscTitle";
-    private const string DiscIndexValidationField = "DiscIndex";
-    private const string DiscMediaValidationField = "DiscMedia";
-    private const string DiscLabelValidationField = "DiscLabel";
-    private const string DiscQualityValidationField = "DiscQuality";
-    private const string DiscFiledUnderValidationField = "DiscFiledUnder";
-    private const string DiscFileFormatValidationField = "DiscFileFormat";
-    private const string DiscFileSampleRateValidationField = "DiscFileSampleRate";
-    private const string DiscFileBitDepthValidationField = "DiscFileBitDepth";
-    private const string DiscFileCodecValidationField = "DiscFileCodec";
-    private const string DiscFileBitRateValidationField = "DiscFileBitRate";
-    private const string TrackGenreValidationField = "TrackGenre";
-    private const string TrackComposerValidationField = "TrackComposer";
-    private const string TrackTitleValidationField = "TrackTitle";
-    private const string TrackOpusValidationField = "TrackOpus";
-    private const string TrackConductorValidationField = "TrackConductor";
-    private const string TrackOrchestraValidationField = "TrackOrchestra";
-    private const string TrackPerformedByValidationField = "TrackPerformedBy";
-
     public DiscEditorWorkspaceViewModel(
         IMusicLibraryEditingService editingService,
         Func<Func<Task>, Task> runBusyAsync,
@@ -248,41 +229,41 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool IsEditorStatusWarning => editorMode is EditorMode.NewDisc or EditorMode.NewTrack;
 
-    public bool HasDiscTitleValidationError => saveValidationFields.Contains(DiscTitleValidationField);
+    public bool HasDiscTitleValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscTitle);
 
-    public bool HasDiscIndexValidationError => saveValidationFields.Contains(DiscIndexValidationField);
+    public bool HasDiscIndexValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscIndex);
 
-    public bool HasDiscMediaValidationError => saveValidationFields.Contains(DiscMediaValidationField);
+    public bool HasDiscMediaValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscMedia);
 
-    public bool HasDiscLabelValidationError => saveValidationFields.Contains(DiscLabelValidationField);
+    public bool HasDiscLabelValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscLabel);
 
-    public bool HasDiscQualityValidationError => saveValidationFields.Contains(DiscQualityValidationField);
+    public bool HasDiscQualityValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscQuality);
 
-    public bool HasTrackGenreValidationError => saveValidationFields.Contains(TrackGenreValidationField);
+    public bool HasTrackGenreValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackGenre);
 
-    public bool HasTrackComposerValidationError => saveValidationFields.Contains(TrackComposerValidationField);
+    public bool HasTrackComposerValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackComposer);
 
-    public bool HasTrackTitleValidationError => saveValidationFields.Contains(TrackTitleValidationField);
+    public bool HasTrackTitleValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackTitle);
 
-    public bool HasTrackOpusValidationError => saveValidationFields.Contains(TrackOpusValidationField);
+    public bool HasTrackOpusValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackOpus);
 
-    public bool HasTrackConductorValidationError => saveValidationFields.Contains(TrackConductorValidationField);
+    public bool HasTrackConductorValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackConductor);
 
-    public bool HasTrackOrchestraValidationError => saveValidationFields.Contains(TrackOrchestraValidationField);
+    public bool HasTrackOrchestraValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackOrchestra);
 
-    public bool HasDiscFiledUnderValidationError => saveValidationFields.Contains(DiscFiledUnderValidationField);
+    public bool HasDiscFiledUnderValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFiledUnder);
 
-    public bool HasDiscFileFormatValidationError => saveValidationFields.Contains(DiscFileFormatValidationField);
+    public bool HasDiscFileFormatValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFileFormat);
 
-    public bool HasDiscFileSampleRateValidationError => saveValidationFields.Contains(DiscFileSampleRateValidationField);
+    public bool HasDiscFileSampleRateValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFileSampleRate);
 
-    public bool HasDiscFileBitDepthValidationError => saveValidationFields.Contains(DiscFileBitDepthValidationField);
+    public bool HasDiscFileBitDepthValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFileBitDepth);
 
-    public bool HasDiscFileCodecValidationError => saveValidationFields.Contains(DiscFileCodecValidationField);
+    public bool HasDiscFileCodecValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFileCodec);
 
-    public bool HasDiscFileBitRateValidationError => saveValidationFields.Contains(DiscFileBitRateValidationField);
+    public bool HasDiscFileBitRateValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscFileBitRate);
 
-    public bool HasTrackPerformedByValidationError => saveValidationFields.Contains(TrackPerformedByValidationField);
+    public bool HasTrackPerformedByValidationError => saveValidationFields.Contains(DiscEditorValidationFields.TrackPerformedBy);
 
     public bool IsDiscEditable => isDiscEditingEnabled;
 
@@ -825,9 +806,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private void SetSaveValidationFields(IEnumerable<string> errors)
     {
-        saveValidationFields = errors
-            .SelectMany(GetValidationFields)
-            .ToHashSet(StringComparer.Ordinal);
+        saveValidationFields = DiscEditorValidationFields.FromErrors(errors);
         NotifySaveValidationFieldsChanged();
     }
 
@@ -847,112 +826,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         if (saveValidationFields.Remove(fieldName))
         {
             NotifySaveValidationFieldsChanged();
-        }
-    }
-
-    private static IEnumerable<string> GetValidationFields(string error)
-    {
-        if (error.StartsWith("Disc title", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscTitleValidationField;
-        }
-
-        if (error.StartsWith("Disc media", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscMediaValidationField;
-        }
-
-        if (error.StartsWith("Disc label", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscLabelValidationField;
-        }
-
-        if (error.StartsWith("Disc quality", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscQualityValidationField;
-        }
-
-        if (error.StartsWith("Disc filed under", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFiledUnderValidationField;
-        }
-
-        if (error.StartsWith("Disc file format", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFileFormatValidationField;
-        }
-
-        if (error.StartsWith("Disc file sample rate", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFileSampleRateValidationField;
-        }
-
-        if (error.StartsWith("Disc file bit depth", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFileBitDepthValidationField;
-        }
-
-        if (error.StartsWith("Disc file codec", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFileCodecValidationField;
-        }
-
-        if (error.StartsWith("Disc file bit rate", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscFileBitRateValidationField;
-        }
-
-        if (error.Contains("CD index", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("Disc id", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return DiscIndexValidationField;
-        }
-
-        if (!error.StartsWith("Track ", StringComparison.OrdinalIgnoreCase))
-        {
-            yield break;
-        }
-
-        if (error.Contains("composer or performed by", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackComposerValidationField;
-            yield return TrackPerformedByValidationField;
-            yield break;
-        }
-
-        if (error.Contains("genre", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackGenreValidationField;
-        }
-
-        if (error.Contains("composer", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackComposerValidationField;
-        }
-
-        if (error.Contains("title", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackTitleValidationField;
-        }
-
-        if (error.Contains("opus", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackOpusValidationField;
-        }
-
-        if (error.Contains("conductor", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackConductorValidationField;
-        }
-
-        if (error.Contains("orchestra", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackOrchestraValidationField;
-        }
-
-        if (error.Contains("performed by", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return TrackPerformedByValidationField;
         }
     }
 
@@ -1106,7 +979,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(TrackEditViewModel.Genre))
         {
-            ClearSaveValidationField(TrackGenreValidationField);
+            ClearSaveValidationField(DiscEditorValidationFields.TrackGenre);
             await LoadEditorLookupsAsync(SelectedTrack?.Genre);
             return;
         }
@@ -1114,22 +987,22 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         switch (e.PropertyName)
         {
             case nameof(TrackEditViewModel.Composer):
-                ClearSaveValidationField(TrackComposerValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackComposer);
                 break;
             case nameof(TrackEditViewModel.Title):
-                ClearSaveValidationField(TrackTitleValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackTitle);
                 break;
             case nameof(TrackEditViewModel.Opus):
-                ClearSaveValidationField(TrackOpusValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackOpus);
                 break;
             case nameof(TrackEditViewModel.Conductor):
-                ClearSaveValidationField(TrackConductorValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackConductor);
                 break;
             case nameof(TrackEditViewModel.Orchestra):
-                ClearSaveValidationField(TrackOrchestraValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackOrchestra);
                 break;
             case nameof(TrackEditViewModel.PerformedBy):
-                ClearSaveValidationField(TrackPerformedByValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.TrackPerformedBy);
                 break;
         }
     }
@@ -1139,43 +1012,43 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         switch (e.PropertyName)
         {
             case nameof(DiscEditViewModel.Title):
-                ClearSaveValidationField(DiscTitleValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscTitle);
                 break;
             case nameof(DiscEditViewModel.Media):
-                ClearSaveValidationField(DiscMediaValidationField);
-                ClearSaveValidationField(DiscFileFormatValidationField);
-                ClearSaveValidationField(DiscFileSampleRateValidationField);
-                ClearSaveValidationField(DiscFileBitDepthValidationField);
-                ClearSaveValidationField(DiscFileCodecValidationField);
-                ClearSaveValidationField(DiscFileBitRateValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscMedia);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileFormat);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileSampleRate);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileBitDepth);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileCodec);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileBitRate);
                 break;
             case nameof(DiscEditViewModel.DiscIndex):
             case nameof(DiscEditViewModel.DiscIndexText):
-                ClearSaveValidationField(DiscIndexValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscIndex);
                 break;
             case nameof(DiscEditViewModel.Label):
-                ClearSaveValidationField(DiscLabelValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscLabel);
                 break;
             case nameof(DiscEditViewModel.Quality):
-                ClearSaveValidationField(DiscQualityValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscQuality);
                 break;
             case nameof(DiscEditViewModel.FiledUnder):
-                ClearSaveValidationField(DiscFiledUnderValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFiledUnder);
                 break;
             case nameof(DiscEditViewModel.FileFormat):
-                ClearSaveValidationField(DiscFileFormatValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileFormat);
                 break;
             case nameof(DiscEditViewModel.FileSampleRate):
-                ClearSaveValidationField(DiscFileSampleRateValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileSampleRate);
                 break;
             case nameof(DiscEditViewModel.FileBitDepth):
-                ClearSaveValidationField(DiscFileBitDepthValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileBitDepth);
                 break;
             case nameof(DiscEditViewModel.FileCodec):
-                ClearSaveValidationField(DiscFileCodecValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileCodec);
                 break;
             case nameof(DiscEditViewModel.FileBitRate):
-                ClearSaveValidationField(DiscFileBitRateValidationField);
+                ClearSaveValidationField(DiscEditorValidationFields.DiscFileBitRate);
                 break;
         }
     }

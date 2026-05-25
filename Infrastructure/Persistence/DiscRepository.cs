@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
-using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Infrastructure.Persistence;
 
@@ -545,31 +545,9 @@ public sealed class DiscRepository : IDiscRepository
         disc.FileCodec = NormalizeOptional(disc.FileCodec);
         disc.FileBitRate = NormalizeOptional(disc.FileBitRate);
 
-        if (disc.Media == DiscMedia.File)
-        {
-            if (disc.FileFormat == DiscFileFormat.Unknown)
-            {
-                disc.FileFormat = DiscFileFormat.Lossless;
-            }
-
-            if (disc.FileFormat == DiscFileFormat.Lossless)
-            {
-                disc.FileCodec = null;
-                disc.FileBitRate = null;
-            }
-            else if (disc.FileFormat == DiscFileFormat.Lossy)
-            {
-                disc.FileBitDepth = null;
-            }
-
-            return;
-        }
-
-        disc.FileFormat = DiscFileFormat.Unknown;
-        disc.FileSampleRate = null;
-        disc.FileBitDepth = null;
-        disc.FileCodec = null;
-        disc.FileBitRate = null;
+        DiscMediaMetadataRules.NormalizeFileMetadata(
+            disc,
+            defaultUnknownFileFormatToLossless: true);
     }
 
     private static IQueryable<Disc> ApplyGenreFilter(

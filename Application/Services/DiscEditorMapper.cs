@@ -63,7 +63,7 @@ internal static class DiscEditorMapper
             NotesMarkdown = model.NotesMarkdown
         };
 
-        NormalizeFileMetadata(disc);
+        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
 
         foreach (var trackModel in model.Tracks)
         {
@@ -102,27 +102,4 @@ internal static class DiscEditorMapper
         };
     }
 
-    private static void NormalizeFileMetadata(Disc disc)
-    {
-        if (disc.Media == MusicLibrary.Domain.Enums.DiscMedia.File)
-        {
-            if (disc.FileFormat == MusicLibrary.Domain.Enums.DiscFileFormat.Lossless)
-            {
-                disc.FileCodec = null;
-                disc.FileBitRate = null;
-            }
-            else if (disc.FileFormat == MusicLibrary.Domain.Enums.DiscFileFormat.Lossy)
-            {
-                disc.FileBitDepth = null;
-            }
-
-            return;
-        }
-
-        disc.FileFormat = MusicLibrary.Domain.Enums.DiscFileFormat.Unknown;
-        disc.FileSampleRate = null;
-        disc.FileBitDepth = null;
-        disc.FileCodec = null;
-        disc.FileBitRate = null;
-    }
 }

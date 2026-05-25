@@ -1,4 +1,5 @@
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -293,31 +294,9 @@ internal static class MusicLibraryBackupMapper
 
     private static void NormalizeFileMetadata(Disc disc)
     {
-        if (disc.Media == DiscMedia.File)
-        {
-            if (disc.FileFormat == DiscFileFormat.Unknown)
-            {
-                disc.FileFormat = DiscFileFormat.Lossless;
-            }
-
-            if (disc.FileFormat == DiscFileFormat.Lossless)
-            {
-                disc.FileCodec = null;
-                disc.FileBitRate = null;
-            }
-            else if (disc.FileFormat == DiscFileFormat.Lossy)
-            {
-                disc.FileBitDepth = null;
-            }
-
-            return;
-        }
-
-        disc.FileFormat = DiscFileFormat.Unknown;
-        disc.FileSampleRate = null;
-        disc.FileBitDepth = null;
-        disc.FileCodec = null;
-        disc.FileBitRate = null;
+        DiscMediaMetadataRules.NormalizeFileMetadata(
+            disc,
+            defaultUnknownFileFormatToLossless: true);
     }
 
     private static void AssignMissingTrackIndexes(Disc disc)

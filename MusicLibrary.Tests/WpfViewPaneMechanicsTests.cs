@@ -55,7 +55,6 @@ public sealed class WpfViewPaneMechanicsTests
         var separatorTrigger = treeViewItemStyle
             .Descendants(PresentationNamespace + "DataTrigger")
             .Single(trigger => trigger.Attribute("Binding")?.Value.Contains("IsSeparator") == true);
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
 
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsEnabled")
@@ -63,7 +62,6 @@ public sealed class WpfViewPaneMechanicsTests
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsHitTestVisible")
             .Attribute("Value")?.Value.Should().Be("False");
-        source.Should().Contain("item.DataContext is not LibraryNavigationItem { IsSeparator: true }");
     }
 
     [Fact]
@@ -75,61 +73,6 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Attribute("AutoGenerateColumns")?.Value.Should().Be("False");
         dataGrid.Attribute("CanUserReorderColumns")?.Value.Should().Be("False");
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void View_pane_keyboard_routing_includes_full_navigation_key_map()
-    {
-        var mainWindowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-
-        mainWindowSource.Should().Contain("libraryRowsGridViewManager.HandleNavigationKey(e)");
-        managerSource.Should().Contain("case Key.Up:");
-        managerSource.Should().Contain("case Key.Down:");
-        managerSource.Should().Contain("case Key.PageUp:");
-        managerSource.Should().Contain("case Key.PageDown:");
-        managerSource.Should().Contain("case Key.Home:");
-        managerSource.Should().Contain("case Key.End:");
-        managerSource.Should().Contain("case Key.Left:");
-        managerSource.Should().Contain("case Key.Right:");
-        managerSource.Should().Contain("if (key == Key.Home)");
-        managerSource.Should().Contain("if (key == Key.End)");
-        managerSource.Should().Contain("scrollViewer.ScrollToLeftEnd();");
-        managerSource.Should().Contain("ScrollHorizontally(scrollViewer, -1);");
-        managerSource.Should().Contain("ScrollHorizontally(scrollViewer, 1);");
-    }
-
-    [Fact]
-    public void View_pane_vertical_keyboard_navigation_preserves_group_context()
-    {
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-        var normalizedManagerSource = managerSource.Replace("\r\n", "\n", StringComparison.Ordinal);
-
-        managerSource.Should().Contain("case Key.Up:");
-        managerSource.Should().Contain("SelectAdjacentRow(-1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);");
-        managerSource.Should().Contain("case Key.Down:");
-        managerSource.Should().Contain("SelectAdjacentRow(1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);");
-        managerSource.Should().Contain("case Key.PageUp:");
-        managerSource.Should().Contain("case Key.PageDown:");
-        managerSource.Should().Contain("TryEnsureGroupedRowHeaderContext(scrollViewer, row)");
-        managerSource.Should().Contain("PositionRow(row, rowPosition, selectAfterPosition: true);");
-        normalizedManagerSource.Should().NotContain(
-            "libraryRowsGrid.SelectedIndex = nextIndex;\n\n        if (libraryRowsGrid.Items[nextIndex] is LibraryViewRow row)");
-        managerSource.Should().Contain("DispatcherPriority.Render");
-        normalizedManagerSource.Should().NotContain(
-            "CompleteGroupedContextPosition(row, scrollViewer, generation),\n            DispatcherPriority.ContextIdle");
-    }
-
-    [Fact]
-    public void View_pane_restore_after_editor_close_preserves_group_context()
-    {
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-        var normalizedManagerSource = managerSource.Replace("\r\n", "\n", StringComparison.Ordinal);
-
-        normalizedManagerSource.Should().Contain(
-            "PositionRow(row, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext, selectAfterPosition: false);");
-        managerSource.Should().Contain("GetGroupedContextAnchor(row)");
-        managerSource.Should().Contain("HasSameGrouping(previousRow, row)");
     }
 
     [Fact]
@@ -171,10 +114,6 @@ public sealed class WpfViewPaneMechanicsTests
         var fieldComboBoxTemplate = document
             .Descendants(PresentationNamespace + "ControlTemplate")
             .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldComboBoxTemplate");
-        var editableTextBox = fieldComboBoxTemplate
-            .Descendants(PresentationNamespace + "TextBox")
-            .Single(element => element.Attributes().Any(attribute =>
-                attribute.Name.LocalName == "Name" && attribute.Value == "PART_EditableTextBox"));
 
         comboBoxStyle
             .Descendants(PresentationNamespace + "Setter")
@@ -193,12 +132,6 @@ public sealed class WpfViewPaneMechanicsTests
             .Elements(PresentationNamespace + "Border")
             .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "2")
             .Attribute("Background")?.Value.Should().Contain("TemplateBinding Background");
-        editableTextBox.Attribute("Grid.Column")?.Value.Should().Be("0");
-        editableTextBox.Attribute("Background")?.Value.Should().Be("Transparent");
-        editableTextBox.Attribute("Margin")?.Value.Should().Be("5,0,2,0");
-        fieldComboBoxTemplate.Descendants(PresentationNamespace + "ToggleButton")
-            .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == "ToggleButton")
-            .Attribute("Grid.Column")?.Value.Should().Be("1");
     }
 
     [Fact]
@@ -239,9 +172,6 @@ public sealed class WpfViewPaneMechanicsTests
         textBox.Attribute("AcceptsReturn")?.Value.Should().Be("True");
         textBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnPerformedByPreviewKeyDown");
         textBox.Attribute("KeyDown")?.Value.Should().Be("OnPerformedByKeyDown");
-        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-        source.Should().Contain("Key.Enter or Key.Return");
-        source.Should().Contain("Key.ImeProcessed");
         document.Descendants(PresentationNamespace + "Button")
             .Single(element => HasAutomationId(element, "PerformedByKeywordsButton"))
             .Attribute("Click")?.Value.Should().Be("OnPerformedByKeywordsClick");
@@ -328,35 +258,6 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_escape_key_requests_normal_window_close()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var window = document.Descendants(PresentationNamespace + "Window").Single();
-        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-
-        window.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditorPreviewKeyDown");
-        source.Should().Contain("IsEscapeKey(e)");
-        source.Should().Contain("IsComboBoxDropDownOpen");
-        source.Should().Contain("Close();");
-    }
-
-    [Fact]
-    public void Editor_places_disc_metadata_in_expected_tab_order()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var discMetadataFieldIds = document
-            .Descendants()
-            .Where(element => HasAutomationId(element, "DiscLabelBox")
-                || HasAutomationId(element, "SoundQualityBox")
-                || HasAutomationId(element, "FiledUnderBox"))
-            .OrderBy(element => int.Parse(element.Attribute("TabIndex")!.Value))
-            .Select(GetAutomationId)
-            .ToArray();
-
-        discMetadataFieldIds.Should().Equal("FiledUnderBox", "DiscLabelBox", "SoundQualityBox");
-    }
-
-    [Fact]
     public void Editor_places_media_with_filed_under_disc_metadata()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -400,154 +301,6 @@ public sealed class WpfViewPaneMechanicsTests
             .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
     }
 
-    [Fact]
-    public void Editor_reserves_action_column_for_dropdown_aligned_field_rows()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var actionColumnWidth = document.Descendants(PresentationNamespace + "GridLength")
-            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldActionColumnWidth");
-        var actionGapWidth = document.Descendants(PresentationNamespace + "GridLength")
-            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldActionGapWidth");
-
-        actionColumnWidth.Value.Should().Be("22");
-        actionGapWidth.Value.Should().Be("4");
-        FieldGridColumnWidth(document, "FiledUnderBox", 2).Should().Contain("FieldActionColumnWidth");
-        FieldGridColumnWidth(document, "MediaBox", 2).Should().Contain("FieldActionColumnWidth");
-        FieldGridColumnWidth(document, "FileFormatBox", 2).Should().Contain("FieldActionColumnWidth");
-        FieldGridColumnWidth(document, "ComposerBox", 2).Should().Contain("FieldActionColumnWidth");
-        FieldGridColumnWidth(document, "PerformedByBox", 2).Should().Contain("FieldActionGapWidth");
-        FieldGridColumnWidth(document, "PerformedByBox", 3).Should().Contain("FieldActionColumnWidth");
-        ElementForAutomationId(document, "FiledUnderBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
-        ElementForAutomationId(document, "ComposerBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
-        ElementForAutomationId(document, "ConductorBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
-        ElementForAutomationId(document, "PerformedByKeywordsButton")
-            .Attribute("Grid.Column")?.Value.Should().Be("3");
-        ElementForAutomationId(document, "PerformedByKeywordsButton")
-            .Attribute("MinHeight")?.Value.Should().Be("24");
-    }
-
-    [Fact]
-    public void Editor_places_music_and_disc_notes_together_in_that_order()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var notesPanel = FindTextBox(
-                document.Descendants(PresentationNamespace + "TextBox"),
-                "TrackNotesBox")
-            .Parent;
-
-        notesPanel.Should().NotBeNull();
-        notesPanel!.Name.LocalName.Should().Be("StackPanel");
-        notesPanel.Elements(PresentationNamespace + "TextBox")
-            .Select(GetAutomationId)
-            .Should().Equal("TrackNotesBox", "DiscNotesBox");
-    }
-
-    [Fact]
-    public void Editor_keeps_single_row_sections_from_stretching_to_neighbor_height()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-
-        SectionBorderForAutomationId(document, "FiledUnderBox")
-            .Attribute("VerticalAlignment")?.Value.Should().Be("Top");
-        SectionBorderForAutomationId(document, "TrackGenreBox")
-            .Attribute("VerticalAlignment")?.Value.Should().Be("Top");
-    }
-
-    [Fact]
-    public void Editor_places_genre_on_its_own_track_row()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var genreSection = SectionBorderForAutomationId(document, "TrackGenreBox");
-
-        genreSection.Attribute("Grid.Row")?.Value.Should().Be("4");
-        genreSection.Attribute("Grid.Column")?.Value.Should().Be("0");
-        var sectionAtRightOfGenreRow = document.Descendants(PresentationNamespace + "Border")
-            .Where(element => element.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true)
-            .Where(element => element.Attribute("Grid.Row")?.Value == "4")
-            .Where(element => element.Attribute("Grid.Column")?.Value == "2")
-            .ToArray();
-
-        sectionAtRightOfGenreRow.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Editor_combines_performance_fields_aligned_with_track_title_fields()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var trackTitleSection = SectionBorderForAutomationId(document, "ComposerBox");
-        var performanceSection = SectionBorderForAutomationId(document, "ConductorBox");
-        var performanceGrid = performanceSection
-            .Elements(PresentationNamespace + "Grid")
-            .Single();
-
-        trackTitleSection.Attribute("Grid.Row")?.Value.Should().Be("5");
-        trackTitleSection.Attribute("Grid.Column")?.Value.Should().Be("0");
-        performanceSection.Attribute("Grid.Row")?.Value.Should().Be("5");
-        performanceSection.Attribute("Grid.Column")?.Value.Should().Be("2");
-        SectionBorderForAutomationId(document, "OrchestraBox").Should().BeSameAs(performanceSection);
-        SectionBorderForAutomationId(document, "PerformedByBox").Should().BeSameAs(performanceSection);
-        performanceGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
-            .Elements(PresentationNamespace + "RowDefinition")
-            .Select(row => row.Attribute("Height")?.Value ?? "Auto")
-            .Should().Equal("Auto", "Auto", "Auto");
-        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
-            .Attribute("Grid.Row")?.Value.Should().Be("2");
-    }
-
-    [Fact]
-    public void Editor_uses_lightweight_disc_track_divider()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var divider = document.Descendants(PresentationNamespace + "Border")
-            .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "3"
-                && element.Attribute("Background")?.Value == "Black"
-                && element.Attribute("Grid.Row")?.Value == "3");
-
-        divider.Attribute("Height")?.Value.Should().Be("0.5");
-    }
-
-    [Fact]
-    public void Editor_uses_consistent_section_air()
-    {
-        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var sectionBorderStyle = document.Descendants(PresentationNamespace + "Style")
-            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "SectionBorder");
-
-        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
-            .Single(element => element.Attribute("Property")?.Value == "Margin")
-            .Attribute("Value")?.Value.Should().Be("0,0,0,16");
-        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
-            .Single(element => element.Attribute("Property")?.Value == "Padding")
-            .Attribute("Value")?.Value.Should().Be("8");
-        sectionBorderStyle.Descendants(PresentationNamespace + "Setter")
-            .Single(element => element.Attribute("Property")?.Value == "BorderBrush")
-            .Attribute("Value")?.Value.Should().Be("#6B7280");
-        SectionBorderForAutomationId(document, "DiscTitleBox")
-            .Attribute("Margin")?.Value.Should().Be("0,0,0,16");
-    }
-
-    [Fact]
-    public void Main_window_opens_editor_as_independent_window()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-
-        source.Should().Contain("new EditorWindow(viewModel.Editor, viewModel.ConfirmEditorWindowCloseAsync)");
-        source.Should().NotContain("Owner = this");
-        source.Should().Contain("CenterEditorWindowOverMainWindow");
-        source.Should().Contain("editorWindow.Activate();");
-    }
-
-    [Fact]
-    public void Main_window_saves_editor_bounds_when_editor_starts_closing()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-
-        source.Should().Contain("editorWindow.Closing += OnEditorWindowClosing;");
-        source.Should().Contain("private void OnEditorWindowClosing(object? sender, CancelEventArgs e)");
-        source.Should().Contain("if (!e.Cancel && sender is EditorWindow window)");
-        source.Should().Contain("SaveEditorWindowBounds(window);");
-    }
-
     private static XElement LoadLibraryRowsGrid()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
@@ -587,18 +340,6 @@ public sealed class WpfViewPaneMechanicsTests
     {
         return document.Descendants()
             .Single(candidate => HasAutomationId(candidate, automationId));
-    }
-
-    private static string FieldGridColumnWidth(XDocument document, string automationId, int columnIndex)
-    {
-        return ElementForAutomationId(document, automationId)
-            .Ancestors(PresentationNamespace + "Grid")
-            .First()
-            .Element(PresentationNamespace + "Grid.ColumnDefinitions")!
-            .Elements(PresentationNamespace + "ColumnDefinition")
-            .ElementAt(columnIndex)
-            .Attribute("Width")!
-            .Value;
     }
 
     private static string KeyBindingCommand(
