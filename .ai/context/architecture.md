@@ -139,16 +139,23 @@ CSV source files are:
 * semicolon-delimited
 * quoted
 
+CSV replacement import supports both headered Lotus Notes-compatible files and headerless Music Library v1 SQL export files. Headerless rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`, and literal SQL `NULL` values are treated as empty.
+
 Important identity rules:
 
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
+* `Disc.FiledUnder` is disc-level catalog metadata, not track-level metadata.
+* `Disc.Media` and file-audio metadata are disc-level catalog metadata. `Media` defaults to `CD`; file-audio fields are meaningful only when `Media` is `File`.
 * `Track.TrackIndex` is a stable per-disc backup/import identity. It starts at 1 for each disc and is assigned by CSV/full replacement import and repository save paths when missing.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
 * Normal application-created `DiscIndex` values come from `DiscIndexAllocator`, which maintains an Infrastructure-owned persisted high-water mark in `CatalogState`.
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
 * Full replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1` for CSV or to the greater of backup `NextDiscIndex` and imported maximum for native JSON.
 * `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on modified discs/tracks and on added discs/tracks when no timestamp was supplied. Native backup restore and incremental import preserve supplied timestamps.
+* Native backup format version 5 stores `Media` and file-audio metadata on discs. Version 4 stores `FiledUnder` on discs. Version 3 replacement import is still accepted and converts legacy track-level `FiledUnder` values to the disc.
+* Native JSON and CSV replacement import honor explicit disc media values. Notes-based `download`/`FLAC` inference only applies when media is missing or blank, and infers `File` + `Lossless`.
+* The former `Classic` genre is normalized to `Classical` for new data. Import/editor/EF parsing accepts both spellings; no SQL in-place data migration is part of this rename.
 * The installer does not ship `appsettings.json`. Runtime database configuration is loaded only from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no connection is configured, startup opens Database Setup before any database connection attempt; the LocalDB string is only a prefilled suggestion.
 
 Important display/state rules:

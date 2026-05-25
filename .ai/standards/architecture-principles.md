@@ -153,6 +153,8 @@ Preserve these unless the user explicitly approves a model change:
 
 * `Disc.Id` is the internal database primary key.
 * `Disc.DiscIndex` is the required unique user-visible catalog number shown as `CD`.
+* `Disc.FiledUnder` is disc-level catalog metadata.
+* `Disc.Media` and file-audio metadata are disc-level catalog metadata.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
 * CSV import is seed/import input only.
 * SQL Server is the persistence store.

@@ -634,10 +634,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 return null;
             }
 
+            var categoryName = LibraryViewCatalog.NormalizeCategoryName(state.SelectedView.CategoryName);
+            var genreFilter = LibraryViewCatalog.NormalizeGenreFilter(state.SelectedView.GenreFilter);
+
             return ViewOptions.SingleOrDefault(option =>
-                option.CategoryName == state.SelectedView.CategoryName
+                option.CategoryName == categoryName
                 && option.Name == state.SelectedView.Name
-                && option.GenreFilter == state.SelectedView.GenreFilter);
+                && option.GenreFilter == genreFilter);
         }
         catch (Exception)
         {

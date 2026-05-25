@@ -149,7 +149,8 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
     {
         var query = discs.AsEnumerable();
 
-        if (Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter))
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
@@ -173,9 +174,16 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         {
             Id = disc.Id,
             DiscIndex = disc.DiscIndex,
+            Media = disc.Media,
             Title = disc.Title,
             Label = disc.Label,
             Quality = disc.Quality,
+            FiledUnder = disc.FiledUnder,
+            FileFormat = disc.FileFormat,
+            FileSampleRate = disc.FileSampleRate,
+            FileBitDepth = disc.FileBitDepth,
+            FileCodec = disc.FileCodec,
+            FileBitRate = disc.FileBitRate,
             NotesMarkdown = disc.NotesMarkdown
         };
 
@@ -191,7 +199,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 Title = track.Title,
                 Conductor = track.Conductor,
                 Orchestra = track.Orchestra,
-                FiledUnder = track.FiledUnder,
                 PerformedBy = track.PerformedBy,
                 NotesMarkdown = track.NotesMarkdown
             });
@@ -208,6 +215,13 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 disc.DiscIndex.ToString(),
                 disc.Title,
                 disc.Label,
+                disc.FiledUnder,
+                EnumDisplay.FromDiscMedia(disc.Media),
+                EnumDisplay.FromDiscFileFormat(disc.FileFormat),
+                disc.FileSampleRate,
+                disc.FileBitDepth,
+                disc.FileCodec,
+                disc.FileBitRate,
                 EnumDisplay.FromDiscQuality(disc.Quality),
                 disc.NotesMarkdown,
                 EnumDisplay.FromTrackGenre(track.Genre),
@@ -216,7 +230,6 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
                 track.Opus,
                 track.Conductor,
                 track.Orchestra,
-                track.FiledUnder,
                 track.PerformedBy,
                 track.NotesMarkdown
             },

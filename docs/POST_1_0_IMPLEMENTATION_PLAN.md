@@ -156,10 +156,12 @@ Notes:
 
 - This phase may start as a visual rework, but should be coordinated with the following data-model changes.
 - Keep validation feedback clear: failing fields should keep their red border behavior.
-- Implemented as a visual/layout rework only; `Filed under` still uses the existing track-backed binding until Phase 5 moves ownership.
+- Implemented first as a visual/layout rework; Phase 5 now moves `Filed under` to disc ownership.
 - The implemented layout keeps compact disc metadata above the track fields, while Music Notes and Disc notes are adjacent near the bottom because both can contain longer text.
 
 ## Phase 5 - Move Filed Under To Disc
+
+Status: implemented.
 
 Move `Filed under` from track ownership to disc ownership.
 
@@ -182,7 +184,17 @@ Migration rule:
 - Tracks on the same disc are not expected to disagree.
 - If multiple tracks on a disc do disagree, choose one value deterministically, preferring a non-empty value over an empty value.
 
+Implemented notes:
+
+- `Disc.FiledUnder` is now the domain/persistence/editing owner.
+- The SQL migration copies the first non-empty track value per disc ordered by `TrackIndex` and `Id`, then removes the track column.
+- Native backup format version 4 writes `FiledUnder` on each disc.
+- Native replacement import still accepts version 3 backups and converts legacy track-level `FiledUnder` values to the disc.
+- Lotus Notes-compatible CSV replacement import maps `FiledAs` to disc `FiledUnder`.
+
 ## Phase 6 - Add Media And File Audio Metadata
+
+Status: implemented.
 
 Add disc-level media metadata.
 
@@ -235,7 +247,17 @@ Migration inference:
 - Those inferred file entries should default to `Lossless`.
 - Scan both Disc notes and Music notes for inference.
 
+Implemented notes:
+
+- `Disc.Media` and file-audio metadata are now disc-level domain, persistence, editor, validation, query, and backup fields.
+- Native backup format version 5 writes media and file metadata on discs.
+- Native JSON replacement/import honors explicit `Media` values from the file. Missing or blank `Media` is the only case where `download`/`FLAC` notes inference can mark a disc as `File` + `Lossless`.
+- Lotus Notes-compatible CSV replacement import supports an optional `media` column. If present and non-blank, the value wins over notes inference; if absent or blank, legacy inference may still apply.
+- Export omits file-audio fields for non-file discs and omits lossy/lossless-specific fields that do not apply.
+
 ## Phase 7 - Rename Classic To Classical
+
+Status: implemented.
 
 Rename the existing `Classic` category to `Classical` in both UI and data.
 
@@ -254,6 +276,13 @@ Important caution:
 
 - Renaming categories can affect persisted selected view and column width keys. Plan a compatibility/migration approach before implementation.
 
+Implemented notes:
+
+- `TrackGenre.Classic` is renamed to `TrackGenre.Classical`; new saves and native exports write `Classical`.
+- Native JSON, CSV, editor input, and EF materialization accept both `Classic` and `Classical`, converting them to `Classical`.
+- No SQL migration converts existing rows in place; full replacement import is the intended data refresh path for this change.
+- Existing selected-view and column-width settings for `Music: Classic` are mapped to `Music: Classical` when read.
+
 ## Verification Expectations
 
 For each implementation phase:
@@ -270,3 +299,29 @@ For export/import specifically:
 - test replacement import over existing data
 - test unsupported or malformed export file handling
 - test preservation of disc numbers and next disc-number allocation
+
+## Phase 8 - Remove inactive drop-down buttons and fix field traversal
+
+Status: implemented.
+
+When the Editor is in track-edit mode, a number of fields are inactive (because they are disc-level fields) but still show the drop-down button
+in the UI. This is noisy and may even be confusing, so they should be removed.
+
+Fields should be traversed in order, depending on the editor mode.
+
+On "New disc" or "Edit disc":
+* cursor starts in "Disc title". The "Disc title" is *not* pre-selected.
+* traversal: Disc title -> Disc index -> Media -> "Filed under" -> Label -> Sound quality -> Genre -> Composed by -> Title -> Opus -> Conductor -> Orchestra -> Performed by -> Music notes -> Disc notes -> back to Disc title
+
+On "New track" or when opening a track in track-edit mode:
+* disc-level fields are skipped entirely and cannot be selected or traversed.
+* the cursor starts in "Title" and the entire field is pre-selected.
+* traversal: Title -> Opus -> Conductor -> Orchestra -> Performed by -> Music notes -> Disc notes -> Genre -> Composed by -> back to Title
+
+For both modes, <shift-tab> should reverse the traversal order.
+
+Implemented notes:
+
+- Disabled combo boxes now hide their drop-down button in the shared editor combo template, so inactive disc-level selectors no longer look clickable in track-edit mode.
+- The editor tab order now follows the phase traversal order from the focused starting field: disc fields first for disc-edit workflows, and title-forward track fields for track-edit workflows.
+- Existing disabled disc-level editability rules are preserved; the change is visual/traversal polish rather than a persistence or ownership change.

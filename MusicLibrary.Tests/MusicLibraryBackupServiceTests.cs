@@ -35,6 +35,11 @@ public sealed class MusicLibraryBackupServiceTests
                     DiscIndex = 42,
                     Title = "Backup Disc",
                     Label = "Example Label",
+                    FiledUnder = "Bach",
+                    Media = DiscMedia.File,
+                    FileFormat = DiscFileFormat.Lossless,
+                    FileSampleRate = "96 kHz",
+                    FileBitDepth = "24 bit",
                     Quality = DiscQuality.Good,
                     NotesMarkdown = "Disc notes"
                 };
@@ -47,7 +52,6 @@ public sealed class MusicLibraryBackupServiceTests
                     Title = "Backup Track",
                     Conductor = "Example Conductor",
                     Orchestra = "Example Orchestra",
-                    FiledUnder = "Bach",
                     PerformedBy = "Example Performer",
                     NotesMarkdown = "Track notes"
                 });
@@ -81,6 +85,13 @@ public sealed class MusicLibraryBackupServiceTests
             exportedDisc.DiscIndex.Should().Be(42);
             exportedDisc.Title.Should().Be("Backup Disc");
             exportedDisc.Label.Should().Be("Example Label");
+            exportedDisc.FiledUnder.Should().Be("Bach");
+            exportedDisc.Media.Should().Be(nameof(DiscMedia.File));
+            exportedDisc.FileFormat.Should().Be(nameof(DiscFileFormat.Lossless));
+            exportedDisc.FileSampleRate.Should().Be("96 kHz");
+            exportedDisc.FileBitDepth.Should().Be("24 bit");
+            exportedDisc.FileCodec.Should().BeNull();
+            exportedDisc.FileBitRate.Should().BeNull();
             exportedDisc.Quality.Should().Be(nameof(DiscQuality.Good));
             exportedDisc.NotesMarkdown.Should().Be("Disc notes");
             exportedDisc.Tracks.Should().ContainSingle();
@@ -93,7 +104,7 @@ public sealed class MusicLibraryBackupServiceTests
             exportedTrack.Title.Should().Be("Backup Track");
             exportedTrack.Conductor.Should().Be("Example Conductor");
             exportedTrack.Orchestra.Should().Be("Example Orchestra");
-            exportedTrack.FiledUnder.Should().Be("Bach");
+            exportedTrack.FiledUnder.Should().BeNull();
             exportedTrack.PerformedBy.Should().Be("Example Performer");
             exportedTrack.NotesMarkdown.Should().Be("Track notes");
         }
@@ -155,6 +166,13 @@ public sealed class MusicLibraryBackupServiceTests
                         77,
                         "Imported Disc",
                         "Imported Label",
+                        "Imported Filed Under",
+                        nameof(DiscMedia.File),
+                        nameof(DiscFileFormat.Lossy),
+                        "48 kHz",
+                        null,
+                        "Opus",
+                        "320 kbps",
                         nameof(DiscQuality.Good),
                         "Imported disc notes",
                         discModified,
@@ -168,7 +186,7 @@ public sealed class MusicLibraryBackupServiceTests
                                 "Imported Track",
                                 "Imported Conductor",
                                 "Imported Orchestra",
-                                "Imported Filed Under",
+                                null,
                                 "Imported Performer",
                                 "Imported track notes",
                                 trackModified)
@@ -190,6 +208,13 @@ public sealed class MusicLibraryBackupServiceTests
             importedDisc.DiscIndex.Should().Be(77);
             importedDisc.Title.Should().Be("Imported Disc");
             importedDisc.Label.Should().Be("Imported Label");
+            importedDisc.FiledUnder.Should().Be("Imported Filed Under");
+            importedDisc.Media.Should().Be(DiscMedia.File);
+            importedDisc.FileFormat.Should().Be(DiscFileFormat.Lossy);
+            importedDisc.FileSampleRate.Should().Be("48 kHz");
+            importedDisc.FileBitDepth.Should().BeNull();
+            importedDisc.FileCodec.Should().Be("Opus");
+            importedDisc.FileBitRate.Should().Be("320 kbps");
             importedDisc.Quality.Should().Be(DiscQuality.Good);
             importedDisc.NotesMarkdown.Should().Be("Imported disc notes");
             importedDisc.LastModified.Should().Be(discModified);
@@ -200,11 +225,248 @@ public sealed class MusicLibraryBackupServiceTests
             importedTrack.Title.Should().Be("Imported Track");
             importedTrack.Conductor.Should().Be("Imported Conductor");
             importedTrack.Orchestra.Should().Be("Imported Orchestra");
-            importedTrack.FiledUnder.Should().Be("Imported Filed Under");
             importedTrack.PerformedBy.Should().Be("Imported Performer");
             importedTrack.NotesMarkdown.Should().Be("Imported track notes");
             importedTrack.LastModified.Should().Be(trackModified);
             catalogState.NextDiscIndex.Should().Be(123);
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_legacy_backup_moves_track_filed_under_to_disc()
+    {
+        var databaseName = $"MusicLibrary_LegacyFiledUnder_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            var document = new MusicLibraryBackupDocument(
+                3,
+                DateTime.UtcNow,
+                "Music Library",
+                "1.0",
+                78,
+                new[]
+                {
+                    new MusicLibraryBackupDisc(
+                        77,
+                        "Legacy Disc",
+                        string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        nameof(DiscQuality.Unknown),
+                        string.Empty,
+                        DateTime.UtcNow,
+                        new[]
+                        {
+                            new MusicLibraryBackupTrack(
+                                1,
+                                nameof(TrackGenre.Baroque),
+                                "Legacy Composer",
+                                null,
+                                "Legacy Track",
+                                null,
+                                null,
+                                "Legacy Filed Under",
+                                null,
+                                string.Empty,
+                                DateTime.UtcNow)
+                        })
+                });
+            await WriteBackupAsync(backupPath, document, cancellationToken);
+
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var importedDisc = await verifyContext.Discs
+                .Include(disc => disc.Tracks)
+                .SingleAsync(cancellationToken);
+
+            importedDisc.FiledUnder.Should().Be("Legacy Filed Under");
+            importedDisc.Tracks.Single().Title.Should().Be("Legacy Track");
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_backup_infers_file_only_when_media_is_missing()
+    {
+        var databaseName = $"MusicLibrary_BackupMissingMediaInference_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            var document = new MusicLibraryBackupDocument(
+                4,
+                DateTime.UtcNow,
+                "Music Library",
+                "1.0",
+                79,
+                new[]
+                {
+                    new MusicLibraryBackupDisc(
+                        78,
+                        "Legacy File Disc",
+                        string.Empty,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        nameof(DiscQuality.Unknown),
+                        "Downloaded FLAC album",
+                        DateTime.UtcNow,
+                        new[]
+                        {
+                            new MusicLibraryBackupTrack(
+                                1,
+                                nameof(TrackGenre.Modern),
+                                "Composer",
+                                null,
+                                "Track",
+                                null,
+                                null,
+                                null,
+                                "Performer",
+                                string.Empty,
+                                DateTime.UtcNow)
+                        }),
+                    new MusicLibraryBackupDisc(
+                        79,
+                        "Explicit CD Disc",
+                        string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        nameof(DiscQuality.Unknown),
+                        "Downloaded FLAC album",
+                        DateTime.UtcNow,
+                        new[]
+                        {
+                            new MusicLibraryBackupTrack(
+                                1,
+                                nameof(TrackGenre.Modern),
+                                "Composer",
+                                null,
+                                "Track",
+                                null,
+                                null,
+                                null,
+                                "Performer",
+                                string.Empty,
+                                DateTime.UtcNow)
+                        })
+                });
+            await WriteBackupAsync(backupPath, document, cancellationToken);
+
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var discs = await verifyContext.Discs
+                .OrderBy(disc => disc.DiscIndex)
+                .ToArrayAsync(cancellationToken);
+
+            discs[0].Media.Should().Be(DiscMedia.File);
+            discs[0].FileFormat.Should().Be(DiscFileFormat.Lossless);
+            discs[1].Media.Should().Be(DiscMedia.CD);
+            discs[1].FileFormat.Should().Be(DiscFileFormat.Unknown);
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_backup_accepts_classic_and_classical_genres_as_classical()
+    {
+        var databaseName = $"MusicLibrary_BackupClassicalGenre_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            var document = new MusicLibraryBackupDocument(
+                MusicLibraryBackupService.CurrentFormatVersion,
+                DateTime.UtcNow,
+                "Music Library",
+                "1.0",
+                3,
+                new[]
+                {
+                    CreateGenreBackupDisc(1, "Classic"),
+                    CreateGenreBackupDisc(2, "Classical")
+                });
+            await WriteBackupAsync(backupPath, document, cancellationToken);
+
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var genres = await verifyContext.Tracks
+                .OrderBy(track => track.DiscId)
+                .Select(track => track.Genre)
+                .ToArrayAsync(cancellationToken);
+
+            genres.Should().Equal(TrackGenre.Classical, TrackGenre.Classical);
         }
         finally
         {
@@ -244,6 +506,13 @@ public sealed class MusicLibraryBackupServiceTests
                         1,
                         "Imported Disc",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         string.Empty,
                         DateTime.UtcNow,
@@ -326,6 +595,13 @@ public sealed class MusicLibraryBackupServiceTests
                         654,
                         "dawn chorus",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         "birdsong",
                         DateTime.UtcNow,
@@ -395,6 +671,13 @@ public sealed class MusicLibraryBackupServiceTests
                         654,
                         "dawn chorus",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         "birdsong",
                         DateTime.UtcNow,
@@ -559,6 +842,13 @@ public sealed class MusicLibraryBackupServiceTests
                         3,
                         string.Empty,
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         string.Empty,
                         null,
@@ -676,6 +966,13 @@ public sealed class MusicLibraryBackupServiceTests
                         50,
                         "New Disc",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         string.Empty,
                         importedModified,
@@ -741,7 +1038,7 @@ public sealed class MusicLibraryBackupServiceTests
                 csvPath,
                 "genre;CDkey;CDtitle;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
                 + Environment.NewLine
-                + "\"Modern\";\"23\";\"CSV Disc\";\"\";\"\";\"CSV Track\";\"\";\"\";\"CSV Artist\";\"\";\"\";\"CSV Label\";\"CSV disc notes\";\"CSV track notes\"",
+                + "\"Modern\";\"23\";\"CSV Disc\";\"\";\"\";\"CSV Track\";\"\";\"\";\"CSV Artist\";\"CSV Filed Under\";\"\";\"CSV Label\";\"CSV FLAC disc notes\";\"CSV track notes\"",
                 cancellationToken);
 
             var service = new MusicLibraryBackupService(
@@ -759,7 +1056,10 @@ public sealed class MusicLibraryBackupServiceTests
             disc.DiscIndex.Should().Be(23);
             disc.Title.Should().Be("CSV Disc");
             disc.Label.Should().Be("CSV Label");
-            disc.NotesMarkdown.Should().Be("CSV disc notes");
+            disc.FiledUnder.Should().Be("CSV Filed Under");
+            disc.Media.Should().Be(DiscMedia.File);
+            disc.FileFormat.Should().Be(DiscFileFormat.Lossless);
+            disc.NotesMarkdown.Should().Be("CSV FLAC disc notes");
             track.TrackIndex.Should().Be(1);
             track.Title.Should().Be("CSV Track");
             track.PerformedBy.Should().Be("CSV Artist");
@@ -772,7 +1072,85 @@ public sealed class MusicLibraryBackupServiceTests
         }
     }
 
+    [Fact]
+    public async Task Csv_import_accepts_headerless_v1_sql_export_shape()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await File.WriteAllTextAsync(
+                csvPath,
+                "2;Peter I. Tchaikovsky;37a;The Seasons;NULL;NULL;Classic;;Peter I. Tchaikovsky;Michael Ponti, piano;2026-05-22 22:57:10.1042434"
+                + Environment.NewLine
+                + "2;Peter I. Tchaikovsky;59;Doumka 'Russian Country Scene';NULL;NULL;Classical;;Peter I. Tchaikovsky;Peter Schmalfuss, piano;2026-05-22 22:57:10.1042434",
+                cancellationToken);
+
+            var discs = await new CsvMusicImportService().ImportAsync(csvPath, cancellationToken);
+
+            var disc = discs.Should().ContainSingle().Subject;
+            disc.DiscIndex.Should().Be(2);
+            disc.Title.Should().Be("The Seasons");
+            disc.FiledUnder.Should().Be("Peter I. Tchaikovsky");
+            disc.Tracks.Should().HaveCount(2);
+            disc.Tracks.Select(track => track.Genre).Should().OnlyContain(genre => genre == TrackGenre.Classical);
+            disc.Tracks.First().Conductor.Should().BeNull();
+            disc.Tracks.First().Orchestra.Should().BeNull();
+            disc.Tracks.First().PerformedBy.Should().Be("Michael Ponti, piano");
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+        }
+    }
+
+    [Fact]
+    public async Task Replace_from_import_file_uses_explicit_csv_media_instead_of_notes_inference()
+    {
+        var databaseName = $"MusicLibrary_BackupCsvExplicitMedia_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(
+                csvPath,
+                "genre;CDkey;CDtitle;media;composer;opus;title;conductor;orchestra;artist;FiledAs;SoundQuality;label;CDnotes;notes"
+                + Environment.NewLine
+                + "\"Modern\";\"23\";\"CSV Disc\";\"CD\";\"\";\"\";\"CSV Track\";\"\";\"\";\"CSV Artist\";\"CSV Filed Under\";\"\";\"CSV Label\";\"CSV FLAC disc notes\";\"download track notes\"",
+                cancellationToken);
+
+            var service = new MusicLibraryBackupService(
+                new TestDbContextFactory(options),
+                new CsvMusicImportService());
+
+            await service.ReplaceFromImportFileAsync(csvPath, cancellationToken);
+
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var disc = await verifyContext.Discs.SingleAsync(cancellationToken);
+
+            disc.Media.Should().Be(DiscMedia.CD);
+            disc.FileFormat.Should().Be(DiscFileFormat.Unknown);
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
     [Theory]
+    [InlineData("Classic", TrackGenre.Classical)]
+    [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("HeavyMetal", TrackGenre.HeavyMetal)]
     [InlineData("JazzNeo", TrackGenre.JazzNeo)]
     [InlineData("MusicalPlays", TrackGenre.MusicalPlays)]
@@ -1073,6 +1451,13 @@ public sealed class MusicLibraryBackupServiceTests
                         1,
                         "Invalid Disc",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         string.Empty,
                         DateTime.UtcNow,
@@ -1171,6 +1556,13 @@ public sealed class MusicLibraryBackupServiceTests
                         4,
                         "Existing Disc",
                         string.Empty,
+                        null,
+                        nameof(DiscMedia.CD),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         nameof(DiscQuality.Unknown),
                         string.Empty,
                         null,
@@ -1217,6 +1609,13 @@ public sealed class MusicLibraryBackupServiceTests
             discIndex,
             title,
             string.Empty,
+            null,
+            nameof(DiscMedia.CD),
+            null,
+            null,
+            null,
+            null,
+            null,
             nameof(DiscQuality.Unknown),
             string.Empty,
             DateTime.UtcNow,
@@ -1225,6 +1624,39 @@ public sealed class MusicLibraryBackupServiceTests
                 new MusicLibraryBackupTrack(
                     1,
                     nameof(TrackGenre.Modern),
+                    "Composer",
+                    null,
+                    "Track",
+                    null,
+                    null,
+                    null,
+                    null,
+                    string.Empty,
+                    DateTime.UtcNow)
+            });
+    }
+
+    private static MusicLibraryBackupDisc CreateGenreBackupDisc(int discIndex, string genre)
+    {
+        return new MusicLibraryBackupDisc(
+            discIndex,
+            $"Imported Disc {discIndex}",
+            string.Empty,
+            null,
+            nameof(DiscMedia.CD),
+            null,
+            null,
+            null,
+            null,
+            null,
+            nameof(DiscQuality.Unknown),
+            string.Empty,
+            DateTime.UtcNow,
+            new[]
+            {
+                new MusicLibraryBackupTrack(
+                    1,
+                    genre,
                     "Composer",
                     null,
                     "Track",

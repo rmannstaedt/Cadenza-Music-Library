@@ -9,6 +9,22 @@ public static class EnumDisplay
         return quality == DiscQuality.Unknown ? string.Empty : quality.ToString();
     }
 
+    public static string FromDiscMedia(DiscMedia media)
+    {
+        return media switch
+        {
+            DiscMedia.Unknown => string.Empty,
+            DiscMedia.BluRay => "blu-ray",
+            DiscMedia.File => "file",
+            _ => media.ToString()
+        };
+    }
+
+    public static string FromDiscFileFormat(DiscFileFormat format)
+    {
+        return format == DiscFileFormat.Unknown ? string.Empty : format.ToString();
+    }
+
     public static string FromTrackGenre(TrackGenre genre)
     {
         return genre switch
@@ -40,6 +56,26 @@ public static class EnumDisplay
             : Enum.Parse<DiscQuality>(value, ignoreCase: true);
     }
 
+    public static DiscMedia ToDiscMedia(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DiscMedia.CD;
+        }
+
+        var trimmedValue = value.Trim();
+        return trimmedValue.Equals("blu-ray", StringComparison.OrdinalIgnoreCase)
+            ? DiscMedia.BluRay
+            : Enum.Parse<DiscMedia>(trimmedValue, ignoreCase: true);
+    }
+
+    public static DiscFileFormat ToDiscFileFormat(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? DiscFileFormat.Unknown
+            : Enum.Parse<DiscFileFormat>(value, ignoreCase: true);
+    }
+
     public static TrackGenre ToTrackGenre(string? value)
     {
         return TryParseTrackGenre(value, out var genre)
@@ -57,6 +93,12 @@ public static class EnumDisplay
         }
 
         var trimmedValue = value.Trim();
+
+        if (trimmedValue.Equals("Classic", StringComparison.OrdinalIgnoreCase))
+        {
+            genre = TrackGenre.Classical;
+            return true;
+        }
 
         foreach (var candidate in Enum.GetValues<TrackGenre>())
         {

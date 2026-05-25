@@ -52,12 +52,6 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
         set => SetModelProperty(Model.Orchestra, value, newValue => Model.Orchestra = newValue);
     }
 
-    public string? FiledUnder
-    {
-        get => Model.FiledUnder;
-        set => SetModelProperty(Model.FiledUnder, value, newValue => Model.FiledUnder = newValue);
-    }
-
     public string? PerformedBy
     {
         get => performedByText;
@@ -82,7 +76,6 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
             Title = Model.Title,
             Conductor = Model.Conductor,
             Orchestra = Model.Orchestra,
-            FiledUnder = Model.FiledUnder,
             PerformedBy = LinesToSemicolonSeparated(performedByText),
             NotesMarkdown = Model.NotesMarkdown
         };

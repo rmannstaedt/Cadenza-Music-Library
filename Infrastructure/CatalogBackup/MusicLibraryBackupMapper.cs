@@ -16,6 +16,13 @@ internal static class MusicLibraryBackupMapper
             disc.DiscIndex,
             disc.Title,
             disc.Label,
+            disc.FiledUnder,
+            disc.Media.ToString(),
+            BackupFileFormat(disc),
+            BackupFileSampleRate(disc),
+            BackupFileBitDepth(disc),
+            BackupFileCodec(disc),
+            BackupFileBitRate(disc),
             disc.Quality.ToString(),
             disc.NotesMarkdown,
             NormalizeUtc(disc.LastModified),
@@ -35,15 +42,24 @@ internal static class MusicLibraryBackupMapper
         MusicLibraryBackupDisc source,
         DateTime lastModifiedUtc)
     {
-        return new Disc
+        var disc = new Disc
         {
             DiscIndex = source.DiscIndex,
             Title = source.Title.Trim(),
             Label = source.Label.Trim(),
+            FiledUnder = ResolveDiscFiledUnder(source),
+            Media = ResolveDiscMedia(source),
+            FileFormat = ParseDiscFileFormat(source.FileFormat),
+            FileSampleRate = NormalizeOptional(source.FileSampleRate),
+            FileBitDepth = NormalizeOptional(source.FileBitDepth),
+            FileCodec = NormalizeOptional(source.FileCodec),
+            FileBitRate = NormalizeOptional(source.FileBitRate),
             Quality = ParseEnum<DiscQuality>(source.Quality),
             NotesMarkdown = source.NotesMarkdown,
             LastModified = lastModifiedUtc
         };
+        NormalizeFileMetadata(disc);
+        return disc;
     }
 
     public static Track ToImportedTrack(
@@ -59,7 +75,6 @@ internal static class MusicLibraryBackupMapper
             Title = source.Title.Trim(),
             Conductor = NormalizeOptional(source.Conductor),
             Orchestra = NormalizeOptional(source.Orchestra),
-            FiledUnder = NormalizeOptional(source.FiledUnder),
             PerformedBy = NormalizeOptional(source.PerformedBy),
             NotesMarkdown = source.NotesMarkdown,
             LastModified = lastModifiedUtc
@@ -74,9 +89,17 @@ internal static class MusicLibraryBackupMapper
         target.DiscIndex = source.DiscIndex;
         target.Title = source.Title.Trim();
         target.Label = source.Label.Trim();
+        target.FiledUnder = ResolveDiscFiledUnder(source);
+        target.Media = ResolveDiscMedia(source);
+        target.FileFormat = ParseDiscFileFormat(source.FileFormat);
+        target.FileSampleRate = NormalizeOptional(source.FileSampleRate);
+        target.FileBitDepth = NormalizeOptional(source.FileBitDepth);
+        target.FileCodec = NormalizeOptional(source.FileCodec);
+        target.FileBitRate = NormalizeOptional(source.FileBitRate);
         target.Quality = ParseEnum<DiscQuality>(source.Quality);
         target.NotesMarkdown = source.NotesMarkdown;
         target.LastModified = lastModifiedUtc;
+        NormalizeFileMetadata(target);
     }
 
     public static void ApplyTrackFields(
@@ -91,7 +114,6 @@ internal static class MusicLibraryBackupMapper
         target.Title = source.Title.Trim();
         target.Conductor = NormalizeOptional(source.Conductor);
         target.Orchestra = NormalizeOptional(source.Orchestra);
-        target.FiledUnder = NormalizeOptional(source.FiledUnder);
         target.PerformedBy = NormalizeOptional(source.PerformedBy);
         target.NotesMarkdown = source.NotesMarkdown;
         target.LastModified = lastModifiedUtc;
@@ -119,7 +141,7 @@ internal static class MusicLibraryBackupMapper
             track.Title,
             track.Conductor,
             track.Orchestra,
-            track.FiledUnder,
+            null,
             track.PerformedBy,
             track.NotesMarkdown,
             NormalizeUtc(track.LastModified));
@@ -132,6 +154,13 @@ internal static class MusicLibraryBackupMapper
             DiscIndex = source.DiscIndex,
             Title = source.Title.Trim(),
             Label = source.Label.Trim(),
+            FiledUnder = ResolveDiscFiledUnder(source),
+            Media = ResolveDiscMedia(source),
+            FileFormat = ParseDiscFileFormat(source.FileFormat),
+            FileSampleRate = NormalizeOptional(source.FileSampleRate),
+            FileBitDepth = NormalizeOptional(source.FileBitDepth),
+            FileCodec = NormalizeOptional(source.FileCodec),
+            FileBitRate = NormalizeOptional(source.FileBitRate),
             Quality = ParseEnum<DiscQuality>(source.Quality),
             NotesMarkdown = source.NotesMarkdown,
             LastModified = source.LastModifiedUtc.HasValue
@@ -144,6 +173,7 @@ internal static class MusicLibraryBackupMapper
             disc.Tracks.Add(track);
         }
 
+        NormalizeFileMetadata(disc);
         AssignMissingTrackIndexes(disc);
         return disc;
     }
@@ -159,7 +189,6 @@ internal static class MusicLibraryBackupMapper
             Title = source.Title.Trim(),
             Conductor = NormalizeOptional(source.Conductor),
             Orchestra = NormalizeOptional(source.Orchestra),
-            FiledUnder = NormalizeOptional(source.FiledUnder),
             PerformedBy = NormalizeOptional(source.PerformedBy),
             NotesMarkdown = source.NotesMarkdown,
             LastModified = source.LastModifiedUtc.HasValue
@@ -174,9 +203,16 @@ internal static class MusicLibraryBackupMapper
         return Enum.Parse<TEnum>(value, ignoreCase: true);
     }
 
+    private static DiscFileFormat ParseDiscFileFormat(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? DiscFileFormat.Unknown
+            : EnumDisplay.ToDiscFileFormat(value);
+    }
+
     private static TrackGenre ParseTrackGenre(MusicLibraryBackupTrack source)
     {
-        var genre = ParseEnum<TrackGenre>(source.Genre);
+        var genre = EnumDisplay.ToTrackGenre(source.Genre);
         return MusicLibraryBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, source)
             ? TrackGenre.SoundsOther
             : genre;
@@ -186,6 +222,102 @@ internal static class MusicLibraryBackupMapper
     {
         var trimmedValue = value?.Trim();
         return string.IsNullOrWhiteSpace(trimmedValue) ? null : trimmedValue;
+    }
+
+    private static string? ResolveDiscFiledUnder(MusicLibraryBackupDisc source)
+    {
+        return NormalizeOptional(source.FiledUnder)
+            ?? source.Tracks
+                .Select(track => NormalizeOptional(track.FiledUnder))
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+    }
+
+    private static DiscMedia ResolveDiscMedia(MusicLibraryBackupDisc source)
+    {
+        if (!string.IsNullOrWhiteSpace(source.Media))
+        {
+            return EnumDisplay.ToDiscMedia(source.Media);
+        }
+
+        return SuggestsLosslessFile(source)
+            ? DiscMedia.File
+            : DiscMedia.CD;
+    }
+
+    private static bool SuggestsLosslessFile(MusicLibraryBackupDisc source)
+    {
+        return SuggestsLosslessFile(source.NotesMarkdown)
+            || source.Tracks.Any(track => SuggestsLosslessFile(track.NotesMarkdown));
+    }
+
+    private static bool SuggestsLosslessFile(string? value)
+    {
+        return value?.Contains("download", StringComparison.OrdinalIgnoreCase) == true
+            || value?.Contains("FLAC", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static string? BackupFileFormat(Disc disc)
+    {
+        return disc.Media == DiscMedia.File
+            ? disc.FileFormat.ToString()
+            : null;
+    }
+
+    private static string? BackupFileSampleRate(Disc disc)
+    {
+        return disc.Media == DiscMedia.File
+            ? disc.FileSampleRate
+            : null;
+    }
+
+    private static string? BackupFileBitDepth(Disc disc)
+    {
+        return disc.Media == DiscMedia.File && disc.FileFormat == DiscFileFormat.Lossless
+            ? disc.FileBitDepth
+            : null;
+    }
+
+    private static string? BackupFileCodec(Disc disc)
+    {
+        return disc.Media == DiscMedia.File && disc.FileFormat == DiscFileFormat.Lossy
+            ? disc.FileCodec
+            : null;
+    }
+
+    private static string? BackupFileBitRate(Disc disc)
+    {
+        return disc.Media == DiscMedia.File && disc.FileFormat == DiscFileFormat.Lossy
+            ? disc.FileBitRate
+            : null;
+    }
+
+    private static void NormalizeFileMetadata(Disc disc)
+    {
+        if (disc.Media == DiscMedia.File)
+        {
+            if (disc.FileFormat == DiscFileFormat.Unknown)
+            {
+                disc.FileFormat = DiscFileFormat.Lossless;
+            }
+
+            if (disc.FileFormat == DiscFileFormat.Lossless)
+            {
+                disc.FileCodec = null;
+                disc.FileBitRate = null;
+            }
+            else if (disc.FileFormat == DiscFileFormat.Lossy)
+            {
+                disc.FileBitDepth = null;
+            }
+
+            return;
+        }
+
+        disc.FileFormat = DiscFileFormat.Unknown;
+        disc.FileSampleRate = null;
+        disc.FileBitDepth = null;
+        disc.FileCodec = null;
+        disc.FileBitRate = null;
     }
 
     private static void AssignMissingTrackIndexes(Disc disc)

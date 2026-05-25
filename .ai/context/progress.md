@@ -43,6 +43,11 @@ The central result-view mechanics are in place and currently reported working:
 * Post-1.0 Phase 2 is implemented: `Export library backup...` writes a versioned `.musiclibrary.json` catalog backup through `IMusicLibraryBackupService` and Infrastructure `MusicLibraryBackupService`. The backup includes catalog data only, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and `NextDiscIndex`.
 * Post-1.0 Phase 3 is implemented and extended: `Replace library from file...` accepts native JSON backups or Lotus Notes-compatible CSV files based on file type, replaces SQL catalog data, and reloads the current view after success. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, and `LastModified`; CSV replacement assigns fresh track indexes/timestamps through normal import.
 * Incremental native import is implemented: `Import new or modified library data...` compares native JSON `LastModified` values with SQL and applies only new or newer rows. Rows without `LastModified` are skipped before validation.
+* Post-1.0 Phase 5 is implemented: `Filed under` is now disc-owned domain/editing/persistence metadata. The SQL migration moves the first non-empty track value per disc to `Discs.FiledUnder`, native backup format version 4 writes it on discs, legacy version 3 backup import converts track-level values, and CSV replacement import maps `FiledAs` to the disc.
+* Post-1.0 Phase 6 is implemented: `Disc.Media` and optional file-audio metadata are disc-owned domain/editing/persistence metadata. Native backup format version 5 writes them on discs. JSON/CSV replacement import honors explicit media values and only infers `File` + `Lossless` from `download`/`FLAC` notes when media is missing or blank.
+* Post-1.0 Phase 7 is implemented: `Classic` is renamed to `Classical` in the domain enum and UI. JSON/CSV/editor/EF input accepts both `Classic` and `Classical`, normalizing to `Classical`; existing selected-view and column-width settings for `Music: Classic` are mapped to `Music: Classical` when read. No SQL data migration is included because full replacement import is the intended refresh path.
+* Post-1.0 Phase 8 is implemented: disabled editor combo boxes hide their drop-down buttons, so inactive disc-level selectors no longer look clickable in track-edit mode. Editor tab order now follows the planned disc-edit and track-edit traversal flow.
+* CSV replacement import now accepts the headerless Music Library v1 SQL export shape in addition to headered Lotus Notes-compatible CSV files. Literal SQL `NULL` values are treated as empty fields.
 * Normal new-disc saves use `DiscIndexAllocator` and SQL-persisted `CatalogState.NextDiscIndex` high-water mark so deleted disc numbers are not reused. Complete CSV replacement import resets the high-water mark from the imported catalog.
 * Discs and tracks now have `LastModified` persistence metadata, stamped in the EF context for added and modified rows.
 * `LibraryRowsLoader` owns progressive row loading, preview/full batching, row cache, and background preload.
@@ -112,7 +117,7 @@ Current standards files:
 
 Likely product work:
 
-* Continue the post-1.0 plan with Phase 5: move `Filed under` from track ownership to disc ownership.
+* Continue end-user testing of the editor after Phases 4 through 8.
 * Proceed with end-user testing of the detached editor form and selection-edit workflow.
 * Continue targeted rule coverage as requirements evolve.
 

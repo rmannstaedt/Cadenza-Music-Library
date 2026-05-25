@@ -105,9 +105,9 @@ public sealed class DiscRepository : IDiscRepository
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var query = dbContext.Discs.AsNoTracking();
-        var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
 
-        if (hasGenreFilter)
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
@@ -321,7 +321,6 @@ public sealed class DiscRepository : IDiscRepository
         entity.Title = track.Title.Trim();
         entity.Conductor = NormalizeOptional(track.Conductor);
         entity.Orchestra = NormalizeOptional(track.Orchestra);
-        entity.FiledUnder = NormalizeOptional(track.FiledUnder);
         entity.PerformedBy = NormalizeOptional(track.PerformedBy);
         entity.NotesMarkdown = track.NotesMarkdown;
 
@@ -346,8 +345,15 @@ public sealed class DiscRepository : IDiscRepository
 
         NormalizeDisc(disc);
         entity.DiscIndex = disc.DiscIndex;
+        entity.Media = disc.Media;
         entity.Title = disc.Title;
         entity.Label = disc.Label;
+        entity.FiledUnder = disc.FiledUnder;
+        entity.FileFormat = disc.FileFormat;
+        entity.FileSampleRate = disc.FileSampleRate;
+        entity.FileBitDepth = disc.FileBitDepth;
+        entity.FileCodec = disc.FileCodec;
+        entity.FileBitRate = disc.FileBitRate;
         entity.Quality = disc.Quality;
         entity.NotesMarkdown = disc.NotesMarkdown;
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
@@ -368,7 +374,6 @@ public sealed class DiscRepository : IDiscRepository
             track.Title = sourceTrack.Title;
             track.Conductor = sourceTrack.Conductor;
             track.Orchestra = sourceTrack.Orchestra;
-            track.FiledUnder = sourceTrack.FiledUnder;
             track.PerformedBy = sourceTrack.PerformedBy;
             track.NotesMarkdown = sourceTrack.NotesMarkdown;
         }
@@ -402,8 +407,15 @@ public sealed class DiscRepository : IDiscRepository
                 var newDisc = new Disc
                 {
                     DiscIndex = discToCreate.DiscIndex,
+                    Media = discToCreate.Media,
                     Title = discToCreate.Title,
                     Label = discToCreate.Label,
+                    FiledUnder = discToCreate.FiledUnder,
+                    FileFormat = discToCreate.FileFormat,
+                    FileSampleRate = discToCreate.FileSampleRate,
+                    FileBitDepth = discToCreate.FileBitDepth,
+                    FileCodec = discToCreate.FileCodec,
+                    FileBitRate = discToCreate.FileBitRate,
                     Quality = discToCreate.Quality,
                     NotesMarkdown = discToCreate.NotesMarkdown
                 };
@@ -430,8 +442,15 @@ public sealed class DiscRepository : IDiscRepository
                 }
 
                 NormalizeDiscMetadata(sourceDisc);
+                entity.Media = sourceDisc.Media;
                 entity.Title = sourceDisc.Title;
                 entity.Label = sourceDisc.Label;
+                entity.FiledUnder = sourceDisc.FiledUnder;
+                entity.FileFormat = sourceDisc.FileFormat;
+                entity.FileSampleRate = sourceDisc.FileSampleRate;
+                entity.FileBitDepth = sourceDisc.FileBitDepth;
+                entity.FileCodec = sourceDisc.FileCodec;
+                entity.FileBitRate = sourceDisc.FileBitRate;
                 entity.Quality = sourceDisc.Quality;
                 entity.NotesMarkdown = sourceDisc.NotesMarkdown;
             }
@@ -469,7 +488,6 @@ public sealed class DiscRepository : IDiscRepository
                 entity.Title = sourceTrack.Title.Trim();
                 entity.Conductor = NormalizeOptional(sourceTrack.Conductor);
                 entity.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
-                entity.FiledUnder = NormalizeOptional(sourceTrack.FiledUnder);
                 entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
                 entity.NotesMarkdown = sourceTrack.NotesMarkdown;
                 savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
@@ -487,6 +505,8 @@ public sealed class DiscRepository : IDiscRepository
     {
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
+        disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
+        NormalizeFileMetadata(disc);
     }
 
     private static string? NormalizeOptional(string? value)
@@ -499,6 +519,8 @@ public sealed class DiscRepository : IDiscRepository
     {
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
+        disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
+        NormalizeFileMetadata(disc);
 
         foreach (var track in disc.Tracks)
         {
@@ -513,17 +535,49 @@ public sealed class DiscRepository : IDiscRepository
         track.Title = track.Title.Trim();
         track.Conductor = NormalizeOptional(track.Conductor);
         track.Orchestra = NormalizeOptional(track.Orchestra);
-        track.FiledUnder = NormalizeOptional(track.FiledUnder);
         track.PerformedBy = NormalizeOptional(track.PerformedBy);
+    }
+
+    private static void NormalizeFileMetadata(Disc disc)
+    {
+        disc.FileSampleRate = NormalizeOptional(disc.FileSampleRate);
+        disc.FileBitDepth = NormalizeOptional(disc.FileBitDepth);
+        disc.FileCodec = NormalizeOptional(disc.FileCodec);
+        disc.FileBitRate = NormalizeOptional(disc.FileBitRate);
+
+        if (disc.Media == DiscMedia.File)
+        {
+            if (disc.FileFormat == DiscFileFormat.Unknown)
+            {
+                disc.FileFormat = DiscFileFormat.Lossless;
+            }
+
+            if (disc.FileFormat == DiscFileFormat.Lossless)
+            {
+                disc.FileCodec = null;
+                disc.FileBitRate = null;
+            }
+            else if (disc.FileFormat == DiscFileFormat.Lossy)
+            {
+                disc.FileBitDepth = null;
+            }
+
+            return;
+        }
+
+        disc.FileFormat = DiscFileFormat.Unknown;
+        disc.FileSampleRate = null;
+        disc.FileBitDepth = null;
+        disc.FileCodec = null;
+        disc.FileBitRate = null;
     }
 
     private static IQueryable<Disc> ApplyGenreFilter(
         IQueryable<Disc> query,
         string? genreFilter)
     {
-        var hasGenreFilter = Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenreFilter);
-
-        if (hasGenreFilter)
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }

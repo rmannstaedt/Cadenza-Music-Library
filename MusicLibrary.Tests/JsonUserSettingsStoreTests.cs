@@ -25,6 +25,27 @@ public sealed class JsonUserSettingsStoreTests
     }
 
     [Fact]
+    public void LoadColumnWidths_maps_legacy_classic_view_key_to_classical()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        store.SaveColumnWidths(new Dictionary<string, Dictionary<string, DataGridLength>>
+        {
+            ["Music: Classic\\index"] = new()
+            {
+                ["Title"] = new DataGridLength(240)
+            }
+        });
+
+        var widths = store.LoadColumnWidths();
+
+        widths.Should().ContainKey("Music: Classical\\index");
+        widths.Should().NotContainKey("Music: Classic\\index");
+    }
+
+    [Fact]
     public void SaveUiState_writes_to_current_settings_directory()
     {
         using var temp = new TemporaryDirectory();

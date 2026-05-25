@@ -149,6 +149,10 @@
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="#6B7280" />
                     <Setter Property="Background" Value="#F3F4F6" />
+                    <Setter TargetName="FieldClickButton" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="ToggleButton" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="ContentSite" Property="Grid.ColumnSpan" Value="2" />
+                    <Setter TargetName="PART_EditableTextBox" Property="Grid.ColumnSpan" Value="2" />
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -271,6 +275,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0"
@@ -338,13 +343,15 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Media" />
-                        <TextBox Grid.Row="0"
-                                 Grid.Column="1"
-                                 AutomationProperties.AutomationId="MediaBox"
-                                 Style="{StaticResource FieldBox}"
-                                 IsReadOnly="True"
-                                 IsTabStop="False"
-                                 Text="CD" Grid.ColumnSpan="2" Margin="0,0,21,0" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="MediaBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  Tag="{Binding HasDiscMediaValidationError}"
+                                  TabIndex="18"
+                                  ItemsSource="{Binding DiscMediaValues}"
+                                  SelectedItem="{Binding SelectedDisc.Media, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Filed under" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
@@ -353,14 +360,15 @@
                                   IsEditable="True"
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
+                                  IsEnabled="{Binding IsDiscEditable}"
                                   TextBoxBase.TextChanged="OnComposerLookupTextChanged"
-                                  Tag="{Binding HasTrackFiledUnderValidationError}"
+                                  Tag="{Binding HasDiscFiledUnderValidationError}"
                                   TabIndex="20"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"
                                   TextSearch.TextPath="DisplayValue"
                                   MaxDropDownHeight="320"
-                                  Text="{Binding SelectedTrack.FiledUnder, UpdateSourceTrigger=PropertyChanged}" />
+                                  Text="{Binding SelectedDisc.FiledUnder, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
 
@@ -410,13 +418,112 @@
                 </Border>
 
                 <Border Grid.Row="2"
+                        Grid.Column="2"
+                        Style="{StaticResource SectionBorder}"
+                        Background="#F9FAFB"
+                        Visibility="{Binding SelectedDisc.IsFileMedia, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Format" />
+                        <ComboBox Grid.Row="0"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="FileFormatBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  Tag="{Binding HasDiscFileFormatValidationError}"
+                                  TabIndex="45"
+                                  ItemsSource="{Binding DiscFileFormats}"
+                                  SelectedItem="{Binding SelectedDisc.FileFormat, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Sample rate" />
+                        <ComboBox Grid.Row="1"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="FileSampleRateBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasDiscFileSampleRateValidationError}"
+                                  TabIndex="46"
+                                  ItemsSource="{Binding FileSampleRates}"
+                                  Text="{Binding SelectedDisc.FileSampleRate, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Bit depth"
+                                   Visibility="{Binding SelectedDisc.IsLosslessFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Grid.Row="2"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="FileBitDepthBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasDiscFileBitDepthValidationError}"
+                                  TabIndex="47"
+                                  ItemsSource="{Binding FileBitDepths}"
+                                  Text="{Binding SelectedDisc.FileBitDepth, UpdateSourceTrigger=PropertyChanged}"
+                                  Visibility="{Binding SelectedDisc.IsLosslessFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock Grid.Row="3"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Codec"
+                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Grid.Row="3"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="FileCodecBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasDiscFileCodecValidationError}"
+                                  TabIndex="48"
+                                  ItemsSource="{Binding FileCodecs}"
+                                  Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
+                                  Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock Grid.Row="4"
+                                   Grid.Column="0"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="Bit rate"
+                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Grid.Row="4"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  AutomationProperties.AutomationId="FileBitRateBox"
+                                  IsEnabled="{Binding IsDiscEditable}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True"
+                                  Tag="{Binding HasDiscFileBitRateValidationError}"
+                                  TabIndex="49"
+                                  ItemsSource="{Binding FileBitRates}"
+                                  Text="{Binding SelectedDisc.FileBitRate, UpdateSourceTrigger=PropertyChanged}"
+                                  Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="3"
                         Grid.Column="0"
                         Grid.ColumnSpan="3"
                         Height="0.5"
                         Margin="0,6,0,20"
                         Background="Black" />
 
-                <Border Grid.Row="3"
+                <Border Grid.Row="4"
                         Grid.Column="0"
                         Style="{StaticResource SectionBorder}"
                         VerticalAlignment="Top">
@@ -437,7 +544,7 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="4"
+                <Border Grid.Row="5"
                         Grid.Column="0"
                         Style="{StaticResource SectionBorder}">
                     <Grid>
@@ -461,7 +568,7 @@
                                   StaysOpenOnEdit="True"
                                   TextBoxBase.TextChanged="OnComposerLookupTextChanged"
                                   Tag="{Binding HasTrackComposerValidationError}"
-                                  TabIndex="80"
+                                  TabIndex="60"
                                   ItemsSource="{Binding ComposerLookupValues}"
                                   DisplayMemberPath="ListValue"
                                   TextSearch.TextPath="DisplayValue"
@@ -476,9 +583,9 @@
                                  Grid.Column="1"
                                  x:Name="TrackTitleBox"
                                  AutomationProperties.AutomationId="TrackTitleBox"
-                                 Style="{StaticResource FieldBox}"
-                                 Tag="{Binding HasTrackTitleValidationError}"
-                                 TabIndex="90"
+                                  Style="{StaticResource FieldBox}"
+                                  Tag="{Binding HasTrackTitleValidationError}"
+                                 TabIndex="70"
                                  MaxLength="256"
                                  GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
                                  Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
@@ -493,14 +600,14 @@
                                  AutomationProperties.AutomationId="OpusBox"
                                  Style="{StaticResource FieldBox}"
                                  Tag="{Binding HasTrackOpusValidationError}"
-                                 TabIndex="100"
+                                 TabIndex="80"
                                  MaxLength="128"
                                  Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" Grid.ColumnSpan="2" Margin="0,23,21,0" Grid.RowSpan="2" />
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="4"
+                <Border Grid.Row="5"
                         Grid.Column="2"
                         Style="{StaticResource SectionBorder}">
                     <Grid>
@@ -524,7 +631,7 @@
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
                                   Tag="{Binding HasTrackConductorValidationError}"
-                                  TabIndex="60"
+                                  TabIndex="90"
                                   ItemsSource="{Binding ConductorLookupValues}"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
@@ -537,7 +644,7 @@
                                   IsTextSearchEnabled="True"
                                   StaysOpenOnEdit="True"
                                   Tag="{Binding HasTrackOrchestraValidationError}"
-                                  TabIndex="70"
+                                  TabIndex="100"
                                   ItemsSource="{Binding OrchestraLookupValues}"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
@@ -572,7 +679,7 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Row="5"
+                <StackPanel Grid.Row="6"
                             Grid.Column="0"
                             Grid.ColumnSpan="3">
                     <TextBlock Style="{StaticResource FieldLabel}"

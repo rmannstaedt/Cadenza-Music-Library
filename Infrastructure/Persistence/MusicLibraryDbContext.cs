@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 
@@ -41,6 +42,12 @@ public sealed class MusicLibraryDbContext : DbContext
         discBuilder.ToTable("Discs");
         discBuilder.HasKey(disc => disc.Id);
         discBuilder.Property(disc => disc.DiscIndex).IsRequired();
+        discBuilder.Property(disc => disc.Media)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(DiscMedia.CD);
         discBuilder.Property(disc => disc.Title)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256)
@@ -49,6 +56,27 @@ public sealed class MusicLibraryDbContext : DbContext
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256)
             .IsRequired();
+        discBuilder.Property(disc => disc.FiledUnder)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(256);
+        discBuilder.Property(disc => disc.FileFormat)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(DiscFileFormat.Unknown);
+        discBuilder.Property(disc => disc.FileSampleRate)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileBitDepth)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileCodec)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
+        discBuilder.Property(disc => disc.FileBitRate)
+            .UseCollation(CaseInsensitiveCollation)
+            .HasMaxLength(32);
         discBuilder.Property(disc => disc.Quality)
             .UseCollation(CaseInsensitiveCollation)
             .HasConversion<string>()
@@ -72,7 +100,9 @@ public sealed class MusicLibraryDbContext : DbContext
         trackBuilder.Property(track => track.TrackIndex).IsRequired();
         trackBuilder.Property(track => track.Genre)
             .UseCollation(CaseInsensitiveCollation)
-            .HasConversion<string>()
+            .HasConversion(
+                genre => genre.ToString(),
+                value => EnumDisplay.ToTrackGenre(value))
             .HasMaxLength(64)
             .IsRequired()
             .HasDefaultValue(TrackGenre.Unknown);
@@ -91,9 +121,6 @@ public sealed class MusicLibraryDbContext : DbContext
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256);
         trackBuilder.Property(track => track.Orchestra)
-            .UseCollation(CaseInsensitiveCollation)
-            .HasMaxLength(256);
-        trackBuilder.Property(track => track.FiledUnder)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256);
         trackBuilder.Property(track => track.PerformedBy)

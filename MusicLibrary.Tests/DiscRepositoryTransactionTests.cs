@@ -170,7 +170,7 @@ public sealed class DiscRepositoryTransactionTests
             var firstDisc = CreateDisc();
             firstDisc.Tracks.Add(new Track
             {
-                Genre = TrackGenre.Classic,
+                Genre = TrackGenre.Classical,
                 Composer = "Composer",
                 Title = "Second Track",
                 NotesMarkdown = ""
@@ -180,14 +180,14 @@ public sealed class DiscRepositoryTransactionTests
             secondDisc.Tracks.Add(new Track
             {
                 TrackIndex = 7,
-                Genre = TrackGenre.Classic,
+                Genre = TrackGenre.Classical,
                 Composer = "Composer",
                 Title = "Existing Indexed Track",
                 NotesMarkdown = ""
             });
             secondDisc.Tracks.Add(new Track
             {
-                Genre = TrackGenre.Classic,
+                Genre = TrackGenre.Classical,
                 Composer = "Composer",
                 Title = "Missing Indexed Track",
                 NotesMarkdown = ""
@@ -242,7 +242,7 @@ public sealed class DiscRepositoryTransactionTests
                 new Track
                 {
                     TrackIndex = 1,
-                    Genre = TrackGenre.Classic,
+                    Genre = TrackGenre.Classical,
                     Composer = "Composer",
                     Title = "New Track",
                     NotesMarkdown = ""
@@ -410,7 +410,7 @@ public sealed class DiscRepositoryTransactionTests
             {
                 new Track
                 {
-                    Genre = TrackGenre.Classic,
+                    Genre = TrackGenre.Classical,
                     Composer = "Composer",
                     Title = "Existing Track",
                     NotesMarkdown = ""
@@ -425,7 +425,7 @@ public sealed class DiscRepositoryTransactionTests
         {
             Id = 999_999,
             DiscId = 0,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Composer",
             Title = "Missing Track",
             NotesMarkdown = ""

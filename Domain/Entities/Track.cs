@@ -24,8 +24,6 @@ public sealed class Track
 
     public string? Orchestra { get; set; }
 
-    public string? FiledUnder { get; set; }
-
     public string? PerformedBy { get; set; }
 
     public string NotesMarkdown { get; set; } = string.Empty;

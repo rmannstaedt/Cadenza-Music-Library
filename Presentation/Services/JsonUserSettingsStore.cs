@@ -69,7 +69,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
                 }
             }
 
-            result[viewWidths.Key] = widths;
+            result[NormalizeViewKey(viewWidths.Key)] = widths;
         }
 
         return result;
@@ -119,6 +119,13 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             && !double.IsNaN(width.Value)
             && !double.IsInfinity(width.Value)
             && width.Value >= LibraryGridLayout.MinimumStoredColumnWidth;
+    }
+
+    private static string NormalizeViewKey(string viewKey)
+    {
+        return viewKey.StartsWith("Music: Classic\\", StringComparison.Ordinal)
+            ? $"Music: Classical\\{viewKey["Music: Classic\\".Length..]}"
+            : viewKey;
     }
 
     private static void WriteJson<T>(string path, T value)

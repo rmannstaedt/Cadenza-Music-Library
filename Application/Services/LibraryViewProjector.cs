@@ -117,7 +117,8 @@ internal static class LibraryViewProjector
     {
         var orderedTracks = disc.Tracks.OrderBy(track => track.Id).ToArray();
 
-        if (Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre))
+        if (!string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre))
         {
             return orderedTracks.FirstOrDefault(track => track.Genre == parsedGenre)
                 ?? orderedTracks.FirstOrDefault();
@@ -164,7 +165,8 @@ internal static class LibraryViewProjector
 
     private static bool IsModernGenreFilter(string? genreFilter)
     {
-        return Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre)
+        return !string.IsNullOrWhiteSpace(genreFilter)
+            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
             && IsModernGenre(parsedGenre);
     }
 
@@ -172,7 +174,8 @@ internal static class LibraryViewProjector
         IEnumerable<Track> tracks,
         string? genreFilter)
     {
-        if (!Enum.TryParse<TrackGenre>(genreFilter, ignoreCase: true, out var parsedGenre)
+        if (string.IsNullOrWhiteSpace(genreFilter)
+            || !EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
             || IsModernGenre(parsedGenre))
         {
             return tracks;
@@ -392,9 +395,9 @@ internal static class LibraryViewProjector
             LibraryViewMode.ByDiscTitle => disc.Title,
             LibraryViewMode.ByMusicTitle => disc.Tracks
                 .OrderBy(track => track.Id)
-                .Select(track => string.IsNullOrWhiteSpace(track.FiledUnder)
+                .Select(track => string.IsNullOrWhiteSpace(disc.FiledUnder)
                     ? track.Title
-                    : $"{track.FiledUnder} / {track.Title}")
+                    : $"{disc.FiledUnder} / {track.Title}")
                 .FirstOrDefault() ?? string.Empty,
             LibraryViewMode.ByConductor => disc.Tracks
                 .OrderBy(track => track.Id)

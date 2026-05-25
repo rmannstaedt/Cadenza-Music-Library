@@ -616,6 +616,7 @@ public sealed class EditorSelectionChangeRuleTests
                 Title = source.Title,
                 Label = source.Label,
                 Quality = source.Quality,
+                FiledUnder = source.FiledUnder,
                 NotesMarkdown = source.NotesMarkdown
             };
 
@@ -631,7 +632,6 @@ public sealed class EditorSelectionChangeRuleTests
                     Title = track.Title,
                     Conductor = track.Conductor,
                     Orchestra = track.Orchestra,
-                    FiledUnder = track.FiledUnder,
                     PerformedBy = track.PerformedBy,
                     NotesMarkdown = track.NotesMarkdown
                 });

@@ -24,7 +24,7 @@ Use the view selector on the left to choose how the catalog is displayed.
 
 Selecting a music category opens its default `index` view. Selecting a child view opens that exact view.
 
-Classical-style categories, such as Baroque, Classic, Gregorian, and Neoclassical, include extended grouped views. Modern-style categories use more compact views.
+Classical-style categories, such as Baroque, Classical, Gregorian, and Neoclassical, include extended grouped views. Modern-style categories use more compact views.
 
 The result view shows the category and subcategory context above the selected music where the current view has grouping.
 
@@ -83,6 +83,10 @@ The editor opens in a separate window so you can keep browsing the catalog while
 ## Editing A Track Or Disc
 
 The editor shows compact disc metadata first, then track fields below a divider. Music Notes and Disc notes are shown together near the bottom so longer notes do not push the track fields down.
+
+Disc-level fields include Disc title, Disc index, Media, Label, Sound quality, Filed under, and Disc notes. Track-level fields include Genre, Composed by, Title, Opus, Conductor, Orchestra, Performed by, and Music Notes.
+
+Media defaults to `CD`. If you choose `file`, the editor shows file-audio fields. `Lossless` files can record sample rate and bit depth; `Lossy` files can record codec, sample rate, and bit rate. Changing Media back from `file` to `CD` or `blu-ray` clears the file-only fields.
 
 Use `OK` to save valid changes and close the editor. Use `Cancel` to discard changes and close the editor.
 
@@ -166,7 +170,7 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive replacement. The selected file may be a native JSON backup or a Lotus Notes-compatible CSV file. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values when present; if a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps.
+This is a destructive replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; if a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes.
 
 To import only newer data from a native backup, use:
 

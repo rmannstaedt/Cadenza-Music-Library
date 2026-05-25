@@ -88,7 +88,7 @@ public partial class EditorWindow : Window
         if (viewModel.ShouldFocusDiscTitle)
         {
             DiscTitleBox.Focus();
-            DiscTitleBox.SelectAll();
+            DiscTitleBox.CaretIndex = 0;
             return;
         }
 

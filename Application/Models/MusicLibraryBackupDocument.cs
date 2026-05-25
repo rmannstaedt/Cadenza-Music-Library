@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MusicLibrary.Application.Models;
 
 public sealed record MusicLibraryBackupDocument(
@@ -12,6 +14,13 @@ public sealed record MusicLibraryBackupDisc(
     int DiscIndex,
     string Title,
     string Label,
+    string? FiledUnder,
+    string? Media,
+    string? FileFormat,
+    string? FileSampleRate,
+    string? FileBitDepth,
+    string? FileCodec,
+    string? FileBitRate,
     string Quality,
     string NotesMarkdown,
     DateTime? LastModifiedUtc,
@@ -25,6 +34,7 @@ public sealed record MusicLibraryBackupTrack(
     string Title,
     string? Conductor,
     string? Orchestra,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? FiledUnder,
     string? PerformedBy,
     string NotesMarkdown,

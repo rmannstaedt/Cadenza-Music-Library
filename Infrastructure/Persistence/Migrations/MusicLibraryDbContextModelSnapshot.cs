@@ -18,7 +18,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .UseCollation("Latin1_General_100_CI_AS")
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.8")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -34,6 +34,39 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.Property<int>("DiscIndex")
                         .HasColumnType("int");
 
+                    b.Property<string>("FileBitDepth")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FileBitRate")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FileCodec")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FileFormat")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("Unknown")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FileSampleRate")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FiledUnder")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -42,6 +75,14 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("LastModified")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Media")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("CD")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<string>("NotesMarkdown")
                         .IsRequired()
@@ -91,11 +132,6 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("DiscId")
                         .HasColumnType("int");
-
-                    b.Property<string>("FiledUnder")
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)")
-                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<string>("Genre")
                         .IsRequired()

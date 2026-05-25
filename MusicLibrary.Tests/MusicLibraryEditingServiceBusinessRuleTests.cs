@@ -157,6 +157,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Theory]
+    [InlineData("Classic", TrackGenre.Classical)]
+    [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
     [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
     [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
@@ -270,6 +272,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             TrackIds = new[] { 11 },
             ApplyDiscTitle = true,
             DiscTitle = "Updated Disc",
+            ApplyDiscFiledUnder = true,
+            DiscFiledUnder = "Updated Filed Under",
             ApplyConductor = true,
             Conductor = "New Conductor"
         }, TestContext.Current.CancellationToken);
@@ -278,6 +282,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.BatchUpdateCallCount.Should().Be(1);
         repository.UpdatedDisc.Should().NotBeNull();
         repository.UpdatedDisc!.Title.Should().Be("Updated Disc");
+        repository.UpdatedDisc.FiledUnder.Should().Be("Updated Filed Under");
         repository.UpdatedTracks.Should().ContainSingle()
             .Which.Conductor.Should().Be("New Conductor");
     }

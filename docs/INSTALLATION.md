@@ -4,7 +4,7 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 1.0 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 1.1 is packaged as a normal Windows setup program built with Inno Setup.
 
 Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 

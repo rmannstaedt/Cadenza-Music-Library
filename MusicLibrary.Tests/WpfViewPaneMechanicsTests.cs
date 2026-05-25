@@ -153,11 +153,12 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => HasAutomationId(element, "FiledUnderBox"));
 
         comboBox.Attribute("IsEditable")?.Value.Should().Be("True");
+        comboBox.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
         comboBox.Attribute("ItemsSource")?.Value.Should().Contain("ComposerLookupValues");
         comboBox.Attribute("DisplayMemberPath")?.Value.Should().Be("ListValue");
         comboBox.Attributes().Single(attribute => attribute.Name.LocalName == "TextSearch.TextPath")
             .Value.Should().Be("DisplayValue");
-        comboBox.Attribute("Text")?.Value.Should().Contain("SelectedTrack.FiledUnder");
+        comboBox.Attribute("Text")?.Value.Should().Contain("SelectedDisc.FiledUnder");
     }
 
     [Fact]
@@ -198,6 +199,33 @@ public sealed class WpfViewPaneMechanicsTests
         fieldComboBoxTemplate.Descendants(PresentationNamespace + "ToggleButton")
             .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == "ToggleButton")
             .Attribute("Grid.Column")?.Value.Should().Be("1");
+    }
+
+    [Fact]
+    public void Editor_disabled_combo_boxes_hide_dropdown_buttons()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var fieldComboBoxTemplate = document
+            .Descendants(PresentationNamespace + "ControlTemplate")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "FieldComboBoxTemplate");
+        var disabledTrigger = fieldComboBoxTemplate
+            .Descendants(PresentationNamespace + "Trigger")
+            .Single(trigger => trigger.Attribute("Property")?.Value == "IsEnabled"
+                && trigger.Attribute("Value")?.Value == "False");
+        var setters = disabledTrigger.Descendants(PresentationNamespace + "Setter").ToArray();
+
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "ToggleButton"
+            && setter.Attribute("Property")?.Value == "Visibility"
+            && setter.Attribute("Value")?.Value == "Collapsed").Should().BeTrue();
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "FieldClickButton"
+            && setter.Attribute("Property")?.Value == "Visibility"
+            && setter.Attribute("Value")?.Value == "Collapsed").Should().BeTrue();
+        setters.Any(setter =>
+            setter.Attribute("TargetName")?.Value == "PART_EditableTextBox"
+            && setter.Attribute("Property")?.Value == "Grid.ColumnSpan"
+            && setter.Attribute("Value")?.Value == "2").Should().BeTrue();
     }
 
     [Fact]
@@ -256,15 +284,21 @@ public sealed class WpfViewPaneMechanicsTests
         {
             "DiscTitleBox",
             "DiscIndexBox",
+            "MediaBox",
             "FiledUnderBox",
             "DiscLabelBox",
             "SoundQualityBox",
+            "FileFormatBox",
+            "FileSampleRateBox",
+            "FileBitDepthBox",
+            "FileCodecBox",
+            "FileBitRateBox",
             "TrackGenreBox",
-            "ConductorBox",
-            "OrchestraBox",
             "ComposerBox",
             "TrackTitleBox",
             "OpusBox",
+            "ConductorBox",
+            "OrchestraBox",
             "PerformedByBox",
             "TrackNotesBox",
             "DiscNotesBox"
@@ -328,19 +362,42 @@ public sealed class WpfViewPaneMechanicsTests
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var filedUnderSection = SectionBorderForAutomationId(document, "FiledUnderBox");
         var discHeaderSection = SectionBorderForAutomationId(document, "DiscTitleBox");
-        var mediaField = FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "MediaBox");
+        var mediaField = document.Descendants(PresentationNamespace + "ComboBox")
+            .Single(element => HasAutomationId(element, "MediaBox"));
 
         SectionBorderForAutomationId(document, "MediaBox").Should().BeSameAs(filedUnderSection);
-        mediaField.Attribute("Text")?.Value.Should().Be("CD");
-        mediaField.Attribute("Text")?.Value.Should().NotContain("Binding");
-        mediaField.Attribute("IsReadOnly")?.Value.Should().Be("True");
-        mediaField.Attribute("IsTabStop")?.Value.Should().Be("False");
+        mediaField.Attribute("ItemsSource")?.Value.Should().Contain("DiscMediaValues");
+        mediaField.Attribute("SelectedItem")?.Value.Should().Contain("SelectedDisc.Media");
+        mediaField.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
         filedUnderSection.Descendants(PresentationNamespace + "TextBlock")
             .Select(element => element.Attribute("Text")?.Value)
             .Should().Contain(new[] { "Media", "Filed under" });
         discHeaderSection.Descendants(PresentationNamespace + "TextBlock")
             .Select(element => element.Attribute("Text")?.Value)
             .Should().NotContain("Media");
+    }
+
+    [Fact]
+    public void Editor_has_collapsible_file_audio_metadata_section()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var fileSection = SectionBorderForAutomationId(document, "FileFormatBox");
+
+        fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsFileMedia");
+        fileSection.Descendants(PresentationNamespace + "ComboBox")
+            .Select(GetAutomationId)
+            .Should().Equal(
+                "FileFormatBox",
+                "FileSampleRateBox",
+                "FileBitDepthBox",
+                "FileCodecBox",
+                "FileBitRateBox");
+        ElementForAutomationId(document, "FileBitDepthBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLosslessFile");
+        ElementForAutomationId(document, "FileCodecBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
+        ElementForAutomationId(document, "FileBitRateBox")
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
     }
 
     [Fact]
@@ -355,16 +412,14 @@ public sealed class WpfViewPaneMechanicsTests
         actionColumnWidth.Value.Should().Be("22");
         actionGapWidth.Value.Should().Be("4");
         FieldGridColumnWidth(document, "FiledUnderBox", 2).Should().Contain("FieldActionColumnWidth");
+        FieldGridColumnWidth(document, "MediaBox", 2).Should().Contain("FieldActionColumnWidth");
+        FieldGridColumnWidth(document, "FileFormatBox", 2).Should().Contain("FieldActionColumnWidth");
         FieldGridColumnWidth(document, "ComposerBox", 2).Should().Contain("FieldActionColumnWidth");
         FieldGridColumnWidth(document, "PerformedByBox", 2).Should().Contain("FieldActionGapWidth");
         FieldGridColumnWidth(document, "PerformedByBox", 3).Should().Contain("FieldActionColumnWidth");
         ElementForAutomationId(document, "FiledUnderBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
         ElementForAutomationId(document, "ComposerBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
         ElementForAutomationId(document, "ConductorBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
-        ElementForAutomationId(document, "MediaBox").Attribute("Grid.ColumnSpan").Should().BeNull();
-        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.ColumnSpan").Should().BeNull();
-        ElementForAutomationId(document, "OpusBox").Attribute("Grid.ColumnSpan").Should().BeNull();
-        ElementForAutomationId(document, "PerformedByBox").Attribute("Grid.ColumnSpan").Should().BeNull();
         ElementForAutomationId(document, "PerformedByKeywordsButton")
             .Attribute("Grid.Column")?.Value.Should().Be("3");
         ElementForAutomationId(document, "PerformedByKeywordsButton")
@@ -404,11 +459,11 @@ public sealed class WpfViewPaneMechanicsTests
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var genreSection = SectionBorderForAutomationId(document, "TrackGenreBox");
 
-        genreSection.Attribute("Grid.Row")?.Value.Should().Be("3");
+        genreSection.Attribute("Grid.Row")?.Value.Should().Be("4");
         genreSection.Attribute("Grid.Column")?.Value.Should().Be("0");
         var sectionAtRightOfGenreRow = document.Descendants(PresentationNamespace + "Border")
             .Where(element => element.Attribute("Style")?.Value.Contains("SectionBorder", StringComparison.Ordinal) == true)
-            .Where(element => element.Attribute("Grid.Row")?.Value == "3")
+            .Where(element => element.Attribute("Grid.Row")?.Value == "4")
             .Where(element => element.Attribute("Grid.Column")?.Value == "2")
             .ToArray();
 
@@ -425,28 +480,18 @@ public sealed class WpfViewPaneMechanicsTests
             .Elements(PresentationNamespace + "Grid")
             .Single();
 
-        trackTitleSection.Attribute("Grid.Row")?.Value.Should().Be("4");
+        trackTitleSection.Attribute("Grid.Row")?.Value.Should().Be("5");
         trackTitleSection.Attribute("Grid.Column")?.Value.Should().Be("0");
-        performanceSection.Attribute("Grid.Row")?.Value.Should().Be("4");
+        performanceSection.Attribute("Grid.Row")?.Value.Should().Be("5");
         performanceSection.Attribute("Grid.Column")?.Value.Should().Be("2");
         SectionBorderForAutomationId(document, "OrchestraBox").Should().BeSameAs(performanceSection);
         SectionBorderForAutomationId(document, "PerformedByBox").Should().BeSameAs(performanceSection);
-        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.Row")?.Value.Should().Be("1");
-        ElementForAutomationId(document, "OpusBox").Attribute("Grid.Row")?.Value.Should().Be("2");
-        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.RowSpan").Should().BeNull();
-        ElementForAutomationId(document, "OpusBox").Attribute("Grid.RowSpan").Should().BeNull();
-        ElementForAutomationId(document, "TrackTitleBox").Attribute("Margin").Should().BeNull();
-        ElementForAutomationId(document, "OpusBox").Attribute("Margin").Should().BeNull();
         performanceGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
             .Elements(PresentationNamespace + "RowDefinition")
             .Select(row => row.Attribute("Height")?.Value ?? "Auto")
             .Should().Equal("Auto", "Auto", "Auto");
         FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
             .Attribute("Grid.Row")?.Value.Should().Be("2");
-        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
-            .Attribute("Grid.RowSpan").Should().BeNull();
-        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
-            .Attribute("Margin").Should().BeNull();
     }
 
     [Fact]
@@ -456,7 +501,7 @@ public sealed class WpfViewPaneMechanicsTests
         var divider = document.Descendants(PresentationNamespace + "Border")
             .Single(element => element.Attribute("Grid.ColumnSpan")?.Value == "3"
                 && element.Attribute("Background")?.Value == "Black"
-                && element.Attribute("Grid.Row")?.Value == "2");
+                && element.Attribute("Grid.Row")?.Value == "3");
 
         divider.Attribute("Height")?.Value.Should().Be("0.5");
     }

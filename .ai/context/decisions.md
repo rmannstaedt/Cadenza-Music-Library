@@ -332,11 +332,107 @@ Related:
 * `installer/MusicLibrary.iss`
 * `docs/INSTALLATION.md`
 
+## Filed Under Belongs To Disc
+
+Decision:
+
+`Filed under` is disc-level catalog metadata. It is stored on `Disc.FiledUnder`, edited through the disc editor model/view model, projected and searched from the disc, exported on native backup discs, and populated from Lotus Notes CSV `FiledAs` at disc level.
+
+Rationale:
+
+The field describes how a disc should be cataloged. Treating it as track metadata created unnecessary duplication and made multi-track discs vulnerable to inconsistent values.
+
+Implications:
+
+* Migration `MoveFiledUnderToDisc` moves the first non-empty track value per disc, ordered by `TrackIndex` and `Id`, before removing `Tracks.FiledUnder`.
+* Native backup format version 4 writes `FiledUnder` on discs.
+* Replacement import still accepts version 3 backups and converts legacy track-level `FiledUnder` values to the disc.
+* Selection edit treats `Filed under` as a disc field.
+
+Related:
+
+* `Disc.FiledUnder`
+* `TrackSelectionEditModel.ApplyDiscFiledUnder`
+* `MusicLibraryBackupDocument`
+* `CsvMusicImportService`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
+## Media And File Audio Metadata Belong To Disc
+
+Decision:
+
+`Media` and optional file-audio metadata are disc-level catalog metadata. `Media` is stored on `Disc.Media`, defaults to `CD`, and may be `CD`, `BluRay`, or `File`. File format, sample rate, bit depth, codec, and bit rate are meaningful only when `Media` is `File`.
+
+Rationale:
+
+Media type describes the carrier or source for the disc-level catalog entry, not an individual track. Keeping it on `Disc` avoids duplicated track values and matches the editor's disc/track separation.
+
+Implications:
+
+* Native backup format version 5 writes media and file-audio metadata on discs.
+* JSON and CSV replacement import honor explicit media values.
+* Notes-based `download`/`FLAC` inference only applies when imported media is missing or blank, and infers `File` + `Lossless`.
+* Changing media from `File` to `CD` or `BluRay` clears file-only metadata.
+
+Related:
+
+* `Disc.Media`
+* `Disc.FileFormat`
+* `MusicLibraryBackupDocument`
+* `CsvMusicImportService`
+* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+
+## Classic Genre Is Normalized To Classical
+
+Decision:
+
+The former `Classic` genre is now `Classical` in the domain enum, UI, and newly written data. Imports and editor input accept both `Classic` and `Classical`, but normalize to `Classical`.
+
+Rationale:
+
+`Classical` is the correct user-facing category name. Accepting both spellings keeps native JSON backups, Lotus Notes-compatible CSV imports, and user-entered values tolerant during the transition.
+
+Implications:
+
+* No SQL data migration converts existing rows in place; full replacement import is the intended refresh path.
+* EF materialization accepts legacy `Classic` string values and maps them to `TrackGenre.Classical`.
+* Legacy UI state keys for `Music: Classic` are mapped to `Music: Classical` when selected views or column widths are loaded.
+
+Related:
+
+* `TrackGenre.Classical`
+* `EnumDisplay.TryParseTrackGenre`
+* `LibraryViewCatalog`
+* `JsonUserSettingsStore`
+* `CsvMusicImportService`
+* `MusicLibraryBackupMapper`
+
+## CSV Import Supports Headered And Headerless Legacy Shapes
+
+Decision:
+
+CSV replacement import accepts both the headered Lotus Notes-compatible CSV shape and the headerless Music Library v1 SQL export shape.
+
+Rationale:
+
+Music Library still needs to seed or recover catalogs from legacy exports. Some v1 SQL exports have no header row, so treating the first row as a header causes the `CDkey` lookup to fail. Supporting the shape explicitly keeps initial import robust without weakening native JSON backup as the preferred future format.
+
+Implications:
+
+* Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`.
+* Literal SQL `NULL` field values are treated as empty.
+* Headered CSV remains the normal Lotus Notes-compatible path and still supports optional columns such as `media`.
+
+Related:
+
+* `CsvMusicImportService`
+* `MusicLibraryBackupService.ReplaceFromImportFileAsync`
+
 ## Native Full-Library Backup Uses Versioned JSON
 
 Decision:
 
-Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
+Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, disc-level `FiledUnder`, media/file-audio metadata, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
 
 Rationale:
 

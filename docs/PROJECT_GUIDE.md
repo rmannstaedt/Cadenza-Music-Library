@@ -70,6 +70,8 @@ Before accepting a change, check:
 
 - `Disc.Id` is the internal database primary key.
 - `Disc.DiscIndex` is the required unique catalog number shown as `CD`.
+- `Disc.FiledUnder` is disc-level catalog metadata.
+- `Disc.Media` and file-audio metadata are disc-level catalog metadata; file-audio fields apply only when media is `File`.
 - `Track.DiscId` references `Disc.Id`, not `Disc.DiscIndex`.
 - Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
 - Full replacement import is the exception: it recreates the SQL catalog from JSON or CSV and resets the next disc number from the imported catalog.
@@ -90,6 +92,8 @@ Contains:
 - `Disc`
 - `Track`
 - `DiscQuality`
+- `DiscMedia`
+- `DiscFileFormat`
 - `TrackGenre`
 
 Domain currently uses simple entities. Avoid adding persistence or UI behavior here.
@@ -227,8 +231,12 @@ Native library backup:
 - `MusicLibraryBackupService` in Infrastructure exports the full SQL catalog to a versioned `.musiclibrary.json` document, replaces the SQL catalog from native JSON or Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
 - Native backup export includes catalog data only, not UI settings.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
+- Native backup format version 5 includes disc-level media and file-audio metadata.
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 - JSON replacement import validates the backup before clearing existing SQL data. CSV replacement uses the existing CSV import parser and replacement path.
+- CSV replacement import supports an optional `media` column. Explicit media wins; notes-based `download`/`FLAC` inference only applies when media is missing or blank.
+- CSV replacement import accepts both headered Lotus Notes-compatible CSV files and the headerless Music Library v1 SQL export shape. Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`, with SQL `NULL` text treated as empty.
+- Native JSON, CSV, and editor input accept both `Classic` and `Classical` genres, but new data is normalized to `Classical`.
 - Incremental import validates only rows selected for import. Rows without `LastModified` are skipped before validation.
 
 EF migration example:

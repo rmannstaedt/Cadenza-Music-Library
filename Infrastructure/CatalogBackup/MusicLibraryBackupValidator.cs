@@ -12,7 +12,7 @@ internal static class MusicLibraryBackupValidator
         int currentFormatVersion,
         bool validateReplacementRows)
     {
-        if (document.FormatVersion != currentFormatVersion)
+        if (document.FormatVersion < 3 || document.FormatVersion > currentFormatVersion)
         {
             throw new InvalidDataException(
                 $"Unsupported Music Library backup format version {document.FormatVersion}.");
@@ -41,6 +41,13 @@ internal static class MusicLibraryBackupValidator
                 disc.DiscIndex,
                 disc.Title,
                 disc.Label,
+                disc.FiledUnder,
+                disc.Media.ToString(),
+                disc.Media == DiscMedia.File ? disc.FileFormat.ToString() : null,
+                disc.FileSampleRate,
+                disc.FileBitDepth,
+                disc.FileCodec,
+                disc.FileBitRate,
                 disc.Quality.ToString(),
                 disc.NotesMarkdown,
                 null,
@@ -53,7 +60,7 @@ internal static class MusicLibraryBackupValidator
                         track.Title,
                         track.Conductor,
                         track.Orchestra,
-                        track.FiledUnder,
+                        null,
                         track.PerformedBy,
                         track.NotesMarkdown,
                         null))
@@ -146,6 +153,10 @@ internal static class MusicLibraryBackupValidator
     {
         ValidateRequiredString(disc.Title, "disc title", MusicLibraryFieldRules.DiscTitleMaxLength);
         ValidatePresentString(disc.Label, "disc label", MusicLibraryFieldRules.DiscLabelMaxLength);
+        ValidateStringLength(disc.FiledUnder, "disc filed under", MusicLibraryFieldRules.DiscFiledUnderMaxLength);
+        var media = ValidateDiscMedia(disc.Media);
+        var fileFormat = ValidateDiscFileFormat(disc.FileFormat, media);
+        ValidateDiscFileMetadata(disc, media, fileFormat);
         ValidateEnum<DiscQuality>(disc.Quality, "disc quality");
 
         if (disc.NotesMarkdown is null)
@@ -181,7 +192,7 @@ internal static class MusicLibraryBackupValidator
         int discIndex,
         bool allowLegacySoundsOtherBackupRows)
     {
-        var genre = ValidateEnum<TrackGenre>(track.Genre, $"genre for disc {discIndex}");
+        var genre = ValidateTrackGenre(track.Genre, $"genre for disc {discIndex}");
 
         if (genre == TrackGenre.Unknown)
         {
@@ -198,7 +209,7 @@ internal static class MusicLibraryBackupValidator
         ValidateRequiredString(track.Title, $"track title for disc {discIndex}", MusicLibraryFieldRules.TrackTitleMaxLength);
         ValidateStringLength(track.Conductor, $"conductor for disc {discIndex}", MusicLibraryFieldRules.TrackConductorMaxLength);
         ValidateStringLength(track.Orchestra, $"orchestra for disc {discIndex}", MusicLibraryFieldRules.TrackOrchestraMaxLength);
-        ValidateStringLength(track.FiledUnder, $"filed under for disc {discIndex}", MusicLibraryFieldRules.TrackFiledUnderMaxLength);
+        ValidateStringLength(track.FiledUnder, $"legacy track filed under for disc {discIndex}", MusicLibraryFieldRules.DiscFiledUnderMaxLength);
         ValidateStringLength(track.PerformedBy, $"performed by for disc {discIndex}", MusicLibraryFieldRules.TrackPerformedByMaxLength);
 
         if (!CanOmitComposerOrPerformer(genre, track, allowLegacySoundsOtherBackupRows)
@@ -268,6 +279,110 @@ internal static class MusicLibraryBackupValidator
         }
 
         return parsedValue;
+    }
+
+    private static TrackGenre ValidateTrackGenre(string? value, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value)
+            || !EnumDisplay.TryParseTrackGenre(value, out var parsedValue)
+            || !Enum.IsDefined(parsedValue))
+        {
+            throw new InvalidDataException($"The backup contains an invalid {fieldName} value.");
+        }
+
+        return parsedValue;
+    }
+
+    private static DiscMedia ValidateDiscMedia(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DiscMedia.CD;
+        }
+
+        try
+        {
+            var media = EnumDisplay.ToDiscMedia(value);
+
+            if (media != DiscMedia.Unknown && Enum.IsDefined(media))
+            {
+                return media;
+            }
+        }
+        catch
+        {
+        }
+
+        throw new InvalidDataException("The backup contains an invalid disc media value.");
+    }
+
+    private static DiscFileFormat ValidateDiscFileFormat(string? value, DiscMedia media)
+    {
+        if (media != DiscMedia.File)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                throw new InvalidDataException("The backup contains file format data for a non-file disc.");
+            }
+
+            return DiscFileFormat.Unknown;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidDataException("The backup contains a file disc without a file format.");
+        }
+
+        if (!Enum.TryParse<DiscFileFormat>(value, ignoreCase: true, out var parsedValue)
+            || !Enum.IsDefined(parsedValue)
+            || parsedValue == DiscFileFormat.Unknown)
+        {
+            throw new InvalidDataException("The backup contains an invalid disc file format value.");
+        }
+
+        return parsedValue;
+    }
+
+    private static void ValidateDiscFileMetadata(
+        MusicLibraryBackupDisc disc,
+        DiscMedia media,
+        DiscFileFormat fileFormat)
+    {
+        ValidateStringLength(disc.FileSampleRate, "disc file sample rate", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
+        ValidateStringLength(disc.FileBitDepth, "disc file bit depth", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
+        ValidateStringLength(disc.FileCodec, "disc file codec", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
+        ValidateStringLength(disc.FileBitRate, "disc file bit rate", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
+
+        if (media != DiscMedia.File)
+        {
+            if (!string.IsNullOrWhiteSpace(disc.FileSampleRate)
+                || !string.IsNullOrWhiteSpace(disc.FileBitDepth)
+                || !string.IsNullOrWhiteSpace(disc.FileCodec)
+                || !string.IsNullOrWhiteSpace(disc.FileBitRate))
+            {
+                throw new InvalidDataException("The backup contains file audio data for a non-file disc.");
+            }
+
+            return;
+        }
+
+        if (!MusicLibraryFieldRules.IsAllowedFileSampleRate(disc.FileSampleRate))
+        {
+            throw new InvalidDataException("The backup contains an invalid disc file sample rate.");
+        }
+
+        if (fileFormat == DiscFileFormat.Lossless
+            && !MusicLibraryFieldRules.IsAllowedFileBitDepth(disc.FileBitDepth))
+        {
+            throw new InvalidDataException("The backup contains an invalid disc file bit depth.");
+        }
+
+        if (fileFormat == DiscFileFormat.Lossy
+            && (!MusicLibraryFieldRules.IsAllowedFileCodec(disc.FileCodec)
+                || !MusicLibraryFieldRules.IsAllowedFileBitRate(disc.FileBitRate)))
+        {
+            throw new InvalidDataException("The backup contains invalid lossy disc file metadata.");
+        }
     }
 
     private static bool CanOmitComposerOrPerformer(

@@ -10,7 +10,7 @@ namespace MusicLibrary.Infrastructure.Backup;
 
 public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 {
-    public const int CurrentFormatVersion = 3;
+    public const int CurrentFormatVersion = 5;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

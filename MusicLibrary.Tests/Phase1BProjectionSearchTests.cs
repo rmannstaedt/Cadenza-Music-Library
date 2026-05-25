@@ -214,7 +214,7 @@ public sealed class Phase1BProjectionSearchTests
             "Linn",
             "Good",
             "disc-note-token",
-            "Classic",
+            "Classical",
             "BWV999",
             "Cello",
             "Gardiner",
@@ -528,7 +528,8 @@ public sealed class Phase1BProjectionSearchTests
             Id = 1,
             DiscIndex = 100,
             Title = "Bach Works",
-            Label = "Archiv"
+            Label = "Archiv",
+            FiledUnder = "Bach"
         };
         bach.Tracks.Add(new Track
         {
@@ -536,14 +537,13 @@ public sealed class Phase1BProjectionSearchTests
             DiscId = bach.Id,
             Genre = TrackGenre.Baroque,
             Composer = "Johann Sebastian Bach",
-            Title = "Brandenburg Concerto",
-            FiledUnder = "Bach"
+            Title = "Brandenburg Concerto"
         });
         bach.Tracks.Add(new Track
         {
             Id = 12,
             DiscId = bach.Id,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Wolfgang Amadeus Mozart",
             Title = "Piano Sonata"
         });
@@ -604,19 +604,19 @@ public sealed class Phase1BProjectionSearchTests
             Title = "Visible Disc",
             Label = "Linn",
             Quality = DiscQuality.Good,
+            FiledUnder = "filed-token",
             NotesMarkdown = "disc-note-token"
         };
         disc.Tracks.Add(new Track
         {
             Id = 990002,
             DiscId = disc.Id,
-            Genre = TrackGenre.Classic,
+            Genre = TrackGenre.Classical,
             Composer = "Johann Sebastian Bach",
             Opus = "BWV999",
             Title = "Cello Suite",
             Conductor = "Gardiner",
             Orchestra = "English Baroque Soloists",
-            FiledUnder = "filed-token",
             PerformedBy = "performed-token",
             NotesMarkdown = "track-note-token"
         });

@@ -84,7 +84,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
         browser.NavigationItems.Select(item => item.Name).Take(8).Should().Equal(
             "Music",
             "Music: Baroque",
-            "Music: Classic",
+            "Music: Classical",
             "Music: Classic Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
@@ -100,7 +100,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
     public void Neoclassical_uses_classical_view_set_and_layout()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
-        var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classic");
+        var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classical");
         var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
 
         neoclassicalCategory.Children.Select(child => child.Name)
