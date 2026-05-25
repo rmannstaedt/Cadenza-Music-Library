@@ -5,7 +5,7 @@
         Title="{Binding ModeTitle}"
         MinHeight="{x:Static services:WindowBoundsPlacement.EditorMinimumHeight}"
         MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
-        Height="620"
+        Height="676"
         Width="1120"
         Background="#F3F4F6"
         PreviewKeyDown="OnEditorPreviewKeyDown">
@@ -344,7 +344,7 @@
                                  Style="{StaticResource FieldBox}"
                                  IsReadOnly="True"
                                  IsTabStop="False"
-                                 Text="CD" />
+                                 Text="CD" Grid.ColumnSpan="2" Margin="0,0,21,0" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Filed under" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
@@ -482,13 +482,13 @@
                                  MaxLength="256"
                                  GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
                                  Text="{Binding SelectedTrack.Title, UpdateSourceTrigger=PropertyChanged}"
-                                 Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                 Visibility="{Binding IsTrackTitleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" Grid.ColumnSpan="2" Margin="0,0,21,0" />
                         <TextBlock Grid.Row="2"
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
                                    Text="Opus"
                                    Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <TextBox Grid.Row="2"
+                        <TextBox Grid.Row="1"
                                  Grid.Column="1"
                                  AutomationProperties.AutomationId="OpusBox"
                                  Style="{StaticResource FieldBox}"
@@ -496,7 +496,7 @@
                                  TabIndex="100"
                                  MaxLength="128"
                                  Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
-                                 Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                 Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" Grid.ColumnSpan="2" Margin="0,23,21,0" Grid.RowSpan="2" />
                     </Grid>
                 </Border>
 
@@ -557,11 +557,11 @@
                                  TextChanged="OnPerformedByTextChanged"
                                  PreviewKeyDown="OnPerformedByPreviewKeyDown"
                                  KeyDown="OnPerformedByKeyDown"
-                                 Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" />
+                                 Text="{Binding SelectedTrack.PerformedBy, UpdateSourceTrigger=PropertyChanged}" Grid.ColumnSpan="3" Margin="0,0,21,0" />
                         <Button Grid.Row="2"
                                 Grid.Column="3"
                                 AutomationProperties.AutomationId="PerformedByKeywordsButton"
-                                Margin="0"
+                                Margin="3,0,0,0"
                                 Padding="0"
                                 MinHeight="24"
                                 VerticalAlignment="Top"

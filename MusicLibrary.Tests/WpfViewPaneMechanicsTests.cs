@@ -361,6 +361,7 @@ public sealed class WpfViewPaneMechanicsTests
         ElementForAutomationId(document, "FiledUnderBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
         ElementForAutomationId(document, "ComposerBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("2");
         ElementForAutomationId(document, "ConductorBox").Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
+        ElementForAutomationId(document, "MediaBox").Attribute("Grid.ColumnSpan").Should().BeNull();
         ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.ColumnSpan").Should().BeNull();
         ElementForAutomationId(document, "OpusBox").Attribute("Grid.ColumnSpan").Should().BeNull();
         ElementForAutomationId(document, "PerformedByBox").Attribute("Grid.ColumnSpan").Should().BeNull();
@@ -430,12 +431,22 @@ public sealed class WpfViewPaneMechanicsTests
         performanceSection.Attribute("Grid.Column")?.Value.Should().Be("2");
         SectionBorderForAutomationId(document, "OrchestraBox").Should().BeSameAs(performanceSection);
         SectionBorderForAutomationId(document, "PerformedByBox").Should().BeSameAs(performanceSection);
+        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.Row")?.Value.Should().Be("1");
+        ElementForAutomationId(document, "OpusBox").Attribute("Grid.Row")?.Value.Should().Be("2");
+        ElementForAutomationId(document, "TrackTitleBox").Attribute("Grid.RowSpan").Should().BeNull();
+        ElementForAutomationId(document, "OpusBox").Attribute("Grid.RowSpan").Should().BeNull();
+        ElementForAutomationId(document, "TrackTitleBox").Attribute("Margin").Should().BeNull();
+        ElementForAutomationId(document, "OpusBox").Attribute("Margin").Should().BeNull();
         performanceGrid.Element(PresentationNamespace + "Grid.RowDefinitions")!
             .Elements(PresentationNamespace + "RowDefinition")
             .Select(row => row.Attribute("Height")?.Value ?? "Auto")
             .Should().Equal("Auto", "Auto", "Auto");
         FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
             .Attribute("Grid.Row")?.Value.Should().Be("2");
+        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
+            .Attribute("Grid.RowSpan").Should().BeNull();
+        FindTextBox(document.Descendants(PresentationNamespace + "TextBox"), "PerformedByBox")
+            .Attribute("Margin").Should().BeNull();
     }
 
     [Fact]
