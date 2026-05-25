@@ -67,6 +67,7 @@ namespace MusicLibrary
 
                     services.AddScoped<IMusicDatabaseMigrator, EfCoreMusicDatabaseMigrator>();
                     services.AddSingleton<IDiscRepository, DiscRepository>();
+                    services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
                     services.AddSingleton<IMusicImportService, CsvMusicImportService>();
                     services.AddSingleton<IMusicLibraryBackupService, MusicLibraryBackupService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();

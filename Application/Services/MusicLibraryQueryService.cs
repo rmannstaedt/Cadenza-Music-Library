@@ -8,12 +8,16 @@ namespace MusicLibrary.Application.Services;
 public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
 {
     private readonly IDiscRepository discRepository;
+    private readonly ILibraryViewRowSource? libraryViewRowSource;
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
-    public MusicLibraryQueryService(IDiscRepository discRepository)
+    public MusicLibraryQueryService(
+        IDiscRepository discRepository,
+        ILibraryViewRowSource? libraryViewRowSource = null)
     {
         this.discRepository = discRepository;
+        this.libraryViewRowSource = libraryViewRowSource;
     }
 
     public async Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
@@ -50,6 +54,24 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         int discCount,
         CancellationToken cancellationToken = default)
     {
+        if (libraryViewRowSource is not null)
+        {
+            var sourceRows = await libraryViewRowSource
+                .GetPreviewTrackRowsAsync(
+                    GetPreviewRowShape(viewMode, viewName, genreFilter),
+                    viewMode,
+                    viewName,
+                    genreFilter,
+                    discCount,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return sourceRows
+                .Select(row => LibraryViewProjector.BuildRow(row, viewMode, viewName, genreFilter))
+                .Where(row => row is not null)
+                .Select(row => row!)
+                .ToArray();
+        }
+
         var discs = await discRepository.GetPreviewDiscsWithTracksAsync(genreFilter, discCount, cancellationToken)
             .ConfigureAwait(false);
         return await Task.Run(
@@ -65,6 +87,21 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
         string? genreFilter,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (CanUseMusicIndexFastPath(searchText, viewMode, viewName, genreFilter)
+            && libraryViewRowSource is not null)
+        {
+            await foreach (var sourceRow in libraryViewRowSource
+                .StreamIndexTrackRowsAsync(cancellationToken)
+                .WithCancellation(cancellationToken)
+                .ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return LibraryViewProjector.BuildMusicIndexRow(sourceRow);
+            }
+
+            yield break;
+        }
+
         var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
         var projectedRows = await Task.Run(
                 () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter).ToArray(),
@@ -76,6 +113,33 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
             cancellationToken.ThrowIfCancellationRequested();
             yield return row;
         }
+    }
+
+    private static bool CanUseMusicIndexFastPath(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        return string.IsNullOrWhiteSpace(searchText)
+            && viewMode == LibraryViewMode.AllDiscs
+            && viewName == "index"
+            && string.IsNullOrWhiteSpace(genreFilter);
+    }
+
+    private static LibraryPreviewRowShape GetPreviewRowShape(
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        if (LibraryViewProjector.IsModernGenreFilter(genreFilter))
+        {
+            return LibraryPreviewRowShape.ModernDiscRows;
+        }
+
+        return viewMode == LibraryViewMode.AllDiscs && viewName == "index"
+            ? LibraryPreviewRowShape.IndexDiscTrackRows
+            : LibraryPreviewRowShape.TrackRows;
     }
 
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)

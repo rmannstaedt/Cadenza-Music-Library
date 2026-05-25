@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using FluentAssertions;
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
 using MusicLibrary.Infrastructure.Persistence;
@@ -109,6 +110,111 @@ public sealed class DiscRepositoryTransactionTests
             var nextIndex = await repository.AllocateNextDiscIndexAsync(TestContext.Current.CancellationToken);
 
             nextIndex.Should().Be(502);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Index_preview_rows_start_at_lowest_disc_index_not_title_order()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var firstDisc = CreateDisc();
+            firstDisc.DiscIndex = 1;
+            firstDisc.Title = "Z First Disc";
+            firstDisc.Tracks.Single().Title = "Disc One Track";
+
+            var alphabeticallyEarlyDisc = CreateDisc();
+            alphabeticallyEarlyDisc.DiscIndex = 8;
+            alphabeticallyEarlyDisc.Title = "(Bach Oboenkonzerte)";
+            alphabeticallyEarlyDisc.Tracks.Single().Title = "Disc Eight Track";
+
+            var repository = new DiscRepository(factory);
+            await repository.AddRangeAsync(
+                new[] { alphabeticallyEarlyDisc, firstDisc },
+                TestContext.Current.CancellationToken);
+
+            var rowSource = new EfCoreLibraryViewRowSource(factory);
+            var rows = await rowSource.GetPreviewTrackRowsAsync(
+                LibraryPreviewRowShape.IndexDiscTrackRows,
+                LibraryViewMode.AllDiscs,
+                "index",
+                null,
+                1,
+                TestContext.Current.CancellationToken);
+
+            rows.Should().ContainSingle()
+                .Which.Should().Match<CatalogTrackRow>(row =>
+                    row.DiscIndex == 1
+                    && row.TrackTitle == "Disc One Track");
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Conductor_preview_rows_follow_conductor_view_order()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var firstDisc = CreateDisc();
+            firstDisc.DiscIndex = 1;
+            firstDisc.Title = "Disc One";
+            firstDisc.Tracks.Single().Conductor = "Zed Conductor";
+            firstDisc.Tracks.Single().Title = "Disc One Track";
+
+            var laterDiscWithFirstConductor = CreateDisc();
+            laterDiscWithFirstConductor.DiscIndex = 8;
+            laterDiscWithFirstConductor.Title = "Disc Eight";
+            laterDiscWithFirstConductor.Tracks.Single().Conductor = "Aardvark Conductor";
+            laterDiscWithFirstConductor.Tracks.Single().Title = "Disc Eight Track";
+
+            var repository = new DiscRepository(factory);
+            await repository.AddRangeAsync(
+                new[] { firstDisc, laterDiscWithFirstConductor },
+                TestContext.Current.CancellationToken);
+
+            var rowSource = new EfCoreLibraryViewRowSource(factory);
+            var rows = await rowSource.GetPreviewTrackRowsAsync(
+                LibraryPreviewRowShape.TrackRows,
+                LibraryViewMode.ByConductor,
+                "conductor",
+                null,
+                1,
+                TestContext.Current.CancellationToken);
+
+            rows.Should().ContainSingle()
+                .Which.Should().Match<CatalogTrackRow>(row =>
+                    row.DiscIndex == 8
+                    && row.Conductor == "Aardvark Conductor"
+                    && row.TrackTitle == "Disc Eight Track");
         }
         finally
         {

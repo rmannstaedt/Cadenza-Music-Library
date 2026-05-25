@@ -43,6 +43,59 @@ internal static class LibraryViewProjector
             .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter));
     }
 
+    public static LibraryViewRow BuildMusicIndexRow(CatalogTrackRow row)
+    {
+        return new LibraryViewRow(
+            row.DiscId,
+            row.TrackId,
+            row.DiscIndex,
+            row.DiscTitle,
+            $"{row.DiscIndex}: {row.DiscTitle}",
+            string.IsNullOrWhiteSpace(row.Composer) ? row.PerformedBy : row.Composer,
+            row.TrackTitle,
+            row.Opus,
+            row.Conductor,
+            row.Orchestra,
+            row.PerformedBy,
+            FormatGenre(row.Genre));
+    }
+
+    public static LibraryViewRow? BuildRow(
+        CatalogTrackRow row,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        if (IsModernGenreFilter(genreFilter))
+        {
+            var modernRow = BuildModernRow(row, viewMode);
+            return RequiresCategory(viewMode) && string.IsNullOrWhiteSpace(modernRow.Category)
+                ? null
+                : modernRow;
+        }
+
+        var category = BuildCategory(row, viewMode);
+
+        if (!ShouldIncludeTrack(row, viewMode, category))
+        {
+            return null;
+        }
+
+        return new LibraryViewRow(
+            row.DiscId,
+            row.TrackId,
+            row.DiscIndex,
+            row.DiscTitle,
+            category,
+            BuildSubcategory(row, viewMode, viewName, genreFilter),
+            row.TrackTitle,
+            row.Opus,
+            row.Conductor,
+            row.Orchestra,
+            row.PerformedBy,
+            FormatGenre(row.Genre));
+    }
+
     private static IEnumerable<LibraryViewRow> BuildRows(
         Disc disc,
         LibraryViewMode viewMode,
@@ -106,6 +159,25 @@ internal static class LibraryViewProjector
             firstTrack is null ? string.Empty : FormatGenre(firstTrack.Genre));
     }
 
+    private static LibraryViewRow BuildModernRow(CatalogTrackRow row, LibraryViewMode viewMode)
+    {
+        return new LibraryViewRow(
+            row.DiscId,
+            row.TrackId,
+            row.DiscIndex,
+            row.DiscTitle,
+            viewMode == LibraryViewMode.ByPerformer && IsKnownPerformer(row.PerformedBy)
+                ? row.PerformedBy!
+                : string.Empty,
+            null,
+            row.DiscTitle,
+            null,
+            null,
+            null,
+            row.PerformedBy,
+            FormatGenre(row.Genre));
+    }
+
     private static bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
         var row = BuildModernRow(disc, viewMode, genreFilter);
@@ -143,6 +215,22 @@ internal static class LibraryViewProjector
         };
     }
 
+    private static bool ShouldIncludeTrack(CatalogTrackRow row, LibraryViewMode viewMode, string category)
+    {
+        if (RequiresCategory(viewMode) && string.IsNullOrWhiteSpace(category))
+        {
+            return false;
+        }
+
+        return viewMode switch
+        {
+            LibraryViewMode.ByPerformer => IsKnownPerformer(row.PerformedBy),
+            LibraryViewMode.ByConductor => !string.IsNullOrWhiteSpace(row.Conductor),
+            LibraryViewMode.ByOrchestra => !string.IsNullOrWhiteSpace(row.Orchestra),
+            _ => true
+        };
+    }
+
     private static bool RequiresCategory(LibraryViewMode viewMode)
     {
         return viewMode is LibraryViewMode.ByPerformer
@@ -163,7 +251,7 @@ internal static class LibraryViewProjector
         return IsModernGenre(firstGenre);
     }
 
-    private static bool IsModernGenreFilter(string? genreFilter)
+    public static bool IsModernGenreFilter(string? genreFilter)
     {
         return !string.IsNullOrWhiteSpace(genreFilter)
             && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
@@ -217,6 +305,22 @@ internal static class LibraryViewProjector
         };
     }
 
+    private static string BuildCategory(CatalogTrackRow row, LibraryViewMode viewMode)
+    {
+        return viewMode switch
+        {
+            LibraryViewMode.ByPerformer => IsKnownPerformer(row.PerformedBy)
+                ? FormatPerformerCategory(row.PerformedBy) ?? string.Empty
+                : string.Empty,
+            LibraryViewMode.ByConductor => row.Conductor ?? string.Empty,
+            LibraryViewMode.ByOrchestra => row.Orchestra ?? string.Empty,
+            LibraryViewMode.ByComposer => FormatComposerName(row.Composer),
+            LibraryViewMode.ByComposerTitle => FormatComposerName(row.Composer),
+            LibraryViewMode.ByInstrument => ExtractInstrumentCategory(FirstLine(row.PerformedBy)) ?? string.Empty,
+            _ => $"{row.DiscIndex}: {row.DiscTitle}"
+        };
+    }
+
     private static string? BuildSubcategory(
         Disc disc,
         Track track,
@@ -240,6 +344,32 @@ internal static class LibraryViewProjector
         {
             "performed by" or "conductor" or "instrument" or "orchestra" => FormatComposerSubcategory(track.Composer, genreFilter),
             "composer - disc title" => disc.Title,
+            _ => null
+        };
+    }
+
+    private static string? BuildSubcategory(
+        CatalogTrackRow row,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter)
+    {
+        if (viewMode == LibraryViewMode.AllDiscs)
+        {
+            if (IsModernGenreFilter(genreFilter))
+            {
+                return null;
+            }
+
+            return string.IsNullOrWhiteSpace(row.Composer)
+                ? row.PerformedBy
+                : FormatComposerSubcategory(row.Composer, genreFilter);
+        }
+
+        return viewName switch
+        {
+            "performed by" or "conductor" or "instrument" or "orchestra" => FormatComposerSubcategory(row.Composer, genreFilter),
+            "composer - disc title" => row.DiscTitle,
             _ => null
         };
     }
