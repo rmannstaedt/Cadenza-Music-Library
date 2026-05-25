@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\Icons\MusicLibrary.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -40,6 +41,13 @@
     <ProjectReference Include="Application\MusicLibrary.Application.csproj" />
     <ProjectReference Include="Infrastructure\MusicLibrary.Infrastructure.csproj" />
     <ProjectReference Include="Presentation\MusicLibrary.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Assets\Icons\MusicLibrary.ico" />
+    <Resource Include="Assets\Icons\MusicLibrary.ico" />
+    <None Update="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

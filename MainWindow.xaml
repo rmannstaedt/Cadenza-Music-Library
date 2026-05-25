@@ -7,6 +7,7 @@
         xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
         mc:Ignorable="d"
         Title="Music Library"
+        Icon="Assets/Icons/MusicLibrary.ico"
         MinHeight="{x:Static services:WindowBoundsPlacement.MinimumHeight}"
         MinWidth="{x:Static services:WindowBoundsPlacement.MinimumWidth}"
         Height="780"
