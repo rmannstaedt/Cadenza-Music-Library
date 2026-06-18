@@ -253,6 +253,43 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Browser_orders_categorized_index_view_groups_by_numeric_disc_index()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 999, "Disc 999", "999: Disc 999"),
+                Row(2, 1000, "Disc 1000", "1000: Disc 1000"),
+                Row(3, 99, "Disc 99", "99: Disc 99")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView.GroupDescriptions
+            .Cast<PropertyGroupDescription>()
+            .Select(group => group.PropertyName)
+            .Should().Equal(
+                nameof(LibraryViewRow.Category),
+                nameof(LibraryViewRow.Subcategory));
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Take(2)
+            .Should().Equal(
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.DiscIndex)
+            .Should().Equal(99, 999, 1000);
+    }
+
+    [Fact]
     public async Task Browser_sorts_grouped_rows_by_clicked_column_without_flattening_groups()
     {
         var canRunCommand = false;

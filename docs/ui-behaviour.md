@@ -65,6 +65,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-09.4 Repeated clicks on the same column header toggle ascending and descending sort direction.
 - UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
 - UI-09.6 Opus sorting uses a hidden normalized natural-sort key so each numeric token sorts numerically, spaces in opus identifiers are ignored for ordering, dotted values such as `7.9` and `7.11` sort by numeric components, and the displayed opus text remains unchanged.
+- UI-09.7 Categorized `index` views order disc category groups by numeric `DiscIndex`, not by the formatted category header text.
 
 ## UI-10 — The view determines columns to display
 
