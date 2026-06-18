@@ -261,17 +261,25 @@ public sealed class WpfViewPaneMechanicsTests
         goToDiscButton.Attribute("Command")?.Value.Should().Contain("GoToDiscCommand");
         goToDiscButton.Attribute("Grid.Row")?.Value.Should().Be("1");
         goToDiscButton.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
-        goToDiscButton.Attribute("Margin")?.Value.Should().Be("12,4,0,0");
+        goToDiscButton.Attribute("Margin")?.Value.Should().Be("16,4,0,0");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "Height")
             .Attribute("Value")?.Value.Should().Be("19");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "Padding")
             .Attribute("Value")?.Value.Should().Be("5,0");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Background")
+            .Attribute("Value")?.Value.Should().Be("#F8FAFC");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "BorderBrush")
+            .Attribute("Value")?.Value.Should().Be("#CBD5E1");
         discIndexText.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
         discIndexText.Attribute("Margin")?.Value.Should().Be("0,4,0,0");
+        icon.Attribute("FontSize")?.Value.Should().Be("9");
         icon.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
-        icon.Attribute("Margin")?.Value.Should().Be("0,0,6,0");
+        icon.Attribute("Margin")?.Value.Should().Be("0,0,5,0");
+        icon.Attribute("Text")?.Value.Should().Be("\uE76C");
         goToDiscButton.Descendants(PresentationNamespace + "TextBlock")
             .Any(element => element.Attribute("Text")?.Value == "go to disc")
             .Should().BeTrue();

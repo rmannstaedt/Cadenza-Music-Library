@@ -31,8 +31,8 @@
             <Setter Property="Padding" Value="5,0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="#E5E7EB" />
-            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="Background" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#111827" />
             <Setter Property="FontSize" Value="11" />
@@ -354,17 +354,17 @@
                                 Style="{StaticResource InlineSecondaryButton}"
                                 HorizontalAlignment="Left"
                                 MaxWidth="112"
-                                Margin="12,4,0,0"
+                                Margin="16,4,0,0"
                                 IsTabStop="False"
                                 Command="{Binding GoToDiscCommand}"
                                 Visibility="{Binding CanGoToDisc, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock FontFamily="Segoe MDL2 Assets"
-                                           FontSize="10"
-                                           Margin="0,0,6,0"
+                                           FontSize="9"
+                                           Margin="0,0,5,0"
                                            VerticalAlignment="Center"
-                                           Text="&#xE72A;" />
+                                           Text="&#xE76C;" />
                                 <TextBlock VerticalAlignment="Center"
                                            Text="go to disc" />
                             </StackPanel>
