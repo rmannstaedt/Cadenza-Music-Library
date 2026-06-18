@@ -7,15 +7,14 @@ Read first:
 * `AGENTS.md`
 * `README.md`
 * `.agents/context/architecture.md`
-* `.agents/context/decisions.md`
-* `.agents/context/progress.md`
-* `.agents/context/HANDOFF.md`
 * `docs/PROJECT_GUIDE.md`
 
 Also read these standards before making design or code changes:
 
 * `.agents/standards/architecture-principles.md`
 * `.agents/standards/coding-standards.md`
+
+Read `.agents/context/decisions.md`, `.agents/context/progress.md`, and `.agents/context/HANDOFF.md` when the task needs current status, restart context, or durable decision detail.
 
 If the upcoming work may touch WPF result-grid behavior, navigation tree behavior, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 

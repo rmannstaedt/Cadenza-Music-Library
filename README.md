@@ -22,19 +22,20 @@ Human-facing documentation:
 * `docs/USER_GUIDE.md`: end-user guide.
 * `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
 * `docs/PROJECT_GUIDE.md`: project guide.
-* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 feature plan.
-* `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for save/refresh and import architecture.
+* `docs/business-rules.md`: stable catalog and persistence rules.
+* `docs/ui-behaviour.md`: user-visible WPF behaviour requirements.
+* `docs/quality-requirements.md`: performance and quality requirements.
 
 AI-assisted development documentation:
 
 * `AGENTS.md`: concise agent entry point.
 * `.agents/context/architecture.md`: current architecture summary.
 * `.agents/context/decisions.md`: decision notes.
-* `.agents/context/progress.md`: current progress.
-* `.agents/context/HANDOFF.md`: continuation handoff.
+* `.agents/context/progress.md`: compact current status and watch items.
+* `.agents/context/HANDOFF.md`: concise continuation handoff when needed.
 * `.agents/standards/`: architecture, coding, and UI mechanics standards.
 * `.agents/prompts/`: onboarding and continuation prompts.
-* Global SKILLS repository: reusable operational workflows used by AI coding tools.
+* `.agents/skills/`: reusable local workflows used by AI coding tools.
 
 Agents and AI coding tools should read `AGENTS.md` before making changes.
 

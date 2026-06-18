@@ -13,12 +13,13 @@ These are project requirements. Keep the design simple, explicit, and resistant 
 - `docs/PROJECT_GUIDE.md`: human-facing project guide.
 - `docs/USER_GUIDE.md`: end-user guide for browsing, searching, editing, deleting, importing, and database setup.
 - `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
-- `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
-- `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for row identity, save completion, and backup/import structure.
-- `.agents/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
+- `docs/business-rules.md`: stable catalog, persistence, import/export, and delete rules.
+- `docs/ui-behaviour.md`: user-visible WPF behaviour requirements.
+- `docs/quality-requirements.md`: performance and quality requirements.
+- `.agents/context/*`: architecture, durable decisions, compact status, and handoff context for AI-assisted work.
 - `.agents/standards/*`: project standards for architecture, coding, and UI mechanics.
 - `.agents/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
-- Global SKILLS repository: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
+- `.agents/skills/*`: task-specific local workflows for documentation, review, planning, architecture review, and handoff generation.
 
 For the current architecture decision summary, see `.agents/context/architecture.md`.
 

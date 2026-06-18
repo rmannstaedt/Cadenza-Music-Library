@@ -21,7 +21,7 @@ This document describes stable application rules that should remain true even if
 - BR-03.2 Two saved discs may not use the same disc number.
 - BR-03.3 During normal application use, a newly saved disc receives the next number from a persisted high-water mark.
 - BR-03.4 Normal deletes do not make deleted disc numbers available for reuse.
-- BR-03.5 Complete CSV replacement import recreates the catalog and resets the next disc number to `MAX(imported disc number) + 1`.
+- BR-03.5 Complete replacement import recreates the catalog from a native JSON backup or supported CSV file and resets catalog numbering from the imported data.
 
 ## BR-04 — A disc must have a title
 
@@ -51,3 +51,29 @@ This document describes stable application rules that should remain true even if
 - BR-09.2 Disc deletes require explicit user confirmation and delete all tracks on the disc.
 - BR-09.3 If deleting selected tracks would leave a disc with no tracks, the confirmation must explicitly warn that the disc will also be deleted.
 - BR-09.4 A normal application delete is permanent inside Music Library; deleted discs and tracks are not recoverable through the application UI.
+
+## BR-10 — Disc-level catalog metadata stays on the disc
+
+- BR-10.1 `Filed under` describes the catalog placement of a disc and is stored at disc level.
+- BR-10.2 Media type is disc-level catalog metadata.
+- BR-10.3 File-audio metadata such as format, sample rate, bit depth, codec, and bit rate applies only when the disc media type is `File`.
+- BR-10.4 Selection edits may update disc-level metadata, but those updates are part of the same atomic save described in BR-08.
+
+## BR-11 — Native backup is the preferred complete catalog interchange format
+
+- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data only, not local UI settings.
+- BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, and catalog numbering state.
+- BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
+- BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
+
+## BR-12 — Modification timestamps are persistence metadata
+
+- BR-12.1 Discs and tracks have `LastModified` values stamped by persistence during normal saves.
+- BR-12.2 Native backup restore and incremental import may preserve supplied `LastModified` values.
+- BR-12.3 Incremental import applies only native backup rows that are new or newer than the matching SQL row.
+- BR-12.4 Incremental import skips rows without `LastModified` before validation.
+
+## BR-13 — Legacy import spellings are normalized
+
+- BR-13.1 The user-facing and newly written genre name is `Classical`.
+- BR-13.2 Import, editor input, and EF materialization accept legacy `Classic` values and normalize them to `Classical`.

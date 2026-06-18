@@ -5,7 +5,7 @@ Read this file before making changes.
 This repository uses documentation under `docs/` as the baseline source of truth. The `.agents/` directory, when present,
 provides additional context, standards, prompts, and handoff material for AI-assisted work.
 
-Reusable skills are not stored in this repository. Use the matching skills from the global SKILLS repository when a task calls for them.
+Reusable project skills are currently stored under `.agents/skills/`. Use the matching local skill when a task calls for it.
 
 Do not edit files before reading the relevant context.
 
@@ -15,12 +15,15 @@ Always read:
 
 * `README.md`
 * `.agents/context/architecture.md`
-* `.agents/context/decisions.md`
-* `.agents/context/progress.md`
-* `.agents/context/HANDOFF.md`
 * `.agents/standards/architecture-principles.md`
 * `.agents/standards/coding-standards.md`
 * `docs/PROJECT_GUIDE.md`
+
+Also read as needed:
+
+* `.agents/context/decisions.md` when changing architecture, persistence, import/export, UI mechanics, business rules, or durable project direction.
+* `.agents/context/progress.md` and `.agents/context/HANDOFF.md` when resuming interrupted work or when the current active state is unclear.
+* `docs/business-rules.md`, `docs/ui-behaviour.md`, or `docs/quality-requirements.md` when changing related behaviour.
 
 If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 

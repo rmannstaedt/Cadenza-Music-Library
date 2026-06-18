@@ -202,8 +202,8 @@ Watch for:
 
 When these appear, consider using:
 
-* `architecture-review` skill from the global SKILLS repository
-* `refactor-planning` skill from the global SKILLS repository
+* `architecture-review` skill
+* `refactor-planning` skill
 
 ## Review Questions
 

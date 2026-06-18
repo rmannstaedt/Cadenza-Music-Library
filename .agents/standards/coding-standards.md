@@ -166,8 +166,8 @@ Before finishing, check:
 
 If the change reveals broader architecture drift, recommend:
 
-* `architecture-review` skill from the global SKILLS repository
+* `architecture-review` skill
 
 If the change reveals structural friction that may justify refactoring, recommend:
 
-* `refactor-planning` skill from the global SKILLS repository
+* `refactor-planning` skill

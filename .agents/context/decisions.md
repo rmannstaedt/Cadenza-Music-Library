@@ -74,8 +74,8 @@ Related:
 
 * `LibraryViewProjector`
 * `DiscRepository`
-* `architecture-review` skill from the global SKILLS repository
-* `refactor-planning` skill from the global SKILLS repository
+* `architecture-review` skill
+* `refactor-planning` skill
 
 ## Repositories Stay Persistence-Focused
 
@@ -292,7 +292,7 @@ Related:
 * `MusicLibraryEditingService.CreateDiscWithTrackAsync`
 * `docs/business-rules.md`
 
-## Empty Catalog Startup Import Prompts For CSV
+## Empty Catalog Startup Import Prompts For An Import File
 
 Decision:
 
@@ -355,7 +355,7 @@ Related:
 * `TrackSelectionEditModel.ApplyDiscFiledUnder`
 * `MusicLibraryBackupDocument`
 * `CsvMusicImportService`
-* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+* `docs/business-rules.md`
 
 ## Media And File Audio Metadata Belong To Disc
 
@@ -380,7 +380,7 @@ Related:
 * `Disc.FileFormat`
 * `MusicLibraryBackupDocument`
 * `CsvMusicImportService`
-* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+* `docs/business-rules.md`
 
 ## Classic Genre Is Normalized To Classical
 
@@ -452,7 +452,7 @@ Related:
 * `Application/Abstractions/IMusicLibraryBackupService.cs`
 * `Application/Models/MusicLibraryBackupDocument.cs`
 * `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
-* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`
+* `docs/business-rules.md`
 
 ## LastModified Is Stamped By Persistence
 
