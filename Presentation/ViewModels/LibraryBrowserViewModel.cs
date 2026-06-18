@@ -69,6 +69,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler<LibraryViewRow>? SelectedRowRestored;
 
+    public event EventHandler<LibraryViewRow>? SelectedRowAlignedToTopRequested;
+
     public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
@@ -109,22 +111,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     public LibraryViewOption SelectedView
     {
         get => selectedView;
-        set
-        {
-            var previousView = selectedView;
-
-            if (SetProperty(ref selectedView, value))
-            {
-                RememberSelectedRow(previousView);
-                PrepareSelectedRowRestoreForView(selectedView);
-                ResetSortForView(selectedView);
-                ClearSelectedRow();
-                SelectNavigationItemForView(selectedView);
-                SaveCurrentView();
-                SelectedViewChanged?.Invoke(this, selectedView);
-                RequestLoadRows();
-            }
-        }
+        set => SelectView(value, requestLoad: true);
     }
 
     public LibraryNavigationItem? SelectedNavigationItem
@@ -242,6 +229,30 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true);
     }
 
+    public async Task SelectFirstDiscRowInMusicIndexAsync(int discId)
+    {
+        var musicIndexView = ViewOptions.Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index"
+            && option.GenreFilter == null);
+
+        ClearSearchTextWithoutLoadRequest();
+        SelectView(musicIndexView, requestLoad: false);
+        rowsLoader.Invalidate();
+        await LoadRowsAsync();
+
+        var row = LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .FirstOrDefault(candidate => candidate.DiscId == discId && candidate.TrackId is not null)
+            ?? LibraryRowsView.Cast<LibraryViewRow>().FirstOrDefault(candidate => candidate.DiscId == discId);
+
+        if (row is not null)
+        {
+            SelectedRow = row;
+            SelectedRowAlignedToTopRequested?.Invoke(this, row);
+        }
+    }
+
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
     {
         var rowToSelect = FindSurvivingRowAfterDelete(plan);
@@ -293,6 +304,52 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
 
         SearchCommand.Execute(null);
+    }
+
+    private bool SelectView(LibraryViewOption view, bool requestLoad)
+    {
+        var previousView = selectedView;
+
+        if (!SetProperty(ref selectedView, view, nameof(SelectedView)))
+        {
+            return false;
+        }
+
+        RememberSelectedRow(previousView);
+        PrepareSelectedRowRestoreForView(selectedView);
+        ResetSortForView(selectedView);
+        ClearSelectedRow();
+        SelectNavigationItemForView(selectedView);
+        SaveCurrentView();
+        SelectedViewChanged?.Invoke(this, selectedView);
+
+        if (requestLoad)
+        {
+            RequestLoadRows();
+        }
+
+        return true;
+    }
+
+    private void ClearSearchTextWithoutLoadRequest()
+    {
+        if (string.IsNullOrEmpty(SearchText))
+        {
+            return;
+        }
+
+        suppressSearchTextLoadRequest = true;
+
+        try
+        {
+            SearchText = string.Empty;
+        }
+        finally
+        {
+            suppressSearchTextLoadRequest = false;
+        }
+
+        Interlocked.Increment(ref searchTextLoadRequestVersion);
     }
 
     private async Task ClearSearchAsync()

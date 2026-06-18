@@ -302,7 +302,10 @@ public sealed class Phase1BProjectionSearchTests
             {
                 Row(1, 101, "Late Sonata", "Schubert, Franz", "D 960"),
                 Row(2, 102, "Early Sonata", "Schubert, Franz", "D2"),
-                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10")
+                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10"),
+                Row(4, 104, "Concerto Grosso", "Albinoni, Tomaso", "7.11"),
+                Row(5, 105, "Oboe Concerto", "Albinoni, Tomaso", "7"),
+                Row(6, 106, "Violin Concerto", "Albinoni, Tomaso", "7.9")
             }),
             () => canRunCommand);
         browser.SelectedView = browser.ViewOptions.Single(option =>
@@ -315,7 +318,7 @@ public sealed class Phase1BProjectionSearchTests
         browser.LibraryRowsView
             .Cast<LibraryViewRow>()
             .Select(row => row.Opus)
-            .Should().Equal("D2", "D 10", "D 960");
+            .Should().Equal("7", "7.9", "7.11", "D2", "D 10", "D 960");
     }
 
     [Fact]

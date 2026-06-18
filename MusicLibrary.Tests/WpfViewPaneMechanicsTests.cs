@@ -49,6 +49,9 @@ public sealed class WpfViewPaneMechanicsTests
     public void Navigation_separator_is_visual_only()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var navigationTemplate = document
+            .Descendants(PresentationNamespace + "HierarchicalDataTemplate")
+            .Single();
         var treeViewItemStyle = document
             .Descendants(PresentationNamespace + "Style")
             .Single(element => element.Attribute("TargetType")?.Value == "TreeViewItem");
@@ -62,6 +65,23 @@ public sealed class WpfViewPaneMechanicsTests
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsHitTestVisible")
             .Attribute("Value")?.Value.Should().Be("False");
+        navigationTemplate.Descendants()
+            .Any(element => element.Attribute(XamlNamespace + "Name")?.Value == "NavigationSectionDivider")
+            .Should().BeTrue();
+        navigationTemplate.Descendants(PresentationNamespace + "TextBlock")
+            .Any(element => element.Attribute(XamlNamespace + "Name")?.Value == "NavigationSectionDividerIcon")
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void Navigation_tree_has_top_spacing_below_heading()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var treeView = document
+            .Descendants(PresentationNamespace + "TreeView")
+            .Single(element => HasAutomationId(element, "NavigationTree"));
+
+        treeView.Attribute("Padding")?.Value.Should().Be("4,6,4,0");
     }
 
     [Fact]
@@ -207,6 +227,77 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Editor_toolbar_groups_dangerous_actions_between_editing_and_confirmation_actions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var primaryGroup = ElementForName(document, "EditorPrimaryToolbarGroup");
+        var dangerGroup = ElementForName(document, "EditorDangerToolbarGroup");
+        var confirmationGroup = ElementForName(document, "EditorConfirmationToolbarGroup");
+
+        primaryGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorNewDiscButton", "EditorNewMusicButton", "EditorEditDiscButton");
+        dangerGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorDeleteTrackButton", "EditorDeleteDiscButton");
+        confirmationGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorDoneButton", "EditorCancelButton");
+    }
+
+    [Fact]
+    public void Editor_disc_header_has_inline_go_to_disc_button_after_disc_index()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var inlineButtonStyle = document.Descendants(PresentationNamespace + "Style")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "InlineSecondaryButton");
+        var goToDiscButton = document.Descendants(PresentationNamespace + "Button")
+            .Single(element => HasAutomationId(element, "EditorGoToDiscButton"));
+        var discIndexText = document.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("Text")?.Value.Contains("SelectedDisc.DiscIndex") == true);
+        var icon = goToDiscButton.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("FontFamily")?.Value == "Segoe MDL2 Assets");
+
+        goToDiscButton.Attribute("Command")?.Value.Should().Contain("GoToDiscCommand");
+        goToDiscButton.Attribute("Grid.Row")?.Value.Should().Be("1");
+        goToDiscButton.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
+        goToDiscButton.Attribute("Margin")?.Value.Should().Be("12,4,0,0");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Height")
+            .Attribute("Value")?.Value.Should().Be("19");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Padding")
+            .Attribute("Value")?.Value.Should().Be("5,0");
+        discIndexText.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
+        discIndexText.Attribute("Margin")?.Value.Should().Be("0,4,0,0");
+        icon.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
+        icon.Attribute("Margin")?.Value.Should().Be("0,0,6,0");
+        goToDiscButton.Descendants(PresentationNamespace + "TextBlock")
+            .Any(element => element.Attribute("Text")?.Value == "go to disc")
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void Main_window_defers_go_to_disc_alignment_until_layout_idle()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handlerStart = source.IndexOf(
+            "private async void OnBrowserSelectedRowAlignedToTopRequested",
+            StringComparison.Ordinal);
+
+        handlerStart.Should().BeGreaterThanOrEqualTo(0);
+        var handlerEnd = source.IndexOf(
+            "private void RestoreWindowBounds",
+            handlerStart,
+            StringComparison.Ordinal);
+        var handler = source[handlerStart..handlerEnd];
+
+        handler.Should().Contain("Dispatcher.InvokeAsync");
+        handler.Should().Contain("DispatcherPriority.ContextIdle");
+        handler.Should().Contain("SelectLibraryRow(row)");
+    }
+
+    [Fact]
     public void Editor_fields_have_expected_tab_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -326,6 +417,12 @@ public sealed class WpfViewPaneMechanicsTests
         return element.Attributes()
             .Single(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
             .Value;
+    }
+
+    private static XElement ElementForName(XDocument document, string name)
+    {
+        return document.Descendants()
+            .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == name);
     }
 
     private static XElement SectionBorderForAutomationId(XDocument document, string automationId)

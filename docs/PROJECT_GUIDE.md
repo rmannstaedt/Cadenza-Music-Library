@@ -161,7 +161,7 @@ Code-behind is acceptable for WPF-only view mechanics. It should not contain app
 
 ## Current Result View Behavior
 
-The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row.
+The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row. Display labels may omit redundant prefixes such as `Music:`, but internal view/category keys remain stable.
 
 The result grid is a row-oriented browsing surface:
 

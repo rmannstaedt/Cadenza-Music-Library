@@ -24,6 +24,19 @@
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontSize" Value="12" />
         </Style>
+        <Style x:Key="InlineSecondaryButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MaxWidth" Value="112" />
+            <Setter Property="Height" Value="19" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#E5E7EB" />
+            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#111827" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -204,12 +217,18 @@
     </Window.InputBindings>
 
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top"
-                   Background="Black"
-                   Height="34"
-                   LastChildFill="False">
-            <StackPanel DockPanel.Dock="Left"
-                        Orientation="Horizontal">
+        <Grid DockPanel.Dock="Top"
+              Background="Black"
+              Height="34">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="EditorPrimaryToolbarGroup"
+                        Grid.Column="0"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Left">
                 <Button AutomationProperties.AutomationId="EditorNewDiscButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -225,6 +244,11 @@
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
                         Content="Edit disc" />
+            </StackPanel>
+            <StackPanel x:Name="EditorDangerToolbarGroup"
+                        Grid.Column="1"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center">
                 <Button AutomationProperties.AutomationId="EditorDeleteTrackButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -236,8 +260,10 @@
                         Command="{Binding DeleteDiscCommand}"
                         Content="Delete disc..." />
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right"
-                        Orientation="Horizontal">
+            <StackPanel x:Name="EditorConfirmationToolbarGroup"
+                        Grid.Column="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right">
                 <Button AutomationProperties.AutomationId="EditorDoneButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -249,7 +275,7 @@
                         Command="{Binding CancelCommand}"
                         Content="Cancel" />
             </StackPanel>
-        </DockPanel>
+        </Grid>
 
         <Border DockPanel.Dock="Bottom"
                 BorderBrush="#D1D5DB"
@@ -288,16 +314,19 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="24" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
                         <TextBox Grid.Row="0"
                                  Grid.Column="1"
+                                 Grid.ColumnSpan="3"
                                  x:Name="DiscTitleBox"
                                  AutomationProperties.AutomationId="DiscTitleBox"
                                  Style="{StaticResource FieldBox}"
@@ -309,19 +338,45 @@
                         <TextBlock Grid.Row="1"
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
+                                   Margin="0,4,0,0"
                                    Text="Disc index"
                                    Visibility="{Binding IsDiscIndexVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="1"
                                    Grid.Column="1"
                                    FontSize="13"
+                                   Margin="0,4,0,0"
+                                   VerticalAlignment="Center"
                                    Text="{Binding SelectedDisc.DiscIndex}"
                                    Visibility="{Binding IsDiscIndexReadOnly, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <Button Grid.Row="1"
+                                Grid.Column="2"
+                                AutomationProperties.AutomationId="EditorGoToDiscButton"
+                                Style="{StaticResource InlineSecondaryButton}"
+                                HorizontalAlignment="Left"
+                                MaxWidth="112"
+                                Margin="12,4,0,0"
+                                IsTabStop="False"
+                                Command="{Binding GoToDiscCommand}"
+                                Visibility="{Binding CanGoToDisc, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           FontSize="10"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"
+                                           Text="&#xE72A;" />
+                                <TextBlock VerticalAlignment="Center"
+                                           Text="go to disc" />
+                            </StackPanel>
+                        </Button>
                         <TextBox Grid.Row="1"
                                  Grid.Column="1"
+                                 Grid.ColumnSpan="3"
                                  AutomationProperties.AutomationId="DiscIndexBox"
                                  Style="{StaticResource FieldBox}"
                                  Tag="{Binding HasDiscIndexValidationError}"
                                  TabIndex="15"
+                                 Margin="0,4,0,0"
                                  Text="{Binding SelectedDisc.DiscIndexText, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsDiscIndexEditable, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>

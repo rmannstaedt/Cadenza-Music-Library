@@ -38,6 +38,7 @@ namespace MusicLibrary
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
+            viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
@@ -78,6 +79,7 @@ namespace MusicLibrary
 
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
+            viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
@@ -251,6 +253,22 @@ namespace MusicLibrary
             }
 
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
+        }
+
+        private async void OnBrowserSelectedRowAlignedToTopRequested(object? sender, LibraryViewRow row)
+        {
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                pendingEditorCloseSelectionRestore = row;
+            }
+
+            await Dispatcher.InvokeAsync(
+                () =>
+                {
+                    libraryRowsGridViewManager.CancelPendingViewportReset();
+                    SelectLibraryRow(row);
+                },
+                DispatcherPriority.ContextIdle);
         }
 
         private void RestoreWindowBounds()

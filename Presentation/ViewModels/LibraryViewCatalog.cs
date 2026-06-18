@@ -220,7 +220,7 @@ public static class LibraryViewCatalog
         bool isExpanded,
         IEnumerable<string> viewNames)
     {
-        var category = new LibraryNavigationItem(categoryName)
+        var category = new LibraryNavigationItem(categoryName, displayName: GetCategoryDisplayName(categoryName))
         {
             IsExpanded = isExpanded
         };
@@ -246,5 +246,13 @@ public static class LibraryViewCatalog
             && option.Name == viewName);
 
         parent.Children.Add(new LibraryNavigationItem(viewName, viewOption));
+    }
+
+    private static string GetCategoryDisplayName(string categoryName)
+    {
+        const string musicPrefix = "Music: ";
+        return categoryName.StartsWith(musicPrefix, StringComparison.Ordinal)
+            ? categoryName[musicPrefix.Length..]
+            : categoryName;
     }
 }

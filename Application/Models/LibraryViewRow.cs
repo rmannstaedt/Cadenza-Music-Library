@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MusicLibrary.Application.Models;
 
 public sealed record LibraryViewRow(
@@ -25,48 +27,60 @@ public sealed record LibraryViewRow(
 
         var normalizedOpus = new string(opus.Where(character => !char.IsWhiteSpace(character)).ToArray())
             .ToUpperInvariant();
-        var numberStartIndex = FindFirstDigitIndex(normalizedOpus);
+        var key = new StringBuilder(normalizedOpus.Length * 2);
+        var index = 0;
 
-        if (numberStartIndex < 0)
+        while (index < normalizedOpus.Length)
         {
-            return normalizedOpus;
+            if (char.IsDigit(normalizedOpus[index]))
+            {
+                index = AppendNumericToken(normalizedOpus, index, key);
+            }
+            else
+            {
+                index = AppendTextToken(normalizedOpus, index, key);
+            }
         }
 
-        var numberEndIndex = numberStartIndex;
+        return key.ToString();
+    }
 
-        while (numberEndIndex < normalizedOpus.Length && char.IsDigit(normalizedOpus[numberEndIndex]))
+    private static int AppendNumericToken(string value, int startIndex, StringBuilder key)
+    {
+        var endIndex = startIndex;
+
+        while (endIndex < value.Length && char.IsDigit(value[endIndex]))
         {
-            numberEndIndex++;
+            endIndex++;
         }
 
-        var prefix = normalizedOpus[..numberStartIndex];
-        var number = normalizedOpus[numberStartIndex..numberEndIndex].TrimStart('0');
-        var suffix = normalizedOpus[numberEndIndex..];
+        var number = value[startIndex..endIndex].TrimStart('0');
 
         if (number.Length == 0)
         {
             number = "0";
         }
 
-        return string.Join(
-            "\u001F",
-            prefix,
-            number.Length.ToString("D4"),
-            number,
-            suffix,
-            normalizedOpus);
+        key.Append('\u0002');
+        key.Append(number.Length.ToString("D4"));
+        key.Append('\u001F');
+        key.Append(number);
+        key.Append('\u001F');
+        return endIndex;
     }
 
-    private static int FindFirstDigitIndex(string value)
+    private static int AppendTextToken(string value, int startIndex, StringBuilder key)
     {
-        for (var index = 0; index < value.Length; index++)
+        var endIndex = startIndex;
+
+        while (endIndex < value.Length && !char.IsDigit(value[endIndex]))
         {
-            if (char.IsDigit(value[index]))
-            {
-                return index;
-            }
+            endIndex++;
         }
 
-        return -1;
+        key.Append('\u0001');
+        key.Append(value[startIndex..endIndex]);
+        key.Append('\u001F');
+        return endIndex;
     }
 }

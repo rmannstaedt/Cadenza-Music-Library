@@ -17,6 +17,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly Func<DeletePlanModel, Task> reloadRowsAfterDeleteAsync;
     private readonly Action<string> setStatusMessage;
     private readonly IDeleteConfirmationPrompt deleteConfirmationPrompt;
+    private readonly Func<Task>? goToDiscAsync;
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
     private TrackEditViewModel? selectedTrack;
@@ -43,7 +44,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         Func<int, int, Task> reloadRowsAndSelectAsync,
         Action<string> setStatusMessage,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
-        Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null)
+        Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null,
+        Func<Task>? goToDiscAsync = null)
     {
         this.editingService = editingService;
         this.runBusyAsync = runBusyAsync;
@@ -53,6 +55,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         this.reloadRowsAfterDeleteAsync = reloadRowsAfterDeleteAsync ?? (_ => reloadRowsAsync());
         this.setStatusMessage = setStatusMessage;
         this.deleteConfirmationPrompt = deleteConfirmationPrompt ?? new DefaultDeleteConfirmationPrompt();
+        this.goToDiscAsync = goToDiscAsync;
 
         DiscQualities = new[] { string.Empty }
             .Concat(Enum.GetNames<DiscQuality>().Where(name => name != nameof(DiscQuality.Unknown)))
@@ -78,6 +81,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditDiscCommand = new AsyncRelayCommand(EnableDiscEditingAsync, () => CanSave() && !IsDiscEditable);
         DeleteTrackCommand = new AsyncRelayCommand(DeleteCurrentTracksAsync, CanDeleteTrack);
         DeleteDiscCommand = new AsyncRelayCommand(DeleteCurrentDiscAsync, CanDeleteDisc);
+        GoToDiscCommand = new AsyncRelayCommand(
+            () => this.goToDiscAsync?.Invoke() ?? Task.CompletedTask,
+            () => canRunCommand() && CanGoToDisc);
         CancelCommand = new AsyncRelayCommand(CancelEditingAsync, () => canRunCommand() && IsEditorOpen);
     }
 
@@ -145,6 +151,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public AsyncRelayCommand DeleteDiscCommand { get; }
 
+    public AsyncRelayCommand GoToDiscCommand { get; }
+
     public AsyncRelayCommand CancelCommand { get; }
 
     public DiscEditViewModel? SelectedDisc
@@ -167,6 +175,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 }
 
                 RefreshCommands();
+                OnPropertyChanged(nameof(CanGoToDisc));
                 return;
             }
 
@@ -286,6 +295,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool IsSelectionEditorOpen => IsEditorOpen && editorMode == EditorMode.EditSelection;
 
+    public bool CanGoToDisc => IsEditorOpen
+        && SelectedDisc?.Id > 0
+        && goToDiscAsync is not null;
+
     public bool IsEditorOpen
     {
         get => isEditorOpen;
@@ -294,6 +307,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             if (SetProperty(ref isEditorOpen, value))
             {
                 OnPropertyChanged(nameof(IsSelectionEditorOpen));
+                OnPropertyChanged(nameof(CanGoToDisc));
                 RefreshCommands();
             }
         }
@@ -344,6 +358,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditDiscCommand.RaiseCanExecuteChanged();
         DeleteTrackCommand.RaiseCanExecuteChanged();
         DeleteDiscCommand.RaiseCanExecuteChanged();
+        GoToDiscCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
     }
 

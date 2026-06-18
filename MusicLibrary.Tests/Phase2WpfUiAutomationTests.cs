@@ -220,6 +220,25 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Go_to_disc_from_editor_shows_and_selects_target_track_in_music_index()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        WaitForText(window, "performed by").Click();
+        WaitForGridText(window, "Symphony No. 5").DoubleClick();
+        WaitForWindowTitle(desktop, "Edit Music");
+
+        FindByAutomationId(desktop, "EditorGoToDiscButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "DiscTitleBox"));
+        WaitForGridText(window, "Symphony No. 5");
+        WaitUntil(() => GridTextIsSelected(window, "Symphony No. 5"));
+    }
+
+    [Fact]
     public void Cancel_after_new_track_keeps_origin_row_selected_for_single_track_editing()
     {
         using var app = LaunchApplication();

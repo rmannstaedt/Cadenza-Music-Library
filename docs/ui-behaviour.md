@@ -30,6 +30,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-04.3 Selecting a category node in the view navigation tree opens that category’s default/index child view.
 - UI-04.4 Selecting a view node selects the exact view for that node.
 - UI-04.5 The view navigation tree may include visual separator space between view families. Separator space is not a selectable category or view.
+- UI-04.6 Category labels may omit redundant display prefixes such as `Music: `, but internal category keys remain stable for view selection, saved UI state, and column widths.
 
 ## UI-05 — Parent navigation categories expand for the selected view
 
@@ -63,7 +64,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-09.3 Clicking a visible column header sorts rows by that column within the current category or subcategory.
 - UI-09.4 Repeated clicks on the same column header toggle ascending and descending sort direction.
 - UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
-- UI-09.6 Opus sorting uses a hidden normalized sort key so numeric opus values sort numerically, spaces in opus identifiers are ignored for ordering, and the displayed opus text remains unchanged.
+- UI-09.6 Opus sorting uses a hidden normalized natural-sort key so each numeric token sorts numerically, spaces in opus identifiers are ignored for ordering, dotted values such as `7.9` and `7.11` sort by numeric components, and the displayed opus text remains unchanged.
 
 ## UI-10 — The view determines columns to display
 
@@ -186,6 +187,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
 - UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, and `Ctrl+E` enables disc editing where that action is available.
+- UI-23.6 Editor toolbar actions are grouped by intent: new/edit actions, dangerous delete actions, and confirmation actions.
 
 ## UI-24 — Opening the editor window loads the selected disc
 
@@ -224,6 +226,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-27.1 Cancelling an editor window session discards unsaved changes, closes the editor window, and reports cancellation.
 - UI-27.2 Closing the editor window by means other than the Cancel button prompts the user to save or discard unsaved changes before the editor window closes.
 - UI-27.3 Closing the application while the editor window contains unsaved changes prompts the user to save or discard those changes before the application closes.
+- UI-27.4 The editor window can navigate back to the current disc. This uses the usual save/discard/cancel prompt for unsaved changes once, then switches to `Music > index`, clears active search text, programmatically selects the first visible track row for the disc without re-entering the ordinary dirty-editor selection-change prompt, closes the editor, and positions that disc near the top of the view with its group context visible after the refreshed view has settled.
 
 ## UI-28 — Edit save validation and feedback
 

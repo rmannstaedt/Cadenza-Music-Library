@@ -277,6 +277,62 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Go_to_disc_prompts_closes_editor_switches_to_music_index_and_selects_first_disc_track()
+    {
+        var firstDiscFirstTrack = Row(10, 100, "Bela Bartok", "A First Track", trackId: 1000);
+        var firstDiscSecondTrack = Row(10, 100, "Bela Bartok", "Z Second Track", trackId: 1001);
+        var secondDiscRow = Row(20, 200, "Beethoven Symphonies", "Symphony No. 5", trackId: 2000);
+        var queryService = new FakeQueryService(new[] { firstDiscSecondTrack, secondDiscRow, firstDiscFirstTrack });
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(10, 100, 1001, "Bela Bartok", "Z Second Track");
+        editingService.Discs[20] = CreateDisc(20, 200, 2000, "Beethoven Symphonies", "Symphony No. 5");
+        var prompt = new FakePrompt(EditorSelectionChangeChoice.Discard);
+        var viewModel = new MainWindowViewModel(
+            queryService,
+            editingService,
+            new FakeUserSettingsStore(),
+            prompt);
+        await viewModel.InitializeAsync();
+        viewModel.Browser.SelectedView = viewModel.Browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+        await viewModel.Browser.LoadRowsAsync();
+        viewModel.Browser.SearchText = "does-not-match";
+        await viewModel.Browser.LoadRowsAsync();
+        viewModel.Browser.SelectedRow = firstDiscSecondTrack;
+        viewModel.Editor.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => viewModel.Editor.IsEditorOpen);
+        viewModel.Editor.SelectedTrack!.Title = "Unsaved";
+        var alignedRows = new List<LibraryViewRow>();
+        var eventOrder = new List<string>();
+        viewModel.Browser.SelectedRowAlignedToTopRequested += (_, row) => alignedRows.Add(row);
+        viewModel.Browser.SelectedRowAlignedToTopRequested += (_, _) => eventOrder.Add("aligned");
+        viewModel.Editor.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen)
+                && !viewModel.Editor.IsEditorOpen)
+            {
+                eventOrder.Add("editor-closed");
+            }
+        };
+
+        await viewModel.GoToCurrentEditorDiscAsync();
+
+        prompt.RequestCount.Should().Be(1);
+        viewModel.Editor.IsEditorOpen.Should().BeFalse();
+        viewModel.Browser.SearchText.Should().BeEmpty();
+        viewModel.Browser.SelectedView.Should().Match<LibraryViewOption>(view =>
+            view.CategoryName == "Music"
+            && view.Name == "index"
+            && view.GenreFilter == null);
+        viewModel.Browser.SelectedRow.Should().NotBeNull();
+        viewModel.Browser.SelectedRow!.TrackId.Should().Be(firstDiscFirstTrack.TrackId);
+        alignedRows.Should().ContainSingle()
+            .Which.TrackId.Should().Be(firstDiscFirstTrack.TrackId);
+        eventOrder.Should().Equal("aligned", "editor-closed");
+    }
+
+    [Fact]
     public async Task External_editor_close_save_failure_keeps_editor_open()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Save);

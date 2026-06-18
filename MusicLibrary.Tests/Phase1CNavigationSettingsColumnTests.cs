@@ -67,6 +67,20 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Navigation_displays_category_names_without_music_prefix_while_preserving_keys()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+        var baroqueCategory = browser.NavigationItems.Single(item => item.Name == "Music: Baroque");
+        var modernCategory = browser.NavigationItems.Single(item => item.Name == "Music: Modern");
+
+        baroqueCategory.DisplayName.Should().Be("Baroque");
+        modernCategory.DisplayName.Should().Be("Modern");
+        baroqueCategory.Name.Should().Be("Music: Baroque");
+        modernCategory.Name.Should().Be("Music: Modern");
+        browser.NavigationItems.Single(item => item.Name == "Music").DisplayName.Should().Be("Music");
+    }
+
+    [Fact]
     public void Music_navigation_view_order_is_index_conductor_orchestra_performed_by()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);

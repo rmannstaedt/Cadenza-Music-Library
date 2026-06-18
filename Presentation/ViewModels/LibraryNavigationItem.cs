@@ -10,15 +10,19 @@ public sealed class LibraryNavigationItem : ObservableObject
     public LibraryNavigationItem(
         string name,
         LibraryViewOption? viewOption = null,
-        bool isSeparator = false)
+        bool isSeparator = false,
+        string? displayName = null)
     {
         Name = name;
+        DisplayName = displayName ?? name;
         ViewOption = viewOption;
         IsSeparator = isSeparator;
         Children = new ObservableCollection<LibraryNavigationItem>();
     }
 
     public string Name { get; }
+
+    public string DisplayName { get; }
 
     public LibraryViewOption? ViewOption { get; }
 
