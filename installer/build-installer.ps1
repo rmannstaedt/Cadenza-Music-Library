@@ -23,6 +23,11 @@ if (-not $SkipPublish)
         -p:PublishSingleFile=true `
         -p:UseSharedCompilation=false `
         -o $publishDir
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw "dotnet publish failed with exit code $LASTEXITCODE."
+    }
 }
 
 $innoCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -43,3 +48,8 @@ if ($null -eq $innoCompilerPath)
 }
 
 & $innoCompilerPath $scriptPath
+
+if ($LASTEXITCODE -ne 0)
+{
+    throw "Inno Setup compiler failed with exit code $LASTEXITCODE."
+}
