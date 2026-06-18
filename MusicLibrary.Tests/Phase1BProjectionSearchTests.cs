@@ -222,7 +222,7 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Browser_configures_grouping_and_sorting_for_selected_view()
+    public async Task Browser_configures_grouping_and_default_sorting_for_selected_view()
     {
         var canRunCommand = false;
         var browser = CreateBrowser(
@@ -234,7 +234,7 @@ public sealed class Phase1BProjectionSearchTests
             () => canRunCommand);
         browser.SelectedView = browser.ViewOptions.Single(option =>
             option.CategoryName == "Music: Baroque"
-            && option.Name == "composer - opus");
+            && option.Name == "composer");
 
         canRunCommand = true;
         await browser.LoadRowsAsync();
@@ -247,9 +247,105 @@ public sealed class Phase1BProjectionSearchTests
             .Select(sort => (sort.PropertyName, sort.Direction))
             .Should().Equal(
                 (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
-                (nameof(LibraryViewRow.Opus), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.OpusSortKey), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+    }
+
+    [Fact]
+    public async Task Browser_sorts_grouped_rows_by_clicked_column_without_flattening_groups()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Cello Suite", "Bach, Johann Sebastian", "BWV 1007", conductor: "Zulu"),
+                Row(2, 102, "Goldberg Variations", "Bach, Johann Sebastian", "BWV 988", conductor: "Alpha")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Conductor)).Should().Be(ListSortDirection.Ascending);
+        browser.LibraryRowsView.GroupDescriptions
+            .Cast<PropertyGroupDescription>()
+            .Select(group => group.PropertyName)
+            .Should().Equal(nameof(LibraryViewRow.Category));
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Conductor), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Conductor)).Should().Be(ListSortDirection.Descending);
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Conductor), ListSortDirection.Descending),
+                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+    }
+
+    [Fact]
+    public async Task Browser_sorts_opus_column_by_normalized_numeric_value_without_changing_display_text()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Late Sonata", "Schubert, Franz", "D 960"),
+                Row(2, 102, "Early Sonata", "Schubert, Franz", "D2"),
+                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer - opus");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.Opus)
+            .Should().Equal("D2", "D 10", "D 960");
+    }
+
+    [Fact]
+    public async Task Browser_clicking_opus_header_uses_normalized_numeric_sort_key_in_any_opus_view()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Late Sonata", "Schubert, Franz", "D 960"),
+                Row(2, 102, "Early Sonata", "Schubert, Franz", "D2"),
+                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Opus)).Should().Be(ListSortDirection.Ascending);
+
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Contain((nameof(LibraryViewRow.OpusSortKey), ListSortDirection.Ascending));
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.Opus)
+            .Should().Equal("D2", "D 10", "D 960");
     }
 
     [Fact]
@@ -738,7 +834,8 @@ public sealed class Phase1BProjectionSearchTests
         int discIndex,
         string title,
         string category,
-        string? opus = null)
+        string? opus = null,
+        string? conductor = null)
     {
         return new LibraryViewRow(
             discId,
@@ -749,7 +846,7 @@ public sealed class Phase1BProjectionSearchTests
             null,
             title,
             opus,
-            null,
+            conductor,
             null,
             null,
             "baroque");

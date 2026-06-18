@@ -473,6 +473,20 @@ namespace MusicLibrary
                 DispatcherPriority.ContextIdle);
         }
 
+        private void OnLibraryRowsGridSorting(object sender, DataGridSortingEventArgs e)
+        {
+            e.Handled = true;
+
+            if (!TryGetColumnName(e.Column, out var columnName))
+            {
+                return;
+            }
+
+            var direction = viewModel.Browser.SortRowsByColumn(columnName);
+            ApplyLibraryRowsGridSortDirections();
+            e.Column.SortDirection = direction;
+        }
+
         private void SaveVisibleColumnWidths()
         {
             foreach (var column in LibraryRowsGrid.Columns)
@@ -509,6 +523,7 @@ namespace MusicLibrary
                 LibraryRowsGrid.Columns.Add(CreateLibraryRowsGridColumn(columnName));
             }
 
+            ApplyLibraryRowsGridSortDirections();
             libraryRowsGridViewManager.ScheduleViewportReset();
         }
 
@@ -530,6 +545,17 @@ namespace MusicLibrary
             }
 
             return column;
+        }
+
+        private void ApplyLibraryRowsGridSortDirections()
+        {
+            foreach (var column in LibraryRowsGrid.Columns)
+            {
+                column.SortDirection = TryGetColumnName(column, out var columnName)
+                    && string.Equals(columnName, viewModel.Browser.ActiveSortColumnName, StringComparison.Ordinal)
+                        ? viewModel.Browser.ActiveSortDirection
+                        : null;
+            }
         }
 
         private string GetColumnHeader(string columnName)

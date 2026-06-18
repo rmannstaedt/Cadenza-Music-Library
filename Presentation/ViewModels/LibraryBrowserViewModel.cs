@@ -19,6 +19,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private readonly Dictionary<LibraryViewSelectionKey, LibraryViewRow> selectedRowsByView = new();
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
+    private string activeSortColumnName;
+    private ListSortDirection activeSortDirection = ListSortDirection.Ascending;
     private LibraryViewRow? selectedRow;
     private LibraryRowIdentity? rowToSelectAfterReload;
     private LibraryViewRow? rowToRestoreAfterViewLoad;
@@ -53,6 +55,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
             option.CategoryName == "Music"
             && option.Name == "index");
+        activeSortColumnName = GetDefaultSortColumnName(selectedView);
         libraryRows = new ObservableCollection<LibraryViewRow>();
         libraryRowsView = CollectionViewSource.GetDefaultView(libraryRows);
         SearchCommand = new AsyncRelayCommand(LoadRowsAsync, canRunCommand);
@@ -114,6 +117,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             {
                 RememberSelectedRow(previousView);
                 PrepareSelectedRowRestoreForView(selectedView);
+                ResetSortForView(selectedView);
                 ClearSelectedRow();
                 SelectNavigationItemForView(selectedView);
                 SaveCurrentView();
@@ -204,6 +208,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    public string ActiveSortColumnName => activeSortColumnName;
+
+    public ListSortDirection ActiveSortDirection => activeSortDirection;
+
     public async Task ReloadRowsAfterCatalogReplacementAsync()
     {
         selectedRowsByView.Clear();
@@ -255,6 +263,25 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     {
         selectedRow = row;
         OnPropertyChanged(nameof(SelectedRow));
+    }
+
+    public ListSortDirection SortRowsByColumn(string columnName)
+    {
+        if (!LibraryGridLayout.GetColumnOrder(SelectedView).Contains(columnName))
+        {
+            return activeSortDirection;
+        }
+
+        activeSortDirection = string.Equals(activeSortColumnName, columnName, StringComparison.Ordinal)
+            && activeSortDirection == ListSortDirection.Ascending
+                ? ListSortDirection.Descending
+                : ListSortDirection.Ascending;
+        activeSortColumnName = columnName;
+
+        ConfigureGrouping(SelectedView);
+        OnPropertyChanged(nameof(ActiveSortColumnName));
+        OnPropertyChanged(nameof(ActiveSortDirection));
+        return activeSortDirection;
     }
 
     private void RequestLoadRows()
@@ -363,8 +390,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             {
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Category)));
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Subcategory)));
-                LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+                LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Category), ListSortDirection.Ascending));
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
+                AddRowSortDescriptions(view);
             }
             else if (LibraryGridLayout.ShouldGroupByCategory(view))
             {
@@ -382,24 +410,74 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                     LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
                 }
 
-                if (view.Name == "composer - track title")
-                {
-                    LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Title), ListSortDirection.Ascending));
-                    LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Opus), ListSortDirection.Ascending));
-                }
-                else if (view.Name == "composer - opus")
-                {
-                    LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Opus), ListSortDirection.Ascending));
-                    LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Title), ListSortDirection.Ascending));
-                }
-
-                LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+                AddRowSortDescriptions(view);
             }
             else
             {
-                LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+                AddRowSortDescriptions(view);
             }
         }
+    }
+
+    private void ResetSortForView(LibraryViewOption view)
+    {
+        activeSortColumnName = GetDefaultSortColumnName(view);
+        activeSortDirection = ListSortDirection.Ascending;
+        OnPropertyChanged(nameof(ActiveSortColumnName));
+        OnPropertyChanged(nameof(ActiveSortDirection));
+    }
+
+    private void AddRowSortDescriptions(LibraryViewOption view)
+    {
+        var visibleColumns = LibraryGridLayout.GetColumnOrder(view);
+        var sortColumnName = visibleColumns.Contains(activeSortColumnName)
+            ? activeSortColumnName
+            : GetDefaultSortColumnName(view);
+        var secondarySortColumnName = GetSecondarySortColumnName(visibleColumns, sortColumnName);
+
+        AddSortDescriptionIfMissing(GetSortPropertyName(sortColumnName), activeSortDirection);
+        AddSortDescriptionIfMissing(GetSortPropertyName(secondarySortColumnName), ListSortDirection.Ascending);
+        AddSortDescriptionIfMissing(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending);
+    }
+
+    private void AddSortDescriptionIfMissing(string? columnName, ListSortDirection direction)
+    {
+        if (string.IsNullOrWhiteSpace(columnName)
+            || LibraryRowsView.SortDescriptions.Any(sort =>
+                string.Equals(sort.PropertyName, columnName, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        LibraryRowsView.SortDescriptions.Add(new SortDescription(columnName, direction));
+    }
+
+    private static string? GetSortPropertyName(string? columnName)
+    {
+        return columnName == nameof(LibraryViewRow.Opus)
+            ? nameof(LibraryViewRow.OpusSortKey)
+            : columnName;
+    }
+
+    private static string GetDefaultSortColumnName(LibraryViewOption view)
+    {
+        return LibraryGridLayout.GetColumnOrder(view).FirstOrDefault()
+            ?? nameof(LibraryViewRow.DiscIndex);
+    }
+
+    private static string? GetSecondarySortColumnName(IReadOnlyList<string> visibleColumns, string sortColumnName)
+    {
+        var defaultColumnName = visibleColumns.FirstOrDefault();
+
+        if (!string.Equals(defaultColumnName, sortColumnName, StringComparison.Ordinal))
+        {
+            return defaultColumnName;
+        }
+
+        var activeColumnIndex = Array.IndexOf(visibleColumns.ToArray(), sortColumnName);
+        return activeColumnIndex >= 0 && activeColumnIndex + 1 < visibleColumns.Count
+            ? visibleColumns[activeColumnIndex + 1]
+            : null;
     }
 
     private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)

@@ -152,19 +152,21 @@ Related:
 * `LibraryColumnLayoutViewModel`
 * `.agents/standards/ui-mechanics.md`
 
-## Header Sorting Disabled
+## Header Sorting Preserves Groups
 
 Decision:
 
-Result-grid header-click sorting is disabled.
+Result-grid column headers are clickable. Header clicks sort rows by the clicked column inside the current category/subcategory grouping instead of letting WPF replace the view's grouping or flatten the result set.
 
 Rationale:
 
-Accidental header clicks during column resize changed ordering inside categories. View ordering belongs to `LibraryBrowserViewModel`, not ad hoc `DataGrid` header state.
+Users need quick ad hoc sorting within a selected view, but the navigation/category structure remains part of the view definition. View ordering belongs to `LibraryBrowserViewModel`, not ad hoc `DataGrid` header state.
 
 Implications:
 
-* Sorting/grouping remains ViewModel-owned.
+* Sorting and grouping remain ViewModel-owned.
+* WPF code-behind only routes the clicked column and displays the sort direction.
+* Group keys stay ahead of row sort keys so categories and subcategories remain intact.
 * The result grid behaves as a controlled browser/selector rather than a spreadsheet.
 
 Related:

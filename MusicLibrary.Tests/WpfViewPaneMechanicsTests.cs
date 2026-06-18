@@ -65,11 +65,11 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void View_pane_disables_header_sorting_and_column_visibility_or_order_changes()
+    public void View_pane_enables_header_sorting_but_not_column_visibility_or_order_changes()
     {
         var dataGrid = LoadLibraryRowsGrid();
 
-        dataGrid.Attribute("CanUserSortColumns")?.Value.Should().Be("False");
+        dataGrid.Attribute("CanUserSortColumns")?.Value.Should().Be("True");
         dataGrid.Attribute("AutoGenerateColumns")?.Value.Should().Be("False");
         dataGrid.Attribute("CanUserReorderColumns")?.Value.Should().Be("False");
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();

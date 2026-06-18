@@ -166,7 +166,7 @@ The left navigation tree is the source of selected views. Selecting a category o
 The result grid is a row-oriented browsing surface:
 
 - Selection is full-row, not cell-based, and supports multi-selection for selection editing.
-- Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
+- Header-click sorting is available for visible columns; sorting/grouping belongs to `LibraryBrowserViewModel` and preserves category/subcategory grouping.
 - Keyboard navigation and typed jump support browsing without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.
 - Live search updates as search text changes and can be cleared to restore the unfiltered view.

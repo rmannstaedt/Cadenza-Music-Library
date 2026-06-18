@@ -110,8 +110,8 @@ Current result-grid direction:
 * full-row selection with extended multi-selection for selection editing
 * suppressed cell focus rectangles
 * hidden row headers
-* disabled header-click sorting
-* ViewModel-owned sorting/grouping
+* clickable column headers for ViewModel-owned row sorting within categories
+* ViewModel-owned grouping
 * rebuilt columns per selected view
 * persisted per-view column widths
 * live search with responsive typing and Clear-to-restore behaviour

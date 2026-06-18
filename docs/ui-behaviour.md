@@ -58,8 +58,12 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-09 — Sorting is controlled by the application
 
-- UI-09.1 Header-click sorting is disabled.
-- UI-09.2 The application determines sorting for each view.
+- UI-09.1 The application determines grouping and sorting for each view.
+- UI-09.2 The default row sort within each category or subcategory is the first visible non-category column.
+- UI-09.3 Clicking a visible column header sorts rows by that column within the current category or subcategory.
+- UI-09.4 Repeated clicks on the same column header toggle ascending and descending sort direction.
+- UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
+- UI-09.6 Opus sorting uses a hidden normalized sort key so numeric opus values sort numerically, spaces in opus identifiers are ignored for ordering, and the displayed opus text remains unchanged.
 
 ## UI-10 — The view determines columns to display
 

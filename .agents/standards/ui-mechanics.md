@@ -37,8 +37,8 @@ Keep:
 * full-row selection
 * suppressed cell focus rectangles
 * hidden row headers
-* disabled header-click sorting
 * ViewModel-owned sorting/grouping
+* header-click sorting routed through the ViewModel so categories and subcategories remain intact
 * rebuilt columns per selected view
 
 Do not mutate one long-lived set of WPF `DataGridColumn` instances across views.
@@ -144,7 +144,7 @@ Good comment targets:
 * measured previous-row anchoring
 * dispatcher-delayed scrolling
 * suppression of cell focus visuals
-* disabled header sorting
+* header sorting that preserves grouping
 * disabled column virtualization
 * column rebuilds per view
 * avoiding repeated width reapplication

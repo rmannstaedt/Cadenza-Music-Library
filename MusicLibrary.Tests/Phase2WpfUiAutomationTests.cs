@@ -278,7 +278,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitUntil(() => FindByAutomationId(window, "EditSelectionButton").AsButton().IsEnabled);
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Piano Sonatas");
+            .Text.Should().Be("Beethoven Symphonies");
         FindByAutomationId(automation.GetDesktop(), "EditorCancelButton").AsButton().Invoke();
         WaitUntil(() => !AutomationIdExists(automation.GetDesktop(), "DiscTitleBox"));
 
@@ -297,7 +297,7 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Symphony No. 5").Click();
+        WaitForGridText(window, "Moonlight Sonata").Click();
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
         Keyboard.Press(VirtualKeyShort.UP);
         OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
@@ -305,12 +305,12 @@ public sealed class Phase2WpfUiAutomationTests
 
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
         Keyboard.Press(VirtualKeyShort.DOWN);
-        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Symphonies");
+        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Piano Sonatas");
         CloseEditor(automation);
 
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
         Keyboard.Press(VirtualKeyShort.NEXT);
-        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Piano Sonatas");
+        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Symphonies");
         CloseEditor(automation);
 
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
@@ -359,7 +359,7 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Piano Sonatas");
+            .Text.Should().Be("Beethoven Symphonies");
     }
 
     [Fact]
@@ -382,7 +382,7 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Piano Sonatas");
+            .Text.Should().Be("Beethoven Symphonies");
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Symphonies");
+            .Text.Should().Be("Beethoven Piano Sonatas");
     }
 
     [Fact]
@@ -423,7 +423,7 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Piano Sonatas");
+            .Text.Should().Be("Beethoven Symphonies");
     }
 
     [Fact]

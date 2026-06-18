@@ -344,11 +344,11 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
-    public async Task Browser_reload_after_delete_selects_next_row_in_index_view_order()
+    public async Task Browser_reload_after_delete_selects_next_row_in_sorted_index_view_order()
     {
-        var beforeRow = Row(1, 101, "Before Row");
-        var deletedRow = Row(2, 102, "Deleted Row");
-        var afterRow = Row(3, 103, "After Row");
+        var beforeRow = Row(1, 101, "A Before Row");
+        var deletedRow = Row(2, 102, "B Deleted Row");
+        var afterRow = Row(3, 103, "C After Row");
         var queryService = new FakeQueryService()
             .WithRows("index", null, new[] { deletedRow, beforeRow, afterRow });
         var browser = CreateBrowser(queryService);
