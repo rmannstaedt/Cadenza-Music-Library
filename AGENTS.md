@@ -26,16 +26,6 @@ If the task touches WPF result-grid behaviour, navigation tree behaviour, typed 
 
 * `.agents/standards/ui-mechanics.md`
 
-## Skills
-
-Use the matching skill from the global SKILLS repository when the task matches:
-
-* `documentation-refresh` — update project documentation and context files.
-* `architecture-review` — assess architecture, layering, ownership, or design drift.
-* `code-review` — review changed code for bugs, regressions, edge cases, and verification gaps.
-* `refactor-planning` — evaluate and plan a refactor before editing.
-* `handoff-generation` — prepare continuation context for a later session.
-
 ## Guardrails
 
 * Preserve MVVM + Clean/Layered Architecture and SOLID design principles as hard requirements.
