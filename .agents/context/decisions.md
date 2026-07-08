@@ -409,6 +409,50 @@ Related:
 * `CsvMusicImportService`
 * `MusicLibraryBackupMapper`
 
+## User-Selectable Track Genres Are Canonical
+
+Decision:
+
+The editor genre list and library navigation genre selectors use one fixed user-facing genre catalog:
+
+* `Baroque`
+* `Christmas`
+* `Classical`
+* `Classical Compilations`
+* `Ethnic`
+* `Folk`
+* `Gregorian`
+* `Heavy Metal`
+* `Jazz & Neo`
+* `Modern`
+* `Modern Compilations`
+* `Musical`
+* `Neoclassical`
+* `New Age`
+* `Russian`
+* `Singer-Songwriter`
+* `Sounds & Other`
+* `Techno`
+
+Rationale:
+
+The editor must not expose obsolete enum values such as `Romantic`, `Contemporary`, `Opera`, `Vocal`, or `Chamber`, and user-facing genre names must match the navigation selectors.
+
+Implications:
+
+* `EnumDisplay.TrackGenreDisplayNames()` returns the canonical sorted user-selectable list, not raw enum declaration order.
+* Internal enum member names such as `ClassicCompilations`, `Compilations`, and `MusicalPlays` are preserved to avoid a database or backup migration.
+* Legacy display aliases such as `Classic Compilations`, `Musical & Plays`, and `Music: Compilations` are still normalized so older saved UI state and old import/backup values remain readable.
+* Cleaning existing wrong or obsolete SQL data is an external catalog-maintenance action, not an app migration in this change.
+
+Related:
+
+* `TrackGenre`
+* `EnumDisplay`
+* `MusicLibraryFieldRules`
+* `LibraryViewCatalog`
+* `docs/business-rules.md`
+
 ## CSV Import Supports Headered And Headerless Legacy Shapes
 
 Decision:

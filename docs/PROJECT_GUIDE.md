@@ -77,6 +77,7 @@ Before accepting a change, check:
 - Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
 - Full replacement import is the exception: it recreates the SQL catalog from JSON or CSV and resets the next disc number from the imported catalog.
 - Unknown enum values are internal only; UI should display blank instead of `Unknown`.
+- User-selectable track genres are the fixed sorted list in `docs/business-rules.md`; editor choices and navigation genre selector names must match.
 - CSV import is seed/import input only. SQL Server is the persistence store.
 - CSV source encoding is Windows-1252.
 - Modern music usually has one data row per CD.

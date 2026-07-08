@@ -39,6 +39,8 @@ This document describes stable application rules that should remain true even if
 
 - BR-07.1 A track cannot be saved without a track title, which cannot be blank.
 - BR-07.2 A track must have a valid genre before it can be saved.
+- BR-07.3 User-selectable track genres are fixed to this sorted list: `Baroque`, `Christmas`, `Classical`, `Classical Compilations`, `Ethnic`, `Folk`, `Gregorian`, `Heavy Metal`, `Jazz & Neo`, `Modern`, `Modern Compilations`, `Musical`, `Neoclassical`, `New Age`, `Russian`, `Singer-Songwriter`, `Sounds & Other`, and `Techno`.
+- BR-07.4 The editor genre list and library navigation genre selectors must use matching user-facing genre names.
 
 ## BR-08 — Selection edits save as one operation
 

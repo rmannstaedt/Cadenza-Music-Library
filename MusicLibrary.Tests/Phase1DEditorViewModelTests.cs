@@ -81,17 +81,26 @@ public sealed class Phase1DEditorViewModelTests
     {
         var workspace = CreateWorkspace(new FakeEditingService());
 
-        workspace.TrackGenres.Should().NotContain(string.Empty);
-        workspace.TrackGenres.Should().Contain(new[]
-        {
+        workspace.TrackGenres.Should().Equal(
+            "Baroque",
+            "Christmas",
             "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
             "Heavy Metal",
             "Jazz & Neo",
-            "Musical & Plays",
+            "Modern",
+            "Modern Compilations",
+            "Musical",
+            "Neoclassical",
             "New Age",
+            "Russian",
             "Singer-Songwriter",
-            "Classic Compilations"
-        });
+            "Sounds & Other",
+            "Techno");
+
         workspace.TrackGenres.Should().NotContain(new[]
         {
             "HeavyMetal",
@@ -100,6 +109,14 @@ public sealed class Phase1DEditorViewModelTests
             "NewAge",
             "SingerSongwriter",
             "ClassicCompilations",
+            "Romantic",
+            "Contemporary",
+            "Opera",
+            "Vocal",
+            "Chamber",
+            "Compilations",
+            "Classic Compilations",
+            "Musical & Plays",
             "Classic",
             "Other"
         });

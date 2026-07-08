@@ -81,6 +81,36 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Navigation_genre_selectors_match_canonical_genre_names()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+
+        var genreSelectorNames = browser.NavigationItems
+            .Where(item => item.Name != "Music" && !item.IsSeparator)
+            .Select(item => item.DisplayName);
+
+        genreSelectorNames.Should().BeEquivalentTo(
+            "Baroque",
+            "Christmas",
+            "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
+            "Heavy Metal",
+            "Jazz & Neo",
+            "Modern",
+            "Modern Compilations",
+            "Musical",
+            "Neoclassical",
+            "New Age",
+            "Russian",
+            "Singer-Songwriter",
+            "Sounds & Other",
+            "Techno");
+    }
+
+    [Fact]
     public void Music_navigation_view_order_is_index_conductor_orchestra_performed_by()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
@@ -99,7 +129,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             "Music",
             "Music: Baroque",
             "Music: Classical",
-            "Music: Classic Compilations",
+            "Music: Classical Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
             string.Empty,

@@ -106,6 +106,40 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public void User_selectable_track_genres_are_the_canonical_genre_set()
+    {
+        var canonicalGenreDisplays = new[]
+        {
+            "Baroque",
+            "Christmas",
+            "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
+            "Heavy Metal",
+            "Jazz & Neo",
+            "Modern",
+            "Modern Compilations",
+            "Musical",
+            "Neoclassical",
+            "New Age",
+            "Russian",
+            "Singer-Songwriter",
+            "Sounds & Other",
+            "Techno"
+        };
+
+        EnumDisplay.UserSelectableTrackGenres
+            .Select(EnumDisplay.FromTrackGenre)
+            .Should().Equal(canonicalGenreDisplays);
+
+        Enum.GetValues<TrackGenre>()
+            .Where(MusicLibraryFieldRules.IsUserSelectableTrackGenre)
+            .Should().BeEquivalentTo(EnumDisplay.UserSelectableTrackGenres);
+    }
+
+    [Fact]
     public async Task Save_rejects_track_without_composer_or_performed_by()
     {
         var repository = new FakeDiscRepository();
@@ -161,10 +195,13 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
     [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
+    [InlineData("Musical", TrackGenre.MusicalPlays)]
     [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
     [InlineData("New Age", TrackGenre.NewAge)]
     [InlineData("Singer-Songwriter", TrackGenre.SingerSongwriter)]
+    [InlineData("Classical Compilations", TrackGenre.ClassicCompilations)]
     [InlineData("Classic Compilations", TrackGenre.ClassicCompilations)]
+    [InlineData("Modern Compilations", TrackGenre.Compilations)]
     public async Task Save_accepts_display_track_genre_names(
         string genre,
         TrackGenre expectedGenre)
