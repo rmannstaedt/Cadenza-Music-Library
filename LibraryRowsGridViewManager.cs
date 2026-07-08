@@ -130,6 +130,17 @@ internal sealed class LibraryRowsGridViewManager
             DispatcherPriority.Loaded);
     }
 
+    public void PositionRowWithoutSelectionChange(LibraryViewRow row)
+    {
+        libraryRowsGrid.Dispatcher.InvokeAsync(
+            () =>
+            {
+                CancelPendingViewportReset();
+                PositionRow(row, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext, selectAfterPosition: false);
+            },
+            DispatcherPriority.Loaded);
+    }
+
     public void RestoreSingleRowSelection(LibraryViewRow row, bool focusGrid)
     {
         libraryRowsGrid.Dispatcher.InvokeAsync(

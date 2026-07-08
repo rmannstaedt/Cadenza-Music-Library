@@ -72,11 +72,14 @@ public sealed class Phase1CNavigationSettingsColumnTests
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
         var baroqueCategory = browser.NavigationItems.Single(item => item.Name == "Music: Baroque");
         var modernCategory = browser.NavigationItems.Single(item => item.Name == "Music: Modern");
+        var musicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Musical");
 
         baroqueCategory.DisplayName.Should().Be("Baroque");
         modernCategory.DisplayName.Should().Be("Modern");
+        musicalCategory.DisplayName.Should().Be("Musical & Plays");
         baroqueCategory.Name.Should().Be("Music: Baroque");
         modernCategory.Name.Should().Be("Music: Modern");
+        musicalCategory.Name.Should().Be("Music: Musical");
         browser.NavigationItems.Single(item => item.Name == "Music").DisplayName.Should().Be("Music");
     }
 
@@ -101,7 +104,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             "Jazz & Neo",
             "Modern",
             "Modern Compilations",
-            "Musical",
+            "Musical & Plays",
             "Neoclassical",
             "New Age",
             "Russian",

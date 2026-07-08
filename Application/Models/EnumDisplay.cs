@@ -57,7 +57,7 @@ public static class EnumDisplay
             TrackGenre.Compilations => "Modern Compilations",
             TrackGenre.HeavyMetal => "Heavy Metal",
             TrackGenre.JazzNeo => "Jazz & Neo",
-            TrackGenre.MusicalPlays => "Musical",
+            TrackGenre.MusicalPlays => "Musical & Plays",
             TrackGenre.NewAge => "New Age",
             TrackGenre.SingerSongwriter => "Singer-Songwriter",
             TrackGenre.SoundsOther => "Sounds & Other",
@@ -149,6 +149,7 @@ public static class EnumDisplay
             "classic compilations" => TrackGenre.ClassicCompilations,
             "classicalcompilations" => TrackGenre.ClassicCompilations,
             "moderncompilations" => TrackGenre.Compilations,
+            "musical" => TrackGenre.MusicalPlays,
             "musical & plays" => TrackGenre.MusicalPlays,
             "musical and plays" => TrackGenre.MusicalPlays,
             _ => TrackGenre.Unknown

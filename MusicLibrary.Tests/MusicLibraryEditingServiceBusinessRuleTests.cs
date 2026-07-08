@@ -121,7 +121,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             "Jazz & Neo",
             "Modern",
             "Modern Compilations",
-            "Musical",
+            "Musical & Plays",
             "Neoclassical",
             "New Age",
             "Russian",

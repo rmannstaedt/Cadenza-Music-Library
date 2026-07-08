@@ -341,13 +341,14 @@ public sealed class WpfViewPaneMechanicsTests
             "private async void OnBrowserSelectedRowAlignedToTopRequested");
 
         handler.Should().Contain("pendingEditorCloseSelectionRestore = row;");
-        handler.Should().Contain("RestoreLibraryRowsGridSelection(row, focusGrid: false);");
 
         var editorOpenBranch = handler[
             handler.IndexOf("if (viewModel.Editor.IsEditorOpen)", StringComparison.Ordinal)..
             handler.IndexOf("RestoreLibraryRowsGridSelection(row, focusGrid: false);", StringComparison.Ordinal)];
 
-        editorOpenBranch.Should().NotContain("return;");
+        editorOpenBranch.Should().Contain("PositionLibraryRowsGridRow(row);");
+        editorOpenBranch.Should().Contain("return;");
+        editorOpenBranch.Should().NotContain("RestoreLibraryRowsGridSelection(row, focusGrid: false);");
     }
 
     [Fact]

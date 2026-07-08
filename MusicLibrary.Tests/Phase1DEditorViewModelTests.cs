@@ -92,7 +92,7 @@ public sealed class Phase1DEditorViewModelTests
             "Jazz & Neo",
             "Modern",
             "Modern Compilations",
-            "Musical",
+            "Musical & Plays",
             "Neoclassical",
             "New Age",
             "Russian",
@@ -115,7 +115,7 @@ public sealed class Phase1DEditorViewModelTests
             "Chamber",
             "Compilations",
             "Classic Compilations",
-            "Musical & Plays",
+            "Musical",
             "Classic",
             "Other"
         });

@@ -249,6 +249,8 @@ namespace MusicLibrary
             if (viewModel.Editor.IsEditorOpen)
             {
                 pendingEditorCloseSelectionRestore = row;
+                PositionLibraryRowsGridRow(row);
+                return;
             }
 
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
@@ -710,6 +712,11 @@ namespace MusicLibrary
         private void SelectLibraryRow(LibraryViewRow row)
         {
             libraryRowsGridViewManager.SelectAndPositionRowForJump(row);
+        }
+
+        private void PositionLibraryRowsGridRow(LibraryViewRow row)
+        {
+            libraryRowsGridViewManager.PositionRowWithoutSelectionChange(row);
         }
 
         private void RestoreLibraryRowsGridSelectionAfterEditorCloses()

@@ -257,8 +257,11 @@ public static class LibraryViewCatalog
     private static string GetCategoryDisplayName(string categoryName)
     {
         const string musicPrefix = "Music: ";
-        return categoryName.StartsWith(musicPrefix, StringComparison.Ordinal)
-            ? categoryName[musicPrefix.Length..]
-            : categoryName;
+        return categoryName switch
+        {
+            "Music: Musical" => "Musical & Plays",
+            _ when categoryName.StartsWith(musicPrefix, StringComparison.Ordinal) => categoryName[musicPrefix.Length..],
+            _ => categoryName
+        };
     }
 }

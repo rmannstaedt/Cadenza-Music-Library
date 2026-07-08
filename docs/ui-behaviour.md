@@ -242,7 +242,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-29.1 Saving with the OK button persists valid changes and closes the editor window.
 - UI-29.2 The editor New track command saves the current valid edit and then reloads the editor in New track mode for the current disc.
-- UI-29.3 The editor New disc command saves the current valid edit, reloads and positions the view pane on the saved row, and then reloads the editor in New disc mode without stealing focus from the editor window.
+- UI-29.3 The editor New disc command saves the current valid edit, reloads and positions the view pane on the saved row without changing the editor's new-entry mode, and then reloads the editor in New disc mode without stealing focus from the editor window.
 
 ## UI-30 — Delete confirmation and return position
 
