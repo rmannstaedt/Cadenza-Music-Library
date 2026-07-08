@@ -314,6 +314,43 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Main_window_routes_browsing_navigation_keys_at_window_level()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnWindowPreviewKeyDown",
+            "private void OnSearchBoxPreviewKeyDown");
+
+        handler.Should().Contain("IsTextEntryControl(e.OriginalSource as DependencyObject)");
+        handler.Should().Contain("IsLibraryRowsNavigationKey(e)");
+        handler.Should().Contain("HandleLibraryRowsNavigationKey(e)");
+        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
+        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("Keyboard.Modifiers", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Main_window_positions_reloaded_selection_even_while_editor_is_open()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnBrowserSelectedRowRestored",
+            "private async void OnBrowserSelectedRowAlignedToTopRequested");
+
+        handler.Should().Contain("pendingEditorCloseSelectionRestore = row;");
+        handler.Should().Contain("RestoreLibraryRowsGridSelection(row, focusGrid: false);");
+
+        var editorOpenBranch = handler[
+            handler.IndexOf("if (viewModel.Editor.IsEditorOpen)", StringComparison.Ordinal)..
+            handler.IndexOf("RestoreLibraryRowsGridSelection(row, focusGrid: false);", StringComparison.Ordinal)];
+
+        editorOpenBranch.Should().NotContain("return;");
+    }
+
+    [Fact]
     public void Editor_fields_have_expected_tab_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -465,6 +502,18 @@ public sealed class WpfViewPaneMechanicsTests
                 && element.Attribute("Modifiers")?.Value == modifiers)
             .Attribute("Command")!
             .Value;
+    }
+
+    private static string ExtractMethodSource(
+        string source,
+        string methodStartText,
+        string nextMethodStartText)
+    {
+        var methodStart = source.IndexOf(methodStartText, StringComparison.Ordinal);
+        methodStart.Should().BeGreaterThanOrEqualTo(0);
+        var methodEnd = source.IndexOf(nextMethodStartText, methodStart, StringComparison.Ordinal);
+        methodEnd.Should().BeGreaterThan(methodStart);
+        return source[methodStart..methodEnd];
     }
 
     private static bool HasBoundTextBoxMaxLength(

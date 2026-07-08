@@ -249,7 +249,6 @@ namespace MusicLibrary
             if (viewModel.Editor.IsEditorOpen)
             {
                 pendingEditorCloseSelectionRestore = row;
-                return;
             }
 
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
@@ -379,8 +378,17 @@ namespace MusicLibrary
 
         private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (IsTextEntryControl(e.OriginalSource as DependencyObject)
-                || Keyboard.Modifiers is not ModifierKeys.None
+            if (IsTextEntryControl(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (IsLibraryRowsNavigationKey(e) && HandleLibraryRowsNavigationKey(e))
+            {
+                return;
+            }
+
+            if (Keyboard.Modifiers is not ModifierKeys.None
                 || !TryGetTypedJumpText(e.Key == Key.System ? e.SystemKey : e.Key, out var text))
             {
                 return;
