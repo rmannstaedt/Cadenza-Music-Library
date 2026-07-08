@@ -272,8 +272,8 @@
                 <Button AutomationProperties.AutomationId="EditorCancelButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
-                        Command="{Binding CancelCommand}"
-                        Content="Cancel" />
+                        Click="OnCloseButtonClick"
+                        Content="Close" />
             </StackPanel>
         </Grid>
 

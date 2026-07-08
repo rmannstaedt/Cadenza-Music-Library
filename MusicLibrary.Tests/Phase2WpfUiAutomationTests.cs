@@ -239,7 +239,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Cancel_after_new_track_keeps_origin_row_selected_for_single_track_editing()
+    public void Close_after_new_track_keeps_origin_row_selected_for_single_track_editing()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();

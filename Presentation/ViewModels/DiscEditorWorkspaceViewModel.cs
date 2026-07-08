@@ -84,7 +84,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         GoToDiscCommand = new AsyncRelayCommand(
             () => this.goToDiscAsync?.Invoke() ?? Task.CompletedTask,
             () => canRunCommand() && CanGoToDisc);
-        CancelCommand = new AsyncRelayCommand(CancelEditingAsync, () => canRunCommand() && IsEditorOpen);
     }
 
     public IReadOnlyCollection<string> DiscQualities { get; }
@@ -152,8 +151,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public AsyncRelayCommand DeleteDiscCommand { get; }
 
     public AsyncRelayCommand GoToDiscCommand { get; }
-
-    public AsyncRelayCommand CancelCommand { get; }
 
     public DiscEditViewModel? SelectedDisc
     {
@@ -341,12 +338,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         selectedDiscIds = Array.Empty<int>();
     }
 
-    public void CancelEditing()
-    {
-        CloseEditor();
-        setStatusMessage("Editing cancelled");
-    }
-
     public void RefreshCommands()
     {
         StartNewDiscCommand.RaiseCanExecuteChanged();
@@ -359,7 +350,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         DeleteTrackCommand.RaiseCanExecuteChanged();
         DeleteDiscCommand.RaiseCanExecuteChanged();
         GoToDiscCommand.RaiseCanExecuteChanged();
-        CancelCommand.RaiseCanExecuteChanged();
     }
 
     public Task OpenEditTrackForCurrentSelectionAsync()
@@ -958,12 +948,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         disc.Tracks.Clear();
         disc.Tracks.Add(SelectedTrack!.ToModel());
         return disc;
-    }
-
-    private Task CancelEditingAsync()
-    {
-        CancelEditing();
-        return Task.CompletedTask;
     }
 
     private async Task LoadEditorLookupsAsync(string? genre)

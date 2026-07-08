@@ -68,8 +68,7 @@ public sealed class Phase1DEditorViewModelTests
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.IsEditorOpen);
 
-        workspace.CancelCommand.Execute(null);
-        await WaitUntilAsync(() => !workspace.IsEditorOpen);
+        workspace.CloseEditor();
 
         workspace.StartNewDiscCommand.CanExecute(null).Should().BeTrue();
         workspace.StartNewTrackCommand.CanExecute(null).Should().BeTrue();
@@ -340,23 +339,21 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public async Task Cancel_discards_unsaved_editor_changes_and_closes_editor()
+    public async Task Close_editor_clears_unsaved_editor_changes_without_saving()
     {
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
-        var statusMessages = new List<string>();
-        var workspace = CreateWorkspace(editingService, setStatusMessage: statusMessages.Add);
+        var workspace = CreateWorkspace(editingService);
         workspace.SelectRow(Row(10, 100, "Original Title"));
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
 
         workspace.SelectedDisc!.Title = "Unsaved Title";
-        workspace.CancelCommand.Execute(null);
-        await WaitUntilAsync(() => !workspace.IsEditorOpen);
+        workspace.CloseEditor();
 
+        workspace.IsEditorOpen.Should().BeFalse();
         workspace.SelectedDisc.Should().BeNull();
         editingService.SavedDiscs.Should().BeEmpty();
-        statusMessages.Should().Contain("Editing cancelled");
     }
 
     [Fact]

@@ -243,6 +243,14 @@ public sealed class WpfViewPaneMechanicsTests
         confirmationGroup.Descendants(PresentationNamespace + "Button")
             .Select(GetAutomationId)
             .Should().Equal("EditorDoneButton", "EditorCancelButton");
+
+        var confirmationButtons = confirmationGroup.Descendants(PresentationNamespace + "Button").ToArray();
+        confirmationButtons.Select(button => button.Attribute("Content")?.Value)
+            .Should().Equal("OK", "Close");
+        confirmationButtons.Single(button => GetAutomationId(button) == "EditorCancelButton")
+            .Attribute("Click")?.Value.Should().Be("OnCloseButtonClick");
+        confirmationButtons.Single(button => GetAutomationId(button) == "EditorCancelButton")
+            .Attribute("Command").Should().BeNull();
     }
 
     [Fact]

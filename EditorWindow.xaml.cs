@@ -110,6 +110,11 @@ public partial class EditorWindow : Window
         Close();
     }
 
+    private void OnCloseButtonClick(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private void OnPerformedByKeywordsClick(object sender, RoutedEventArgs e)
     {
         if (viewModel.SelectedTrack is null)

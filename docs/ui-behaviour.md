@@ -222,10 +222,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-26.5 If save fails validation, the editor window remains open with the current disc loaded, the view pane selection remains on the current disc, and the attempted selection change is cancelled.
 - UI-26.6 The same save, discard, cancel, and validation rules apply when the editor window is open for selection editing.
 
-## UI-27 — Cancelling the editor window discards edits and closes the editor window
+## UI-27 — Closing the editor window handles unsaved changes
 
-- UI-27.1 Cancelling an editor window session discards unsaved changes, closes the editor window, and reports cancellation.
-- UI-27.2 Closing the editor window by means other than the Cancel button prompts the user to save or discard unsaved changes before the editor window closes.
+- UI-27.1 The editor window has a `Close` button for leaving the editor without using OK.
+- UI-27.2 Closing the editor window with the `Close` button, title bar close button, or Escape prompts the user to save, discard, or cancel the close when the editor contains unsaved changes.
 - UI-27.3 Closing the application while the editor window contains unsaved changes prompts the user to save or discard those changes before the application closes.
 - UI-27.4 The editor window can navigate back to the current disc. This uses the usual save/discard/cancel prompt for unsaved changes once, then switches to `Music > index`, clears active search text, programmatically selects the first visible track row for the disc without re-entering the ordinary dirty-editor selection-change prompt, closes the editor, and positions that disc near the top of the view with its group context visible after the refreshed view has settled.
 
