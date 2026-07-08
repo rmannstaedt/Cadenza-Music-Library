@@ -277,6 +277,50 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Ok_from_new_track_saves_selects_saved_row_and_does_not_reopen_editor()
+    {
+        const int newTrackId = 3000;
+        var fixture = await CreateFixtureAsync();
+        fixture.ViewModel.Browser.SelectedRow = fixture.FirstRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.StartNewTrackCommand.CanExecute(null));
+
+        fixture.ViewModel.Editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "New Music");
+
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Brand New Track";
+        fixture.EditingService.NextAddedTrackId = newTrackId;
+        fixture.EditingService.AfterAddTrack = track =>
+        {
+            fixture.QueryService.Rows.Add(Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                track.Id));
+        };
+
+        var releaseUnexpectedReload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.EditingService.BeforeLoadDiscAsync = _ => releaseUnexpectedReload.Task;
+
+        fixture.ViewModel.Editor.SaveCommand.Execute(null);
+
+        await WaitUntilAsync(() => fixture.EditingService.AddedTracks.Count == 1);
+        await WaitUntilAsync(() => fixture.ViewModel.Browser.SelectedRow?.TrackId == newTrackId);
+        await WaitUntilAsync(() => !fixture.ViewModel.Editor.IsEditorOpen);
+
+        var unexpectedReloadStarted = fixture.EditingService.DelayedLoadRequestCount > 0;
+        releaseUnexpectedReload.TrySetResult();
+
+        if (unexpectedReloadStarted)
+        {
+            await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+        }
+
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeFalse();
+        fixture.EditingService.DelayedLoadRequestCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Go_to_disc_prompts_closes_editor_switches_to_music_index_and_selects_first_disc_track()
     {
         var firstDiscFirstTrack = Row(10, 100, "Bela Bartok", "A First Track", trackId: 1000);
@@ -538,14 +582,30 @@ public sealed class EditorSelectionChangeRuleTests
 
         public List<TrackEditorModel> UpdatedTracks { get; } = new();
 
+        public List<TrackEditorModel> AddedTracks { get; } = new();
+
         public Exception? ThrowOnSave { get; set; }
 
+        public int NextAddedTrackId { get; set; } = 3000;
+
         public Action<TrackEditorModel>? AfterUpdateTrack { get; set; }
+
+        public Action<TrackEditorModel>? AfterAddTrack { get; set; }
+
+        public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
+
+        public int DelayedLoadRequestCount { get; private set; }
 
         public Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
             CancellationToken cancellationToken = default)
         {
+            if (BeforeLoadDiscAsync is not null)
+            {
+                DelayedLoadRequestCount++;
+                return GetDiscForEditingAfterDelayAsync(discId);
+            }
+
             return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
         }
 
@@ -578,7 +638,11 @@ public sealed class EditorSelectionChangeRuleTests
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+            var savedTrack = CloneTrack(track, NextAddedTrackId, discId);
+            Discs[discId].Tracks.Add(CloneTrack(savedTrack, savedTrack.Id, savedTrack.DiscId));
+            AddedTracks.Add(savedTrack);
+            AfterAddTrack?.Invoke(savedTrack);
+            return Task.FromResult(new SavedTrackIdentity(discId, savedTrack.Id));
         }
 
         public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
@@ -694,6 +758,29 @@ public sealed class EditorSelectionChangeRuleTests
             }
 
             return result;
+        }
+
+        private async Task<DiscEditorModel?> GetDiscForEditingAfterDelayAsync(int discId)
+        {
+            await BeforeLoadDiscAsync!(discId);
+            return Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null;
+        }
+
+        private static TrackEditorModel CloneTrack(TrackEditorModel source, int trackId, int discId)
+        {
+            return new TrackEditorModel
+            {
+                Id = trackId,
+                DiscId = discId,
+                Genre = source.Genre,
+                Composer = source.Composer,
+                Opus = source.Opus,
+                Title = source.Title,
+                Conductor = source.Conductor,
+                Orchestra = source.Orchestra,
+                PerformedBy = source.PerformedBy,
+                NotesMarkdown = source.NotesMarkdown
+            };
         }
     }
 

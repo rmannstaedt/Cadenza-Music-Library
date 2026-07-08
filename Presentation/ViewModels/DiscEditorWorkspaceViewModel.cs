@@ -638,12 +638,15 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task SaveAndCloseAsync()
     {
-        if (!await SaveCurrentAndReloadBrowserSelectionAsync())
+        var identity = await SaveCurrentAsync();
+
+        if (identity is null)
         {
             return;
         }
 
         CloseEditor();
+        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
     }
 
     private async Task SaveAndStartNextTrackAsync()
