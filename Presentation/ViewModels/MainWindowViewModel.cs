@@ -14,6 +14,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly IApplicationSettingsActions? applicationSettingsActions;
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
+    private int selectedRowChangeVersion;
     private bool isRestoringSelection;
     private bool isSelectingEditorDiscForNavigation;
 
@@ -331,6 +332,8 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var changeVersion = ++selectedRowChangeVersion;
+
         if (isSelectingEditorDiscForNavigation)
         {
             acceptedSelectedRow = row;
@@ -342,6 +345,11 @@ public sealed class MainWindowViewModel : ObservableObject
         if (Editor.IsEditorOpen && !HasSameRowIdentity(acceptedSelectedRow, row))
         {
             if (!await ConfirmEditorSelectionChangeAsync(row))
+            {
+                return;
+            }
+
+            if (changeVersion != selectedRowChangeVersion)
             {
                 return;
             }

@@ -190,6 +190,8 @@ Build installer:
 .\installer\build-installer.ps1
 ```
 
+Installer publishing is intentionally fixed to the self-contained `win-x64` runtime.
+
 Installer and end-user database setup details are documented in `docs/INSTALLATION.md`.
 
 Build executable project:

@@ -67,7 +67,7 @@ public partial class DatabaseSetupWindow : Window
             AuthenticationComboBox.SelectedIndex = builder.IntegratedSecurity ? 0 : 1;
             UserNameTextBox.Text = builder.UserID;
             PasswordBox.Password = builder.Password;
-            EncryptCheckBox.IsChecked = ReadBoolean(builder, "Encrypt", false);
+            EncryptCheckBox.IsChecked = ReadBoolean(builder, "Encrypt", true);
             TrustServerCertificateCheckBox.IsChecked = ReadBoolean(builder, "TrustServerCertificate", true);
         }
         catch (ArgumentException)

@@ -1,4 +1,7 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using FluentAssertions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
@@ -9,6 +12,84 @@ namespace MusicLibrary.Tests;
 
 public sealed class DiscRepositoryTransactionTests
 {
+    [Fact]
+    public async Task Add_range_recognizes_an_already_committed_retry_with_fresh_contexts()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var commitFailure = new CommitFailureInterceptor();
+        var factory = new TestDbContextFactory(connectionString, commitFailure);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            factory.ResetCreatedContextCount();
+            commitFailure.FailNextCommittedTransaction();
+            var repository = new DiscRepository(factory);
+            var disc = CreateDisc();
+
+            await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
+
+            factory.CreatedContextCount.Should().BeGreaterThanOrEqualTo(3);
+            disc.Id.Should().BePositive();
+            disc.Tracks.Single().Id.Should().BePositive();
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var persistedDiscs = await verificationContext.Discs
+                .Include(candidate => candidate.Tracks)
+                .ToArrayAsync(TestContext.Current.CancellationToken);
+
+            persistedDiscs.Should().ContainSingle();
+            persistedDiscs.Single().Tracks.Should().ContainSingle();
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Disc_index_retry_never_returns_an_index_from_an_uncertain_commit()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var commitFailure = new CommitFailureInterceptor();
+        var factory = new TestDbContextFactory(connectionString, commitFailure);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            factory.ResetCreatedContextCount();
+            commitFailure.FailNextCommittedTransaction();
+            var repository = new DiscRepository(factory);
+
+            var allocatedAfterRetry = await repository.AllocateNextDiscIndexAsync(
+                TestContext.Current.CancellationToken);
+            var followingAllocation = await repository.AllocateNextDiscIndexAsync(
+                TestContext.Current.CancellationToken);
+
+            factory.CreatedContextCount.Should().BeGreaterThanOrEqualTo(5);
+            allocatedAfterRetry.Should().Be(2);
+            followingAllocation.Should().Be(3);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public async Task Next_disc_index_is_not_reused_after_highest_disc_is_deleted()
     {
@@ -591,24 +672,84 @@ public sealed class DiscRepositoryTransactionTests
     private sealed class TestDbContextFactory : IDbContextFactory<MusicLibraryDbContext>
     {
         private readonly string connectionString;
+        private readonly CommitFailureInterceptor? commitFailureInterceptor;
+        private int createdContextCount;
 
-        public TestDbContextFactory(string connectionString)
+        public TestDbContextFactory(
+            string connectionString,
+            CommitFailureInterceptor? commitFailureInterceptor = null)
         {
             this.connectionString = connectionString;
+            this.commitFailureInterceptor = commitFailureInterceptor;
+        }
+
+        public int CreatedContextCount => Volatile.Read(ref createdContextCount);
+
+        public void ResetCreatedContextCount()
+        {
+            Volatile.Write(ref createdContextCount, 0);
         }
 
         public MusicLibraryDbContext CreateDbContext()
         {
-            var options = new DbContextOptionsBuilder<MusicLibraryDbContext>()
-                .UseSqlServer(connectionString)
-                .Options;
+            Interlocked.Increment(ref createdContextCount);
+            var optionsBuilder = new DbContextOptionsBuilder<MusicLibraryDbContext>()
+                .UseSqlServer(
+                    connectionString,
+                    sqlServerOptions => sqlServerOptions.ExecutionStrategy(
+                        dependencies => new CommitFailureExecutionStrategy(dependencies)));
 
-            return new MusicLibraryDbContext(options);
+            if (commitFailureInterceptor is not null)
+            {
+                optionsBuilder.AddInterceptors(commitFailureInterceptor);
+            }
+
+            return new MusicLibraryDbContext(optionsBuilder.Options);
         }
 
         public ValueTask<MusicLibraryDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
         {
             return ValueTask.FromResult(CreateDbContext());
         }
+    }
+
+    private sealed class CommitFailureExecutionStrategy : ExecutionStrategy
+    {
+        public CommitFailureExecutionStrategy(ExecutionStrategyDependencies dependencies)
+            : base(dependencies, maxRetryCount: 2, maxRetryDelay: TimeSpan.Zero)
+        {
+        }
+
+        protected override bool ShouldRetryOn(Exception exception)
+        {
+            return exception is RetryableCommitException;
+        }
+    }
+
+    private sealed class CommitFailureInterceptor : DbTransactionInterceptor
+    {
+        private int failNextCommit;
+
+        public void FailNextCommittedTransaction()
+        {
+            Volatile.Write(ref failNextCommit, 1);
+        }
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction,
+            TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref failNextCommit, 0) == 1)
+            {
+                throw new RetryableCommitException();
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RetryableCommitException : Exception
+    {
     }
 }

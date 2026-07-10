@@ -30,52 +30,73 @@ public sealed class DiscRepository : IDiscRepository
             return;
         }
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
+        AssignMissingTrackIndexes(discList);
+        var snapshots = discList.Select(CatalogEntityCloner.CloneDisc).ToArray();
 
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var persistedDiscs = await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
+            {
+                var committedDiscs = await TryLoadCommittedAddRangeAsync(
+                    dbContext,
+                    snapshots,
+                    cancellationToken);
 
-            AssignMissingTrackIndexes(discList);
-            await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
-            await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
-                dbContext,
-                DiscIndexAllocator.GetNextDiscIndexAfter(discList),
-                cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
+                if (committedDiscs is not null)
+                {
+                    return committedDiscs;
+                }
+
+                var attemptDiscs = snapshots.Select(CatalogEntityCloner.CloneDisc).ToArray();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+                await dbContext.Discs.AddRangeAsync(attemptDiscs, cancellationToken);
+                await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                    dbContext,
+                    DiscIndexAllocator.GetNextDiscIndexAfter(attemptDiscs),
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return attemptDiscs;
+            },
+            cancellationToken);
+
+        ApplyPersistedIdentities(discList, persistedDiscs);
     }
 
     public async Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
     {
         var discList = discs.ToList();
+        AssignMissingTrackIndexes(discList);
+        var snapshots = discList.Select(CatalogEntityCloner.CloneDisc).ToArray();
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-            dbContext.Tracks.RemoveRange(dbContext.Tracks);
-            dbContext.Discs.RemoveRange(dbContext.Discs);
-            await dbContext.SaveChangesAsync(cancellationToken);
-
-            if (discList.Count > 0)
+        var persistedDiscs = await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
             {
-                AssignMissingTrackIndexes(discList);
-                await dbContext.Discs.AddRangeAsync(discList, cancellationToken);
-            }
+                var attemptDiscs = snapshots.Select(CatalogEntityCloner.CloneDisc).ToArray();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-            await DiscIndexAllocator.ResetNextDiscIndexAsync(
-                dbContext,
-                DiscIndexAllocator.GetNextDiscIndexAfter(discList),
-                cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
+                dbContext.Tracks.RemoveRange(dbContext.Tracks);
+                dbContext.Discs.RemoveRange(dbContext.Discs);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                if (attemptDiscs.Length > 0)
+                {
+                    await dbContext.Discs.AddRangeAsync(attemptDiscs, cancellationToken);
+                }
+
+                await DiscIndexAllocator.ResetNextDiscIndexAsync(
+                    dbContext,
+                    DiscIndexAllocator.GetNextDiscIndexAfter(attemptDiscs),
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return attemptDiscs;
+            },
+            cancellationToken);
+
+        ApplyPersistedIdentities(discList, persistedDiscs);
     }
 
     public async Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
@@ -209,8 +230,7 @@ public sealed class DiscRepository : IDiscRepository
 
     public async Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        return await DiscIndexAllocator.AllocateNextDiscIndexAsync(dbContext, cancellationToken);
+        return await DiscIndexAllocator.AllocateNextDiscIndexAsync(dbContextFactory, cancellationToken);
     }
 
     public async Task DeleteTracksAndDiscsAsync(
@@ -232,35 +252,35 @@ public sealed class DiscRepository : IDiscRepository
             return;
         }
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-            if (distinctTrackIds.Length > 0)
+        await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
             {
-                var tracks = await dbContext.Tracks
-                    .Where(track => distinctTrackIds.Contains(track.Id)
-                        && !distinctDiscIds.Contains(track.DiscId))
-                    .ToArrayAsync(cancellationToken);
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-                dbContext.Tracks.RemoveRange(tracks);
-            }
+                if (distinctTrackIds.Length > 0)
+                {
+                    var tracks = await dbContext.Tracks
+                        .Where(track => distinctTrackIds.Contains(track.Id)
+                            && !distinctDiscIds.Contains(track.DiscId))
+                        .ToArrayAsync(cancellationToken);
 
-            if (distinctDiscIds.Length > 0)
-            {
-                var discs = await dbContext.Discs
-                    .Where(disc => distinctDiscIds.Contains(disc.Id))
-                    .ToArrayAsync(cancellationToken);
+                    dbContext.Tracks.RemoveRange(tracks);
+                }
 
-                dbContext.Discs.RemoveRange(discs);
-            }
+                if (distinctDiscIds.Length > 0)
+                {
+                    var discs = await dbContext.Discs
+                        .Where(disc => distinctDiscIds.Contains(disc.Id))
+                        .ToArrayAsync(cancellationToken);
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
+                    dbContext.Discs.RemoveRange(discs);
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            },
+            cancellationToken);
     }
 
     public async Task<Disc> AddDiscAsync(
@@ -410,113 +430,201 @@ public sealed class DiscRepository : IDiscRepository
             return Array.Empty<SavedTrackIdentity>();
         }
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-        IReadOnlyCollection<SavedTrackIdentity> identities = Array.Empty<SavedTrackIdentity>();
-
-        await executionStrategy.ExecuteAsync(async () =>
+        foreach (var disc in discsToUpdate)
         {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-            var savedIdentities = new List<SavedTrackIdentity>();
-            var newDiscId = default(int?);
+            NormalizeDiscMetadata(disc);
+        }
 
-            if (discToCreate is not null)
+        if (discToCreate is not null)
+        {
+            NormalizeDiscMetadata(discToCreate);
+        }
+
+        var discSnapshots = discsToUpdate.Select(CatalogEntityCloner.CloneDisc).ToArray();
+        var trackSnapshots = tracks.Select(CatalogEntityCloner.CloneTrack).ToArray();
+        var newDiscSnapshot = discToCreate is null ? null : CatalogEntityCloner.CloneDisc(discToCreate);
+
+        return await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
             {
-                var newDisc = new Disc
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                var savedIdentities = new List<SavedTrackIdentity>();
+                var newDiscId = default(int?);
+
+                if (newDiscSnapshot is not null)
                 {
-                    DiscIndex = discToCreate.DiscIndex,
-                    Media = discToCreate.Media,
-                    Title = discToCreate.Title,
-                    Label = discToCreate.Label,
-                    FiledUnder = discToCreate.FiledUnder,
-                    FileFormat = discToCreate.FileFormat,
-                    FileSampleRate = discToCreate.FileSampleRate,
-                    FileBitDepth = discToCreate.FileBitDepth,
-                    FileCodec = discToCreate.FileCodec,
-                    FileBitRate = discToCreate.FileBitRate,
-                    Quality = discToCreate.Quality,
-                    NotesMarkdown = discToCreate.NotesMarkdown
-                };
-
-                NormalizeDiscMetadata(newDisc);
-                await dbContext.Discs.AddAsync(newDisc, cancellationToken);
-                await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
-                    dbContext,
-                    newDisc.DiscIndex + 1,
-                    cancellationToken);
-                await dbContext.SaveChangesAsync(cancellationToken);
-                newDiscId = newDisc.Id;
-            }
-
-            foreach (var sourceDisc in discsToUpdate)
-            {
-                var entity = await dbContext.Discs.SingleOrDefaultAsync(
-                    disc => disc.Id == sourceDisc.Id,
-                    cancellationToken);
-
-                if (entity is null)
-                {
-                    throw new InvalidOperationException("One or more selected discs no longer exist.");
-                }
-
-                NormalizeDiscMetadata(sourceDisc);
-                entity.Media = sourceDisc.Media;
-                entity.Title = sourceDisc.Title;
-                entity.Label = sourceDisc.Label;
-                entity.FiledUnder = sourceDisc.FiledUnder;
-                entity.FileFormat = sourceDisc.FileFormat;
-                entity.FileSampleRate = sourceDisc.FileSampleRate;
-                entity.FileBitDepth = sourceDisc.FileBitDepth;
-                entity.FileCodec = sourceDisc.FileCodec;
-                entity.FileBitRate = sourceDisc.FileBitRate;
-                entity.Quality = sourceDisc.Quality;
-                entity.NotesMarkdown = sourceDisc.NotesMarkdown;
-            }
-
-            var trackIds = tracks.Select(track => track.Id).ToArray();
-            var entities = await dbContext.Tracks
-                .Where(track => trackIds.Contains(track.Id))
-                .ToDictionaryAsync(track => track.Id, cancellationToken);
-            var nextTrackIndexesByDiscId = new Dictionary<int, int>();
-
-            foreach (var sourceTrack in tracks)
-            {
-                if (!entities.TryGetValue(sourceTrack.Id, out var entity))
-                {
-                    throw new InvalidOperationException("One or more selected tracks no longer exist.");
-                }
-
-                var targetDiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
-                    ? newDiscId.Value
-                    : sourceTrack.DiscId;
-
-                if (entity.DiscId != targetDiscId)
-                {
-                    entity.TrackIndex = await GetNextTrackIndexAsync(
-                        dbContext,
-                        targetDiscId,
-                        nextTrackIndexesByDiscId,
+                    var newDisc = await dbContext.Discs.SingleOrDefaultAsync(
+                        disc => disc.DiscIndex == newDiscSnapshot.DiscIndex,
                         cancellationToken);
+
+                    if (newDisc is null)
+                    {
+                        newDisc = CatalogEntityCloner.CloneDisc(newDiscSnapshot);
+                        newDisc.Id = 0;
+                        await dbContext.Discs.AddAsync(newDisc, cancellationToken);
+                        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                            dbContext,
+                            newDisc.DiscIndex + 1,
+                            cancellationToken);
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                    }
+                    else if (!HasSameDiscMetadata(newDisc, newDiscSnapshot))
+                    {
+                        throw new InvalidOperationException(
+                            $"Disc index {newDiscSnapshot.DiscIndex} is already in use.");
+                    }
+
+                    newDiscId = newDisc.Id;
                 }
 
-                entity.DiscId = targetDiscId;
-                entity.Genre = sourceTrack.Genre;
-                entity.Composer = sourceTrack.Composer.Trim();
-                entity.Opus = NormalizeOptional(sourceTrack.Opus);
-                entity.Title = sourceTrack.Title.Trim();
-                entity.Conductor = NormalizeOptional(sourceTrack.Conductor);
-                entity.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
-                entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
-                entity.NotesMarkdown = sourceTrack.NotesMarkdown;
-                savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
+                foreach (var sourceDisc in discSnapshots)
+                {
+                    var entity = await dbContext.Discs.SingleOrDefaultAsync(
+                        disc => disc.Id == sourceDisc.Id,
+                        cancellationToken);
+
+                    if (entity is null)
+                    {
+                        throw new InvalidOperationException("One or more selected discs no longer exist.");
+                    }
+
+                    ApplyDiscMetadata(entity, sourceDisc);
+                }
+
+                var trackIds = trackSnapshots.Select(track => track.Id).ToArray();
+                var entities = await dbContext.Tracks
+                    .Where(track => trackIds.Contains(track.Id))
+                    .ToDictionaryAsync(track => track.Id, cancellationToken);
+                var nextTrackIndexesByDiscId = new Dictionary<int, int>();
+
+                foreach (var sourceTrack in trackSnapshots)
+                {
+                    if (!entities.TryGetValue(sourceTrack.Id, out var entity))
+                    {
+                        throw new InvalidOperationException("One or more selected tracks no longer exist.");
+                    }
+
+                    var targetDiscId = sourceTrack.DiscId == 0 && newDiscId.HasValue
+                        ? newDiscId.Value
+                        : sourceTrack.DiscId;
+
+                    if (entity.DiscId != targetDiscId)
+                    {
+                        entity.TrackIndex = await GetNextTrackIndexAsync(
+                            dbContext,
+                            targetDiscId,
+                            nextTrackIndexesByDiscId,
+                            cancellationToken);
+                    }
+
+                    entity.DiscId = targetDiscId;
+                    entity.Genre = sourceTrack.Genre;
+                    entity.Composer = sourceTrack.Composer.Trim();
+                    entity.Opus = NormalizeOptional(sourceTrack.Opus);
+                    entity.Title = sourceTrack.Title.Trim();
+                    entity.Conductor = NormalizeOptional(sourceTrack.Conductor);
+                    entity.Orchestra = NormalizeOptional(sourceTrack.Orchestra);
+                    entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
+                    entity.NotesMarkdown = sourceTrack.NotesMarkdown;
+                    savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return (IReadOnlyCollection<SavedTrackIdentity>)savedIdentities.ToArray();
+            },
+            cancellationToken);
+    }
+
+    private static async Task<Disc[]?> TryLoadCommittedAddRangeAsync(
+        MusicLibraryDbContext dbContext,
+        IReadOnlyCollection<Disc> expectedDiscs,
+        CancellationToken cancellationToken)
+    {
+        var discIndexes = expectedDiscs.Select(disc => disc.DiscIndex).ToArray();
+        var persistedDiscs = await dbContext.Discs
+            .AsNoTracking()
+            .Include(disc => disc.Tracks)
+            .Where(disc => discIndexes.Contains(disc.DiscIndex))
+            .ToArrayAsync(cancellationToken);
+
+        if (persistedDiscs.Length == 0)
+        {
+            return null;
+        }
+
+        if (persistedDiscs.Length != expectedDiscs.Count
+            || expectedDiscs.Any(expected => !persistedDiscs.Any(
+                persisted => HasSameCatalogContent(persisted, expected))))
+        {
+            throw new InvalidOperationException("One or more imported disc indexes are already in use.");
+        }
+
+        return persistedDiscs;
+    }
+
+    private static bool HasSameCatalogContent(Disc persisted, Disc expected)
+    {
+        if (persisted.DiscIndex != expected.DiscIndex
+            || !HasSameDiscMetadata(persisted, expected)
+            || persisted.Tracks.Count != expected.Tracks.Count)
+        {
+            return false;
+        }
+
+        return expected.Tracks.All(expectedTrack => persisted.Tracks.Any(
+            persistedTrack => HasSameTrackContent(persistedTrack, expectedTrack)));
+    }
+
+    private static bool HasSameDiscMetadata(Disc left, Disc right)
+    {
+        return left.DiscIndex == right.DiscIndex
+            && left.Media == right.Media
+            && left.Title == right.Title
+            && left.Label == right.Label
+            && left.FiledUnder == right.FiledUnder
+            && left.FileFormat == right.FileFormat
+            && left.FileSampleRate == right.FileSampleRate
+            && left.FileBitDepth == right.FileBitDepth
+            && left.FileCodec == right.FileCodec
+            && left.FileBitRate == right.FileBitRate
+            && left.Quality == right.Quality
+            && left.NotesMarkdown == right.NotesMarkdown;
+    }
+
+    private static bool HasSameTrackContent(Track left, Track right)
+    {
+        return left.TrackIndex == right.TrackIndex
+            && left.Genre == right.Genre
+            && left.Composer == right.Composer
+            && left.Opus == right.Opus
+            && left.Title == right.Title
+            && left.Conductor == right.Conductor
+            && left.Orchestra == right.Orchestra
+            && left.PerformedBy == right.PerformedBy
+            && left.NotesMarkdown == right.NotesMarkdown;
+    }
+
+    private static void ApplyPersistedIdentities(
+        IReadOnlyCollection<Disc> targets,
+        IReadOnlyCollection<Disc> persistedDiscs)
+    {
+        foreach (var targetDisc in targets)
+        {
+            var persistedDisc = persistedDiscs.Single(disc => disc.DiscIndex == targetDisc.DiscIndex);
+            targetDisc.Id = persistedDisc.Id;
+            targetDisc.LastModified = persistedDisc.LastModified;
+
+            foreach (var targetTrack in targetDisc.Tracks)
+            {
+                var persistedTrack = persistedDisc.Tracks.Single(
+                    track => track.TrackIndex == targetTrack.TrackIndex);
+                targetTrack.Id = persistedTrack.Id;
+                targetTrack.DiscId = persistedDisc.Id;
+                targetTrack.LastModified = persistedTrack.LastModified;
             }
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            identities = savedIdentities.ToArray();
-        });
-
-        return identities;
+        }
     }
 
     private static void ApplyDiscMetadata(Disc target, Disc source)

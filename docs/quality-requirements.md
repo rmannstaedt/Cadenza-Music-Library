@@ -13,3 +13,5 @@ This document describes quality and performance requirements for user-visible be
 
 - QR-02.1 Save workflows that intentionally span multiple persisted records should have focused automated coverage for rollback or no-partial-save behaviour where practical.
 - QR-02.2 Transaction-oriented persistence tests should use an isolated temporary database, not the live music catalog.
+- QR-02.3 Explicit retry tests should cover uncertain successful commits with fresh EF contexts where replay could duplicate or misreport catalog data.
+- QR-02.4 At least one isolated integration test should migrate representative data from an older schema through the current EF migration chain.

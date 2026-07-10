@@ -4,7 +4,7 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 1.3.4 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 1.3.5 is packaged as a normal Windows setup program built with Inno Setup.
 
 Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
@@ -70,6 +70,8 @@ Fields:
 - `Encrypt connection`: enables SQL connection encryption
 - `Trust server certificate`: accepts the server certificate without separate certificate validation
 
+Both options are selected by default. This encrypts SQL traffic while keeping LocalDB and SQL Server installations with self-signed certificates straightforward to configure. Windows Authentication remains the default and recommended authentication mode.
+
 Use `Test connection` before saving. The test checks that the login can reach SQL Server. Database creation and migration still happen at normal application startup.
 
 ## Common Connection Examples
@@ -127,7 +129,7 @@ The connection string key is:
 ```json
 {
   "ConnectionStrings": {
-    "MusicLibrary": "Server=(localdb)\\MSSQLLocalDB;Database=MusicLibrary;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False"
+    "MusicLibrary": "Server=(localdb)\\MSSQLLocalDB;Database=MusicLibrary;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
   }
 }
 ```
@@ -186,9 +188,9 @@ Use:
 Settings > Check for updates...
 ```
 
-Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v1.3.4`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
+Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v1.3.5`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
 
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-1.3.4.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-1.3.5.exe`.
 
 ## Uninstall
 
@@ -214,7 +216,7 @@ Install Inno Setup 6, then run:
 
 To build it from Visual Studio, publish the `MusicLibrary` project with the `MusicLibraryInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
 
-The script publishes a self-contained `win-x64` build and invokes the Inno Setup compiler. Installer output is written to:
+The script publishes a self-contained `win-x64` build and invokes the Inno Setup compiler. Other runtime targets are intentionally unsupported. Installer output is written to:
 
 ```text
 artifacts\installer

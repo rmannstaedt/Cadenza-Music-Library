@@ -2,27 +2,30 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public static class EditorLookupTypeAhead
 {
-    public static EditorLookupValue? FindUniqueCompletion(
+    public static IReadOnlyList<EditorLookupValue> FindMatches(
         IEnumerable<EditorLookupValue> lookupValues,
         string typedText)
     {
-        if (string.IsNullOrWhiteSpace(typedText))
-        {
-            return null;
-        }
-
-        var matches = lookupValues
-            .Where(value => StartsWith(value.DisplayValue, typedText)
-                || StartsWith(value.ListValue, typedText))
+        return lookupValues
+            .Where(value => string.IsNullOrWhiteSpace(typedText)
+                || Contains(value.DisplayValue, typedText)
+                || Contains(value.ListValue, typedText))
             .DistinctBy(value => value.DisplayValue, StringComparer.CurrentCultureIgnoreCase)
-            .Take(2)
             .ToArray();
-
-        return matches.Length == 1 ? matches[0] : null;
     }
 
-    private static bool StartsWith(string value, string prefix)
+    public static IReadOnlyList<string> FindMatches(
+        IEnumerable<string> lookupValues,
+        string typedText)
     {
-        return value.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase);
+        return lookupValues
+            .Where(value => string.IsNullOrWhiteSpace(typedText) || Contains(value, typedText))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+    }
+
+    private static bool Contains(string value, string typedText)
+    {
+        return value.Contains(typedText, StringComparison.CurrentCultureIgnoreCase);
     }
 }

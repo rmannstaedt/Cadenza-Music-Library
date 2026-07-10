@@ -297,6 +297,31 @@ Related:
 * `MusicLibraryEditingService.CreateDiscWithTrackAsync`
 * `docs/business-rules.md`
 
+## Explicit EF Retries Use Fresh Contexts
+
+Decision:
+
+Every explicit EF Core execution-strategy attempt creates a fresh `MusicLibraryDbContext`. Insert and replacement operations also use a fresh entity graph for each attempt. Operations that can observe an uncertain successful commit recognize the persisted catalog outcome before replaying work that could duplicate data.
+
+Rationale:
+
+EF tracking state and generated identifiers are mutated by `SaveChanges`. Reusing that state after a transient or uncertain commit can skip work, duplicate inserts, or report a false result.
+
+Tradeoffs:
+
+* Retryable operations may perform an extra outcome query.
+* A catalog-number allocation whose first commit succeeded but was reported as transient may leave a harmless unused number; it must never return a possibly duplicated number.
+* Repository and backup operations retain ownership of transaction and idempotency rules; the shared retry helper owns only fresh-context creation.
+
+Related:
+
+* `DbContextRetryExecutor`
+* `CatalogEntityCloner`
+* `DiscRepository`
+* `DiscIndexAllocator`
+* `MusicLibraryBackupService`
+* `DiscRepositoryTransactionTests`
+
 ## Empty Catalog Startup Import Prompts For An Import File
 
 Decision:
@@ -328,6 +353,8 @@ Tradeoffs:
 * Database setup is a WPF executable concern because it is first-run UI and configuration composition.
 * SQL reachability testing exists in the executable so it can run before a valid DI/persistence configuration exists.
 * The setup test verifies login/server reachability through `master`; database creation and migration still happen through EF Core startup migration.
+* Windows Authentication remains the default and recommended choice. New or incomplete connection settings default to encrypted transport while retaining `TrustServerCertificate=True` for LocalDB and ordinary self-signed SQL Server installations.
+* SQL-authentication credentials remain in the existing per-user connection string. This plaintext-at-rest convenience tradeoff is accepted to avoid Credential Manager, DPAPI, installation-time credential handling, and additional prompts.
 
 Related:
 
@@ -336,6 +363,22 @@ Related:
 * `UserConfigurationWriter`
 * `installer/MusicLibrary.iss`
 * `docs/INSTALLATION.md`
+
+## Installer Targets Windows X64
+
+Decision:
+
+The installer build script has one supported runtime: self-contained `win-x64`. It does not expose a runtime-selection parameter, and Inno Setup permits only x64-compatible installation targets.
+
+Rationale:
+
+Music Library is currently installed only on Windows x64 computers. A configurable publish runtime combined with a fixed x64 Inno source directory could package stale or incorrect binaries.
+
+Related:
+
+* `installer/build-installer.ps1`
+* `installer/MusicLibrary.iss`
+* `InstallerPackagingTests`
 
 ## Filed Under Belongs To Disc
 

@@ -7,26 +7,25 @@ namespace MusicLibrary.Infrastructure.Persistence;
 internal static class DiscIndexAllocator
 {
     public static async Task<int> AllocateNextDiscIndexAsync(
-        MusicLibraryDbContext dbContext,
+        IDbContextFactory<MusicLibraryDbContext> dbContextFactory,
         CancellationToken cancellationToken)
     {
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-        var nextDiscIndex = 0;
+        return await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
+            {
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable,
+                    cancellationToken);
 
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
-
-            var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
-            nextDiscIndex = catalogState.NextDiscIndex;
-            catalogState.NextDiscIndex++;
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
-
-        return nextDiscIndex;
+                var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
+                var nextDiscIndex = catalogState.NextDiscIndex;
+                catalogState.NextDiscIndex++;
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return nextDiscIndex;
+            },
+            cancellationToken);
     }
 
     public static int GetNextDiscIndexAfter(IReadOnlyCollection<Disc> discs)

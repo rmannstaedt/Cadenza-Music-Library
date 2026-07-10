@@ -257,3 +257,14 @@ For this document, “editor window” means the separate window used to edit th
 - UI-30.4 Disc-delete confirmation text must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
 - UI-30.5 After a confirmed delete, the editor closes and the view pane reloads around the deleted location, selecting the next surviving row where possible or the previous surviving row when the deleted row was at the end of the view.
 - UI-30.6 If no rows remain after a confirmed delete, no row is selected.
+
+## UI-31 — Editable dropdown suggestions
+
+- UI-31.1 Every editable dropdown in the editor remains free-form: the user may enter and save text that is not present in its suggestion list.
+- UI-31.2 Typing filters that field's suggestions case-insensitively by text occurring anywhere in a known value; filtering one field does not change another field's suggestions.
+- UI-31.3 `Filed under` and `Composed by` match both the stored composer name and the surname-first list form, and display composer suggestions in surname-first form.
+- UI-31.4 When typing leaves between one and five matches, the suggestion list opens automatically without selecting the text already typed. More than five matches remain filtered but do not open automatically, and zero matches do not replace or reject the typed text.
+- UI-31.5 A suggestion can be accepted with the mouse or by moving through the list with Up/Down and pressing Enter or Tab.
+- UI-31.6 Accepting a surname-first composer suggestion writes the normal composer name to the editable field.
+- UI-31.7 Leaving an editable dropdown restores its complete suggestion list for the next interaction without changing the field value.
+- UI-31.8 Media, file format, and genre remain fixed-choice dropdowns and do not permit free-form values.

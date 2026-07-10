@@ -10,6 +10,20 @@ public sealed class WpfViewPaneMechanicsTests
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
+    public void Database_setup_defaults_to_encrypted_trusted_connections()
+    {
+        var document = XDocument.Load(FindRepositoryFile("DatabaseSetupWindow.xaml"));
+        var encryptCheckBox = ElementForName(document, "EncryptCheckBox");
+        var trustCheckBox = ElementForName(document, "TrustServerCertificateCheckBox");
+        var codeBehind = File.ReadAllText(FindRepositoryFile("DatabaseSetupWindow.xaml.cs"));
+
+        encryptCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
+        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
+        codeBehind.Should().Contain("ReadBoolean(builder, \"Encrypt\", true)");
+        codeBehind.Should().Contain("ReadBoolean(builder, \"TrustServerCertificate\", true)");
+    }
+
+    [Fact]
     public void View_pane_data_grid_is_configured_for_row_selection_only()
     {
         var dataGrid = LoadLibraryRowsGrid();
@@ -116,12 +130,66 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => HasAutomationId(element, "FiledUnderBox"));
 
         comboBox.Attribute("IsEditable")?.Value.Should().Be("True");
+        comboBox.Attribute("IsTextSearchEnabled")?.Value.Should().Be("False");
         comboBox.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
-        comboBox.Attribute("ItemsSource")?.Value.Should().Contain("ComposerLookupValues");
+        comboBox.Attribute("ItemsSource")?.Value.Should().Contain("FiledUnderSuggestions");
         comboBox.Attribute("DisplayMemberPath")?.Value.Should().Be("ListValue");
         comboBox.Attributes().Single(attribute => attribute.Name.LocalName == "TextSearch.TextPath")
             .Value.Should().Be("DisplayValue");
         comboBox.Attribute("Text")?.Value.Should().Contain("SelectedDisc.FiledUnder");
+    }
+
+    [Fact]
+    public void Every_editable_editor_dropdown_uses_free_form_filtered_suggestions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var expectedSuggestionSources = new Dictionary<string, string>
+        {
+            ["FiledUnderBox"] = "FiledUnderSuggestions",
+            ["DiscLabelBox"] = "LabelSuggestions",
+            ["SoundQualityBox"] = "SoundQualitySuggestions",
+            ["FileSampleRateBox"] = "FileSampleRateSuggestions",
+            ["FileBitDepthBox"] = "FileBitDepthSuggestions",
+            ["FileCodecBox"] = "FileCodecSuggestions",
+            ["FileBitRateBox"] = "FileBitRateSuggestions",
+            ["ComposerBox"] = "ComposerSuggestions",
+            ["ConductorBox"] = "ConductorSuggestions",
+            ["OrchestraBox"] = "OrchestraSuggestions"
+        };
+        var editableComboBoxes = document
+            .Descendants(PresentationNamespace + "ComboBox")
+            .Where(element => element.Attribute("IsEditable")?.Value == "True")
+            .ToArray();
+
+        editableComboBoxes.Select(GetAutomationId)
+            .Should().BeEquivalentTo(expectedSuggestionSources.Keys);
+
+        foreach (var comboBox in editableComboBoxes)
+        {
+            var automationId = GetAutomationId(comboBox);
+            comboBox.Attribute("IsTextSearchEnabled")?.Value.Should().Be("False");
+            comboBox.Attribute("ItemsSource")?.Value.Should().Contain(expectedSuggestionSources[automationId]);
+            comboBox.Attribute("TextBoxBase.TextChanged")?.Value.Should().Be("OnEditableLookupTextChanged");
+            comboBox.Attribute("SelectionChanged")?.Value.Should().Be("OnEditableLookupSelectionChanged");
+            comboBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditableLookupPreviewKeyDown");
+            comboBox.Attribute("LostKeyboardFocus")?.Value.Should().Be("OnEditableLookupLostKeyboardFocus");
+        }
+    }
+
+    [Fact]
+    public void Editor_opens_suggestions_before_restoring_the_typed_text_caret()
+    {
+        var codeBehind = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        var openDropdown = codeBehind.IndexOf("comboBox.IsDropDownOpen = shouldOpen;", StringComparison.Ordinal);
+        var preserveCaret = codeBehind.IndexOf(
+            "PreserveEditableLookupText(comboBox, textBox, typedText, caretIndex);",
+            StringComparison.Ordinal);
+
+        openDropdown.Should().BeGreaterThan(-1);
+        preserveCaret.Should().BeGreaterThan(openDropdown);
+        codeBehind.Should().Contain("textBox.Select(Math.Min(caretIndex, typedText.Length), 0);");
+        codeBehind.Should().Contain("CollapseEditableLookupSelection(comboBox, textBox, typedText, caretIndex)");
+        codeBehind.Should().Contain("DispatcherPriority.Input");
     }
 
     [Fact]

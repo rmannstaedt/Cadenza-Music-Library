@@ -294,21 +294,52 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public void Composer_lookup_type_ahead_matches_unique_surname_or_forename_prefix()
+    public void Composer_lookup_type_ahead_returns_all_display_or_list_value_matches()
     {
         var lookupValues = new[]
         {
-            new EditorLookupValue("Franz Schubert", "Schubert, Franz"),
-            new EditorLookupValue("Robert Schumann", "Schumann, Robert"),
-            new EditorLookupValue("Ludwig van Beethoven", "Beethoven, Ludwig van")
+            new EditorLookupValue("Joseph Haydn", "Haydn, Joseph"),
+            new EditorLookupValue("Michael Haydn", "Haydn, Michael"),
+            new EditorLookupValue("Leopold Mozart", "Mozart, Leopold"),
+            new EditorLookupValue("Wolfgang Amadeus Mozart", "Mozart, Wolfgang Amadeus")
         };
 
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schub")!
-            .DisplayValue.Should().Be("Franz Schubert");
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Lud")!
-            .DisplayValue.Should().Be("Ludwig van Beethoven");
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schu")
-            .Should().BeNull();
+        EditorLookupTypeAhead.FindMatches(lookupValues, "hayd")
+            .Select(value => value.ListValue)
+            .Should().Equal("Haydn, Joseph", "Haydn, Michael");
+        EditorLookupTypeAhead.FindMatches(lookupValues, "moz")
+            .Select(value => value.ListValue)
+            .Should().Equal("Mozart, Leopold", "Mozart, Wolfgang Amadeus");
+    }
+
+    [Fact]
+    public void Editable_lookup_type_ahead_filters_strings_without_inventing_a_completion()
+    {
+        var lookupValues = new[] { "Decca", "Deutsche Grammophon", "EMI" };
+
+        EditorLookupTypeAhead.FindMatches(lookupValues, "de")
+            .Should().Equal("Decca", "Deutsche Grammophon");
+        EditorLookupTypeAhead.FindMatches(lookupValues, "A label not in the list")
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Editable_lookup_fields_keep_independent_suggestion_lists()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Selected Disc");
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Selected Disc"));
+
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ComposerLookupValues.Count > 0);
+
+        workspace.UpdateLookupSuggestions(EditorLookupField.FiledUnder, "beeth").Should().Be(1);
+
+        workspace.FiledUnderSuggestions.Select(value => value.DisplayValue)
+            .Should().Equal("Ludwig van Beethoven");
+        workspace.ComposerSuggestions.Select(value => value.DisplayValue)
+            .Should().Equal("Ludwig van Beethoven", "Gustav Mahler");
     }
 
     [Fact]
@@ -773,6 +804,44 @@ public sealed class Phase1DEditorViewModelTests
 
         workspace.SelectedDisc!.DiscIndexText.Should().Be("200");
         workspace.SelectedDisc.Title.Should().Be("Second Disc");
+    }
+
+    [Fact]
+    public async Task Single_track_editor_ignores_stale_overlapping_loads()
+    {
+        var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        editingService.BeforeLoadDiscAsync = async discId =>
+        {
+            if (discId != 10)
+            {
+                return;
+            }
+
+            firstLoadStarted.TrySetResult();
+            await releaseFirstLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.SelectRow(Row(10, 100, "First Disc"));
+        var staleLoad = workspace.OpenEditTrackForCurrentSelectionAsync();
+        await firstLoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        workspace.SelectRow(Row(20, 200, "Second Disc"));
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+
+        workspace.SelectedDisc!.Id.Should().Be(20);
+        workspace.SelectedTrack!.Id.Should().Be(200);
+
+        releaseFirstLoad.TrySetResult();
+        await staleLoad.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        workspace.SelectedDisc!.Id.Should().Be(20);
+        workspace.SelectedDisc.Title.Should().Be("Second Disc");
+        workspace.SelectedTrack!.Id.Should().Be(200);
     }
 
     private static DiscEditorWorkspaceViewModel CreateWorkspace(

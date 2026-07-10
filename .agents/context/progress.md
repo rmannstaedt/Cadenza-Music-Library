@@ -16,6 +16,8 @@ This file is only for compact current status. Durable architecture, behaviour, a
 * The completed post-1.0 feature and refactor plans have been folded into durable project documentation and removed from active documentation.
 * Local reusable AI workflows are stored in `.agents/skills/`.
 * The WPF result grid, navigation tree, typed jump, column persistence, progressive loading, detached editor, selection edit, delete workflows, SQL setup, native backup/import, and legacy CSV replacement import are implemented and documented in the formal docs listed above.
+* Explicit EF retry paths use fresh contexts, overlapping single-row editor loads are generation-protected, the migration chain has isolated integration coverage, and installer publishing is pinned to `win-x64`.
+* Every editable editor dropdown now provides independent substring-filtered suggestions without forcing known values over free-form user input.
 
 ## Watch Items
 

@@ -113,7 +113,8 @@
                         Grid.Column="1"
                         Margin="0,0,0,8">
                 <CheckBox x:Name="EncryptCheckBox"
-                          Content="Encrypt connection" />
+                          Content="Encrypt connection"
+                          IsChecked="True" />
                 <CheckBox x:Name="TrustServerCertificateCheckBox"
                           Content="Trust server certificate"
                           IsChecked="True"

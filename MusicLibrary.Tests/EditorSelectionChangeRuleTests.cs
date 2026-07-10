@@ -100,6 +100,50 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Rapid_single_row_changes_keep_the_latest_editor_and_selection_identity()
+    {
+        var fixture = await CreateFixtureAsync();
+        await fixture.OpenEditorForFirstRowAsync();
+        var thirdRow = Row(30, 300, "Latest Disc", "Latest Track", trackId: 3000);
+        fixture.EditingService.Discs[30] = CreateDisc(
+            id: 30,
+            discIndex: 300,
+            trackId: 3000,
+            discTitle: "Latest Disc",
+            trackTitle: "Latest Track");
+        var firstSecondDiscLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstSecondDiscLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blockSecondDiscLoad = true;
+        fixture.EditingService.BeforeLoadDiscAsync = async discId =>
+        {
+            if (discId != fixture.SecondRow.DiscId || !blockSecondDiscLoad)
+            {
+                return;
+            }
+
+            blockSecondDiscLoad = false;
+            firstSecondDiscLoadStarted.TrySetResult();
+            await releaseFirstSecondDiscLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await firstSecondDiscLoadStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2),
+            TestContext.Current.CancellationToken);
+
+        fixture.ViewModel.Browser.SelectedRow = thirdRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == thirdRow.DiscId);
+
+        releaseFirstSecondDiscLoad.TrySetResult();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == fixture.SecondRow.DiscId);
+
+        fixture.ViewModel.Editor.SelectedTrack!.Id.Should().Be(fixture.SecondRow.TrackId);
+    }
+
+    [Fact]
     public async Task Search_navigation_that_changes_disc_prompts_for_unsaved_editor_changes_after_resolving_result_row()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);

@@ -59,6 +59,7 @@ Dependency direction:
 * `IMusicLibraryBackupService` in Application is the library backup/import contract; Infrastructure owns native JSON backup, incremental import, and SQL catalog replacement mechanics.
 * `DiscRepository` in Infrastructure remains persistence-focused. Do not put UI grouping, display, or column rules there.
 * `DiscIndexAllocator` in Infrastructure owns persisted `DiscIndex` high-water-mark allocation and reset mechanics.
+* `DbContextRetryExecutor` in Infrastructure ensures every explicit EF Core execution-strategy attempt receives a fresh `MusicLibraryDbContext`; repository and backup operations remain responsible for fresh entity graphs and idempotent outcome handling.
 * `LibraryBrowserViewModel` owns selected view, navigation tree state, live search text/debounce, result `ICollectionView` grouping/sorting, and selected row.
 * `LibraryRowsLoader` owns preview/full row loading, streaming batches, row cache, and background preload.
 * `LibraryColumnLayoutViewModel` owns result-grid column visibility, order, widths, row indentation, and title header text.
@@ -157,6 +158,8 @@ Important identity rules:
 * Native JSON and CSV replacement import honor explicit disc media values. Notes-based `download`/`FLAC` inference only applies when media is missing or blank, and infers `File` + `Lossless`.
 * The former `Classic` genre is normalized to `Classical` for new data. Import/editor/EF parsing accepts both spellings; no SQL in-place data migration is part of this rename.
 * The installer does not ship `appsettings.json`. Runtime database configuration is loaded only from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no connection is configured, startup opens Database Setup before any database connection attempt; the LocalDB string is only a prefilled suggestion.
+* Database Setup defaults to Windows Authentication, encrypted transport, and trusting the server certificate. The latter keeps LocalDB and self-signed SQL Server installations usable without certificate administration.
+* Installer publishing is intentionally fixed to the self-contained `win-x64` runtime.
 
 Important display/state rules:
 

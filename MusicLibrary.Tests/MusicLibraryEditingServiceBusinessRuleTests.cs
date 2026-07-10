@@ -246,6 +246,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         await service.CreateDiscWithTrackAsync(disc, TestContext.Current.CancellationToken);
 
+        disc.DiscIndex.Should().Be(0);
         repository.AddedDisc.Should().NotBeNull();
         repository.AddedDisc!.DiscIndex.Should().Be(236);
         repository.AddedDisc.Tracks.Should().ContainSingle();

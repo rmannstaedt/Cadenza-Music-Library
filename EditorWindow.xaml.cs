@@ -11,12 +11,13 @@ namespace MusicLibrary;
 
 public partial class EditorWindow : Window
 {
+    private const int MaxAutomaticSuggestionCount = 5;
     private readonly DiscEditorWorkspaceViewModel viewModel;
     private readonly Func<Task<bool>> confirmExternalCloseAsync;
     private bool closingFromViewModel;
     private bool closeConfirmed;
     private bool updatingPerformedByText;
-    private bool updatingComposerLookupText;
+    private bool updatingEditableLookupText;
 
     public bool IsClosing { get; private set; }
 
@@ -146,33 +147,195 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void OnComposerLookupTextChanged(object sender, TextChangedEventArgs e)
+    private void OnEditableLookupTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (updatingComposerLookupText
+        if (updatingEditableLookupText
             || sender is not ComboBox comboBox
             || e.OriginalSource is not TextBox textBox
             || !comboBox.IsKeyboardFocusWithin
-            || textBox.SelectionLength > 0)
+            || textBox.SelectionLength > 0
+            || !TryGetLookupField(comboBox, out var field))
         {
             return;
         }
 
-        var match = EditorLookupTypeAhead.FindUniqueCompletion(
-            viewModel.ComposerLookupValues,
-            textBox.Text);
+        var typedText = textBox.Text;
+        var caretIndex = textBox.CaretIndex;
 
-        if (match is null
-            || string.Equals(match.DisplayValue, textBox.Text, StringComparison.CurrentCulture))
+        updatingEditableLookupText = true;
+        try
+        {
+            var matchCount = viewModel.UpdateLookupSuggestions(field, typedText);
+            comboBox.SelectedIndex = -1;
+            var shouldOpen = !string.IsNullOrWhiteSpace(typedText)
+                && matchCount is > 0 and <= MaxAutomaticSuggestionCount;
+            comboBox.IsDropDownOpen = shouldOpen;
+            PreserveEditableLookupText(comboBox, textBox, typedText, caretIndex);
+
+            if (shouldOpen)
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => CollapseEditableLookupSelection(comboBox, textBox, typedText, caretIndex),
+                    DispatcherPriority.Input);
+            }
+        }
+        finally
+        {
+            updatingEditableLookupText = false;
+        }
+    }
+
+    private void OnEditableLookupSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingEditableLookupText
+            || sender is not ComboBox { SelectedItem: not null } comboBox
+            || (!comboBox.IsKeyboardFocusWithin && !comboBox.IsDropDownOpen))
         {
             return;
         }
 
-        updatingComposerLookupText = true;
-        textBox.Text = match.DisplayValue;
-        comboBox.Text = match.DisplayValue;
+        AcceptLookupSelection(comboBox, comboBox.SelectedItem);
+    }
+
+    private void OnEditableLookupPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not ComboBox comboBox
+            || !comboBox.IsDropDownOpen
+            || GetKey(e) is not (Key.Enter or Key.Return or Key.Tab))
+        {
+            return;
+        }
+
+        var selectedItem = comboBox.SelectedItem;
+        if (selectedItem is null && comboBox.Items.Count == 1)
+        {
+            selectedItem = comboBox.Items[0];
+        }
+
+        if (selectedItem is not null)
+        {
+            AcceptLookupSelection(comboBox, selectedItem);
+        }
+
+        comboBox.IsDropDownOpen = false;
+        e.Handled = GetKey(e) is Key.Enter or Key.Return;
+    }
+
+    private void OnEditableLookupLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is not ComboBox comboBox || !TryGetLookupField(comboBox, out var field))
+        {
+            return;
+        }
+
+        _ = Dispatcher.InvokeAsync(
+            () =>
+            {
+                if (!comboBox.IsKeyboardFocusWithin)
+                {
+                    RestoreFullLookup(comboBox, field);
+                }
+            },
+            DispatcherPriority.Input);
+    }
+
+    private void AcceptLookupSelection(ComboBox comboBox, object selectedItem)
+    {
+        var acceptedText = selectedItem is EditorLookupValue lookupValue
+            ? lookupValue.DisplayValue
+            : selectedItem.ToString() ?? string.Empty;
+
+        updatingEditableLookupText = true;
+        try
+        {
+            comboBox.Text = acceptedText;
+            if (comboBox.Template.FindName("PART_EditableTextBox", comboBox) is TextBox textBox)
+            {
+                textBox.Text = acceptedText;
+                textBox.CaretIndex = acceptedText.Length;
+            }
+
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        }
+        finally
+        {
+            updatingEditableLookupText = false;
+        }
+    }
+
+    private void RestoreFullLookup(ComboBox comboBox, EditorLookupField field)
+    {
+        var currentText = comboBox.Text;
+
+        updatingEditableLookupText = true;
+        try
+        {
+            viewModel.ResetLookupSuggestions(field);
+            comboBox.Text = currentText;
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        }
+        finally
+        {
+            updatingEditableLookupText = false;
+        }
+    }
+
+    private static void PreserveEditableLookupText(
+        ComboBox comboBox,
+        TextBox textBox,
+        string typedText,
+        int caretIndex)
+    {
+        comboBox.Text = typedText;
+        if (!string.Equals(textBox.Text, typedText, StringComparison.CurrentCulture))
+        {
+            textBox.Text = typedText;
+        }
+
+        textBox.Select(Math.Min(caretIndex, typedText.Length), 0);
         comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
-        textBox.CaretIndex = textBox.Text.Length;
-        updatingComposerLookupText = false;
+    }
+
+    private static void CollapseEditableLookupSelection(
+        ComboBox comboBox,
+        TextBox textBox,
+        string typedText,
+        int caretIndex)
+    {
+        if (comboBox.IsKeyboardFocusWithin
+            && string.Equals(textBox.Text, typedText, StringComparison.CurrentCulture))
+        {
+            textBox.Select(Math.Min(caretIndex, typedText.Length), 0);
+        }
+    }
+
+    private static bool TryGetLookupField(ComboBox comboBox, out EditorLookupField field)
+    {
+        field = comboBox.Name switch
+        {
+            nameof(FiledUnderBox) => EditorLookupField.FiledUnder,
+            nameof(DiscLabelBox) => EditorLookupField.Label,
+            nameof(SoundQualityBox) => EditorLookupField.SoundQuality,
+            nameof(FileSampleRateBox) => EditorLookupField.FileSampleRate,
+            nameof(FileBitDepthBox) => EditorLookupField.FileBitDepth,
+            nameof(FileCodecBox) => EditorLookupField.FileCodec,
+            nameof(FileBitRateBox) => EditorLookupField.FileBitRate,
+            nameof(ComposerBox) => EditorLookupField.Composer,
+            nameof(ConductorBox) => EditorLookupField.Conductor,
+            nameof(OrchestraBox) => EditorLookupField.Orchestra,
+            _ => default
+        };
+
+        return comboBox.Name is nameof(FiledUnderBox)
+            or nameof(DiscLabelBox)
+            or nameof(SoundQualityBox)
+            or nameof(FileSampleRateBox)
+            or nameof(FileBitDepthBox)
+            or nameof(FileCodecBox)
+            or nameof(FileBitRateBox)
+            or nameof(ComposerBox)
+            or nameof(ConductorBox)
+            or nameof(OrchestraBox);
     }
 
     private void OnPerformedByTextChanged(object sender, TextChangedEventArgs e)
@@ -208,26 +371,22 @@ public partial class EditorWindow : Window
 
     private static bool IsLineBreakKey(KeyEventArgs e)
     {
-        var key = e.Key switch
-        {
-            Key.ImeProcessed => e.ImeProcessedKey,
-            Key.System => e.SystemKey,
-            _ => e.Key
-        };
-
-        return key is Key.Enter or Key.Return;
+        return GetKey(e) is Key.Enter or Key.Return;
     }
 
     private static bool IsEscapeKey(KeyEventArgs e)
     {
-        var key = e.Key switch
+        return GetKey(e) == Key.Escape;
+    }
+
+    private static Key GetKey(KeyEventArgs e)
+    {
+        return e.Key switch
         {
             Key.ImeProcessed => e.ImeProcessedKey,
             Key.System => e.SystemKey,
             _ => e.Key
         };
-
-        return key == Key.Escape;
     }
 
     private static bool IsComboBoxDropDownOpen(DependencyObject? source)
