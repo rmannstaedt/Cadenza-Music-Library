@@ -33,6 +33,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private HashSet<string> saveValidationFields = new(StringComparer.Ordinal);
     private EditorMode editorMode = EditorMode.NewDisc;
     private int selectionEditLoadVersion;
+    private int editorCloseVersion;
     private bool isDiscEditingEnabled = true;
     private bool isEditorOpen;
 
@@ -327,6 +328,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public void CloseEditor()
     {
+        editorCloseVersion++;
         selectionEditLoadVersion++;
         ClearSaveValidationFields();
         IsEditorOpen = false;
@@ -638,6 +640,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task SaveAndCloseAsync()
     {
+        var closeVersion = editorCloseVersion;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -645,12 +648,17 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        CloseEditor();
+        if (IsEditorOpen && editorCloseVersion == closeVersion)
+        {
+            CloseEditor();
+        }
+
         await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
     }
 
     private async Task SaveAndStartNextTrackAsync()
     {
+        var closeVersion = editorCloseVersion;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -659,11 +667,18 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+
+        if (!IsEditorOpen || editorCloseVersion != closeVersion)
+        {
+            return;
+        }
+
         await OpenNewTrackForDiscAsync(identity.DiscId, identity.TrackId, clearTitle: false, clearOpus: true);
     }
 
     private async Task SaveAndStartNewDiscAsync()
     {
+        var closeVersion = editorCloseVersion;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -672,6 +687,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+
+        if (!IsEditorOpen || editorCloseVersion != closeVersion)
+        {
+            return;
+        }
+
         await OpenNewDiscAsync();
     }
 
@@ -768,6 +789,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return null;
         }
 
+        var mode = editorMode;
+        var disc = SelectedDisc.ToModel();
+        var track = SelectedTrack.ToModel();
+        var isDiscEditable = IsDiscEditable;
+        var closeVersion = editorCloseVersion;
+        var selectionEdit = mode == EditorMode.EditSelection
+            ? CreateSelectionEditModel()
+            : null;
         SavedTrackIdentity? identity = null;
 
         await runBusyAsync(async () =>
@@ -776,36 +805,40 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
             try
             {
-                identity = editorMode switch
+                identity = mode switch
                 {
-                    EditorMode.NewDisc => await editingService.CreateDiscWithTrackAsync(CreateDiscWithSelectedTrack()),
-                    EditorMode.NewTrack when IsDiscEditable => await editingService.UpdateDiscAndAddTrackAsync(
-                        SelectedDisc.ToModel(),
-                        SelectedTrack.ToModel()),
-                    EditorMode.NewTrack => await editingService.AddTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
-                    EditorMode.EditTrack when IsDiscEditable => await editingService.UpdateDiscAndTrackAsync(
-                        SelectedDisc.ToModel(),
-                        SelectedTrack.ToModel()),
-                    EditorMode.EditTrack => await editingService.UpdateTrackAsync(SelectedDisc.Id, SelectedTrack.ToModel()),
-                    EditorMode.EditSelection => await SaveTrackSelectionAsync(),
+                    EditorMode.NewDisc => await editingService.CreateDiscWithTrackAsync(
+                        CreateDiscWithSelectedTrack(disc, track)),
+                    EditorMode.NewTrack when isDiscEditable => await editingService.UpdateDiscAndAddTrackAsync(disc, track),
+                    EditorMode.NewTrack => await editingService.AddTrackAsync(disc.Id, track),
+                    EditorMode.EditTrack when isDiscEditable => await editingService.UpdateDiscAndTrackAsync(disc, track),
+                    EditorMode.EditTrack => await editingService.UpdateTrackAsync(disc.Id, track),
+                    EditorMode.EditSelection => await SaveTrackSelectionAsync(selectionEdit!),
                     _ => null
                 };
             }
             catch (MusicLibraryValidationException exception)
             {
-                SetSaveValidationFields(exception.Errors);
+                if (IsEditorOpen && editorCloseVersion == closeVersion)
+                {
+                    SetSaveValidationFields(exception.Errors);
+                }
+
                 return;
             }
 
             if (identity is not null)
             {
-                if (editorMode != EditorMode.EditSelection)
+                if (mode != EditorMode.EditSelection)
                 {
-                    setStatusMessage($"Saved {SelectedTrack.Title}");
+                    setStatusMessage($"Saved {track.Title}");
                 }
 
-                baselineDisc = SelectedDisc.ToModel();
-                baselineTrack = SelectedTrack.ToModel();
+                if (IsEditorOpen && editorCloseVersion == closeVersion)
+                {
+                    baselineDisc = disc;
+                    baselineTrack = track;
+                }
             }
         });
 
@@ -859,9 +892,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(HasTrackPerformedByValidationError));
     }
 
-    private async Task<SavedTrackIdentity?> SaveTrackSelectionAsync()
+    private async Task<SavedTrackIdentity?> SaveTrackSelectionAsync(TrackSelectionEditModel edit)
     {
-        var result = await editingService.UpdateTrackSelectionAsync(CreateSelectionEditModel());
+        var result = await editingService.UpdateTrackSelectionAsync(edit);
 
         if (result.UpdatedTrackCount > 0)
         {
@@ -945,11 +978,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 || SelectedTrack.NotesMarkdown != baselineTrack.NotesMarkdown);
     }
 
-    private DiscEditorModel CreateDiscWithSelectedTrack()
+    private static DiscEditorModel CreateDiscWithSelectedTrack(DiscEditorModel disc, TrackEditorModel track)
     {
-        var disc = SelectedDisc!.ToModel();
         disc.Tracks.Clear();
-        disc.Tracks.Add(SelectedTrack!.ToModel());
+        disc.Tracks.Add(track);
         return disc;
     }
 

@@ -181,6 +181,56 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Closing_during_new_track_save_keeps_saved_track_and_does_not_reopen_editor()
+    {
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reloadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Disc");
+        editingService.BeforeAddTrackAsync = async (_, _) =>
+        {
+            saveStarted.TrySetResult();
+            await releaseSave.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        editingService.AfterAddTrack = (discId, track) =>
+        {
+            editingService.Discs[discId].Tracks.Add(new TrackEditorModel
+            {
+                Id = track.Id,
+                DiscId = discId,
+                Genre = track.Genre,
+                Composer = track.Composer,
+                Title = track.Title
+            });
+        };
+        var workspace = CreateWorkspace(
+            editingService,
+            reloadRowsAsync: () =>
+            {
+                reloadCompleted.TrySetResult();
+                return Task.CompletedTask;
+            });
+
+        workspace.SelectRow(Row(10, 100, "Original Disc"));
+        workspace.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ModeTitle == "New Music" && workspace.SelectedTrack is not null);
+        workspace.SelectedTrack!.Title = "Second Track";
+
+        workspace.NewMusicCommand.Execute(null);
+        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        workspace.CloseEditor();
+        releaseSave.TrySetResult();
+        await reloadCompleted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        editingService.Discs[10].Tracks.Select(track => track.Title)
+            .Should().Equal("Track Title", "Second Track");
+        workspace.IsEditorOpen.Should().BeFalse();
+        workspace.SelectedDisc.Should().BeNull();
+        workspace.SelectedTrack.Should().BeNull();
+    }
+
+    [Fact]
     public async Task New_disc_from_selected_row_clears_disc_title_and_opus_but_keeps_track_title()
     {
         var editingService = new FakeEditingService();
@@ -832,6 +882,10 @@ public sealed class Phase1DEditorViewModelTests
 
         public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
 
+        public Func<int, TrackEditorModel, Task>? BeforeAddTrackAsync { get; set; }
+
+        public Action<int, TrackEditorModel>? AfterAddTrack { get; set; }
+
         public Exception? ThrowOnSave { get; set; }
 
         public async Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -883,7 +937,7 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(new SavedTrackIdentity(disc.Id, disc.Tracks.First().Id));
         }
 
-        public Task<SavedTrackIdentity> AddTrackAsync(
+        public async Task<SavedTrackIdentity> AddTrackAsync(
             int discId,
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
@@ -893,8 +947,14 @@ public sealed class Phase1DEditorViewModelTests
                 throw ThrowOnSave;
             }
 
+            if (BeforeAddTrackAsync is not null)
+            {
+                await BeforeAddTrackAsync(discId, track);
+            }
+
             AddedTracks.Add(track);
-            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+            AfterAddTrack?.Invoke(discId, track);
+            return new SavedTrackIdentity(discId, track.Id);
         }
 
         public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
