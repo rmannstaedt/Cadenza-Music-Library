@@ -68,6 +68,13 @@ internal sealed class LibraryRowsGridViewManager
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        if (libraryRowsGrid.IsKeyboardFocusWithin
+            && (e.KeyboardDevice.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+            && (key is Key.Up or Key.Down))
+        {
+            return false;
+        }
+
         if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
         {
             return false;

@@ -332,6 +332,25 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Result_grid_leaves_shift_vertical_arrows_to_native_extended_selection()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "public bool HandleNavigationKey",
+            "public void SelectAndPositionRowForJump");
+
+        handler.Should().Contain("libraryRowsGrid.IsKeyboardFocusWithin");
+        handler.Should().Contain("ModifierKeys.Shift");
+        handler.Should().Contain("key is Key.Up or Key.Down");
+
+        var rangeSelectionGuard = handler[
+            handler.IndexOf("libraryRowsGrid.IsKeyboardFocusWithin", StringComparison.Ordinal)..
+            handler.IndexOf("if (FindDescendant<ScrollViewer>", StringComparison.Ordinal)];
+        rangeSelectionGuard.Should().Contain("return false;");
+    }
+
+    [Fact]
     public void Main_window_positions_reloaded_selection_even_while_editor_is_open()
     {
         var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));

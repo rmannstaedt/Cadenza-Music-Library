@@ -35,6 +35,7 @@ Treat the result grid as row-oriented, not cell-oriented.
 Keep:
 
 * full-row selection
+* native DataGrid Shift+Up/Down range selection while keyboard focus is in the result grid
 * suppressed cell focus rectangles
 * hidden row headers
 * ViewModel-owned sorting/grouping
@@ -132,6 +133,7 @@ When changing result-grid, navigation, scrolling, or typed-jump mechanics, test:
 * persisted column widths after restart
 * switching between views with different visible columns
 * typing into text-entry controls does not trigger typed jump
+* Shift+Up/Down extends and contracts a contiguous result-grid selection in both directions
 * live search text remains responsive while results update
 * startup/view switching never flashes from preview rows to an empty grid while loading
 

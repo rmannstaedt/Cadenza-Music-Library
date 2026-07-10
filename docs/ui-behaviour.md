@@ -116,6 +116,7 @@ For this document, “editor window” means the separate window used to edit th
   * Ctrl+Home     First row in the current view pane result set, with leftmost horizontal scroll position
   * Ctrl+End      Last row in the current view pane result set, with leftmost horizontal scroll position
   * Left/Right    Horizontal scroll, one column per key press where possible.
+- UI-14.6 While keyboard focus is in the view pane, Shift+Up and Shift+Down extend or contract a contiguous row selection from the current selection anchor.
 
 ## UI-15 — Typed jump
 
