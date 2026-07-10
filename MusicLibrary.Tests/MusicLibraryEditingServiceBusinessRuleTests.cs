@@ -106,6 +106,40 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public void User_selectable_track_genres_are_the_canonical_genre_set()
+    {
+        var canonicalGenreDisplays = new[]
+        {
+            "Baroque",
+            "Christmas",
+            "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
+            "Heavy Metal",
+            "Jazz & Neo",
+            "Modern",
+            "Modern Compilations",
+            "Musical & Plays",
+            "Neoclassical",
+            "New Age",
+            "Russian",
+            "Singer-Songwriter",
+            "Sounds & Other",
+            "Techno"
+        };
+
+        EnumDisplay.UserSelectableTrackGenres
+            .Select(EnumDisplay.FromTrackGenre)
+            .Should().Equal(canonicalGenreDisplays);
+
+        Enum.GetValues<TrackGenre>()
+            .Where(MusicLibraryFieldRules.IsUserSelectableTrackGenre)
+            .Should().BeEquivalentTo(EnumDisplay.UserSelectableTrackGenres);
+    }
+
+    [Fact]
     public async Task Save_rejects_track_without_composer_or_performed_by()
     {
         var repository = new FakeDiscRepository();
@@ -161,10 +195,13 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
     [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
+    [InlineData("Musical", TrackGenre.MusicalPlays)]
     [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
     [InlineData("New Age", TrackGenre.NewAge)]
     [InlineData("Singer-Songwriter", TrackGenre.SingerSongwriter)]
+    [InlineData("Classical Compilations", TrackGenre.ClassicCompilations)]
     [InlineData("Classic Compilations", TrackGenre.ClassicCompilations)]
+    [InlineData("Modern Compilations", TrackGenre.Compilations)]
     public async Task Save_accepts_display_track_genre_names(
         string genre,
         TrackGenre expectedGenre)
@@ -209,6 +246,7 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         await service.CreateDiscWithTrackAsync(disc, TestContext.Current.CancellationToken);
 
+        disc.DiscIndex.Should().Be(0);
         repository.AddedDisc.Should().NotBeNull();
         repository.AddedDisc!.DiscIndex.Should().Be(236);
         repository.AddedDisc.Tracks.Should().ContainSingle();
@@ -231,6 +269,32 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         await act.Should().ThrowAsync<MusicLibraryValidationException>();
         repository.NextDiscIndexRequestCount.Should().Be(0);
         repository.AddedDisc.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Updating_disc_while_adding_track_uses_atomic_repository_operation()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Title = "Updated disc title";
+        var track = new TrackEditorModel
+        {
+            Genre = "Baroque",
+            Title = "New track",
+            Composer = "Johann Sebastian Bach"
+        };
+
+        var identity = await service.UpdateDiscAndAddTrackAsync(
+            disc,
+            track,
+            TestContext.Current.CancellationToken);
+
+        repository.AtomicDiscAndTrackUpdateCallCount.Should().Be(1);
+        repository.UpdateDiscCallCount.Should().Be(0);
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Title.Should().Be("Updated disc title");
+        identity.Should().Be(new SavedTrackIdentity(disc.Id, 1100));
     }
 
     [Fact]
@@ -527,6 +591,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         public int UpdateDiscCallCount { get; private set; }
 
+        public int AtomicDiscAndTrackUpdateCallCount { get; private set; }
+
         public int BatchUpdateCallCount { get; private set; }
 
         public List<int> DeletedTrackIds { get; } = new();
@@ -613,6 +679,18 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         {
             track.Id = 1100;
             track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            AtomicDiscAndTrackUpdateCallCount++;
+            UpdatedDisc = disc;
+            track.Id = 1100;
+            track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 

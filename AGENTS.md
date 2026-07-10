@@ -2,8 +2,10 @@
 
 Read this file before making changes.
 
-This repository uses documentation under `docs/` as the baseline source of truth. The `.ai/` directory, when present,
-provides additional context, standards, skills, and handoff material for AI-assisted work.
+This repository uses documentation under `docs/` as the baseline source of truth. The `.agents/` directory, when present,
+provides additional context, standards, prompts, and handoff material for AI-assisted work.
+
+Reusable project skills are currently stored under `.agents/skills/`. Use the matching local skill when a task calls for it.
 
 Do not edit files before reading the relevant context.
 
@@ -12,27 +14,20 @@ Do not edit files before reading the relevant context.
 Always read:
 
 * `README.md`
-* `.ai/context/architecture.md`
-* `.ai/context/decisions.md`
-* `.ai/context/progress.md`
-* `.ai/context/HANDOFF.md`
-* `.ai/standards/architecture-principles.md`
-* `.ai/standards/coding-standards.md`
+* `.agents/context/architecture.md`
+* `.agents/standards/architecture-principles.md`
+* `.agents/standards/coding-standards.md`
 * `docs/PROJECT_GUIDE.md`
+
+Also read as needed:
+
+* `.agents/context/decisions.md` when changing architecture, persistence, import/export, UI mechanics, business rules, or durable project direction.
+* `.agents/context/progress.md` and `.agents/context/HANDOFF.md` when resuming interrupted work or when the current active state is unclear.
+* `docs/business-rules.md`, `docs/ui-behaviour.md`, or `docs/quality-requirements.md` when changing related behaviour.
 
 If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
 
-* `.ai/standards/ui-mechanics.md`
-
-## Skills
-
-Use the skill files in `.ai/skills/` when the task matches:
-
-* `.ai/skills/documentation-refresh.md` — update project documentation and context files.
-* `.ai/skills/architecture-review.md` — assess architecture, layering, ownership, or design drift.
-* `.ai/skills/code-review.md` — review changed code for bugs, regressions, edge cases, and verification gaps.
-* `.ai/skills/refactor-planning.md` — evaluate and plan a refactor before editing.
-* `.ai/skills/handoff-generation.md` — prepare continuation context for a later session.
+* `.agents/standards/ui-mechanics.md`
 
 ## Guardrails
 

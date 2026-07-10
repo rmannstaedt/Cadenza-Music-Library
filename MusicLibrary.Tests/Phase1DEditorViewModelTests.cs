@@ -68,8 +68,7 @@ public sealed class Phase1DEditorViewModelTests
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.IsEditorOpen);
 
-        workspace.CancelCommand.Execute(null);
-        await WaitUntilAsync(() => !workspace.IsEditorOpen);
+        workspace.CloseEditor();
 
         workspace.StartNewDiscCommand.CanExecute(null).Should().BeTrue();
         workspace.StartNewTrackCommand.CanExecute(null).Should().BeTrue();
@@ -81,17 +80,26 @@ public sealed class Phase1DEditorViewModelTests
     {
         var workspace = CreateWorkspace(new FakeEditingService());
 
-        workspace.TrackGenres.Should().NotContain(string.Empty);
-        workspace.TrackGenres.Should().Contain(new[]
-        {
+        workspace.TrackGenres.Should().Equal(
+            "Baroque",
+            "Christmas",
             "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
             "Heavy Metal",
             "Jazz & Neo",
+            "Modern",
+            "Modern Compilations",
             "Musical & Plays",
+            "Neoclassical",
             "New Age",
+            "Russian",
             "Singer-Songwriter",
-            "Classic Compilations"
-        });
+            "Sounds & Other",
+            "Techno");
+
         workspace.TrackGenres.Should().NotContain(new[]
         {
             "HeavyMetal",
@@ -100,6 +108,14 @@ public sealed class Phase1DEditorViewModelTests
             "NewAge",
             "SingerSongwriter",
             "ClassicCompilations",
+            "Romantic",
+            "Contemporary",
+            "Opera",
+            "Vocal",
+            "Chamber",
+            "Compilations",
+            "Classic Compilations",
+            "Musical",
             "Classic",
             "Other"
         });
@@ -162,6 +178,56 @@ public sealed class Phase1DEditorViewModelTests
         workspace.ShouldFocusTrackTitle.Should().BeTrue();
         workspace.EditorStatusText.Should().Be("New track (unsaved)");
         workspace.IsEditorStatusWarning.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Closing_during_new_track_save_keeps_saved_track_and_does_not_reopen_editor()
+    {
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reloadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Disc");
+        editingService.BeforeAddTrackAsync = async (_, _) =>
+        {
+            saveStarted.TrySetResult();
+            await releaseSave.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        editingService.AfterAddTrack = (discId, track) =>
+        {
+            editingService.Discs[discId].Tracks.Add(new TrackEditorModel
+            {
+                Id = track.Id,
+                DiscId = discId,
+                Genre = track.Genre,
+                Composer = track.Composer,
+                Title = track.Title
+            });
+        };
+        var workspace = CreateWorkspace(
+            editingService,
+            reloadRowsAsync: () =>
+            {
+                reloadCompleted.TrySetResult();
+                return Task.CompletedTask;
+            });
+
+        workspace.SelectRow(Row(10, 100, "Original Disc"));
+        workspace.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ModeTitle == "New Music" && workspace.SelectedTrack is not null);
+        workspace.SelectedTrack!.Title = "Second Track";
+
+        workspace.NewMusicCommand.Execute(null);
+        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        workspace.CloseEditor();
+        releaseSave.TrySetResult();
+        await reloadCompleted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        editingService.Discs[10].Tracks.Select(track => track.Title)
+            .Should().Equal("Track Title", "Second Track");
+        workspace.IsEditorOpen.Should().BeFalse();
+        workspace.SelectedDisc.Should().BeNull();
+        workspace.SelectedTrack.Should().BeNull();
     }
 
     [Fact]
@@ -228,21 +294,52 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public void Composer_lookup_type_ahead_matches_unique_surname_or_forename_prefix()
+    public void Composer_lookup_type_ahead_returns_all_display_or_list_value_matches()
     {
         var lookupValues = new[]
         {
-            new EditorLookupValue("Franz Schubert", "Schubert, Franz"),
-            new EditorLookupValue("Robert Schumann", "Schumann, Robert"),
-            new EditorLookupValue("Ludwig van Beethoven", "Beethoven, Ludwig van")
+            new EditorLookupValue("Joseph Haydn", "Haydn, Joseph"),
+            new EditorLookupValue("Michael Haydn", "Haydn, Michael"),
+            new EditorLookupValue("Leopold Mozart", "Mozart, Leopold"),
+            new EditorLookupValue("Wolfgang Amadeus Mozart", "Mozart, Wolfgang Amadeus")
         };
 
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schub")!
-            .DisplayValue.Should().Be("Franz Schubert");
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Lud")!
-            .DisplayValue.Should().Be("Ludwig van Beethoven");
-        EditorLookupTypeAhead.FindUniqueCompletion(lookupValues, "Schu")
-            .Should().BeNull();
+        EditorLookupTypeAhead.FindMatches(lookupValues, "hayd")
+            .Select(value => value.ListValue)
+            .Should().Equal("Haydn, Joseph", "Haydn, Michael");
+        EditorLookupTypeAhead.FindMatches(lookupValues, "moz")
+            .Select(value => value.ListValue)
+            .Should().Equal("Mozart, Leopold", "Mozart, Wolfgang Amadeus");
+    }
+
+    [Fact]
+    public void Editable_lookup_type_ahead_filters_strings_without_inventing_a_completion()
+    {
+        var lookupValues = new[] { "Decca", "Deutsche Grammophon", "EMI" };
+
+        EditorLookupTypeAhead.FindMatches(lookupValues, "de")
+            .Should().Equal("Decca", "Deutsche Grammophon");
+        EditorLookupTypeAhead.FindMatches(lookupValues, "A label not in the list")
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Editable_lookup_fields_keep_independent_suggestion_lists()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Selected Disc");
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Selected Disc"));
+
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.ComposerLookupValues.Count > 0);
+
+        workspace.UpdateLookupSuggestions(EditorLookupField.FiledUnder, "beeth").Should().Be(1);
+
+        workspace.FiledUnderSuggestions.Select(value => value.DisplayValue)
+            .Should().Equal("Ludwig van Beethoven");
+        workspace.ComposerSuggestions.Select(value => value.DisplayValue)
+            .Should().Equal("Ludwig van Beethoven", "Gustav Mahler");
     }
 
     [Fact]
@@ -323,23 +420,21 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public async Task Cancel_discards_unsaved_editor_changes_and_closes_editor()
+    public async Task Close_editor_clears_unsaved_editor_changes_without_saving()
     {
         var editingService = new FakeEditingService();
         editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
-        var statusMessages = new List<string>();
-        var workspace = CreateWorkspace(editingService, setStatusMessage: statusMessages.Add);
+        var workspace = CreateWorkspace(editingService);
         workspace.SelectRow(Row(10, 100, "Original Title"));
         workspace.EditSelectionCommand.Execute(null);
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
 
         workspace.SelectedDisc!.Title = "Unsaved Title";
-        workspace.CancelCommand.Execute(null);
-        await WaitUntilAsync(() => !workspace.IsEditorOpen);
+        workspace.CloseEditor();
 
+        workspace.IsEditorOpen.Should().BeFalse();
         workspace.SelectedDisc.Should().BeNull();
         editingService.SavedDiscs.Should().BeEmpty();
-        statusMessages.Should().Contain("Editing cancelled");
     }
 
     [Fact]
@@ -711,6 +806,44 @@ public sealed class Phase1DEditorViewModelTests
         workspace.SelectedDisc.Title.Should().Be("Second Disc");
     }
 
+    [Fact]
+    public async Task Single_track_editor_ignores_stale_overlapping_loads()
+    {
+        var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
+        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
+        editingService.BeforeLoadDiscAsync = async discId =>
+        {
+            if (discId != 10)
+            {
+                return;
+            }
+
+            firstLoadStarted.TrySetResult();
+            await releaseFirstLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        var workspace = CreateWorkspace(editingService);
+
+        workspace.SelectRow(Row(10, 100, "First Disc"));
+        var staleLoad = workspace.OpenEditTrackForCurrentSelectionAsync();
+        await firstLoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        workspace.SelectRow(Row(20, 200, "Second Disc"));
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+
+        workspace.SelectedDisc!.Id.Should().Be(20);
+        workspace.SelectedTrack!.Id.Should().Be(200);
+
+        releaseFirstLoad.TrySetResult();
+        await staleLoad.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        workspace.SelectedDisc!.Id.Should().Be(20);
+        workspace.SelectedDisc.Title.Should().Be("Second Disc");
+        workspace.SelectedTrack!.Id.Should().Be(200);
+    }
+
     private static DiscEditorWorkspaceViewModel CreateWorkspace(
         IMusicLibraryEditingService editingService,
         Func<Task>? reloadRowsAsync = null,
@@ -818,6 +951,10 @@ public sealed class Phase1DEditorViewModelTests
 
         public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
 
+        public Func<int, TrackEditorModel, Task>? BeforeAddTrackAsync { get; set; }
+
+        public Action<int, TrackEditorModel>? AfterAddTrack { get; set; }
+
         public Exception? ThrowOnSave { get; set; }
 
         public async Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -869,7 +1006,7 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(new SavedTrackIdentity(disc.Id, disc.Tracks.First().Id));
         }
 
-        public Task<SavedTrackIdentity> AddTrackAsync(
+        public async Task<SavedTrackIdentity> AddTrackAsync(
             int discId,
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
@@ -879,8 +1016,14 @@ public sealed class Phase1DEditorViewModelTests
                 throw ThrowOnSave;
             }
 
+            if (BeforeAddTrackAsync is not null)
+            {
+                await BeforeAddTrackAsync(discId, track);
+            }
+
             AddedTracks.Add(track);
-            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+            AfterAddTrack?.Invoke(discId, track);
+            return new SavedTrackIdentity(discId, track.Id);
         }
 
         public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
@@ -1116,6 +1259,16 @@ public sealed class Phase1DEditorViewModelTests
         public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
         {
             track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            UpdatedDisc = disc;
+            track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 

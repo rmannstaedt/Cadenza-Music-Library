@@ -24,6 +24,19 @@
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontSize" Value="12" />
         </Style>
+        <Style x:Key="InlineSecondaryButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MaxWidth" Value="112" />
+            <Setter Property="Height" Value="19" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#111827" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -204,12 +217,18 @@
     </Window.InputBindings>
 
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top"
-                   Background="Black"
-                   Height="34"
-                   LastChildFill="False">
-            <StackPanel DockPanel.Dock="Left"
-                        Orientation="Horizontal">
+        <Grid DockPanel.Dock="Top"
+              Background="Black"
+              Height="34">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="EditorPrimaryToolbarGroup"
+                        Grid.Column="0"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Left">
                 <Button AutomationProperties.AutomationId="EditorNewDiscButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -225,6 +244,11 @@
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
                         Content="Edit disc" />
+            </StackPanel>
+            <StackPanel x:Name="EditorDangerToolbarGroup"
+                        Grid.Column="1"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center">
                 <Button AutomationProperties.AutomationId="EditorDeleteTrackButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -236,8 +260,10 @@
                         Command="{Binding DeleteDiscCommand}"
                         Content="Delete disc..." />
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right"
-                        Orientation="Horizontal">
+            <StackPanel x:Name="EditorConfirmationToolbarGroup"
+                        Grid.Column="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right">
                 <Button AutomationProperties.AutomationId="EditorDoneButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
@@ -246,10 +272,10 @@
                 <Button AutomationProperties.AutomationId="EditorCancelButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
-                        Command="{Binding CancelCommand}"
-                        Content="Cancel" />
+                        Click="OnCloseButtonClick"
+                        Content="Close" />
             </StackPanel>
-        </DockPanel>
+        </Grid>
 
         <Border DockPanel.Dock="Bottom"
                 BorderBrush="#D1D5DB"
@@ -288,16 +314,19 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="24" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
                         <TextBox Grid.Row="0"
                                  Grid.Column="1"
+                                 Grid.ColumnSpan="3"
                                  x:Name="DiscTitleBox"
                                  AutomationProperties.AutomationId="DiscTitleBox"
                                  Style="{StaticResource FieldBox}"
@@ -309,19 +338,45 @@
                         <TextBlock Grid.Row="1"
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
+                                   Margin="0,4,0,0"
                                    Text="Disc index"
                                    Visibility="{Binding IsDiscIndexVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="1"
                                    Grid.Column="1"
                                    FontSize="13"
+                                   Margin="0,4,0,0"
+                                   VerticalAlignment="Center"
                                    Text="{Binding SelectedDisc.DiscIndex}"
                                    Visibility="{Binding IsDiscIndexReadOnly, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <Button Grid.Row="1"
+                                Grid.Column="2"
+                                AutomationProperties.AutomationId="EditorGoToDiscButton"
+                                Style="{StaticResource InlineSecondaryButton}"
+                                HorizontalAlignment="Left"
+                                MaxWidth="112"
+                                Margin="16,4,0,0"
+                                IsTabStop="False"
+                                Command="{Binding GoToDiscCommand}"
+                                Visibility="{Binding CanGoToDisc, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           FontSize="9"
+                                           Margin="0,0,5,0"
+                                           VerticalAlignment="Center"
+                                           Text="&#xE76C;" />
+                                <TextBlock VerticalAlignment="Center"
+                                           Text="go to disc" />
+                            </StackPanel>
+                        </Button>
                         <TextBox Grid.Row="1"
                                  Grid.Column="1"
+                                 Grid.ColumnSpan="3"
                                  AutomationProperties.AutomationId="DiscIndexBox"
                                  Style="{StaticResource FieldBox}"
                                  Tag="{Binding HasDiscIndexValidationError}"
                                  TabIndex="15"
+                                 Margin="0,4,0,0"
                                  Text="{Binding SelectedDisc.DiscIndexText, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsDiscIndexEditable, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
@@ -357,15 +412,19 @@
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="FiledUnderBox"
                                   AutomationProperties.AutomationId="FiledUnderBox"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
                                   IsEnabled="{Binding IsDiscEditable}"
-                                  TextBoxBase.TextChanged="OnComposerLookupTextChanged"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscFiledUnderValidationError}"
                                   TabIndex="20"
-                                  ItemsSource="{Binding ComposerLookupValues}"
+                                  ItemsSource="{Binding FiledUnderSuggestions}"
                                   DisplayMemberPath="ListValue"
                                   TextSearch.TextPath="DisplayValue"
                                   MaxDropDownHeight="320"
@@ -392,28 +451,38 @@
                         <ComboBox Grid.Row="0"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="DiscLabelBox"
                                   AutomationProperties.AutomationId="DiscLabelBox"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   Tag="{Binding HasDiscLabelValidationError}"
                                   TabIndex="30"
-                                  ItemsSource="{Binding LabelLookupValues}"
+                                  ItemsSource="{Binding LabelSuggestions}"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedDisc.Label, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Sound quality" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="SoundQualityBox"
                                   AutomationProperties.AutomationId="SoundQualityBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscQualityValidationError}"
                                   TabIndex="40"
-                                  ItemsSource="{Binding DiscQualities}"
+                                  ItemsSource="{Binding SoundQualitySuggestions}"
                                   Text="{Binding SelectedDisc.Quality, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
@@ -451,14 +520,19 @@
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="FileSampleRateBox"
                                   AutomationProperties.AutomationId="FileSampleRateBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscFileSampleRateValidationError}"
                                   TabIndex="46"
-                                  ItemsSource="{Binding FileSampleRates}"
+                                  ItemsSource="{Binding FileSampleRateSuggestions}"
                                   Text="{Binding SelectedDisc.FileSampleRate, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="2"
                                    Grid.Column="0"
@@ -468,14 +542,19 @@
                         <ComboBox Grid.Row="2"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="FileBitDepthBox"
                                   AutomationProperties.AutomationId="FileBitDepthBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscFileBitDepthValidationError}"
                                   TabIndex="47"
-                                  ItemsSource="{Binding FileBitDepths}"
+                                  ItemsSource="{Binding FileBitDepthSuggestions}"
                                   Text="{Binding SelectedDisc.FileBitDepth, UpdateSourceTrigger=PropertyChanged}"
                                   Visibility="{Binding SelectedDisc.IsLosslessFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="3"
@@ -486,14 +565,19 @@
                         <ComboBox Grid.Row="3"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="FileCodecBox"
                                   AutomationProperties.AutomationId="FileCodecBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscFileCodecValidationError}"
                                   TabIndex="48"
-                                  ItemsSource="{Binding FileCodecs}"
+                                  ItemsSource="{Binding FileCodecSuggestions}"
                                   Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="4"
@@ -504,14 +588,19 @@
                         <ComboBox Grid.Row="4"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="FileBitRateBox"
                                   AutomationProperties.AutomationId="FileBitRateBox"
                                   IsEnabled="{Binding IsDiscEditable}"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasDiscFileBitRateValidationError}"
                                   TabIndex="49"
-                                  ItemsSource="{Binding FileBitRates}"
+                                  ItemsSource="{Binding FileBitRateSuggestions}"
                                   Text="{Binding SelectedDisc.FileBitRate, UpdateSourceTrigger=PropertyChanged}"
                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
@@ -563,14 +652,18 @@
                         <ComboBox Grid.Row="0"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
+                                  x:Name="ComposerBox"
                                   AutomationProperties.AutomationId="ComposerBox"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
-                                  TextBoxBase.TextChanged="OnComposerLookupTextChanged"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasTrackComposerValidationError}"
                                   TabIndex="60"
-                                  ItemsSource="{Binding ComposerLookupValues}"
+                                  ItemsSource="{Binding ComposerSuggestions}"
                                   DisplayMemberPath="ListValue"
                                   TextSearch.TextPath="DisplayValue"
                                   MaxDropDownHeight="320"
@@ -627,26 +720,36 @@
                         <ComboBox Grid.Row="0"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="3"
+                                  x:Name="ConductorBox"
                                   AutomationProperties.AutomationId="ConductorBox"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasTrackConductorValidationError}"
                                   TabIndex="90"
-                                  ItemsSource="{Binding ConductorLookupValues}"
+                                  ItemsSource="{Binding ConductorSuggestions}"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedTrack.Conductor, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Orchestra" />
                         <ComboBox Grid.Row="1"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="3"
+                                  x:Name="OrchestraBox"
                                   AutomationProperties.AutomationId="OrchestraBox"
                                   IsEditable="True"
-                                  IsTextSearchEnabled="True"
+                                  IsTextSearchEnabled="False"
                                   StaysOpenOnEdit="True"
+                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                  SelectionChanged="OnEditableLookupSelectionChanged"
+                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
                                   Tag="{Binding HasTrackOrchestraValidationError}"
                                   TabIndex="100"
-                                  ItemsSource="{Binding OrchestraLookupValues}"
+                                  ItemsSource="{Binding OrchestraSuggestions}"
                                   MaxDropDownHeight="320"
                                   Text="{Binding SelectedTrack.Orchestra, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Performed by" />

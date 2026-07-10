@@ -38,8 +38,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             return new Dictionary<string, Dictionary<string, DataGridLength>>();
         }
 
-        var storedWidths = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, StoredColumnWidth>>>(
-            File.ReadAllText(columnWidthsPath));
+        var storedWidths = ReadJson<Dictionary<string, Dictionary<string, StoredColumnWidth>>>(columnWidthsPath);
 
         if (storedWidths is null)
         {
@@ -97,7 +96,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             return null;
         }
 
-        return JsonSerializer.Deserialize<StoredUiState>(File.ReadAllText(uiStatePath));
+        return ReadJson<StoredUiState>(uiStatePath);
     }
 
     public void SaveUiState(StoredUiState state)
@@ -126,6 +125,18 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         return viewKey.StartsWith("Music: Classic\\", StringComparison.Ordinal)
             ? $"Music: Classical\\{viewKey["Music: Classic\\".Length..]}"
             : viewKey;
+    }
+
+    private static T? ReadJson<T>(string path)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(File.ReadAllText(path));
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return default;
+        }
     }
 
     private static void WriteJson<T>(string path, T value)

@@ -63,19 +63,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include=".ai\context\architecture.md" />
-    <None Include=".ai\context\decisions.md" />
-    <None Include=".ai\context\HANDOFF.md" />
-    <None Include=".ai\context\progress.md" />
-    <None Include=".ai\prompts\onboarding.md" />
-    <None Include=".ai\skills\architecture-review.md" />
-    <None Include=".ai\skills\code-review.md" />
-    <None Include=".ai\skills\documentation-refresh.md" />
-    <None Include=".ai\skills\handoff-generation.md" />
-    <None Include=".ai\skills\refactor-planning.md" />
-    <None Include=".ai\standards\architecture-principles.md" />
-    <None Include=".ai\standards\coding-standards.md" />
-    <None Include=".ai\standards\ui-mechanics.md" />
+    <None Include=".agents\context\architecture.md" />
+    <None Include=".agents\context\decisions.md" />
+    <None Include=".agents\context\HANDOFF.md" />
+    <None Include=".agents\context\progress.md" />
+    <None Include=".agents\prompts\onboarding.md" />
+    <None Include=".agents\standards\architecture-principles.md" />
+    <None Include=".agents\standards\coding-standards.md" />
+    <None Include=".agents\standards\ui-mechanics.md" />
   </ItemGroup>
 
 </Project>

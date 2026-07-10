@@ -10,6 +10,20 @@ public sealed class WpfViewPaneMechanicsTests
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
+    public void Database_setup_defaults_to_encrypted_trusted_connections()
+    {
+        var document = XDocument.Load(FindRepositoryFile("DatabaseSetupWindow.xaml"));
+        var encryptCheckBox = ElementForName(document, "EncryptCheckBox");
+        var trustCheckBox = ElementForName(document, "TrustServerCertificateCheckBox");
+        var codeBehind = File.ReadAllText(FindRepositoryFile("DatabaseSetupWindow.xaml.cs"));
+
+        encryptCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
+        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
+        codeBehind.Should().Contain("ReadBoolean(builder, \"Encrypt\", true)");
+        codeBehind.Should().Contain("ReadBoolean(builder, \"TrustServerCertificate\", true)");
+    }
+
+    [Fact]
     public void View_pane_data_grid_is_configured_for_row_selection_only()
     {
         var dataGrid = LoadLibraryRowsGrid();
@@ -49,6 +63,9 @@ public sealed class WpfViewPaneMechanicsTests
     public void Navigation_separator_is_visual_only()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var navigationTemplate = document
+            .Descendants(PresentationNamespace + "HierarchicalDataTemplate")
+            .Single();
         var treeViewItemStyle = document
             .Descendants(PresentationNamespace + "Style")
             .Single(element => element.Attribute("TargetType")?.Value == "TreeViewItem");
@@ -62,14 +79,31 @@ public sealed class WpfViewPaneMechanicsTests
         separatorTrigger.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "IsHitTestVisible")
             .Attribute("Value")?.Value.Should().Be("False");
+        navigationTemplate.Descendants()
+            .Any(element => element.Attribute(XamlNamespace + "Name")?.Value == "NavigationSectionDivider")
+            .Should().BeTrue();
+        navigationTemplate.Descendants(PresentationNamespace + "TextBlock")
+            .Any(element => element.Attribute(XamlNamespace + "Name")?.Value == "NavigationSectionDividerIcon")
+            .Should().BeTrue();
     }
 
     [Fact]
-    public void View_pane_disables_header_sorting_and_column_visibility_or_order_changes()
+    public void Navigation_tree_has_top_spacing_below_heading()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var treeView = document
+            .Descendants(PresentationNamespace + "TreeView")
+            .Single(element => HasAutomationId(element, "NavigationTree"));
+
+        treeView.Attribute("Padding")?.Value.Should().Be("4,6,4,0");
+    }
+
+    [Fact]
+    public void View_pane_enables_header_sorting_but_not_column_visibility_or_order_changes()
     {
         var dataGrid = LoadLibraryRowsGrid();
 
-        dataGrid.Attribute("CanUserSortColumns")?.Value.Should().Be("False");
+        dataGrid.Attribute("CanUserSortColumns")?.Value.Should().Be("True");
         dataGrid.Attribute("AutoGenerateColumns")?.Value.Should().Be("False");
         dataGrid.Attribute("CanUserReorderColumns")?.Value.Should().Be("False");
         dataGrid.Descendants(PresentationNamespace + "ContextMenu").Should().BeEmpty();
@@ -96,12 +130,66 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => HasAutomationId(element, "FiledUnderBox"));
 
         comboBox.Attribute("IsEditable")?.Value.Should().Be("True");
+        comboBox.Attribute("IsTextSearchEnabled")?.Value.Should().Be("False");
         comboBox.Attribute("IsEnabled")?.Value.Should().Contain("IsDiscEditable");
-        comboBox.Attribute("ItemsSource")?.Value.Should().Contain("ComposerLookupValues");
+        comboBox.Attribute("ItemsSource")?.Value.Should().Contain("FiledUnderSuggestions");
         comboBox.Attribute("DisplayMemberPath")?.Value.Should().Be("ListValue");
         comboBox.Attributes().Single(attribute => attribute.Name.LocalName == "TextSearch.TextPath")
             .Value.Should().Be("DisplayValue");
         comboBox.Attribute("Text")?.Value.Should().Contain("SelectedDisc.FiledUnder");
+    }
+
+    [Fact]
+    public void Every_editable_editor_dropdown_uses_free_form_filtered_suggestions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var expectedSuggestionSources = new Dictionary<string, string>
+        {
+            ["FiledUnderBox"] = "FiledUnderSuggestions",
+            ["DiscLabelBox"] = "LabelSuggestions",
+            ["SoundQualityBox"] = "SoundQualitySuggestions",
+            ["FileSampleRateBox"] = "FileSampleRateSuggestions",
+            ["FileBitDepthBox"] = "FileBitDepthSuggestions",
+            ["FileCodecBox"] = "FileCodecSuggestions",
+            ["FileBitRateBox"] = "FileBitRateSuggestions",
+            ["ComposerBox"] = "ComposerSuggestions",
+            ["ConductorBox"] = "ConductorSuggestions",
+            ["OrchestraBox"] = "OrchestraSuggestions"
+        };
+        var editableComboBoxes = document
+            .Descendants(PresentationNamespace + "ComboBox")
+            .Where(element => element.Attribute("IsEditable")?.Value == "True")
+            .ToArray();
+
+        editableComboBoxes.Select(GetAutomationId)
+            .Should().BeEquivalentTo(expectedSuggestionSources.Keys);
+
+        foreach (var comboBox in editableComboBoxes)
+        {
+            var automationId = GetAutomationId(comboBox);
+            comboBox.Attribute("IsTextSearchEnabled")?.Value.Should().Be("False");
+            comboBox.Attribute("ItemsSource")?.Value.Should().Contain(expectedSuggestionSources[automationId]);
+            comboBox.Attribute("TextBoxBase.TextChanged")?.Value.Should().Be("OnEditableLookupTextChanged");
+            comboBox.Attribute("SelectionChanged")?.Value.Should().Be("OnEditableLookupSelectionChanged");
+            comboBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditableLookupPreviewKeyDown");
+            comboBox.Attribute("LostKeyboardFocus")?.Value.Should().Be("OnEditableLookupLostKeyboardFocus");
+        }
+    }
+
+    [Fact]
+    public void Editor_opens_suggestions_before_restoring_the_typed_text_caret()
+    {
+        var codeBehind = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        var openDropdown = codeBehind.IndexOf("comboBox.IsDropDownOpen = shouldOpen;", StringComparison.Ordinal);
+        var preserveCaret = codeBehind.IndexOf(
+            "PreserveEditableLookupText(comboBox, textBox, typedText, caretIndex);",
+            StringComparison.Ordinal);
+
+        openDropdown.Should().BeGreaterThan(-1);
+        preserveCaret.Should().BeGreaterThan(openDropdown);
+        codeBehind.Should().Contain("textBox.Select(Math.Min(caretIndex, typedText.Length), 0);");
+        codeBehind.Should().Contain("CollapseEditableLookupSelection(comboBox, textBox, typedText, caretIndex)");
+        codeBehind.Should().Contain("DispatcherPriority.Input");
     }
 
     [Fact]
@@ -204,6 +292,164 @@ public sealed class WpfViewPaneMechanicsTests
         statusStyle.Descendants(PresentationNamespace + "DataTrigger")
             .Single()
             .Attribute("Binding")?.Value.Should().Contain("IsEditorStatusWarning");
+    }
+
+    [Fact]
+    public void Editor_toolbar_groups_dangerous_actions_between_editing_and_confirmation_actions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var primaryGroup = ElementForName(document, "EditorPrimaryToolbarGroup");
+        var dangerGroup = ElementForName(document, "EditorDangerToolbarGroup");
+        var confirmationGroup = ElementForName(document, "EditorConfirmationToolbarGroup");
+
+        primaryGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorNewDiscButton", "EditorNewMusicButton", "EditorEditDiscButton");
+        dangerGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorDeleteTrackButton", "EditorDeleteDiscButton");
+        confirmationGroup.Descendants(PresentationNamespace + "Button")
+            .Select(GetAutomationId)
+            .Should().Equal("EditorDoneButton", "EditorCancelButton");
+
+        var confirmationButtons = confirmationGroup.Descendants(PresentationNamespace + "Button").ToArray();
+        confirmationButtons.Select(button => button.Attribute("Content")?.Value)
+            .Should().Equal("OK", "Close");
+        confirmationButtons.Single(button => GetAutomationId(button) == "EditorCancelButton")
+            .Attribute("Click")?.Value.Should().Be("OnCloseButtonClick");
+        confirmationButtons.Single(button => GetAutomationId(button) == "EditorCancelButton")
+            .Attribute("Command").Should().BeNull();
+    }
+
+    [Fact]
+    public void Editor_disc_header_has_inline_go_to_disc_button_after_disc_index()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var inlineButtonStyle = document.Descendants(PresentationNamespace + "Style")
+            .Single(element => element.Attribute(XamlNamespace + "Key")?.Value == "InlineSecondaryButton");
+        var goToDiscButton = document.Descendants(PresentationNamespace + "Button")
+            .Single(element => HasAutomationId(element, "EditorGoToDiscButton"));
+        var discIndexText = document.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("Text")?.Value.Contains("SelectedDisc.DiscIndex") == true);
+        var icon = goToDiscButton.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("FontFamily")?.Value == "Segoe MDL2 Assets");
+
+        goToDiscButton.Attribute("Command")?.Value.Should().Contain("GoToDiscCommand");
+        goToDiscButton.Attribute("Grid.Row")?.Value.Should().Be("1");
+        goToDiscButton.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
+        goToDiscButton.Attribute("Margin")?.Value.Should().Be("16,4,0,0");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Height")
+            .Attribute("Value")?.Value.Should().Be("19");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Padding")
+            .Attribute("Value")?.Value.Should().Be("5,0");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "Background")
+            .Attribute("Value")?.Value.Should().Be("#F8FAFC");
+        inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
+            .Single(setter => setter.Attribute("Property")?.Value == "BorderBrush")
+            .Attribute("Value")?.Value.Should().Be("#CBD5E1");
+        discIndexText.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
+        discIndexText.Attribute("Margin")?.Value.Should().Be("0,4,0,0");
+        icon.Attribute("FontSize")?.Value.Should().Be("9");
+        icon.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
+        icon.Attribute("Margin")?.Value.Should().Be("0,0,5,0");
+        icon.Attribute("Text")?.Value.Should().Be("\uE76C");
+        goToDiscButton.Descendants(PresentationNamespace + "TextBlock")
+            .Any(element => element.Attribute("Text")?.Value == "go to disc")
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void Main_window_defers_go_to_disc_alignment_until_layout_idle()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handlerStart = source.IndexOf(
+            "private async void OnBrowserSelectedRowAlignedToTopRequested",
+            StringComparison.Ordinal);
+
+        handlerStart.Should().BeGreaterThanOrEqualTo(0);
+        var handlerEnd = source.IndexOf(
+            "private void RestoreWindowBounds",
+            handlerStart,
+            StringComparison.Ordinal);
+        var handler = source[handlerStart..handlerEnd];
+
+        handler.Should().Contain("Dispatcher.InvokeAsync");
+        handler.Should().Contain("DispatcherPriority.ContextIdle");
+        handler.Should().Contain("SelectLibraryRow(row)");
+    }
+
+    [Fact]
+    public void Main_window_routes_browsing_navigation_keys_at_window_level()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnWindowPreviewKeyDown",
+            "private void OnSearchBoxPreviewKeyDown");
+
+        handler.Should().Contain("IsTextEntryControl(e.OriginalSource as DependencyObject)");
+        handler.Should().Contain("IsLibraryRowsNavigationKey(e)");
+        handler.Should().Contain("HandleLibraryRowsNavigationKey(e)");
+        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
+        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("Keyboard.Modifiers", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Result_grid_handles_shift_vertical_arrows_with_explicit_range_state()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "public bool HandleNavigationKey",
+            "public void SelectAndPositionRowForJump");
+
+        handler.Should().Contain("ModifierKeys.Shift");
+        handler.Should().Contain("key is Key.Up or Key.Down");
+        handler.Should().Contain("SelectKeyboardRange(key == Key.Up ? -1 : 1);");
+        handler.Should().Contain("key is Key.LeftShift or Key.RightShift");
+
+        var rangeSelection = ExtractMethodSource(
+            source,
+            "private void SelectKeyboardRange",
+            "private void SelectRowAt");
+
+        rangeSelection.Should().Contain("rangeSelectionAnchorIndex ??= currentIndex;");
+        rangeSelection.Should().Contain("rangeSelectionEndIndex.Value + offset");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Clear();");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItem = activeRow;");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Add(row);");
+        rangeSelection.Should().NotContain("libraryRowsGrid.CurrentCell");
+
+        var windowXaml = File.ReadAllText(FindRepositoryFile("MainWindow.xaml"));
+        var windowCode = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        windowXaml.Should().Contain("PreviewMouseLeftButtonDown=\"OnLibraryRowsGridPreviewMouseLeftButtonDown\"");
+        windowCode.Should().Contain("libraryRowsGridViewManager.SelectRangeToRow(row)");
+        source.Should().Contain("GetAdjacentNavigationOriginIndex(offset)");
+    }
+
+    [Fact]
+    public void Main_window_positions_reloaded_selection_even_while_editor_is_open()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnBrowserSelectedRowRestored",
+            "private async void OnBrowserSelectedRowAlignedToTopRequested");
+
+        handler.Should().Contain("pendingEditorCloseSelectionRestore = row;");
+
+        var editorOpenBranch = handler[
+            handler.IndexOf("if (viewModel.Editor.IsEditorOpen)", StringComparison.Ordinal)..
+            handler.IndexOf("RestoreLibraryRowsGridSelection(row, focusGrid: false);", StringComparison.Ordinal)];
+
+        editorOpenBranch.Should().Contain("PositionLibraryRowsGridRow(row);");
+        editorOpenBranch.Should().Contain("return;");
+        editorOpenBranch.Should().NotContain("RestoreLibraryRowsGridSelection(row, focusGrid: false);");
     }
 
     [Fact]
@@ -328,6 +574,12 @@ public sealed class WpfViewPaneMechanicsTests
             .Value;
     }
 
+    private static XElement ElementForName(XDocument document, string name)
+    {
+        return document.Descendants()
+            .Single(element => element.Attribute(XamlNamespace + "Name")?.Value == name);
+    }
+
     private static XElement SectionBorderForAutomationId(XDocument document, string automationId)
     {
         var element = ElementForAutomationId(document, automationId);
@@ -352,6 +604,18 @@ public sealed class WpfViewPaneMechanicsTests
                 && element.Attribute("Modifiers")?.Value == modifiers)
             .Attribute("Command")!
             .Value;
+    }
+
+    private static string ExtractMethodSource(
+        string source,
+        string methodStartText,
+        string nextMethodStartText)
+    {
+        var methodStart = source.IndexOf(methodStartText, StringComparison.Ordinal);
+        methodStart.Should().BeGreaterThanOrEqualTo(0);
+        var methodEnd = source.IndexOf(nextMethodStartText, methodStart, StringComparison.Ordinal);
+        methodEnd.Should().BeGreaterThan(methodStart);
+        return source[methodStart..methodEnd];
     }
 
     private static bool HasBoundTextBoxMaxLength(

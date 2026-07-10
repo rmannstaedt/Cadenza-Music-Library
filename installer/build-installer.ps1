@@ -1,13 +1,13 @@
 param(
     [string]$Configuration = "Release",
-    [string]$Runtime = "win-x64",
     [switch]$SkipPublish
 )
 
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$publishDir = Join-Path $root "artifacts\publish\$Runtime"
+$runtime = "win-x64"
+$publishDir = Join-Path $root "artifacts\publish\$runtime"
 $installerDir = Join-Path $root "artifacts\installer"
 $scriptPath = Join-Path $PSScriptRoot "MusicLibrary.iss"
 
@@ -18,11 +18,20 @@ if (-not $SkipPublish)
 {
     dotnet publish (Join-Path $root "MusicLibrary.csproj") `
         -c $Configuration `
-        -r $Runtime `
+        -r $runtime `
         --self-contained true `
         -p:PublishSingleFile=true `
         -p:UseSharedCompilation=false `
         -o $publishDir
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw "dotnet publish failed with exit code $LASTEXITCODE."
+    }
+}
+elseif (-not (Test-Path (Join-Path $publishDir "MusicLibrary.exe")))
+{
+    throw "The win-x64 publish output does not contain MusicLibrary.exe. Run without -SkipPublish first."
 }
 
 $innoCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -43,3 +52,8 @@ if ($null -eq $innoCompilerPath)
 }
 
 & $innoCompilerPath $scriptPath
+
+if ($LASTEXITCODE -ne 0)
+{
+    throw "Inno Setup compiler failed with exit code $LASTEXITCODE."
+}

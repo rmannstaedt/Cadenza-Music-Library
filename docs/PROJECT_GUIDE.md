@@ -13,14 +13,15 @@ These are project requirements. Keep the design simple, explicit, and resistant 
 - `docs/PROJECT_GUIDE.md`: human-facing project guide.
 - `docs/USER_GUIDE.md`: end-user guide for browsing, searching, editing, deleting, importing, and database setup.
 - `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
-- `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 plan for Settings, native export/import, editor rework, media metadata, and Classic-to-Classical rename.
-- `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for row identity, save completion, and backup/import structure.
-- `.ai/context/*`: current architecture, decisions, progress, and handoff context for AI-assisted work.
-- `.ai/standards/*`: project standards for architecture, coding, and UI mechanics.
-- `.ai/skills/*`: task-specific workflows for documentation, review, refactoring, architecture review, and handoff generation.
-- `.ai/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+- `docs/business-rules.md`: stable catalog, persistence, import/export, and delete rules.
+- `docs/ui-behaviour.md`: user-visible WPF behaviour requirements.
+- `docs/quality-requirements.md`: performance and quality requirements.
+- `.agents/context/*`: architecture, durable decisions, compact status, and handoff context for AI-assisted work.
+- `.agents/standards/*`: project standards for architecture, coding, and UI mechanics.
+- `.agents/prompts/onboarding.md`: onboarding prompt for future AI-assisted sessions.
+- `.agents/skills/*`: task-specific local workflows for documentation, review, planning, architecture review, and handoff generation.
 
-For the current architecture decision summary, see `.ai/context/architecture.md`.
+For the current architecture decision summary, see `.agents/context/architecture.md`.
 
 Projects:
 
@@ -76,6 +77,7 @@ Before accepting a change, check:
 - Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
 - Full replacement import is the exception: it recreates the SQL catalog from JSON or CSV and resets the next disc number from the imported catalog.
 - Unknown enum values are internal only; UI should display blank instead of `Unknown`.
+- User-selectable track genres are the fixed sorted list in `docs/business-rules.md`; editor choices and navigation genre selector names must match.
 - CSV import is seed/import input only. SQL Server is the persistence store.
 - CSV source encoding is Windows-1252.
 - Modern music usually has one data row per CD.
@@ -124,6 +126,7 @@ Contains:
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
 Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
+Adding a track while disc editing is enabled likewise uses one repository save boundary so the disc update and track insert cannot commit separately.
 `DiscIndexAllocator` owns `CatalogState`, the Infrastructure-owned persistence bookkeeping for the next user-visible `DiscIndex`; it is not a Domain entity because it is not music catalog content.
 
 ### Presentation
@@ -160,18 +163,18 @@ Code-behind is acceptable for WPF-only view mechanics. It should not contain app
 
 ## Current Result View Behavior
 
-The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row.
+The left navigation tree is the source of selected views. Selecting a category opens its default `index` child view. The selected tree row remains visibly selected when focus moves away, and clicking the blank area of a tree row selects that row. Display labels may omit redundant prefixes such as `Music:`, but internal view/category keys remain stable.
 
 The result grid is a row-oriented browsing surface:
 
 - Selection is full-row, not cell-based, and supports multi-selection for selection editing.
-- Header-click sorting is disabled; sorting/grouping belongs to `LibraryBrowserViewModel`.
+- Header-click sorting is available for visible columns; sorting/grouping belongs to `LibraryBrowserViewModel` and preserves category/subcategory grouping.
 - Keyboard navigation and typed jump support browsing without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.
 - Live search updates as search text changes and can be cleared to restore the unfiltered view.
 - Large views may show preview rows while the full result set continues loading.
 
-Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.ai/standards/ui-mechanics.md`.
+Detailed WPF/DataGrid mechanics, including typed jump positioning and column handling lessons, are maintained in `.agents/standards/ui-mechanics.md`.
 
 ## Build Commands
 
@@ -186,6 +189,8 @@ Build installer:
 ```powershell
 .\installer\build-installer.ps1
 ```
+
+Installer publishing is intentionally fixed to the self-contained `win-x64` runtime.
 
 Installer and end-user database setup details are documented in `docs/INSTALLATION.md`.
 
@@ -230,6 +235,7 @@ Native library backup:
 - `IMusicLibraryBackupService` is the Application export contract.
 - `MusicLibraryBackupService` in Infrastructure exports the full SQL catalog to a versioned `.musiclibrary.json` document, replaces the SQL catalog from native JSON or Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
 - Native backup export includes catalog data only, not UI settings.
+- Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
 - Native backup format version 5 includes disc-level media and file-audio metadata.
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.

@@ -57,8 +57,9 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
     {
         MusicLibraryValidation.Validate(CreateNewDiscValidationModel(disc));
 
-        disc.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
-        var savedDisc = await discRepository.AddDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
+        var discToSave = DiscEditorMapper.ToDomain(disc);
+        discToSave.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
+        var savedDisc = await discRepository.AddDiscAsync(discToSave, cancellationToken);
         var savedTrack = savedDisc.Tracks.Single();
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
     }
@@ -91,9 +92,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         MusicLibraryValidation.Validate(validationModel);
         await EnsureDiscIndexIsUniqueAsync(disc, cancellationToken);
 
-        await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
-        var savedTrack = await discRepository.AddTrackAsync(
-            disc.Id,
+        var savedTrack = await discRepository.UpdateDiscAndAddTrackAsync(
+            DiscEditorMapper.ToDomain(disc),
             DiscEditorMapper.ToDomainTrack(track),
             cancellationToken);
 

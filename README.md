@@ -12,7 +12,7 @@ The project is being developed toward MVVM + Clean/Layered Architecture with cle
 * `Presentation/` / `MusicLibrary.Presentation`: MVVM view models, commands, navigation/layout helpers, and UI settings storage.
 * Root WPF executable / `MusicLibrary`: `App.xaml`, `MainWindow.xaml`, composition root, and WPF-only mechanics.
 * `MusicLibrary.Tests/`: xUnit, FluentAssertions, FlaUI UI automation, and performance smoke tests.
-* `.ai/`: AI-assisted development context, decisions, progress, skills, prompts, and standards.
+* `.agents/`: AI-assisted development context, decisions, progress, prompts, and standards.
 * `docs/`: human-facing project documentation.
 
 ## Documentation
@@ -22,18 +22,20 @@ Human-facing documentation:
 * `docs/USER_GUIDE.md`: end-user guide.
 * `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
 * `docs/PROJECT_GUIDE.md`: project guide.
-* `docs/POST_1_0_IMPLEMENTATION_PLAN.md`: agreed post-1.0 feature plan.
-* `docs/POST_1_0_REFACTOR_PLAN.md`: agreed post-1.0 refactor plan for save/refresh and import architecture.
+* `docs/business-rules.md`: stable catalog and persistence rules.
+* `docs/ui-behaviour.md`: user-visible WPF behaviour requirements.
+* `docs/quality-requirements.md`: performance and quality requirements.
 
 AI-assisted development documentation:
 
 * `AGENTS.md`: concise agent entry point.
-* `.ai/context/architecture.md`: current architecture summary.
-* `.ai/context/decisions.md`: decision notes.
-* `.ai/context/progress.md`: current progress.
-* `.ai/context/HANDOFF.md`: continuation handoff.
-* `.ai/standards/`: architecture, coding, and UI mechanics standards.
-* `.ai/skills/`: reusable operational workflows.
+* `.agents/context/architecture.md`: current architecture summary.
+* `.agents/context/decisions.md`: decision notes.
+* `.agents/context/progress.md`: compact current status and watch items.
+* `.agents/context/HANDOFF.md`: concise continuation handoff when needed.
+* `.agents/standards/`: architecture, coding, and UI mechanics standards.
+* `.agents/prompts/`: onboarding and continuation prompts.
+* `.agents/skills/`: reusable local workflows used by AI coding tools.
 
 Agents and AI coding tools should read `AGENTS.md` before making changes.
 

@@ -237,6 +237,14 @@ public sealed class MusicLibraryInitializerTests
             return Task.FromResult(track);
         }
 
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(track);
+        }
+
         public Task<Track> UpdateTrackAsync(
             int discId,
             Track track,

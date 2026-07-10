@@ -100,6 +100,50 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Rapid_single_row_changes_keep_the_latest_editor_and_selection_identity()
+    {
+        var fixture = await CreateFixtureAsync();
+        await fixture.OpenEditorForFirstRowAsync();
+        var thirdRow = Row(30, 300, "Latest Disc", "Latest Track", trackId: 3000);
+        fixture.EditingService.Discs[30] = CreateDisc(
+            id: 30,
+            discIndex: 300,
+            trackId: 3000,
+            discTitle: "Latest Disc",
+            trackTitle: "Latest Track");
+        var firstSecondDiscLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstSecondDiscLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blockSecondDiscLoad = true;
+        fixture.EditingService.BeforeLoadDiscAsync = async discId =>
+        {
+            if (discId != fixture.SecondRow.DiscId || !blockSecondDiscLoad)
+            {
+                return;
+            }
+
+            blockSecondDiscLoad = false;
+            firstSecondDiscLoadStarted.TrySetResult();
+            await releaseFirstSecondDiscLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await firstSecondDiscLoadStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2),
+            TestContext.Current.CancellationToken);
+
+        fixture.ViewModel.Browser.SelectedRow = thirdRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == thirdRow.DiscId);
+
+        releaseFirstSecondDiscLoad.TrySetResult();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == fixture.SecondRow.DiscId);
+
+        fixture.ViewModel.Editor.SelectedTrack!.Id.Should().Be(fixture.SecondRow.TrackId);
+    }
+
+    [Fact]
     public async Task Search_navigation_that_changes_disc_prompts_for_unsaved_editor_changes_after_resolving_result_row()
     {
         var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Cancel);
@@ -274,6 +318,106 @@ public sealed class EditorSelectionChangeRuleTests
             .Title.Should().Be("Saved Change");
         fixture.ViewModel.Browser.SelectedRow!.Title.Should().Be("Saved Change");
         fixture.ViewModel.Editor.IsEditorOpen.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Ok_from_new_track_saves_selects_saved_row_and_does_not_reopen_editor()
+    {
+        const int newTrackId = 3000;
+        var fixture = await CreateFixtureAsync();
+        fixture.ViewModel.Browser.SelectedRow = fixture.FirstRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.StartNewTrackCommand.CanExecute(null));
+
+        fixture.ViewModel.Editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "New Music");
+
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Brand New Track";
+        fixture.EditingService.NextAddedTrackId = newTrackId;
+        fixture.EditingService.AfterAddTrack = track =>
+        {
+            fixture.QueryService.Rows.Add(Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                track.Id));
+        };
+
+        var releaseUnexpectedReload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.EditingService.BeforeLoadDiscAsync = _ => releaseUnexpectedReload.Task;
+
+        fixture.ViewModel.Editor.SaveCommand.Execute(null);
+
+        await WaitUntilAsync(() => fixture.EditingService.AddedTracks.Count == 1);
+        await WaitUntilAsync(() => fixture.ViewModel.Browser.SelectedRow?.TrackId == newTrackId);
+        await WaitUntilAsync(() => !fixture.ViewModel.Editor.IsEditorOpen);
+
+        var unexpectedReloadStarted = fixture.EditingService.DelayedLoadRequestCount > 0;
+        releaseUnexpectedReload.TrySetResult();
+
+        if (unexpectedReloadStarted)
+        {
+            await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+        }
+
+        fixture.ViewModel.Editor.IsEditorOpen.Should().BeFalse();
+        fixture.EditingService.DelayedLoadRequestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Go_to_disc_prompts_closes_editor_switches_to_music_index_and_selects_first_disc_track()
+    {
+        var firstDiscFirstTrack = Row(10, 100, "Bela Bartok", "A First Track", trackId: 1000);
+        var firstDiscSecondTrack = Row(10, 100, "Bela Bartok", "Z Second Track", trackId: 1001);
+        var secondDiscRow = Row(20, 200, "Beethoven Symphonies", "Symphony No. 5", trackId: 2000);
+        var queryService = new FakeQueryService(new[] { firstDiscSecondTrack, secondDiscRow, firstDiscFirstTrack });
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(10, 100, 1001, "Bela Bartok", "Z Second Track");
+        editingService.Discs[20] = CreateDisc(20, 200, 2000, "Beethoven Symphonies", "Symphony No. 5");
+        var prompt = new FakePrompt(EditorSelectionChangeChoice.Discard);
+        var viewModel = new MainWindowViewModel(
+            queryService,
+            editingService,
+            new FakeUserSettingsStore(),
+            prompt);
+        await viewModel.InitializeAsync();
+        viewModel.Browser.SelectedView = viewModel.Browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+        await viewModel.Browser.LoadRowsAsync();
+        viewModel.Browser.SearchText = "does-not-match";
+        await viewModel.Browser.LoadRowsAsync();
+        viewModel.Browser.SelectedRow = firstDiscSecondTrack;
+        viewModel.Editor.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => viewModel.Editor.IsEditorOpen);
+        viewModel.Editor.SelectedTrack!.Title = "Unsaved";
+        var alignedRows = new List<LibraryViewRow>();
+        var eventOrder = new List<string>();
+        viewModel.Browser.SelectedRowAlignedToTopRequested += (_, row) => alignedRows.Add(row);
+        viewModel.Browser.SelectedRowAlignedToTopRequested += (_, _) => eventOrder.Add("aligned");
+        viewModel.Editor.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(DiscEditorWorkspaceViewModel.IsEditorOpen)
+                && !viewModel.Editor.IsEditorOpen)
+            {
+                eventOrder.Add("editor-closed");
+            }
+        };
+
+        await viewModel.GoToCurrentEditorDiscAsync();
+
+        prompt.RequestCount.Should().Be(1);
+        viewModel.Editor.IsEditorOpen.Should().BeFalse();
+        viewModel.Browser.SearchText.Should().BeEmpty();
+        viewModel.Browser.SelectedView.Should().Match<LibraryViewOption>(view =>
+            view.CategoryName == "Music"
+            && view.Name == "index"
+            && view.GenreFilter == null);
+        viewModel.Browser.SelectedRow.Should().NotBeNull();
+        viewModel.Browser.SelectedRow!.TrackId.Should().Be(firstDiscFirstTrack.TrackId);
+        alignedRows.Should().ContainSingle()
+            .Which.TrackId.Should().Be(firstDiscFirstTrack.TrackId);
+        eventOrder.Should().Equal("aligned", "editor-closed");
     }
 
     [Fact]
@@ -482,14 +626,30 @@ public sealed class EditorSelectionChangeRuleTests
 
         public List<TrackEditorModel> UpdatedTracks { get; } = new();
 
+        public List<TrackEditorModel> AddedTracks { get; } = new();
+
         public Exception? ThrowOnSave { get; set; }
 
+        public int NextAddedTrackId { get; set; } = 3000;
+
         public Action<TrackEditorModel>? AfterUpdateTrack { get; set; }
+
+        public Action<TrackEditorModel>? AfterAddTrack { get; set; }
+
+        public Func<int, Task>? BeforeLoadDiscAsync { get; set; }
+
+        public int DelayedLoadRequestCount { get; private set; }
 
         public Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
             CancellationToken cancellationToken = default)
         {
+            if (BeforeLoadDiscAsync is not null)
+            {
+                DelayedLoadRequestCount++;
+                return GetDiscForEditingAfterDelayAsync(discId);
+            }
+
             return Task.FromResult(Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null);
         }
 
@@ -522,7 +682,11 @@ public sealed class EditorSelectionChangeRuleTests
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new SavedTrackIdentity(discId, track.Id));
+            var savedTrack = CloneTrack(track, NextAddedTrackId, discId);
+            Discs[discId].Tracks.Add(CloneTrack(savedTrack, savedTrack.Id, savedTrack.DiscId));
+            AddedTracks.Add(savedTrack);
+            AfterAddTrack?.Invoke(savedTrack);
+            return Task.FromResult(new SavedTrackIdentity(discId, savedTrack.Id));
         }
 
         public Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
@@ -638,6 +802,29 @@ public sealed class EditorSelectionChangeRuleTests
             }
 
             return result;
+        }
+
+        private async Task<DiscEditorModel?> GetDiscForEditingAfterDelayAsync(int discId)
+        {
+            await BeforeLoadDiscAsync!(discId);
+            return Discs.TryGetValue(discId, out var disc) ? Clone(disc) : null;
+        }
+
+        private static TrackEditorModel CloneTrack(TrackEditorModel source, int trackId, int discId)
+        {
+            return new TrackEditorModel
+            {
+                Id = trackId,
+                DiscId = discId,
+                Genre = source.Genre,
+                Composer = source.Composer,
+                Opus = source.Opus,
+                Title = source.Title,
+                Conductor = source.Conductor,
+                Orchestra = source.Orchestra,
+                PerformedBy = source.PerformedBy,
+                NotesMarkdown = source.NotesMarkdown
+            };
         }
     }
 

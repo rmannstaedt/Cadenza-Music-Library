@@ -87,28 +87,63 @@
         </Style>
         <HierarchicalDataTemplate DataType="{x:Type viewModels:LibraryNavigationItem}"
                                   ItemsSource="{Binding Children}">
-            <TextBlock Text="{Binding Name}"
-                       Background="Transparent"
-                       HorizontalAlignment="Stretch"
-                       Padding="0,1">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="Black" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsSeparator}" Value="True">
-                                <Setter Property="Height" Value="10" />
-                                <Setter Property="Padding" Value="0" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsView}" Value="True">
-                                <Setter Property="Foreground" Value="#0F4C81" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
-                                <Setter Property="Foreground" Value="White" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
+            <Grid Background="Transparent"
+                  HorizontalAlignment="Stretch">
+                <TextBlock Text="{Binding DisplayName}"
+                           Background="Transparent"
+                           HorizontalAlignment="Stretch"
+                           Padding="0,1">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="Black" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsView}" Value="True">
+                                    <Setter Property="Foreground" Value="#0F4C81" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Grid x:Name="NavigationSectionDivider"
+                      Margin="12,8,12,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0"
+                            Height="1"
+                            VerticalAlignment="Center"
+                            Background="#94A3B8" />
+                    <TextBlock x:Name="NavigationSectionDividerIcon"
+                               Grid.Column="1"
+                               Margin="7,0"
+                               FontFamily="Segoe UI Symbol"
+                               FontSize="9"
+                               Foreground="#64748B"
+                               Text="◆" />
+                    <Border Grid.Column="2"
+                            Height="1"
+                            VerticalAlignment="Center"
+                            Background="#94A3B8" />
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                </Grid>
+            </Grid>
         </HierarchicalDataTemplate>
         <Style TargetType="TreeViewItem">
             <Setter Property="AutomationProperties.AutomationId" Value="{Binding Name}" />
@@ -179,7 +214,7 @@
                           Background="#F8FAFC"
                           FontSize="12"
                           HorizontalContentAlignment="Stretch"
-                          Padding="4,0"
+                          Padding="4,6,4,0"
                           PreviewMouseLeftButtonDown="OnNavigationTreePreviewMouseLeftButtonDown"
                           PreviewKeyDown="OnNavigationTreePreviewKeyDown"
                           ItemsSource="{Binding Browser.NavigationItems}" />
@@ -272,6 +307,7 @@
                           SelectedItem="{Binding Browser.SelectedRow}"
                           SelectionChanged="OnLibraryRowsGridSelectionChanged"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
+                          PreviewMouseLeftButtonDown="OnLibraryRowsGridPreviewMouseLeftButtonDown"
                           PreviewMouseLeftButtonUp="OnLibraryRowsGridPreviewMouseLeftButtonUp"
                           PreviewKeyDown="OnLibraryRowsGridPreviewKeyDown"
                           AutoGenerateColumns="False"
@@ -279,7 +315,8 @@
                           CanUserDeleteRows="False"
                           CanUserReorderColumns="False"
                           CanUserResizeColumns="True"
-                          CanUserSortColumns="False"
+                          CanUserSortColumns="True"
+                          Sorting="OnLibraryRowsGridSorting"
                           IsReadOnly="True"
                           SelectionMode="Extended"
                           SelectionUnit="FullRow"

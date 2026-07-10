@@ -67,6 +67,53 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Navigation_displays_category_names_without_music_prefix_while_preserving_keys()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+        var baroqueCategory = browser.NavigationItems.Single(item => item.Name == "Music: Baroque");
+        var modernCategory = browser.NavigationItems.Single(item => item.Name == "Music: Modern");
+        var musicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Musical");
+
+        baroqueCategory.DisplayName.Should().Be("Baroque");
+        modernCategory.DisplayName.Should().Be("Modern");
+        musicalCategory.DisplayName.Should().Be("Musical & Plays");
+        baroqueCategory.Name.Should().Be("Music: Baroque");
+        modernCategory.Name.Should().Be("Music: Modern");
+        musicalCategory.Name.Should().Be("Music: Musical");
+        browser.NavigationItems.Single(item => item.Name == "Music").DisplayName.Should().Be("Music");
+    }
+
+    [Fact]
+    public void Navigation_genre_selectors_match_canonical_genre_names()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+
+        var genreSelectorNames = browser.NavigationItems
+            .Where(item => item.Name != "Music" && !item.IsSeparator)
+            .Select(item => item.DisplayName);
+
+        genreSelectorNames.Should().BeEquivalentTo(
+            "Baroque",
+            "Christmas",
+            "Classical",
+            "Classical Compilations",
+            "Ethnic",
+            "Folk",
+            "Gregorian",
+            "Heavy Metal",
+            "Jazz & Neo",
+            "Modern",
+            "Modern Compilations",
+            "Musical & Plays",
+            "Neoclassical",
+            "New Age",
+            "Russian",
+            "Singer-Songwriter",
+            "Sounds & Other",
+            "Techno");
+    }
+
+    [Fact]
     public void Music_navigation_view_order_is_index_conductor_orchestra_performed_by()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
@@ -85,7 +132,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             "Music",
             "Music: Baroque",
             "Music: Classical",
-            "Music: Classic Compilations",
+            "Music: Classical Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
             string.Empty,
@@ -344,11 +391,11 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
-    public async Task Browser_reload_after_delete_selects_next_row_in_index_view_order()
+    public async Task Browser_reload_after_delete_selects_next_row_in_sorted_index_view_order()
     {
-        var beforeRow = Row(1, 101, "Before Row");
-        var deletedRow = Row(2, 102, "Deleted Row");
-        var afterRow = Row(3, 103, "After Row");
+        var beforeRow = Row(1, 101, "A Before Row");
+        var deletedRow = Row(2, 102, "B Deleted Row");
+        var afterRow = Row(3, 103, "C After Row");
         var queryService = new FakeQueryService()
             .WithRows("index", null, new[] { deletedRow, beforeRow, afterRow });
         var browser = CreateBrowser(queryService);

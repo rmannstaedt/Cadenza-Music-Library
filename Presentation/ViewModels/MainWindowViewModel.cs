@@ -14,7 +14,9 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly IApplicationSettingsActions? applicationSettingsActions;
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
+    private int selectedRowChangeVersion;
     private bool isRestoringSelection;
+    private bool isSelectingEditorDiscForNavigation;
 
     public MainWindowViewModel(
         IMusicLibraryQueryService queryService,
@@ -47,7 +49,8 @@ public sealed class MainWindowViewModel : ObservableObject
             Browser.ReloadRowsAndSelectAsync,
             SetStatusMessage,
             deleteConfirmationPrompt,
-            Browser.ReloadRowsAfterDeleteAsync);
+            Browser.ReloadRowsAfterDeleteAsync,
+            GoToCurrentEditorDiscAsync);
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
@@ -159,6 +162,36 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return Editor.OpenEditTrackSelectionAsync(rows);
+    }
+
+    public async Task GoToCurrentEditorDiscAsync()
+    {
+        var discId = Editor.SelectedDisc?.Id ?? 0;
+
+        if (discId <= 0)
+        {
+            return;
+        }
+
+        if (!await ConfirmEditorExternalCloseAsync())
+        {
+            return;
+        }
+
+        isSelectingEditorDiscForNavigation = true;
+        try
+        {
+            await Browser.SelectFirstDiscRowInMusicIndexAsync(discId);
+        }
+        finally
+        {
+            isSelectingEditorDiscForNavigation = false;
+        }
+
+        Editor.CloseEditor();
+        StatusMessage = Browser.SelectedRow is null
+            ? "Disc not found in Music index"
+            : $"Selected {Browser.SelectedRow.DiscTitle}";
     }
 
     private Task SelectSqlServerAsync()
@@ -299,9 +332,24 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var changeVersion = ++selectedRowChangeVersion;
+
+        if (isSelectingEditorDiscForNavigation)
+        {
+            acceptedSelectedRow = row;
+            SetAcceptedSelectedRows(row is null ? Array.Empty<LibraryViewRow>() : new[] { row });
+            OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
         if (Editor.IsEditorOpen && !HasSameRowIdentity(acceptedSelectedRow, row))
         {
             if (!await ConfirmEditorSelectionChangeAsync(row))
+            {
+                return;
+            }
+
+            if (changeVersion != selectedRowChangeVersion)
             {
                 return;
             }

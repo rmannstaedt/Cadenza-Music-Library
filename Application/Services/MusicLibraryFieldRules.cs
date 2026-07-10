@@ -1,3 +1,4 @@
+using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Enums;
 
 namespace MusicLibrary.Application.Services;
@@ -17,7 +18,7 @@ public static class MusicLibraryFieldRules
 
     public static bool IsUserSelectableTrackGenre(TrackGenre genre)
     {
-        return genre != TrackGenre.Unknown && genre != TrackGenre.Other;
+        return EnumDisplay.UserSelectableTrackGenres.Contains(genre);
     }
 
     public static bool CanOmitComposerOrPerformer(TrackGenre genre)

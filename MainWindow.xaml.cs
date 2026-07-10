@@ -38,6 +38,7 @@ namespace MusicLibrary
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
+            viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             RestoreWindowBounds();
             Loaded += OnLoaded;
@@ -78,6 +79,7 @@ namespace MusicLibrary
 
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
+            viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
@@ -247,10 +249,27 @@ namespace MusicLibrary
             if (viewModel.Editor.IsEditorOpen)
             {
                 pendingEditorCloseSelectionRestore = row;
+                PositionLibraryRowsGridRow(row);
                 return;
             }
 
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
+        }
+
+        private async void OnBrowserSelectedRowAlignedToTopRequested(object? sender, LibraryViewRow row)
+        {
+            if (viewModel.Editor.IsEditorOpen)
+            {
+                pendingEditorCloseSelectionRestore = row;
+            }
+
+            await Dispatcher.InvokeAsync(
+                () =>
+                {
+                    libraryRowsGridViewManager.CancelPendingViewportReset();
+                    SelectLibraryRow(row);
+                },
+                DispatcherPriority.ContextIdle);
         }
 
         private void RestoreWindowBounds()
@@ -361,8 +380,17 @@ namespace MusicLibrary
 
         private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (IsTextEntryControl(e.OriginalSource as DependencyObject)
-                || Keyboard.Modifiers is not ModifierKeys.None
+            if (IsTextEntryControl(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (IsLibraryRowsNavigationKey(e) && HandleLibraryRowsNavigationKey(e))
+            {
+                return;
+            }
+
+            if (Keyboard.Modifiers is not ModifierKeys.None
                 || !TryGetTypedJumpText(e.Key == Key.System ? e.SystemKey : e.Key, out var text))
             {
                 return;
@@ -409,7 +437,22 @@ namespace MusicLibrary
 
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            libraryRowsGridViewManager.NotifySelectionChanged();
             await viewModel.SelectRowsAndRefreshSelectionEditorAsync(GetSelectedTrackRows());
+        }
+
+        private void OnLibraryRowsGridPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != ModifierKeys.Shift
+                || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item is not LibraryViewRow row)
+            {
+                return;
+            }
+
+            if (libraryRowsGridViewManager.SelectRangeToRow(row))
+            {
+                e.Handled = true;
+            }
         }
 
         private IReadOnlyCollection<LibraryViewRow> GetSelectedTrackRows()
@@ -473,6 +516,21 @@ namespace MusicLibrary
                 DispatcherPriority.ContextIdle);
         }
 
+        private void OnLibraryRowsGridSorting(object sender, DataGridSortingEventArgs e)
+        {
+            e.Handled = true;
+            libraryRowsGridViewManager.ResetRangeSelection();
+
+            if (!TryGetColumnName(e.Column, out var columnName))
+            {
+                return;
+            }
+
+            var direction = viewModel.Browser.SortRowsByColumn(columnName);
+            ApplyLibraryRowsGridSortDirections();
+            e.Column.SortDirection = direction;
+        }
+
         private void SaveVisibleColumnWidths()
         {
             foreach (var column in LibraryRowsGrid.Columns)
@@ -502,6 +560,7 @@ namespace MusicLibrary
 
         private void ApplyLibraryRowsGridColumnLayout()
         {
+            libraryRowsGridViewManager.ResetRangeSelection();
             LibraryRowsGrid.Columns.Clear();
 
             foreach (var columnName in viewModel.ColumnLayout.GetVisibleColumnNames())
@@ -509,6 +568,7 @@ namespace MusicLibrary
                 LibraryRowsGrid.Columns.Add(CreateLibraryRowsGridColumn(columnName));
             }
 
+            ApplyLibraryRowsGridSortDirections();
             libraryRowsGridViewManager.ScheduleViewportReset();
         }
 
@@ -530,6 +590,17 @@ namespace MusicLibrary
             }
 
             return column;
+        }
+
+        private void ApplyLibraryRowsGridSortDirections()
+        {
+            foreach (var column in LibraryRowsGrid.Columns)
+            {
+                column.SortDirection = TryGetColumnName(column, out var columnName)
+                    && string.Equals(columnName, viewModel.Browser.ActiveSortColumnName, StringComparison.Ordinal)
+                        ? viewModel.Browser.ActiveSortDirection
+                        : null;
+            }
         }
 
         private string GetColumnHeader(string columnName)
@@ -658,6 +729,11 @@ namespace MusicLibrary
         private void SelectLibraryRow(LibraryViewRow row)
         {
             libraryRowsGridViewManager.SelectAndPositionRowForJump(row);
+        }
+
+        private void PositionLibraryRowsGridRow(LibraryViewRow row)
+        {
+            libraryRowsGridViewManager.PositionRowWithoutSelectionChange(row);
         }
 
         private void RestoreLibraryRowsGridSelectionAfterEditorCloses()

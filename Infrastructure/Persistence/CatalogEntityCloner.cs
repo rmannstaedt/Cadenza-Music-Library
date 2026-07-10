@@ -1,0 +1,53 @@
+using MusicLibrary.Domain.Entities;
+
+namespace MusicLibrary.Infrastructure.Persistence;
+
+internal static class CatalogEntityCloner
+{
+    public static Disc CloneDisc(Disc source)
+    {
+        var clone = new Disc
+        {
+            Id = source.Id,
+            DiscIndex = source.DiscIndex,
+            Media = source.Media,
+            Title = source.Title,
+            Label = source.Label,
+            Quality = source.Quality,
+            FiledUnder = source.FiledUnder,
+            FileFormat = source.FileFormat,
+            FileSampleRate = source.FileSampleRate,
+            FileBitDepth = source.FileBitDepth,
+            FileCodec = source.FileCodec,
+            FileBitRate = source.FileBitRate,
+            NotesMarkdown = source.NotesMarkdown,
+            LastModified = source.LastModified
+        };
+
+        foreach (var track in source.Tracks)
+        {
+            clone.Tracks.Add(CloneTrack(track));
+        }
+
+        return clone;
+    }
+
+    public static Track CloneTrack(Track source)
+    {
+        return new Track
+        {
+            Id = source.Id,
+            TrackIndex = source.TrackIndex,
+            DiscId = source.DiscId,
+            Genre = source.Genre,
+            Composer = source.Composer,
+            Opus = source.Opus,
+            Title = source.Title,
+            Conductor = source.Conductor,
+            Orchestra = source.Orchestra,
+            PerformedBy = source.PerformedBy,
+            NotesMarkdown = source.NotesMarkdown,
+            LastModified = source.LastModified
+        };
+    }
+}

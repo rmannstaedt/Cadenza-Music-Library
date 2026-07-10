@@ -38,15 +38,46 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         }
 
         var document = await BuildDocumentAsync(cancellationToken);
-        var directory = Path.GetDirectoryName(filePath);
+        await WriteDocumentAsync(filePath, document, cancellationToken);
+    }
+
+    private static async Task WriteDocumentAsync(
+        string filePath,
+        MusicLibraryBackupDocument document,
+        CancellationToken cancellationToken)
+    {
+        var fullPath = Path.GetFullPath(filePath);
+        var directory = Path.GetDirectoryName(fullPath);
 
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        await using var stream = File.Create(filePath);
-        await JsonSerializer.SerializeAsync(stream, document, JsonOptions, cancellationToken);
+        var temporaryPath = Path.Combine(
+            directory ?? Directory.GetCurrentDirectory(),
+            $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            await using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(stream, document, JsonOptions, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+            }
+
+            File.Move(temporaryPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     public async Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default)
@@ -93,37 +124,36 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         CancellationToken cancellationToken = default)
     {
         var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
+        MusicLibraryBackupImportResult? plannedResult = null;
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        dbContext.PreserveSuppliedLastModified = true;
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
-        MusicLibraryBackupImportResult result = new(0, 0, 0, 0, 0, 0);
-
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            var plan = await IncrementalMusicLibraryImportPlanner.BuildPlanAsync(
-                dbContext,
-                document,
-                cancellationToken);
-            MusicLibraryBackupValidator.ValidateIncrementalImportPlan(plan);
-
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-            IncrementalMusicLibraryImportApplier.Apply(dbContext, plan);
-
-            if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
+        return await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
             {
-                await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                dbContext.PreserveSuppliedLastModified = true;
+                var plan = await IncrementalMusicLibraryImportPlanner.BuildPlanAsync(
                     dbContext,
-                    plan.NextDiscIndexAfterImportedDiscs(),
+                    document,
                     cancellationToken);
-            }
+                MusicLibraryBackupValidator.ValidateIncrementalImportPlan(plan);
+                plannedResult ??= plan.ToResult();
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            result = plan.ToResult();
-        });
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                IncrementalMusicLibraryImportApplier.Apply(dbContext, plan);
 
-        return result;
+                if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
+                {
+                    await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
+                        dbContext,
+                        plan.NextDiscIndexAfterImportedDiscs(),
+                        cancellationToken);
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return plannedResult;
+            },
+            cancellationToken);
     }
 
     public async Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
@@ -147,30 +177,33 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         bool preserveSuppliedLastModified,
         CancellationToken cancellationToken)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        dbContext.PreserveSuppliedLastModified = preserveSuppliedLastModified;
-        var executionStrategy = dbContext.Database.CreateExecutionStrategy();
+        var snapshots = discs.Select(CatalogEntityCloner.CloneDisc).ToArray();
 
-        await executionStrategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-            dbContext.Tracks.RemoveRange(dbContext.Tracks);
-            dbContext.Discs.RemoveRange(dbContext.Discs);
-            await dbContext.SaveChangesAsync(cancellationToken);
-
-            if (discs.Count > 0)
+        await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            async dbContext =>
             {
-                await dbContext.Discs.AddRangeAsync(discs, cancellationToken);
-            }
+                dbContext.PreserveSuppliedLastModified = preserveSuppliedLastModified;
+                var attemptDiscs = snapshots.Select(CatalogEntityCloner.CloneDisc).ToArray();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-            await DiscIndexAllocator.ResetNextDiscIndexAsync(
-                dbContext,
-                nextDiscIndex,
-                cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        });
+                dbContext.Tracks.RemoveRange(dbContext.Tracks);
+                dbContext.Discs.RemoveRange(dbContext.Discs);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                if (attemptDiscs.Length > 0)
+                {
+                    await dbContext.Discs.AddRangeAsync(attemptDiscs, cancellationToken);
+                }
+
+                await DiscIndexAllocator.ResetNextDiscIndexAsync(
+                    dbContext,
+                    nextDiscIndex,
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            },
+            cancellationToken);
     }
 
     private async Task<MusicLibraryBackupDocument> BuildDocumentAsync(CancellationToken cancellationToken)

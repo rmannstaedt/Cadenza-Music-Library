@@ -4,6 +4,30 @@ namespace MusicLibrary.Application.Models;
 
 public static class EnumDisplay
 {
+    private static readonly TrackGenre[] UserSelectableTrackGenreValues =
+    [
+        TrackGenre.Baroque,
+        TrackGenre.Christmas,
+        TrackGenre.Classical,
+        TrackGenre.ClassicCompilations,
+        TrackGenre.Ethnic,
+        TrackGenre.Folk,
+        TrackGenre.Gregorian,
+        TrackGenre.HeavyMetal,
+        TrackGenre.JazzNeo,
+        TrackGenre.Modern,
+        TrackGenre.Compilations,
+        TrackGenre.MusicalPlays,
+        TrackGenre.Neoclassical,
+        TrackGenre.NewAge,
+        TrackGenre.Russian,
+        TrackGenre.SingerSongwriter,
+        TrackGenre.SoundsOther,
+        TrackGenre.Techno
+    ];
+
+    public static IReadOnlyCollection<TrackGenre> UserSelectableTrackGenres => UserSelectableTrackGenreValues;
+
     public static string FromDiscQuality(DiscQuality quality)
     {
         return quality == DiscQuality.Unknown ? string.Empty : quality.ToString();
@@ -30,21 +54,21 @@ public static class EnumDisplay
         return genre switch
         {
             TrackGenre.Unknown => string.Empty,
+            TrackGenre.Compilations => "Modern Compilations",
             TrackGenre.HeavyMetal => "Heavy Metal",
             TrackGenre.JazzNeo => "Jazz & Neo",
             TrackGenre.MusicalPlays => "Musical & Plays",
             TrackGenre.NewAge => "New Age",
             TrackGenre.SingerSongwriter => "Singer-Songwriter",
             TrackGenre.SoundsOther => "Sounds & Other",
-            TrackGenre.ClassicCompilations => "Classic Compilations",
+            TrackGenre.ClassicCompilations => "Classical Compilations",
             _ => genre.ToString()
         };
     }
 
     public static IReadOnlyCollection<string> TrackGenreDisplayNames()
     {
-        return Enum.GetValues<TrackGenre>()
-            .Where(genre => genre != TrackGenre.Unknown && genre != TrackGenre.Other)
+        return UserSelectableTrackGenreValues
             .Select(FromTrackGenre)
             .ToArray();
     }
@@ -100,6 +124,11 @@ public static class EnumDisplay
             return true;
         }
 
+        if (TryParseTrackGenreAlias(trimmedValue, out genre))
+        {
+            return true;
+        }
+
         foreach (var candidate in Enum.GetValues<TrackGenre>())
         {
             if (candidate.ToString().Equals(trimmedValue, StringComparison.OrdinalIgnoreCase)
@@ -111,5 +140,21 @@ public static class EnumDisplay
         }
 
         return false;
+    }
+
+    private static bool TryParseTrackGenreAlias(string value, out TrackGenre genre)
+    {
+        genre = value.ToLowerInvariant() switch
+        {
+            "classic compilations" => TrackGenre.ClassicCompilations,
+            "classicalcompilations" => TrackGenre.ClassicCompilations,
+            "moderncompilations" => TrackGenre.Compilations,
+            "musical" => TrackGenre.MusicalPlays,
+            "musical & plays" => TrackGenre.MusicalPlays,
+            "musical and plays" => TrackGenre.MusicalPlays,
+            _ => TrackGenre.Unknown
+        };
+
+        return genre != TrackGenre.Unknown;
     }
 }

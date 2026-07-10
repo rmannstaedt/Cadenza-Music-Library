@@ -222,7 +222,7 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Browser_configures_grouping_and_sorting_for_selected_view()
+    public async Task Browser_configures_grouping_and_default_sorting_for_selected_view()
     {
         var canRunCommand = false;
         var browser = CreateBrowser(
@@ -234,7 +234,7 @@ public sealed class Phase1BProjectionSearchTests
             () => canRunCommand);
         browser.SelectedView = browser.ViewOptions.Single(option =>
             option.CategoryName == "Music: Baroque"
-            && option.Name == "composer - opus");
+            && option.Name == "composer");
 
         canRunCommand = true;
         await browser.LoadRowsAsync();
@@ -247,9 +247,145 @@ public sealed class Phase1BProjectionSearchTests
             .Select(sort => (sort.PropertyName, sort.Direction))
             .Should().Equal(
                 (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
-                (nameof(LibraryViewRow.Opus), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.OpusSortKey), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+    }
+
+    [Fact]
+    public async Task Browser_orders_categorized_index_view_groups_by_numeric_disc_index()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 999, "Disc 999", "999: Disc 999"),
+                Row(2, 1000, "Disc 1000", "1000: Disc 1000"),
+                Row(3, 99, "Disc 99", "99: Disc 99")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView.GroupDescriptions
+            .Cast<PropertyGroupDescription>()
+            .Select(group => group.PropertyName)
+            .Should().Equal(
+                nameof(LibraryViewRow.Category),
+                nameof(LibraryViewRow.Subcategory));
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Take(2)
+            .Should().Equal(
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.DiscIndex)
+            .Should().Equal(99, 999, 1000);
+    }
+
+    [Fact]
+    public async Task Browser_sorts_grouped_rows_by_clicked_column_without_flattening_groups()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Cello Suite", "Bach, Johann Sebastian", "BWV 1007", conductor: "Zulu"),
+                Row(2, 102, "Goldberg Variations", "Bach, Johann Sebastian", "BWV 988", conductor: "Alpha")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Conductor)).Should().Be(ListSortDirection.Ascending);
+        browser.LibraryRowsView.GroupDescriptions
+            .Cast<PropertyGroupDescription>()
+            .Select(group => group.PropertyName)
+            .Should().Equal(nameof(LibraryViewRow.Category));
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Conductor), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Conductor)).Should().Be(ListSortDirection.Descending);
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.Conductor), ListSortDirection.Descending),
+                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
+    }
+
+    [Fact]
+    public async Task Browser_sorts_opus_column_by_normalized_numeric_value_without_changing_display_text()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Late Sonata", "Schubert, Franz", "D 960"),
+                Row(2, 102, "Early Sonata", "Schubert, Franz", "D2"),
+                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10"),
+                Row(4, 104, "Concerto Grosso", "Albinoni, Tomaso", "7.11"),
+                Row(5, 105, "Oboe Concerto", "Albinoni, Tomaso", "7"),
+                Row(6, 106, "Violin Concerto", "Albinoni, Tomaso", "7.9")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer - opus");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.Opus)
+            .Should().Equal("7", "7.9", "7.11", "D2", "D 10", "D 960");
+    }
+
+    [Fact]
+    public async Task Browser_clicking_opus_header_uses_normalized_numeric_sort_key_in_any_opus_view()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Late Sonata", "Schubert, Franz", "D 960"),
+                Row(2, 102, "Early Sonata", "Schubert, Franz", "D2"),
+                Row(3, 103, "String Quartet", "Schubert, Franz", "D 10")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Opus)).Should().Be(ListSortDirection.Ascending);
+
+        browser.LibraryRowsView.SortDescriptions
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Contain((nameof(LibraryViewRow.OpusSortKey), ListSortDirection.Ascending));
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.Opus)
+            .Should().Equal("D2", "D 10", "D 960");
     }
 
     [Fact]
@@ -338,6 +474,20 @@ public sealed class Phase1BProjectionSearchTests
             .Which.Title.Should().Be("Brandenburg Concerto");
         labelRows.Select(row => row.Title)
             .Should().BeEquivalentTo("Brandenburg Concerto", "Piano Sonata");
+    }
+
+    [Fact]
+    public async Task Failed_catalog_preload_is_discarded_so_the_next_request_can_retry()
+    {
+        var repository = new FakeDiscRepository(CreateCatalog())
+            .FailNextGetDiscsWithTracks();
+        var service = new MusicLibraryQueryService(repository);
+        var firstAttempt = () => service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        await firstAttempt.Should().ThrowAsync<InvalidOperationException>();
+        await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        repository.GetDiscsWithTracksCallCount.Should().Be(2);
     }
 
     [Fact]
@@ -738,7 +888,8 @@ public sealed class Phase1BProjectionSearchTests
         int discIndex,
         string title,
         string category,
-        string? opus = null)
+        string? opus = null,
+        string? conductor = null)
     {
         return new LibraryViewRow(
             discId,
@@ -749,7 +900,7 @@ public sealed class Phase1BProjectionSearchTests
             null,
             title,
             opus,
-            null,
+            conductor,
             null,
             null,
             "baroque");
@@ -885,6 +1036,7 @@ public sealed class Phase1BProjectionSearchTests
     private sealed class FakeDiscRepository : IDiscRepository
     {
         private readonly IReadOnlyCollection<Disc> discs;
+        private int getDiscsWithTracksFailuresRemaining;
 
         public FakeDiscRepository(IReadOnlyCollection<Disc> discs)
         {
@@ -894,6 +1046,12 @@ public sealed class Phase1BProjectionSearchTests
         public int GetDiscsWithTracksCallCount { get; private set; }
 
         public int GetPreviewDiscsWithTracksCallCount { get; private set; }
+
+        public FakeDiscRepository FailNextGetDiscsWithTracks()
+        {
+            getDiscsWithTracksFailuresRemaining++;
+            return this;
+        }
 
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
@@ -915,6 +1073,14 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             GetDiscsWithTracksCallCount++;
+
+            if (getDiscsWithTracksFailuresRemaining > 0)
+            {
+                getDiscsWithTracksFailuresRemaining--;
+                return Task.FromException<IReadOnlyCollection<Disc>>(
+                    new InvalidOperationException("Transient catalog load failure."));
+            }
+
             return Task.FromResult(discs);
         }
 
@@ -963,6 +1129,15 @@ public sealed class Phase1BProjectionSearchTests
         public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
         {
             track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 

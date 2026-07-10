@@ -76,7 +76,7 @@ public sealed class Phase3PerformanceSmokeTests
     }
 
     [Fact]
-    public void Editor_cancel_completes_within_regression_threshold()
+    public void Editor_close_completes_within_regression_threshold()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -84,16 +84,16 @@ public sealed class Phase3PerformanceSmokeTests
         SelectGridTextAndWaitForEditButton(window, "Concerto for Orchestra").Invoke();
         var desktop = automation.GetDesktop();
         WaitForWindowTitle(desktop, "Edit Music");
-        var cancelButton = WaitForAutomationId(desktop, "EditorCancelButton").AsButton();
+        var closeButton = WaitForAutomationId(desktop, "EditorCancelButton").AsButton();
 
         var stopwatch = Stopwatch.StartNew();
-        cancelButton.Invoke();
+        closeButton.Invoke();
         WaitUntil(() => !EditorWindowExists(app.Application, automation));
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
-            "cancelling the editor should complete within the automated regression threshold");
+            "closing the editor should complete within the automated regression threshold");
     }
 
     [Fact]

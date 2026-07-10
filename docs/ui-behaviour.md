@@ -17,6 +17,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-02.1 The application window state (size, position, and maximised state) is saved on close and restored on startup.
 - UI-02.2 If the restored window is wholly or partially off-screen, the application must adjust the window position to ensure it is visible on the current display configuration.
+- UI-02.3 Missing or malformed noncritical UI settings are ignored so the application can open with default window, view, and column state.
 
 ## UI-03 — Startup restores the previous selected view when possible
 
@@ -30,6 +31,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-04.3 Selecting a category node in the view navigation tree opens that category’s default/index child view.
 - UI-04.4 Selecting a view node selects the exact view for that node.
 - UI-04.5 The view navigation tree may include visual separator space between view families. Separator space is not a selectable category or view.
+- UI-04.6 Category labels may omit redundant display prefixes such as `Music: `, but internal category keys remain stable for view selection, saved UI state, and column widths.
 
 ## UI-05 — Parent navigation categories expand for the selected view
 
@@ -58,8 +60,13 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-09 — Sorting is controlled by the application
 
-- UI-09.1 Header-click sorting is disabled.
-- UI-09.2 The application determines sorting for each view.
+- UI-09.1 The application determines grouping and sorting for each view.
+- UI-09.2 The default row sort within each category or subcategory is the first visible non-category column.
+- UI-09.3 Clicking a visible column header sorts rows by that column within the current category or subcategory.
+- UI-09.4 Repeated clicks on the same column header toggle ascending and descending sort direction.
+- UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
+- UI-09.6 Opus sorting uses a hidden normalized natural-sort key so each numeric token sorts numerically, spaces in opus identifiers are ignored for ordering, dotted values such as `7.9` and `7.11` sort by numeric components, and the displayed opus text remains unchanged.
+- UI-09.7 Categorized `index` views order disc category groups by numeric `DiscIndex`, not by the formatted category header text.
 
 ## UI-10 — The view determines columns to display
 
@@ -90,7 +97,7 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-13 — The application distinguishes browsing focus from editing focus
 
 - UI-13.1 The application supports browsing interactions in the view pane and editing interactions in the editor window.
-- UI-13.2 Browsing interactions apply when keyboard focus is in the view pane or view navigation tree.
+- UI-13.2 Browsing interactions apply when keyboard focus is in the view pane, the view navigation tree, or the main browsing window outside text-entry controls, including the startup/default focus state.
 - UI-13.3 Browsing interactions do not apply when keyboard focus is in the editor window, search box, text box, combo box, or other text-entry control.
 - UI-13.4 Editing interactions apply when keyboard focus is in the editor window.
 
@@ -110,6 +117,8 @@ For this document, “editor window” means the separate window used to edit th
   * Ctrl+Home     First row in the current view pane result set, with leftmost horizontal scroll position
   * Ctrl+End      Last row in the current view pane result set, with leftmost horizontal scroll position
   * Left/Right    Horizontal scroll, one column per key press where possible.
+- UI-14.6 Shift+Up, Shift+Down, and Shift-click extend or contract a contiguous row selection from the visibly selected row selection anchor.
+- UI-14.7 Clicking a single row without Shift or moving with an ordinary navigation key resets the range anchor to the visibly selected row.
 
 ## UI-15 — Typed jump
 
@@ -182,6 +191,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
 - UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, and `Ctrl+E` enables disc editing where that action is available.
+- UI-23.6 Editor toolbar actions are grouped by intent: new/edit actions, dangerous delete actions, and confirmation actions.
 
 ## UI-24 — Opening the editor window loads the selected disc
 
@@ -215,11 +225,12 @@ For this document, “editor window” means the separate window used to edit th
 - UI-26.5 If save fails validation, the editor window remains open with the current disc loaded, the view pane selection remains on the current disc, and the attempted selection change is cancelled.
 - UI-26.6 The same save, discard, cancel, and validation rules apply when the editor window is open for selection editing.
 
-## UI-27 — Cancelling the editor window discards edits and closes the editor window
+## UI-27 — Closing the editor window handles unsaved changes
 
-- UI-27.1 Cancelling an editor window session discards unsaved changes, closes the editor window, and reports cancellation.
-- UI-27.2 Closing the editor window by means other than the Cancel button prompts the user to save or discard unsaved changes before the editor window closes.
+- UI-27.1 The editor window has a `Close` button for leaving the editor without using OK.
+- UI-27.2 Closing the editor window with the `Close` button, title bar close button, or Escape prompts the user to save, discard, or cancel the close when the editor contains unsaved changes.
 - UI-27.3 Closing the application while the editor window contains unsaved changes prompts the user to save or discard those changes before the application closes.
+- UI-27.4 The editor window can navigate back to the current disc. This uses the usual save/discard/cancel prompt for unsaved changes once, then switches to `Music > index`, clears active search text, programmatically selects the first visible track row for the disc without re-entering the ordinary dirty-editor selection-change prompt, closes the editor, and positions that disc near the top of the view with its group context visible after the refreshed view has settled.
 
 ## UI-28 — Edit save validation and feedback
 
@@ -229,12 +240,14 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
 - UI-28.5 Saving selection edits applies only the editor fields changed in the selection editor to the selected tracks. If Disc index is changed, selected tracks move to the existing disc with that index or to a newly-created disc copied from the source disc information.
 - UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
+- UI-28.7 When New track saves edited disc fields together with the new track, the disc update and track insert are saved together or rolled back together.
 
 ## UI-29 — Application save behaviour when editing data
 
 - UI-29.1 Saving with the OK button persists valid changes and closes the editor window.
 - UI-29.2 The editor New track command saves the current valid edit and then reloads the editor in New track mode for the current disc.
-- UI-29.3 The editor New disc command saves the current valid edit and then reloads the editor in New disc mode.
+- UI-29.3 The editor New disc command saves the current valid edit, reloads and positions the view pane on the saved row without changing the editor's new-entry mode, and then reloads the editor in New disc mode without stealing focus from the editor window.
+- UI-29.4 Once a New track or New disc command has started saving the current edit, closing the editor does not cancel that save. The view pane still refreshes with the saved row, and the pending command must not reopen the editor after it has been closed.
 
 ## UI-30 — Delete confirmation and return position
 
@@ -244,3 +257,14 @@ For this document, “editor window” means the separate window used to edit th
 - UI-30.4 Disc-delete confirmation text must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
 - UI-30.5 After a confirmed delete, the editor closes and the view pane reloads around the deleted location, selecting the next surviving row where possible or the previous surviving row when the deleted row was at the end of the view.
 - UI-30.6 If no rows remain after a confirmed delete, no row is selected.
+
+## UI-31 — Editable dropdown suggestions
+
+- UI-31.1 Every editable dropdown in the editor remains free-form: the user may enter and save text that is not present in its suggestion list.
+- UI-31.2 Typing filters that field's suggestions case-insensitively by text occurring anywhere in a known value; filtering one field does not change another field's suggestions.
+- UI-31.3 `Filed under` and `Composed by` match both the stored composer name and the surname-first list form, and display composer suggestions in surname-first form.
+- UI-31.4 When typing leaves between one and five matches, the suggestion list opens automatically without selecting the text already typed. More than five matches remain filtered but do not open automatically, and zero matches do not replace or reject the typed text.
+- UI-31.5 A suggestion can be accepted with the mouse or by moving through the list with Up/Down and pressing Enter or Tab.
+- UI-31.6 Accepting a surname-first composer suggestion writes the normal composer name to the editable field.
+- UI-31.7 Leaving an editable dropdown restores its complete suggestion list for the next interaction without changing the field value.
+- UI-31.8 Media, file format, and genre remain fixed-choice dropdowns and do not permit free-form values.

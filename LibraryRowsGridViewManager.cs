@@ -17,6 +17,9 @@ internal sealed class LibraryRowsGridViewManager
     private readonly Func<bool> shouldPreserveGroupHeaders;
     private DispatcherOperation? pendingViewportReset;
     private int positioningGeneration;
+    private int? rangeSelectionAnchorIndex;
+    private int? rangeSelectionEndIndex;
+    private bool isApplyingRangeSelection;
 
     public LibraryRowsGridViewManager(
         DataGrid libraryRowsGrid,
@@ -68,12 +71,28 @@ internal sealed class LibraryRowsGridViewManager
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        if (key is Key.LeftShift or Key.RightShift)
+        {
+            return false;
+        }
+
+        var isKeyboardRangeSelection = (e.KeyboardDevice.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+            && (key is Key.Up or Key.Down);
+
         if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
         {
             return false;
         }
 
         CancelPendingViewportReset();
+
+        if (isKeyboardRangeSelection)
+        {
+            SelectKeyboardRange(key == Key.Up ? -1 : 1);
+            return true;
+        }
+
+        ResetRangeSelection();
 
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
@@ -123,10 +142,50 @@ internal sealed class LibraryRowsGridViewManager
         }
     }
 
+    public void NotifySelectionChanged()
+    {
+        if (!isApplyingRangeSelection)
+        {
+            ResetRangeSelection();
+        }
+    }
+
+    public void ResetRangeSelection()
+    {
+        rangeSelectionAnchorIndex = null;
+        rangeSelectionEndIndex = null;
+    }
+
+    public bool SelectRangeToRow(LibraryViewRow row)
+    {
+        var rowIndex = GetDisplayedRowIndex(row);
+
+        if (rowIndex < 0)
+        {
+            return false;
+        }
+
+        CancelPendingViewportReset();
+        SelectRangeToIndex(rowIndex);
+        libraryRowsGrid.Focus();
+        return true;
+    }
+
     public void SelectAndPositionRowForJump(LibraryViewRow row)
     {
         libraryRowsGrid.Dispatcher.InvokeAsync(
             () => PositionRow(row, LibraryRowsGridRowPosition.AlignToTop, selectAfterPosition: true),
+            DispatcherPriority.Loaded);
+    }
+
+    public void PositionRowWithoutSelectionChange(LibraryViewRow row)
+    {
+        libraryRowsGrid.Dispatcher.InvokeAsync(
+            () =>
+            {
+                CancelPendingViewportReset();
+                PositionRow(row, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext, selectAfterPosition: false);
+            },
             DispatcherPriority.Loaded);
     }
 
@@ -174,10 +233,90 @@ internal sealed class LibraryRowsGridViewManager
             return;
         }
 
-        var currentIndex = GetDisplayedSelectedRowIndex();
+        var currentIndex = GetAdjacentNavigationOriginIndex(offset);
         var nextIndex = Math.Clamp(currentIndex + offset, 0, libraryRowsGrid.Items.Count - 1);
 
         SelectRowAt(nextIndex, rowPosition);
+    }
+
+    private void SelectKeyboardRange(int offset)
+    {
+        if (libraryRowsGrid.Items.Count == 0)
+        {
+            return;
+        }
+
+        var currentIndex = GetDisplayedSelectedRowIndex();
+        rangeSelectionAnchorIndex ??= currentIndex;
+        rangeSelectionEndIndex ??= currentIndex;
+
+        var nextIndex = Math.Clamp(
+            rangeSelectionEndIndex.Value + offset,
+            0,
+            libraryRowsGrid.Items.Count - 1);
+
+        SelectRangeToIndex(nextIndex);
+    }
+
+    private void SelectRangeToIndex(int targetIndex)
+    {
+        rangeSelectionAnchorIndex ??= GetDisplayedSelectedRowIndex();
+
+        var nextIndex = Math.Clamp(targetIndex, 0, libraryRowsGrid.Items.Count - 1);
+
+        if (libraryRowsGrid.Items[nextIndex] is not LibraryViewRow activeRow)
+        {
+            return;
+        }
+
+        rangeSelectionEndIndex = nextIndex;
+        var firstIndex = Math.Min(rangeSelectionAnchorIndex.Value, nextIndex);
+        var lastIndex = Math.Max(rangeSelectionAnchorIndex.Value, nextIndex);
+
+        isApplyingRangeSelection = true;
+        try
+        {
+            libraryRowsGrid.SelectedItems.Clear();
+            libraryRowsGrid.SelectedItem = activeRow;
+
+            for (var index = firstIndex; index <= lastIndex; index++)
+            {
+                if (index != nextIndex && libraryRowsGrid.Items[index] is LibraryViewRow row)
+                {
+                    libraryRowsGrid.SelectedItems.Add(row);
+                }
+            }
+        }
+        finally
+        {
+            isApplyingRangeSelection = false;
+        }
+
+        PositionRow(
+            activeRow,
+            LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext,
+            selectAfterPosition: false);
+    }
+
+    private int GetAdjacentNavigationOriginIndex(int offset)
+    {
+        if (libraryRowsGrid.SelectedItems.Count <= 1)
+        {
+            return GetDisplayedSelectedRowIndex();
+        }
+
+        var selectedIndexes = libraryRowsGrid.SelectedItems
+            .OfType<LibraryViewRow>()
+            .Select(GetDisplayedRowIndex)
+            .Where(index => index >= 0)
+            .ToArray();
+
+        if (selectedIndexes.Length == 0)
+        {
+            return GetDisplayedSelectedRowIndex();
+        }
+
+        return offset < 0 ? selectedIndexes.Min() : selectedIndexes.Max();
     }
 
     private void SelectRowAt(int index, LibraryRowsGridRowPosition rowPosition)
@@ -201,7 +340,7 @@ internal sealed class LibraryRowsGridViewManager
 
     private int GetDisplayedSelectedRowIndex()
     {
-        var selectedRow = getSelectedRow();
+        var selectedRow = libraryRowsGrid.SelectedItem as LibraryViewRow ?? getSelectedRow();
 
         if (selectedRow is null)
         {

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MusicLibrary.Application.Models;
 
 public sealed record LibraryViewRow(
@@ -12,4 +14,73 @@ public sealed record LibraryViewRow(
     string? Conductor,
     string? Orchestra,
     string? PerformedBy,
-    string Genre);
+    string Genre)
+{
+    public string OpusSortKey => CreateOpusSortKey(Opus);
+
+    private static string CreateOpusSortKey(string? opus)
+    {
+        if (string.IsNullOrWhiteSpace(opus))
+        {
+            return string.Empty;
+        }
+
+        var normalizedOpus = new string(opus.Where(character => !char.IsWhiteSpace(character)).ToArray())
+            .ToUpperInvariant();
+        var key = new StringBuilder(normalizedOpus.Length * 2);
+        var index = 0;
+
+        while (index < normalizedOpus.Length)
+        {
+            if (char.IsDigit(normalizedOpus[index]))
+            {
+                index = AppendNumericToken(normalizedOpus, index, key);
+            }
+            else
+            {
+                index = AppendTextToken(normalizedOpus, index, key);
+            }
+        }
+
+        return key.ToString();
+    }
+
+    private static int AppendNumericToken(string value, int startIndex, StringBuilder key)
+    {
+        var endIndex = startIndex;
+
+        while (endIndex < value.Length && char.IsDigit(value[endIndex]))
+        {
+            endIndex++;
+        }
+
+        var number = value[startIndex..endIndex].TrimStart('0');
+
+        if (number.Length == 0)
+        {
+            number = "0";
+        }
+
+        key.Append('\u0002');
+        key.Append(number.Length.ToString("D4"));
+        key.Append('\u001F');
+        key.Append(number);
+        key.Append('\u001F');
+        return endIndex;
+    }
+
+    private static int AppendTextToken(string value, int startIndex, StringBuilder key)
+    {
+        var endIndex = startIndex;
+
+        while (endIndex < value.Length && !char.IsDigit(value[endIndex]))
+        {
+            endIndex++;
+        }
+
+        key.Append('\u0001');
+        key.Append(value[startIndex..endIndex]);
+        key.Append('\u001F');
+        return endIndex;
+    }
+}
