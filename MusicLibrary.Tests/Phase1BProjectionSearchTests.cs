@@ -477,6 +477,20 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Failed_catalog_preload_is_discarded_so_the_next_request_can_retry()
+    {
+        var repository = new FakeDiscRepository(CreateCatalog())
+            .FailNextGetDiscsWithTracks();
+        var service = new MusicLibraryQueryService(repository);
+        var firstAttempt = () => service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        await firstAttempt.Should().ThrowAsync<InvalidOperationException>();
+        await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
+
+        repository.GetDiscsWithTracksCallCount.Should().Be(2);
+    }
+
+    [Fact]
     public async Task Search_terms_treat_punctuation_and_whitespace_as_separators()
     {
         var service = new MusicLibraryQueryService(new FakeDiscRepository(CreateCatalog()));
@@ -1022,6 +1036,7 @@ public sealed class Phase1BProjectionSearchTests
     private sealed class FakeDiscRepository : IDiscRepository
     {
         private readonly IReadOnlyCollection<Disc> discs;
+        private int getDiscsWithTracksFailuresRemaining;
 
         public FakeDiscRepository(IReadOnlyCollection<Disc> discs)
         {
@@ -1031,6 +1046,12 @@ public sealed class Phase1BProjectionSearchTests
         public int GetDiscsWithTracksCallCount { get; private set; }
 
         public int GetPreviewDiscsWithTracksCallCount { get; private set; }
+
+        public FakeDiscRepository FailNextGetDiscsWithTracks()
+        {
+            getDiscsWithTracksFailuresRemaining++;
+            return this;
+        }
 
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
@@ -1052,6 +1073,14 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             GetDiscsWithTracksCallCount++;
+
+            if (getDiscsWithTracksFailuresRemaining > 0)
+            {
+                getDiscsWithTracksFailuresRemaining--;
+                return Task.FromException<IReadOnlyCollection<Disc>>(
+                    new InvalidOperationException("Transient catalog load failure."));
+            }
+
             return Task.FromResult(discs);
         }
 
@@ -1100,6 +1129,15 @@ public sealed class Phase1BProjectionSearchTests
         public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
         {
             track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 

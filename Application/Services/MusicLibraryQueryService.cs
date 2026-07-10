@@ -193,6 +193,7 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
     {
         lock (catalogLock)
         {
+            DiscardUnusableCatalogLoadTask();
             return catalogLoadTask;
         }
     }
@@ -201,8 +202,17 @@ public sealed class MusicLibraryQueryService : IMusicLibraryQueryService
     {
         lock (catalogLock)
         {
+            DiscardUnusableCatalogLoadTask();
             catalogLoadTask ??= discRepository.GetDiscsWithTracksAsync(null);
             return catalogLoadTask;
+        }
+    }
+
+    private void DiscardUnusableCatalogLoadTask()
+    {
+        if (catalogLoadTask is { IsFaulted: true } or { IsCanceled: true })
+        {
+            catalogLoadTask = null;
         }
     }
 

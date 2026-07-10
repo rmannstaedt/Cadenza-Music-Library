@@ -17,6 +17,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-02.1 The application window state (size, position, and maximised state) is saved on close and restored on startup.
 - UI-02.2 If the restored window is wholly or partially off-screen, the application must adjust the window position to ensure it is visible on the current display configuration.
+- UI-02.3 Missing or malformed noncritical UI settings are ignored so the application can open with default window, view, and column state.
 
 ## UI-03 — Startup restores the previous selected view when possible
 
@@ -116,7 +117,8 @@ For this document, “editor window” means the separate window used to edit th
   * Ctrl+Home     First row in the current view pane result set, with leftmost horizontal scroll position
   * Ctrl+End      Last row in the current view pane result set, with leftmost horizontal scroll position
   * Left/Right    Horizontal scroll, one column per key press where possible.
-- UI-14.6 While keyboard focus is in the view pane, Shift+Up and Shift+Down extend or contract a contiguous row selection from the current selection anchor.
+- UI-14.6 Shift+Up, Shift+Down, and Shift-click extend or contract a contiguous row selection from the visibly selected row selection anchor.
+- UI-14.7 Clicking a single row without Shift or moving with an ordinary navigation key resets the range anchor to the visibly selected row.
 
 ## UI-15 — Typed jump
 
@@ -238,6 +240,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
 - UI-28.5 Saving selection edits applies only the editor fields changed in the selection editor to the selected tracks. If Disc index is changed, selected tracks move to the existing disc with that index or to a newly-created disc copied from the source disc information.
 - UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
+- UI-28.7 When New track saves edited disc fields together with the new track, the disc update and track insert are saved together or rolled back together.
 
 ## UI-29 — Application save behaviour when editing data
 

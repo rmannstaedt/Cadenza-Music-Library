@@ -45,6 +45,11 @@ public interface IDiscRepository
         Track track,
         CancellationToken cancellationToken = default);
 
+    Task<Track> UpdateDiscAndAddTrackAsync(
+        Disc disc,
+        Track track,
+        CancellationToken cancellationToken = default);
+
     Task<Track> UpdateTrackAsync(
         int discId,
         Track track,

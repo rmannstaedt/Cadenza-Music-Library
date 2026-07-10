@@ -78,6 +78,23 @@ public sealed class JsonUserSettingsStoreTests
         state!.SelectedView.Should().Be(new StoredSelectedView("Music: Gregorian", "index", "Gregorian"));
     }
 
+    [Fact]
+    public void Malformed_noncritical_settings_are_treated_as_missing()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        Directory.CreateDirectory(currentDirectory);
+        File.WriteAllText(Path.Combine(currentDirectory, "column-widths.json"), "{not valid json");
+        File.WriteAllText(Path.Combine(currentDirectory, "ui-state.json"), "{not valid json");
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        var widths = store.LoadColumnWidths();
+        var state = store.LoadUiState();
+
+        widths.Should().BeEmpty();
+        state.Should().BeNull();
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

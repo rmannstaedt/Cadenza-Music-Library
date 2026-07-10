@@ -298,6 +298,35 @@ public sealed class DiscRepository : IDiscRepository
         return track;
     }
 
+    public async Task<Track> UpdateDiscAndAddTrackAsync(
+        Disc disc,
+        Track track,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var entity = await dbContext.Discs
+            .SingleOrDefaultAsync(candidate => candidate.Id == disc.Id, cancellationToken);
+
+        if (entity is null)
+        {
+            throw new InvalidOperationException("The selected disc no longer exists.");
+        }
+
+        NormalizeDiscMetadata(disc);
+        ApplyDiscMetadata(entity, disc);
+        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
+
+        track.Id = 0;
+        track.DiscId = entity.Id;
+        track.TrackIndex = await GetNextTrackIndexAsync(dbContext, entity.Id, cancellationToken);
+        NormalizeTrack(track);
+        await dbContext.Tracks.AddAsync(track, cancellationToken);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return track;
+    }
+
     public async Task<Track> UpdateTrackAsync(
         int discId,
         Track track,
@@ -344,18 +373,7 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         NormalizeDisc(disc);
-        entity.DiscIndex = disc.DiscIndex;
-        entity.Media = disc.Media;
-        entity.Title = disc.Title;
-        entity.Label = disc.Label;
-        entity.FiledUnder = disc.FiledUnder;
-        entity.FileFormat = disc.FileFormat;
-        entity.FileSampleRate = disc.FileSampleRate;
-        entity.FileBitDepth = disc.FileBitDepth;
-        entity.FileCodec = disc.FileCodec;
-        entity.FileBitRate = disc.FileBitRate;
-        entity.Quality = disc.Quality;
-        entity.NotesMarkdown = disc.NotesMarkdown;
+        ApplyDiscMetadata(entity, disc);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
         foreach (var sourceTrack in disc.Tracks)
@@ -499,6 +517,22 @@ public sealed class DiscRepository : IDiscRepository
         });
 
         return identities;
+    }
+
+    private static void ApplyDiscMetadata(Disc target, Disc source)
+    {
+        target.DiscIndex = source.DiscIndex;
+        target.Media = source.Media;
+        target.Title = source.Title;
+        target.Label = source.Label;
+        target.FiledUnder = source.FiledUnder;
+        target.FileFormat = source.FileFormat;
+        target.FileSampleRate = source.FileSampleRate;
+        target.FileBitDepth = source.FileBitDepth;
+        target.FileCodec = source.FileCodec;
+        target.FileBitRate = source.FileBitRate;
+        target.Quality = source.Quality;
+        target.NotesMarkdown = source.NotesMarkdown;
     }
 
     private static void NormalizeDiscMetadata(Disc disc)

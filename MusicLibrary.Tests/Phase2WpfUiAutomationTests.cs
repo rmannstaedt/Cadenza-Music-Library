@@ -338,6 +338,121 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Shift_vertical_arrows_extend_and_contract_only_adjacent_rows_from_visible_selection()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var grid = FindByAutomationId(window, "LibraryRowsGrid");
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+        grid.Focus();
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+        PressShiftArrow(VirtualKeyShort.UP);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", true),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+
+        PressShiftArrow(VirtualKeyShort.DOWN);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+
+        PressShiftArrow(VirtualKeyShort.DOWN);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", true));
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+        grid.Focus();
+        PressShiftArrow(VirtualKeyShort.DOWN);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", true));
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        grid.Focus();
+        PressArrow(VirtualKeyShort.UP);
+        PressArrow(VirtualKeyShort.DOWN);
+        PressShiftArrow(VirtualKeyShort.DOWN);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", true));
+    }
+
+    [Fact]
+    public void Shift_click_uses_the_visible_anchor_after_ordinary_arrow_navigation()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Symphony No. 5").Click();
+        ShiftClick(WaitForGridText(window, "Concerto for Orchestra"));
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", true),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+
+        PressArrow(VirtualKeyShort.DOWN);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", false),
+            ("Moonlight Sonata", true));
+
+        PressArrow(VirtualKeyShort.UP);
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", false),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+
+        ShiftClick(WaitForGridText(window, "Concerto for Orchestra"));
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", true),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+
+        PressArrow(VirtualKeyShort.DOWN);
+        PressArrow(VirtualKeyShort.UP);
+        PressArrow(VirtualKeyShort.DOWN);
+        PressArrow(VirtualKeyShort.UP);
+        ShiftClick(WaitForGridText(window, "Concerto for Orchestra"));
+        WaitForGridSelection(
+            window,
+            ("Concerto for Orchestra", true),
+            ("Symphony No. 5", true),
+            ("Moonlight Sonata", false));
+    }
+
+    [Fact]
     public void Typed_jump_does_not_run_while_typing_in_search_box()
     {
         using var app = LaunchApplication();
@@ -532,6 +647,41 @@ public sealed class Phase2WpfUiAutomationTests
         Keyboard.Type(text);
     }
 
+    private static void PressShiftArrow(VirtualKeyShort key)
+    {
+        SendArrow(key, shift: true);
+    }
+
+    private static void ShiftClick(AutomationElement element)
+    {
+        using (Keyboard.Pressing(VirtualKeyShort.LSHIFT))
+        {
+            Thread.Sleep(200);
+            element.Click();
+            Thread.Sleep(200);
+        }
+
+        Thread.Sleep(200);
+    }
+
+    private static void PressArrow(VirtualKeyShort key)
+    {
+        SendArrow(key, shift: false);
+    }
+
+    private static void SendArrow(VirtualKeyShort key, bool shift)
+    {
+        var keys = key switch
+        {
+            VirtualKeyShort.UP => "{UP}",
+            VirtualKeyShort.DOWN => "{DOWN}",
+            _ => throw new ArgumentOutOfRangeException(nameof(key), key, null)
+        };
+
+        System.Windows.Forms.SendKeys.SendWait(shift ? $"+{keys}" : keys);
+        Thread.Sleep(200);
+    }
+
     private static AutomationElement WaitForWindowTitle(AutomationElement root, string title)
     {
         return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByName(title)));
@@ -573,6 +723,29 @@ public sealed class Phase2WpfUiAutomationTests
         }
 
         return false;
+    }
+
+    private static void WaitForGridSelection(
+        AutomationElement window,
+        params (string Text, bool IsSelected)[] expectedRows)
+    {
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+
+        while (DateTime.UtcNow < timeout)
+        {
+            if (expectedRows.All(row => GridTextIsSelected(window, row.Text) == row.IsSelected))
+            {
+                return;
+            }
+
+            Thread.Sleep(100);
+        }
+
+        var actualSelection = string.Join(
+            ", ",
+            expectedRows.Select(row => $"{row.Text}={GridTextIsSelected(window, row.Text)}"));
+
+        throw new TimeoutException($"The expected grid selection was not reached. Actual: {actualSelection}.");
     }
 
     private static bool AutomationIdExists(AutomationElement root, string automationId)

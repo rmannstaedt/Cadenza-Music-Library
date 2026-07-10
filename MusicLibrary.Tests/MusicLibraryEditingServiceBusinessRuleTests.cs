@@ -271,6 +271,32 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task Updating_disc_while_adding_track_uses_atomic_repository_operation()
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Title = "Updated disc title";
+        var track = new TrackEditorModel
+        {
+            Genre = "Baroque",
+            Title = "New track",
+            Composer = "Johann Sebastian Bach"
+        };
+
+        var identity = await service.UpdateDiscAndAddTrackAsync(
+            disc,
+            track,
+            TestContext.Current.CancellationToken);
+
+        repository.AtomicDiscAndTrackUpdateCallCount.Should().Be(1);
+        repository.UpdateDiscCallCount.Should().Be(0);
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.Title.Should().Be("Updated disc title");
+        identity.Should().Be(new SavedTrackIdentity(disc.Id, 1100));
+    }
+
+    [Fact]
     public async Task Selection_edit_updates_selected_tracks_and_moves_to_existing_disc_index()
     {
         var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
@@ -564,6 +590,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
         public int UpdateDiscCallCount { get; private set; }
 
+        public int AtomicDiscAndTrackUpdateCallCount { get; private set; }
+
         public int BatchUpdateCallCount { get; private set; }
 
         public List<int> DeletedTrackIds { get; } = new();
@@ -650,6 +678,18 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         {
             track.Id = 1100;
             track.DiscId = discId;
+            return Task.FromResult(track);
+        }
+
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            AtomicDiscAndTrackUpdateCallCount++;
+            UpdatedDisc = disc;
+            track.Id = 1100;
+            track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 

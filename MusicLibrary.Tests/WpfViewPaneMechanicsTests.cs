@@ -332,7 +332,7 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Result_grid_leaves_shift_vertical_arrows_to_native_extended_selection()
+    public void Result_grid_handles_shift_vertical_arrows_with_explicit_range_state()
     {
         var source = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
         var handler = ExtractMethodSource(
@@ -340,14 +340,28 @@ public sealed class WpfViewPaneMechanicsTests
             "public bool HandleNavigationKey",
             "public void SelectAndPositionRowForJump");
 
-        handler.Should().Contain("libraryRowsGrid.IsKeyboardFocusWithin");
         handler.Should().Contain("ModifierKeys.Shift");
         handler.Should().Contain("key is Key.Up or Key.Down");
+        handler.Should().Contain("SelectKeyboardRange(key == Key.Up ? -1 : 1);");
+        handler.Should().Contain("key is Key.LeftShift or Key.RightShift");
 
-        var rangeSelectionGuard = handler[
-            handler.IndexOf("libraryRowsGrid.IsKeyboardFocusWithin", StringComparison.Ordinal)..
-            handler.IndexOf("if (FindDescendant<ScrollViewer>", StringComparison.Ordinal)];
-        rangeSelectionGuard.Should().Contain("return false;");
+        var rangeSelection = ExtractMethodSource(
+            source,
+            "private void SelectKeyboardRange",
+            "private void SelectRowAt");
+
+        rangeSelection.Should().Contain("rangeSelectionAnchorIndex ??= currentIndex;");
+        rangeSelection.Should().Contain("rangeSelectionEndIndex.Value + offset");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Clear();");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItem = activeRow;");
+        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Add(row);");
+        rangeSelection.Should().NotContain("libraryRowsGrid.CurrentCell");
+
+        var windowXaml = File.ReadAllText(FindRepositoryFile("MainWindow.xaml"));
+        var windowCode = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        windowXaml.Should().Contain("PreviewMouseLeftButtonDown=\"OnLibraryRowsGridPreviewMouseLeftButtonDown\"");
+        windowCode.Should().Contain("libraryRowsGridViewManager.SelectRangeToRow(row)");
+        source.Should().Contain("GetAdjacentNavigationOriginIndex(offset)");
     }
 
     [Fact]

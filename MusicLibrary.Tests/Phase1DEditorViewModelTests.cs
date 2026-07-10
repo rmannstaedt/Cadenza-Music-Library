@@ -1193,6 +1193,16 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(track);
         }
 
+        public Task<Track> UpdateDiscAndAddTrackAsync(
+            Disc disc,
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            UpdatedDisc = disc;
+            track.DiscId = disc.Id;
+            return Task.FromResult(track);
+        }
+
         public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
         {
             track.DiscId = discId;

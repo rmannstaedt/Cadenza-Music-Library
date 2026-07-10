@@ -116,6 +116,51 @@ public sealed class MusicLibraryBackupServiceTests
     }
 
     [Fact]
+    public async Task Failed_backup_replacement_preserves_existing_file_and_removes_staged_file()
+    {
+        var databaseName = $"MusicLibrary_BackupExportFailure_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var options = CreateOptions(connectionString);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+        const string existingBackup = "existing backup content";
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            await File.WriteAllTextAsync(backupPath, existingBackup, cancellationToken);
+            await using var lockedTarget = new FileStream(
+                backupPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+            var act = () => service.ExportAsync(backupPath, cancellationToken);
+
+            var exception = await act.Should().ThrowAsync<Exception>();
+            (exception.Which is IOException or UnauthorizedAccessException).Should().BeTrue();
+
+            (await File.ReadAllTextAsync(backupPath, cancellationToken)).Should().Be(existingBackup);
+            Directory.GetFiles(
+                    Path.GetDirectoryName(backupPath)!,
+                    $".{Path.GetFileName(backupPath)}.*.tmp")
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
     public async Task Replace_from_backup_validates_then_replaces_catalog()
     {
         var databaseName = $"MusicLibrary_BackupImport_{Guid.NewGuid():N}";

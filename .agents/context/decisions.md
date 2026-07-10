@@ -246,27 +246,30 @@ Related:
 * `DiscEditorWorkspaceViewModel`
 * `docs/ui-behaviour.md`
 
-## Selection Edits Are Atomic Persistence Batches
+## Compound Editor Saves Are Atomic Persistence Batches
 
 Decision:
 
-Edit Selection saves selected track changes, related disc metadata changes, and optional destination-disc creation through one repository batch operation.
+Edit Selection saves selected track changes, related disc metadata changes, and optional destination-disc creation through one repository batch operation. New track saves that also edit disc metadata update the disc and insert the track through one repository operation.
 
 Rationale:
 
-The user-facing selection edit action should behave as one save. It should not leave disc metadata changed if the selected track updates or destination move fails partway through.
+Each user-facing editor save should behave as one save. It should not leave disc metadata changed if a selected-track update, destination move, or new-track insert fails partway through.
 
 Tradeoffs:
 
-* `IDiscRepository` has a specialized batch method for this use case.
+* `IDiscRepository` has specialized methods for the selection batch and disc-plus-new-track persistence boundaries.
 * Infrastructure owns the EF transaction and rollback behaviour.
 * Application still owns deciding which fields are changed and which tracks/discs participate.
 
 Related:
 
 * `MusicLibraryEditingService.UpdateTrackSelectionAsync`
+* `MusicLibraryEditingService.UpdateDiscAndAddTrackAsync`
 * `IDiscRepository.UpdateDiscsAndTracksAsync`
+* `IDiscRepository.UpdateDiscAndAddTrackAsync`
 * `DiscRepository.UpdateDiscsAndTracksAsync`
+* `DiscRepository.UpdateDiscAndAddTrackAsync`
 * `DiscRepositoryTransactionTests`
 * `docs/business-rules.md`
 
@@ -426,7 +429,7 @@ The editor genre list and library navigation genre selectors use one fixed user-
 * `Jazz & Neo`
 * `Modern`
 * `Modern Compilations`
-* `Musical`
+* `Musical & Plays`
 * `Neoclassical`
 * `New Age`
 * `Russian`
@@ -442,7 +445,7 @@ Implications:
 
 * `EnumDisplay.TrackGenreDisplayNames()` returns the canonical sorted user-selectable list, not raw enum declaration order.
 * Internal enum member names such as `ClassicCompilations`, `Compilations`, and `MusicalPlays` are preserved to avoid a database or backup migration.
-* Legacy display aliases such as `Classic Compilations`, `Musical & Plays`, and `Music: Compilations` are still normalized so older saved UI state and old import/backup values remain readable.
+* Legacy display aliases and persisted keys such as `Classic Compilations`, `Musical`, `Music: Musical`, and `Music: Compilations` are still normalized or preserved so older saved UI state and old import/backup values remain readable.
 * Cleaning existing wrong or obsolete SQL data is an external catalog-maintenance action, not an app migration in this change.
 
 Related:
@@ -488,6 +491,7 @@ Implications:
 
 * `IMusicLibraryBackupService` defines the Application contract.
 * `MusicLibraryBackupService` in Infrastructure owns SQL reads, JSON serialization, JSON replacement, CSV replacement dispatch, and incremental JSON import.
+* Native export writes a same-directory staged file and only then replaces the selected destination, preserving an existing backup if staging or final replacement fails.
 * Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
 * JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.

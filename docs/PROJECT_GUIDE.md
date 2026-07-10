@@ -126,6 +126,7 @@ Contains:
 
 `DiscRepository` should stay persistence-focused. Avoid putting UI grouping, column, or display rules here.
 Selection editing uses a repository batch update so selected track changes, related disc metadata updates, and optional new destination disc creation are committed or rolled back together.
+Adding a track while disc editing is enabled likewise uses one repository save boundary so the disc update and track insert cannot commit separately.
 `DiscIndexAllocator` owns `CatalogState`, the Infrastructure-owned persistence bookkeeping for the next user-visible `DiscIndex`; it is not a Domain entity because it is not music catalog content.
 
 ### Presentation
@@ -232,6 +233,7 @@ Native library backup:
 - `IMusicLibraryBackupService` is the Application export contract.
 - `MusicLibraryBackupService` in Infrastructure exports the full SQL catalog to a versioned `.musiclibrary.json` document, replaces the SQL catalog from native JSON or Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
 - Native backup export includes catalog data only, not UI settings.
+- Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
 - Native backup format version 5 includes disc-level media and file-audio metadata.
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.

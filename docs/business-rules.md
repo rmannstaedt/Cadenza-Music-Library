@@ -42,10 +42,12 @@ This document describes stable application rules that should remain true even if
 - BR-07.3 User-selectable track genres are fixed to this sorted list: `Baroque`, `Christmas`, `Classical`, `Classical Compilations`, `Ethnic`, `Folk`, `Gregorian`, `Heavy Metal`, `Jazz & Neo`, `Modern`, `Modern Compilations`, `Musical & Plays`, `Neoclassical`, `New Age`, `Russian`, `Singer-Songwriter`, `Sounds & Other`, and `Techno`.
 - BR-07.4 The editor genre list and library navigation genre selectors must use matching user-facing genre names.
 
-## BR-08 — Selection edits save as one operation
+## BR-08 — Compound editor saves persist as one operation
 
 - BR-08.1 When multiple selected tracks are edited together, the selected track updates, related disc metadata updates, and any newly-created destination disc are persisted as a single operation.
 - BR-08.2 If any part of a selection edit save fails, no partial selection edit changes should remain saved.
+- BR-08.3 When a new track is saved together with edited disc metadata, the disc update and track insert are persisted as a single operation.
+- BR-08.4 If either part of that disc-and-new-track save fails, neither part remains saved.
 
 ## BR-09 — Deletes are explicit and confirmed
 
@@ -67,6 +69,7 @@ This document describes stable application rules that should remain true even if
 - BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, and catalog numbering state.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
 - BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
+- BR-11.5 Backup export completes a staged file before replacing the chosen destination, so a failed final write does not truncate an existing backup.
 
 ## BR-12 — Modification timestamps are persistence metadata
 

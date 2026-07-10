@@ -371,6 +371,56 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
+    public async Task Disc_update_and_track_add_roll_back_together_when_track_insert_fails()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var disc = CreateDisc();
+            await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
+            disc.Title = "Updated disc title";
+            var invalidTrack = new Track
+            {
+                Genre = TrackGenre.Classical,
+                Composer = "Composer",
+                Title = new string('x', 257),
+                NotesMarkdown = ""
+            };
+
+            var act = () => repository.UpdateDiscAndAddTrackAsync(
+                disc,
+                invalidTrack,
+                TestContext.Current.CancellationToken);
+
+            await act.Should().ThrowAsync<DbUpdateException>();
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var savedDisc = await verificationContext.Discs
+                .Include(candidate => candidate.Tracks)
+                .SingleAsync(TestContext.Current.CancellationToken);
+
+            savedDisc.Title.Should().Be("Original Disc");
+            savedDisc.Tracks.Should().ContainSingle();
+            savedDisc.Tracks.Single().Title.Should().Be("Existing Track");
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Selection_batch_move_assigns_next_track_index_on_target_disc()
     {
         var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";

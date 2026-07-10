@@ -38,15 +38,46 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         }
 
         var document = await BuildDocumentAsync(cancellationToken);
-        var directory = Path.GetDirectoryName(filePath);
+        await WriteDocumentAsync(filePath, document, cancellationToken);
+    }
+
+    private static async Task WriteDocumentAsync(
+        string filePath,
+        MusicLibraryBackupDocument document,
+        CancellationToken cancellationToken)
+    {
+        var fullPath = Path.GetFullPath(filePath);
+        var directory = Path.GetDirectoryName(fullPath);
 
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        await using var stream = File.Create(filePath);
-        await JsonSerializer.SerializeAsync(stream, document, JsonOptions, cancellationToken);
+        var temporaryPath = Path.Combine(
+            directory ?? Directory.GetCurrentDirectory(),
+            $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            await using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(stream, document, JsonOptions, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+            }
+
+            File.Move(temporaryPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     public async Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default)

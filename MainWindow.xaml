@@ -307,6 +307,7 @@
                           SelectedItem="{Binding Browser.SelectedRow}"
                           SelectionChanged="OnLibraryRowsGridSelectionChanged"
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
+                          PreviewMouseLeftButtonDown="OnLibraryRowsGridPreviewMouseLeftButtonDown"
                           PreviewMouseLeftButtonUp="OnLibraryRowsGridPreviewMouseLeftButtonUp"
                           PreviewKeyDown="OnLibraryRowsGridPreviewKeyDown"
                           AutoGenerateColumns="False"

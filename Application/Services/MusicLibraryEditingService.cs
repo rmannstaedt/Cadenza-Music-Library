@@ -91,9 +91,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         MusicLibraryValidation.Validate(validationModel);
         await EnsureDiscIndexIsUniqueAsync(disc, cancellationToken);
 
-        await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
-        var savedTrack = await discRepository.AddTrackAsync(
-            disc.Id,
+        var savedTrack = await discRepository.UpdateDiscAndAddTrackAsync(
+            DiscEditorMapper.ToDomain(disc),
             DiscEditorMapper.ToDomainTrack(track),
             cancellationToken);
 

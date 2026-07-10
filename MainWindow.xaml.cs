@@ -437,7 +437,22 @@ namespace MusicLibrary
 
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            libraryRowsGridViewManager.NotifySelectionChanged();
             await viewModel.SelectRowsAndRefreshSelectionEditorAsync(GetSelectedTrackRows());
+        }
+
+        private void OnLibraryRowsGridPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != ModifierKeys.Shift
+                || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item is not LibraryViewRow row)
+            {
+                return;
+            }
+
+            if (libraryRowsGridViewManager.SelectRangeToRow(row))
+            {
+                e.Handled = true;
+            }
         }
 
         private IReadOnlyCollection<LibraryViewRow> GetSelectedTrackRows()
@@ -504,6 +519,7 @@ namespace MusicLibrary
         private void OnLibraryRowsGridSorting(object sender, DataGridSortingEventArgs e)
         {
             e.Handled = true;
+            libraryRowsGridViewManager.ResetRangeSelection();
 
             if (!TryGetColumnName(e.Column, out var columnName))
             {
@@ -544,6 +560,7 @@ namespace MusicLibrary
 
         private void ApplyLibraryRowsGridColumnLayout()
         {
+            libraryRowsGridViewManager.ResetRangeSelection();
             LibraryRowsGrid.Columns.Clear();
 
             foreach (var columnName in viewModel.ColumnLayout.GetVisibleColumnNames())
