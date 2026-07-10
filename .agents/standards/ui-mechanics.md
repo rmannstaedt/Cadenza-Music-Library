@@ -77,6 +77,7 @@ Rules:
 * Ignore text-entry controls such as search boxes, editor text boxes, and combo boxes.
 * Accept letters and digits only.
 * Buffer typed input until `max(500ms, Windows keyboard repeat delay)`.
+* Resolve each completed typed prefix from the beginning of the current result set; the current selection does not constrain a new typed-jump sequence.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.
 * In grouped views, use measured previous-row anchoring to preserve category/subcategory headers.

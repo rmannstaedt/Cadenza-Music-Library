@@ -511,9 +511,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private static string? GetSortPropertyName(string? columnName)
     {
-        return columnName == nameof(LibraryViewRow.Opus)
-            ? nameof(LibraryViewRow.OpusSortKey)
-            : columnName;
+        return columnName switch
+        {
+            nameof(LibraryViewRow.Title) => nameof(LibraryViewRow.TitleSortKey),
+            nameof(LibraryViewRow.Opus) => nameof(LibraryViewRow.OpusSortKey),
+            _ => columnName
+        };
     }
 
     private static string GetDefaultSortColumnName(LibraryViewOption view)

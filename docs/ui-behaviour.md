@@ -67,6 +67,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
 - UI-09.6 Opus sorting uses a hidden normalized natural-sort key so each numeric token sorts numerically, spaces in opus identifiers are ignored for ordering, dotted values such as `7.9` and `7.11` sort by numeric components, and the displayed opus text remains unchanged.
 - UI-09.7 Categorized `index` views order disc category groups by numeric `DiscIndex`, not by the formatted category header text.
+- UI-09.8 Track-title sorting uses a hidden natural-sort key so numeric tokens sort numerically, for example `Symphony no. 2` before `Symphony no. 10`, while displayed titles remain unchanged.
 
 ## UI-10 — The view determines columns to display
 
@@ -122,14 +123,13 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-15 — Typed jump
 
-- UI-15.1 Typing while the application is in browsing mode moves the selection to the next row, from the current selection, matching the typed prefix.
+- UI-15.1 Typing while the application is in browsing mode moves the selection to the first row in the current result set matching the typed prefix.
 - UI-15.2 Typed jump accepts letters and digits.
 - UI-15.3 In grouped views, typed jump matches row category.
 - UI-15.4 In flat views, typed jump matches the first visible column.
-- UI-15.5 Typed jump searches forward from the current selection to the end of the current result set.
-- UI-15.6 Typed jump does not wrap to the beginning of the result set when no further match is found.
-- UI-15.7 If there are no further rows matching the typed prefix, the selection does not change.
-- UI-15.8 If there is no row selected in the view pane, typed jump acts as if the current selection is the top row shown in the view pane.
+- UI-15.5 Each typed-jump sequence searches from the beginning of the current result set, independently of the current selection.
+- UI-15.6 Letters and digits entered before the keyboard buffer timeout form one typed prefix. After the timeout resolves and clears that prefix, the next character starts a new search from the beginning.
+- UI-15.7 If no row matches the typed prefix, the selection does not change.
 
 ## UI-16 — Search input and matching
 
@@ -248,6 +248,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-29.2 The editor New track command saves the current valid edit and then reloads the editor in New track mode for the current disc.
 - UI-29.3 The editor New disc command saves the current valid edit, reloads and positions the view pane on the saved row without changing the editor's new-entry mode, and then reloads the editor in New disc mode without stealing focus from the editor window.
 - UI-29.4 Once a New track or New disc command has started saving the current edit, closing the editor does not cancel that save. The view pane still refreshes with the saved row, and the pending command must not reopen the editor after it has been closed.
+- UI-29.5 The editor New track command remains in New track mode while the view pane refreshes and selects the saved row. That internal selection must not reopen the saved row for editing or cause the following Ctrl+N save to overwrite it.
 
 ## UI-30 — Delete confirmation and return position
 

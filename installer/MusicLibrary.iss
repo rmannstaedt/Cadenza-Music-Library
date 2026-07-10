@@ -1,7 +1,7 @@
 #define MyAppName "Music Library"
 #define MyAppExeName "MusicLibrary.exe"
 #define MyAppPublisher "visualtech.dk"
-#define MyAppVersion "1.3.5"
+#define MyAppVersion "1.3.6"
 #define PublishDir "..\artifacts\publish\win-x64"
 #define OutputDir "..\artifacts\installer"
 

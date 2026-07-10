@@ -4,32 +4,14 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public static class LibraryRowTypedJump
 {
-    public static LibraryViewRow? FindNextMatch(
+    public static LibraryViewRow? FindFirstMatch(
         IEnumerable<LibraryViewRow> rows,
-        LibraryViewRow? selectedRow,
         string prefix,
         bool useCategory,
         string? flatColumnName)
     {
-        var rowArray = rows.ToArray();
-        var startIndex = selectedRow is null
-            ? 0
-            : Array.FindIndex(rowArray, row => HasSameRowIdentity(row, selectedRow)) + 1;
-
-        if (startIndex < 0)
-        {
-            startIndex = 0;
-        }
-
-        return rowArray
-            .Skip(startIndex)
+        return rows
             .FirstOrDefault(row => StartsWith(GetJumpText(row, useCategory, flatColumnName), prefix));
-    }
-
-    private static bool HasSameRowIdentity(LibraryViewRow left, LibraryViewRow right)
-    {
-        return left.DiscId == right.DiscId
-            && left.TrackId == right.TrackId;
     }
 
     private static string GetJumpText(LibraryViewRow row, bool useCategory, string? flatColumnName)
