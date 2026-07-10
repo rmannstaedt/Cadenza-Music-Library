@@ -365,6 +365,73 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Ctrl_n_keeps_successive_tracks_in_new_track_mode_during_saved_row_refresh()
+    {
+        const int firstNewTrackId = 3000;
+        const int secondNewTrackId = 3001;
+        var fixture = await CreateFixtureAsync();
+        fixture.ViewModel.Browser.SelectedRow = fixture.FirstRow;
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.StartNewTrackCommand.CanExecute(null));
+
+        fixture.ViewModel.Editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "New Music");
+
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Symphony no. 2";
+        fixture.EditingService.NextAddedTrackId = firstNewTrackId;
+        fixture.EditingService.AfterAddTrack = track =>
+        {
+            fixture.QueryService.Rows.Add(Row(
+                fixture.FirstRow.DiscId,
+                fixture.FirstRow.DiscIndex,
+                fixture.FirstRow.DiscTitle,
+                track.Title,
+                track.Id));
+        };
+
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadRequestCount = 0;
+        fixture.EditingService.BeforeLoadDiscAsync = async _ =>
+        {
+            if (Interlocked.Increment(ref loadRequestCount) == 1)
+            {
+                firstLoadStarted.TrySetResult();
+                await releaseFirstLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+                return;
+            }
+
+            secondLoadStarted.TrySetResult();
+        };
+
+        fixture.ViewModel.Editor.NewMusicCommand.Execute(null);
+        await firstLoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        var competingLoad = await Task.WhenAny(
+            secondLoadStarted.Task,
+            Task.Delay(100, TestContext.Current.CancellationToken));
+        releaseFirstLoad.TrySetResult();
+
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "New Music"
+            && fixture.ViewModel.Editor.SelectedTrack?.Id == 0);
+
+        competingLoad.Should().NotBe(secondLoadStarted.Task,
+            "selecting the row saved by Ctrl+N must not reopen that row in the editor");
+        fixture.EditingService.AddedTracks.Should().ContainSingle()
+            .Which.Title.Should().Be("Symphony no. 2");
+        fixture.EditingService.UpdatedTracks.Should().BeEmpty();
+
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Symphony no. 3";
+        fixture.EditingService.NextAddedTrackId = secondNewTrackId;
+        fixture.ViewModel.Editor.NewMusicCommand.Execute(null);
+
+        await WaitUntilAsync(() => fixture.EditingService.AddedTracks.Count == 2);
+        fixture.EditingService.AddedTracks.Select(track => track.Title)
+            .Should().Equal("Symphony no. 2", "Symphony no. 3");
+        fixture.EditingService.UpdatedTracks.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Go_to_disc_prompts_closes_editor_switches_to_music_index_and_selects_first_disc_track()
     {
         var firstDiscFirstTrack = Row(10, 100, "Bela Bartok", "A First Track", trackId: 1000);

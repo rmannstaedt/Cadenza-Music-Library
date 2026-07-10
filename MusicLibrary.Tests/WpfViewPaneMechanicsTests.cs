@@ -266,12 +266,14 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_track_title_and_performed_by_select_all_when_keyboard_focus_enters()
+    public void Editor_replaceable_track_text_selects_all_when_keyboard_focus_enters()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var textBoxes = document.Descendants(PresentationNamespace + "TextBox").ToArray();
 
         FindTextBox(textBoxes, "TrackTitleBox").Attribute("GotKeyboardFocus")?.Value
+            .Should().Be("OnSelectAllTextBoxGotKeyboardFocus");
+        FindTextBox(textBoxes, "OpusBox").Attribute("GotKeyboardFocus")?.Value
             .Should().Be("OnSelectAllTextBoxGotKeyboardFocus");
         FindTextBox(textBoxes, "PerformedByBox").Attribute("GotKeyboardFocus")?.Value
             .Should().Be("OnSelectAllTextBoxGotKeyboardFocus");

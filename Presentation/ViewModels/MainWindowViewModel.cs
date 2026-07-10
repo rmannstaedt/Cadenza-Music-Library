@@ -17,6 +17,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private int selectedRowChangeVersion;
     private bool isRestoringSelection;
     private bool isSelectingEditorDiscForNavigation;
+    private bool isSelectingSavedEditorRow;
 
     public MainWindowViewModel(
         IMusicLibraryQueryService queryService,
@@ -46,7 +47,7 @@ public sealed class MainWindowViewModel : ObservableObject
             RunBusyAsync,
             CanRunCommand,
             Browser.ReloadRowsAsync,
-            Browser.ReloadRowsAndSelectAsync,
+            ReloadRowsAndSelectFromEditorAsync,
             SetStatusMessage,
             deleteConfirmationPrompt,
             Browser.ReloadRowsAfterDeleteAsync,
@@ -334,6 +335,15 @@ public sealed class MainWindowViewModel : ObservableObject
 
         var changeVersion = ++selectedRowChangeVersion;
 
+        if (isSelectingSavedEditorRow)
+        {
+            acceptedSelectedRow = row;
+            SetAcceptedSelectedRows(row is null ? Array.Empty<LibraryViewRow>() : new[] { row });
+            Editor.SelectRow(row);
+            OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
         if (isSelectingEditorDiscForNavigation)
         {
             acceptedSelectedRow = row;
@@ -361,6 +371,20 @@ public sealed class MainWindowViewModel : ObservableObject
         if (!Editor.IsEditorOpen && row is not null)
         {
             StatusMessage = $"Selected {row.DiscTitle}";
+        }
+    }
+
+    private async Task ReloadRowsAndSelectFromEditorAsync(int discId, int trackId)
+    {
+        isSelectingSavedEditorRow = true;
+
+        try
+        {
+            await Browser.ReloadRowsAndSelectAsync(discId, trackId);
+        }
+        finally
+        {
+            isSelectingSavedEditorRow = false;
         }
     }
 

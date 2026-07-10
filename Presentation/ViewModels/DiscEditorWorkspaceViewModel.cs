@@ -624,10 +624,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task OpenNewTrackForDiscAsync(int discId, int? trackId, bool clearTitle, bool clearOpus)
     {
+        var loadVersion = ++singleTrackLoadVersion;
         var disc = await LoadDiscTemplateAsync(discId);
         var templateTrack = FindTemplateTrack(disc, trackId);
 
-        if (disc is null)
+        if (disc is null || loadVersion != singleTrackLoadVersion)
         {
             return;
         }

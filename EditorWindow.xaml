@@ -693,10 +693,11 @@
                                  Grid.Column="1"
                                  AutomationProperties.AutomationId="OpusBox"
                                  Style="{StaticResource FieldBox}"
-                                 Tag="{Binding HasTrackOpusValidationError}"
-                                 TabIndex="80"
-                                 MaxLength="128"
-                                 Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
+                                  Tag="{Binding HasTrackOpusValidationError}"
+                                  TabIndex="80"
+                                  MaxLength="128"
+                                  GotKeyboardFocus="OnSelectAllTextBoxGotKeyboardFocus"
+                                  Text="{Binding SelectedTrack.Opus, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsOpusVisible, Converter={StaticResource BooleanToVisibilityConverter}}" Grid.ColumnSpan="2" Margin="0,23,21,0" Grid.RowSpan="2" />
                     </Grid>
                 </Border>
