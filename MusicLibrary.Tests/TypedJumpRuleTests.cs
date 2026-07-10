@@ -7,28 +7,26 @@ namespace MusicLibrary.Tests;
 public sealed class TypedJumpRuleTests
 {
     [Fact]
-    public void Grouped_typed_jump_matches_category_forward_without_wrapping()
+    public void Grouped_typed_jump_matches_first_category_from_top()
     {
         var bartok = Row(1, "Bartok, Bela", "Concerto for Orchestra");
         var beethoven = Row(2, "Beethoven, Ludwig van", "Symphony No. 5");
         var mozart = Row(3, "Mozart, Wolfgang Amadeus", "Piano Concerto");
         var rows = new[] { bartok, beethoven, mozart };
 
-        LibraryRowTypedJump.FindNextMatch(
+        LibraryRowTypedJump.FindFirstMatch(
                 rows,
-                bartok,
                 "beethoven",
                 useCategory: true,
                 flatColumnName: null)
             .Should().BeSameAs(beethoven);
 
-        LibraryRowTypedJump.FindNextMatch(
+        LibraryRowTypedJump.FindFirstMatch(
                 rows,
-                beethoven,
                 "bartok",
                 useCategory: true,
                 flatColumnName: null)
-            .Should().BeNull();
+            .Should().BeSameAs(bartok);
     }
 
     [Fact]
@@ -37,9 +35,8 @@ public sealed class TypedJumpRuleTests
         var first = Row(1, "Category", "Alpha", performedBy: "Zebra");
         var second = Row(2, "Category", "Beta", performedBy: "Kempff");
 
-        LibraryRowTypedJump.FindNextMatch(
+        LibraryRowTypedJump.FindFirstMatch(
                 new[] { first, second },
-                first,
                 "kem",
                 useCategory: false,
                 flatColumnName: LibraryGridLayout.PerformedByColumnName)
@@ -47,14 +44,13 @@ public sealed class TypedJumpRuleTests
     }
 
     [Fact]
-    public void Typed_jump_without_selected_row_starts_at_top_row()
+    public void Typed_jump_returns_first_matching_row_when_categories_repeat()
     {
         var first = Row(1, "Bach, Johann Sebastian", "Brandenburg Concerto");
-        var second = Row(2, "Beethoven, Ludwig van", "Symphony No. 5");
+        var second = Row(2, "Bach, Johann Sebastian", "Goldberg Variations");
 
-        LibraryRowTypedJump.FindNextMatch(
+        LibraryRowTypedJump.FindFirstMatch(
                 new[] { first, second },
-                selectedRow: null,
                 "bach",
                 useCategory: true,
                 flatColumnName: null)

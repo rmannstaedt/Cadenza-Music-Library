@@ -16,29 +16,33 @@ public sealed record LibraryViewRow(
     string? PerformedBy,
     string Genre)
 {
-    public string OpusSortKey => CreateOpusSortKey(Opus);
+    public string TitleSortKey => CreateNaturalSortKey(Title, ignoreWhitespace: false);
 
-    private static string CreateOpusSortKey(string? opus)
+    public string OpusSortKey => CreateNaturalSortKey(Opus, ignoreWhitespace: true);
+
+    private static string CreateNaturalSortKey(string? value, bool ignoreWhitespace)
     {
-        if (string.IsNullOrWhiteSpace(opus))
+        if (string.IsNullOrWhiteSpace(value))
         {
             return string.Empty;
         }
 
-        var normalizedOpus = new string(opus.Where(character => !char.IsWhiteSpace(character)).ToArray())
-            .ToUpperInvariant();
-        var key = new StringBuilder(normalizedOpus.Length * 2);
+        var normalizedValue = ignoreWhitespace
+            ? new string(value.Where(character => !char.IsWhiteSpace(character)).ToArray())
+            : value;
+        normalizedValue = normalizedValue.ToUpperInvariant();
+        var key = new StringBuilder(normalizedValue.Length * 2);
         var index = 0;
 
-        while (index < normalizedOpus.Length)
+        while (index < normalizedValue.Length)
         {
-            if (char.IsDigit(normalizedOpus[index]))
+            if (char.IsDigit(normalizedValue[index]))
             {
-                index = AppendNumericToken(normalizedOpus, index, key);
+                index = AppendNumericToken(normalizedValue, index, key);
             }
             else
             {
-                index = AppendTextToken(normalizedOpus, index, key);
+                index = AppendTextToken(normalizedValue, index, key);
             }
         }
 

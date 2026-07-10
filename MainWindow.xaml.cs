@@ -757,9 +757,8 @@ namespace MusicLibrary
 
         private LibraryViewRow? FindCategoryJumpRow(string prefix)
         {
-            return LibraryRowTypedJump.FindNextMatch(
+            return LibraryRowTypedJump.FindFirstMatch(
                 viewModel.Browser.LibraryRowsView.Cast<LibraryViewRow>(),
-                viewModel.Browser.SelectedRow,
                 prefix,
                 ShouldJumpUseCategory(),
                 viewModel.ColumnLayout.GetVisibleColumnNames().FirstOrDefault());

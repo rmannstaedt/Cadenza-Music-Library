@@ -67,6 +67,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-09.5 Header sorting must not flatten grouped views, remove categories, or replace the selected view definition.
 - UI-09.6 Opus sorting uses a hidden normalized natural-sort key so each numeric token sorts numerically, spaces in opus identifiers are ignored for ordering, dotted values such as `7.9` and `7.11` sort by numeric components, and the displayed opus text remains unchanged.
 - UI-09.7 Categorized `index` views order disc category groups by numeric `DiscIndex`, not by the formatted category header text.
+- UI-09.8 Track-title sorting uses a hidden natural-sort key so numeric tokens sort numerically, for example `Symphony no. 2` before `Symphony no. 10`, while displayed titles remain unchanged.
 
 ## UI-10 — The view determines columns to display
 
@@ -122,14 +123,13 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-15 — Typed jump
 
-- UI-15.1 Typing while the application is in browsing mode moves the selection to the next row, from the current selection, matching the typed prefix.
+- UI-15.1 Typing while the application is in browsing mode moves the selection to the first row in the current result set matching the typed prefix.
 - UI-15.2 Typed jump accepts letters and digits.
 - UI-15.3 In grouped views, typed jump matches row category.
 - UI-15.4 In flat views, typed jump matches the first visible column.
-- UI-15.5 Typed jump searches forward from the current selection to the end of the current result set.
-- UI-15.6 Typed jump does not wrap to the beginning of the result set when no further match is found.
-- UI-15.7 If there are no further rows matching the typed prefix, the selection does not change.
-- UI-15.8 If there is no row selected in the view pane, typed jump acts as if the current selection is the top row shown in the view pane.
+- UI-15.5 Each typed-jump sequence searches from the beginning of the current result set, independently of the current selection.
+- UI-15.6 Letters and digits entered before the keyboard buffer timeout form one typed prefix. After the timeout resolves and clears that prefix, the next character starts a new search from the beginning.
+- UI-15.7 If no row matches the typed prefix, the selection does not change.
 
 ## UI-16 — Search input and matching
 

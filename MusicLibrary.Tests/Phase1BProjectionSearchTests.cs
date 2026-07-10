@@ -247,7 +247,7 @@ public sealed class Phase1BProjectionSearchTests
             .Select(sort => (sort.PropertyName, sort.Direction))
             .Should().Equal(
                 (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
-                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.TitleSortKey), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.OpusSortKey), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
     }
@@ -317,7 +317,7 @@ public sealed class Phase1BProjectionSearchTests
             .Should().Equal(
                 (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.Conductor), ListSortDirection.Ascending),
-                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.TitleSortKey), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
 
         browser.SortRowsByColumn(nameof(LibraryViewRow.Conductor)).Should().Be(ListSortDirection.Descending);
@@ -326,7 +326,7 @@ public sealed class Phase1BProjectionSearchTests
             .Should().Equal(
                 (nameof(LibraryViewRow.Category), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.Conductor), ListSortDirection.Descending),
-                (nameof(LibraryViewRow.Title), ListSortDirection.Ascending),
+                (nameof(LibraryViewRow.TitleSortKey), ListSortDirection.Ascending),
                 (nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
     }
 
@@ -356,6 +356,36 @@ public sealed class Phase1BProjectionSearchTests
             .Cast<LibraryViewRow>()
             .Select(row => row.Opus)
             .Should().Equal("7", "7.9", "7.11", "D2", "D 10", "D 960");
+    }
+
+    [Fact]
+    public async Task Browser_sorts_track_titles_by_numeric_tokens_without_changing_display_text()
+    {
+        var canRunCommand = false;
+        var browser = CreateBrowser(
+            new FakeQueryService(new[]
+            {
+                Row(1, 101, "Symphony no. 10 in D major", "Schubert, Franz"),
+                Row(2, 102, "Symphony no. 2 in B flat major", "Schubert, Franz"),
+                Row(3, 103, "Symphony no. 1 in D major", "Schubert, Franz"),
+                Row(4, 104, "Symphonic Fragments in D", "Schubert, Franz")
+            }),
+            () => canRunCommand);
+        browser.SelectedView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque"
+            && option.Name == "composer");
+
+        canRunCommand = true;
+        await browser.LoadRowsAsync();
+
+        browser.LibraryRowsView
+            .Cast<LibraryViewRow>()
+            .Select(row => row.Title)
+            .Should().Equal(
+                "Symphonic Fragments in D",
+                "Symphony no. 1 in D major",
+                "Symphony no. 2 in B flat major",
+                "Symphony no. 10 in D major");
     }
 
     [Fact]

@@ -66,7 +66,7 @@ Typing letters or digits performs a typed jump:
 
 - in grouped views, typed jump matches category names
 - in flat views, typed jump matches the first visible column
-- typed jump searches forward from the current selection
+- each typed-jump sequence searches from the beginning of the current result set
 
 Keyboard browsing does not apply while typing in editor fields, search fields, combo boxes, or other text-entry controls.
 
