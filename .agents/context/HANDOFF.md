@@ -12,6 +12,8 @@ This file should stay short. It is for restart context that is not already captu
 * Stable behaviour requirements live in `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md`.
 * The completed post-1.0 plans have been folded into durable docs and removed.
 * User-deleted legacy screenshot assets are intentionally gone.
+* Version 1.3.8 is implemented, manually accepted for the new keyboard workflows, and packaged as `artifacts/installer/MusicLibrarySetup-1.3.8.exe`.
+* Quick Reference is a modeless single-instance WPF window; keyboard shortcuts are its first section.
 
 ## Before Editing
 
@@ -33,10 +35,12 @@ After meaningful code changes, run:
 dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-After behaviour or test changes, prefer:
+For the complete non-UI suite, prefer:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
+
+Warn the project owner and wait until the computer is free before running `Phase2WpfUiAutomationTests` or an unfiltered command that includes them.
 
 Documentation-only changes do not require a build unless source or project files changed.

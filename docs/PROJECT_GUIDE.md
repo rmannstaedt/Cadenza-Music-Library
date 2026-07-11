@@ -145,7 +145,7 @@ Current main view model split:
 - `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping, and selected-row state.
 - `LibraryRowsLoader`: preview/full row loading, row batching, row cache, and background preload.
 - `LibraryColumnLayoutViewModel`: result grid column visibility, order, width, indentation.
-- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, multi-track selection editing, new/edit modes, save/cancel/edit commands.
+- `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, multi-track selection editing, new/edit modes, and save/close/edit commands.
 
 ### WPF Executable
 
@@ -153,9 +153,10 @@ Contains:
 
 - `App.xaml.cs`: dependency injection, configuration, startup import/migration flow.
 - `MainWindow.xaml`: WPF view.
-- `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, double-click/Enter edit command routing.
+- `MainWindow.xaml.cs`: view-specific behavior such as window bounds, DataGrid column resize plumbing, typed jump, browsing-key routing, and main-window command shortcuts.
 - `DatabaseSetupWindow.xaml`: startup database setup dialog used when the configured SQL connection cannot be reached.
 - `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing and visually separated disc/track field sections.
+- `QuickReferenceWindow.xaml`: modeless, single-instance keyboard and workflow reference opened from the wheel menu.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
 
@@ -169,7 +170,7 @@ The result grid is a row-oriented browsing surface:
 
 - Selection is full-row, not cell-based, and supports multi-selection for selection editing.
 - Header-click sorting is available for visible columns; sorting/grouping belongs to `LibraryBrowserViewModel` and preserves category/subcategory grouping.
-- Keyboard navigation and typed jump support browsing without an extra click inside the grid.
+- Keyboard navigation, first-match typed jump, Enter-to-edit, and main command shortcuts work from the startup/default browsing focus state without an extra click inside the grid.
 - Columns are view-specific and remember user-resized widths.
 - Live search updates as search text changes and can be cleared to restore the unfiltered view.
 - Large views may show preview rows while the full result set continues loading.
@@ -181,7 +182,7 @@ Detailed WPF/DataGrid mechanics, including typed jump positioning and column han
 Build full solution:
 
 ```powershell
-dotnet build MusicLibrary.slnx
+dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Build installer:
@@ -295,11 +296,13 @@ Current test stack:
 - xunit.runner.visualstudio
 - FlaUI for WPF UI automation
 
-Run all tests:
+Run the complete non-UI suite:
 
 ```powershell
-dotnet test MusicLibrary.slnx
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
+
+Before running the FlaUI `Phase2WpfUiAutomationTests`, warn the project owner and wait until the computer is free because those tests send real desktop input.
 
 Coverage currently includes:
 
@@ -308,7 +311,7 @@ Coverage currently includes:
 - view projection, search, selection memory, navigation, settings, and column layout behaviour
 - editor view-model behaviour, detached editor activation, and unsaved-change selection rules
 - WPF UI automation for launch, browsing, search, keyboard navigation, and detached editor workflows
-- performance smoke tests with regression thresholds for startup, view selection, cached search, editor open/cancel, and ordinary edit save
+- performance smoke tests with regression thresholds for startup, view selection, cached search, editor open/close, and ordinary edit save
 
 Known intentional limits:
 

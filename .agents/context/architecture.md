@@ -93,7 +93,7 @@ Current main view model split:
 * `LibraryBrowserViewModel`: navigation, selected view, live search text/debounce, grouping/sorting, selected row.
 * `LibraryRowsLoader`: preview/full row loading, batching, cache, and preload.
 * `LibraryColumnLayoutViewModel`: result-grid column layout and persisted widths.
-* `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, selection-edit loading, new/edit modes, save/cancel commands.
+* `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, selection-edit loading, new/edit modes, and save/close commands.
 * `DiscEditViewModel` and `TrackEditViewModel`: model-backed editor view models.
 
 Accepted base classes:
@@ -173,17 +173,19 @@ Important display/state rules:
 Preferred build after meaningful code changes:
 
 ```powershell
-dotnet build MusicLibrary.slnx
+dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-Preferred test run after behaviour changes:
+Preferred complete non-UI test run after behaviour changes:
 
 ```powershell
-dotnet test MusicLibrary.slnx
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
+
+Warn the project owner and wait until the computer is free before running `Phase2WpfUiAutomationTests` or an unfiltered command that includes them.
 
 If the running app locks output DLLs:
 
 ```powershell
-dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\
+dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\ /nodeReuse:false -p:UseSharedCompilation=false
 ```

@@ -34,7 +34,7 @@ The result view is row-based. Select whole rows, not individual cells.
 
 Columns depend on the selected view. You can resize columns, and Music Library remembers column widths per view.
 
-Column header sorting is intentionally disabled. Sorting is controlled by the selected view.
+The selected view determines the default grouping and sort order. Click a visible column header to sort rows by that column within the current category or subcategory; click the same header again to reverse the direction.
 
 ## Searching
 

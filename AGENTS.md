@@ -76,7 +76,8 @@ If the task touches WPF result-grid behaviour, navigation tree behaviour, typed 
 * Do not modify generated build output.
 * Do not change C# source code during documentation-only tasks unless explicitly asked.
 * Run `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` after meaningful code changes.
-* When running tests, prefer `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false` to avoid lingering MSBuild/Roslyn processes.
+* For the complete non-UI suite, use `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` to avoid desktop interference and lingering MSBuild/Roslyn processes.
+* Before running `Phase2WpfUiAutomationTests` or an unfiltered test command that includes them, warn the project owner and wait until they confirm the computer is free. Desktop use can interfere with FlaUI input and focus.
 * After full or UI test runs, check for leftover `dotnet`, `MusicLibrary`, and `VBCSCompiler` processes; stop only processes clearly created by the build/test run.
 * Documentation-only changes do not require a build unless source files or project files were changed.
 
