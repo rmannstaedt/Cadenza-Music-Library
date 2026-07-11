@@ -224,6 +224,33 @@ Related:
 * `docs/ui-behaviour.md`
 * `docs/quality-requirements.md`
 
+## Disc Index Editing And Disc Deletion Are Explicitly Constrained
+
+Decision:
+
+The editor keeps the user-visible `DiscIndex` read-only until the user invokes `Edit disc ID`. This permission is independent from ordinary `Edit disc` state and from Edit Selection mode. The editor exposes track deletion only; the existing track-delete operation automatically deletes a disc when every remaining track on that disc is selected for deletion.
+
+Rationale:
+
+Changing a catalog identity should require deliberate intent and must not become available merely because several tracks are selected. A separate delete-disc action is unnecessary and easier to invoke too broadly when the safer track-based operation already prevents orphaned empty discs and presents the complete confirmed impact.
+
+Implications:
+
+* Presentation uses `Edit disc ID` as user-facing text while Domain and Application retain the established `DiscIndex` terminology.
+* Ordinary disc metadata and Disc index have independent editor enablement state.
+* The editable Disc index field accepts at most five characters.
+* Changing Disc index for a saved single track uses the same atomic destination-disc move path as Edit Selection, including simultaneous Title and Opus changes; it does not attempt to renumber the whole source disc.
+* Disc index editing is unavailable in New track mode because that unsaved track does not yet have a stable move identity.
+* Deleting the final track or final selected set of tracks on a disc removes that disc atomically through `MusicLibraryDeleteService`.
+* Application-level delete-disc capabilities are not part of the editor surface and may remain available for internal or future workflows.
+
+Related:
+
+* `DiscEditorWorkspaceViewModel`
+* `MusicLibraryDeleteService`
+* `EditorWindow.xaml`
+* `docs/ui-behaviour.md`
+
 ## Editor Is A Detached Window
 
 Decision:

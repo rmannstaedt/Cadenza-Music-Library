@@ -306,20 +306,28 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
         repository.Discs.AddRange(new[] { sourceDisc, targetDisc });
         var service = new MusicLibraryEditingService(repository);
 
-        await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
+        var result = await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
             TrackIds = new[] { 11 },
             ApplyDiscIndex = true,
             DiscIndex = 200,
+            ApplyTrackTitle = true,
+            TrackTitle = "Moved title",
+            ApplyTrackOpus = true,
+            TrackOpus = "Moved opus",
             ApplyConductor = true,
             Conductor = "New Conductor"
         }, TestContext.Current.CancellationToken);
 
         repository.CreatedDisc.Should().BeNull();
+        result.FirstDiscId.Should().Be(2);
+        result.FirstTrackId.Should().Be(11);
         repository.UpdatedTracks.Should().ContainSingle()
             .Which.Should().Match<Track>(track =>
                 track.Id == 11
                 && track.DiscId == 2
+                && track.Title == "Moved title"
+                && track.Opus == "Moved opus"
                 && track.Conductor == "New Conductor");
     }
 

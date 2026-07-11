@@ -48,6 +48,7 @@ This document describes stable application rules that should remain true even if
 - BR-08.2 If any part of a selection edit save fails, no partial selection edit changes should remain saved.
 - BR-08.3 When a new track is saved together with edited disc metadata, the disc update and track insert are persisted as a single operation.
 - BR-08.4 If either part of that disc-and-new-track save fails, neither part remains saved.
+- BR-08.5 When `Edit disc ID` moves a single existing track, the destination move and any simultaneous track or disc-field edits are persisted as one selection batch.
 
 ## BR-09 — Deletes are explicit and confirmed
 

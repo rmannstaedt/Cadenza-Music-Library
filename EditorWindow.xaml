@@ -247,6 +247,11 @@
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
                         Content="Edit disc" />
+                <Button AutomationProperties.AutomationId="EditorEditDiscIndexButton"
+                        Style="{StaticResource ToolbarButton}"
+                        IsTabStop="False"
+                        Command="{Binding EditDiscIndexCommand}"
+                        Content="Edit disc ID" />
             </StackPanel>
             <StackPanel x:Name="EditorDangerToolbarGroup"
                         Grid.Column="1"
@@ -257,11 +262,6 @@
                         IsTabStop="False"
                         Command="{Binding DeleteTrackCommand}"
                         Content="Delete track..." />
-                <Button AutomationProperties.AutomationId="EditorDeleteDiscButton"
-                        Style="{StaticResource ToolbarButton}"
-                        IsTabStop="False"
-                        Command="{Binding DeleteDiscCommand}"
-                        Content="Delete disc..." />
             </StackPanel>
             <StackPanel x:Name="EditorConfirmationToolbarGroup"
                         Grid.Column="2"
@@ -374,9 +374,12 @@
                         </Button>
                         <TextBox Grid.Row="1"
                                  Grid.Column="1"
-                                 Grid.ColumnSpan="3"
+                                 x:Name="DiscIndexBox"
                                  AutomationProperties.AutomationId="DiscIndexBox"
                                  Style="{StaticResource FieldBox}"
+                                 Width="64"
+                                 MaxLength="5"
+                                 HorizontalAlignment="Left"
                                  Tag="{Binding HasDiscIndexValidationError}"
                                  TabIndex="15"
                                  Margin="0,4,0,0"

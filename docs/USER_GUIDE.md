@@ -130,14 +130,18 @@ New disc starts from the selected music as a template where useful, but the new 
 
 Select multiple result rows and use `Edit selection...`.
 
-Selection editing is useful when several tracks should receive the same metadata change. Track Title and Opus are excluded from selection editing, while disc fields are editable.
+Selection editing is useful when several tracks should receive the same metadata change. Track Title and Opus are excluded from selection editing, while ordinary disc fields are editable.
+
+The disc index is always read-only at first. Use `Edit disc ID` when you deliberately want to change it for a saved track or selection. This action enables only the compact disc-index field; `Edit disc` does not enable the disc index, and Disc ID editing is unavailable while entering an unsaved New track.
 
 Selection edits save as one operation. If saving fails, Music Library does not keep a partial selection edit.
 
-If you change the disc index during a selection edit:
+If you change the disc index for either one saved track or a selection:
 
 - selected tracks move to the existing disc with that number, or
 - Music Library creates a new destination disc when allowed by the selected source data
+
+The move and any other edits made at the same time are saved as one operation.
 
 ## Performed By Field
 
@@ -147,9 +151,9 @@ When saved, Music Library stores the performers in its normal semicolon-separate
 
 ## Deleting
 
-Delete actions are available from the editor.
+`Delete track...` is available from the editor. There is no separate delete-disc action.
 
-Deleting a track or disc always requires confirmation. If deleting tracks would leave a disc empty, Music Library warns that the disc will also be deleted.
+Deleting tracks always requires confirmation. If the selected tracks are every remaining track on a disc, Music Library warns that the disc will also be deleted and removes it automatically after confirmation.
 
 Deletes cannot be undone inside Music Library.
 

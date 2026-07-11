@@ -351,6 +351,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             && !edit.ApplyConductor
             && !edit.ApplyOrchestra
             && !edit.ApplyComposer
+            && !edit.ApplyTrackTitle
+            && !edit.ApplyTrackOpus
             && !edit.ApplyTrackNotes
             && !edit.ApplyDiscTitle
             && !edit.ApplyDiscMedia
@@ -403,8 +405,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             DiscId = discId,
             Genre = edit.ApplyGenre ? EnumDisplay.ToTrackGenre(edit.Genre) : source.Genre,
             Composer = edit.ApplyComposer ? edit.Composer : source.Composer,
-            Opus = source.Opus,
-            Title = source.Title,
+            Opus = edit.ApplyTrackOpus ? edit.TrackOpus : source.Opus,
+            Title = edit.ApplyTrackTitle ? edit.TrackTitle : source.Title,
             Conductor = edit.ApplyConductor ? edit.Conductor : source.Conductor,
             Orchestra = edit.ApplyOrchestra ? edit.Orchestra : source.Orchestra,
             PerformedBy = edit.ApplyPerformedBy ? edit.PerformedBy : source.PerformedBy,

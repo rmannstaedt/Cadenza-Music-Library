@@ -12,8 +12,9 @@ This file should stay short. It is for restart context that is not already captu
 * Stable behaviour requirements live in `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md`.
 * The completed post-1.0 plans have been folded into durable docs and removed.
 * User-deleted legacy screenshot assets are intentionally gone.
-* Version 1.3.8 is implemented, manually accepted for the new keyboard workflows, and packaged as `artifacts/installer/MusicLibrarySetup-1.3.8.exe`.
+* Version 1.3.9 is implemented and packaged as `artifacts/installer/MusicLibrarySetup-1.3.9.exe`; its Disc ID move correction awaits the final repeated 1822-to-1821 manual acceptance check.
 * Quick Reference is a modeless single-instance WPF window; keyboard shortcuts are its first section.
+* Version 1.3.9 requires `Edit disc ID` before Disc index can be changed and routes a saved single-track change through the same atomic destination-disc move as Edit Selection. The permission remains independent from `Edit disc`; direct delete-disc is absent, while deleting all remaining tracks still removes the empty disc after confirmation.
 
 ## Before Editing
 
