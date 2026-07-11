@@ -80,7 +80,13 @@ public partial class EditorWindow : Window
         if (e.PropertyName is nameof(DiscEditorWorkspaceViewModel.ShouldFocusDiscTitle)
             or nameof(DiscEditorWorkspaceViewModel.ShouldFocusTrackTitle))
         {
-            Dispatcher.InvokeAsync(FocusInitialField);
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (IsActive)
+                {
+                    FocusInitialField();
+                }
+            });
         }
     }
 

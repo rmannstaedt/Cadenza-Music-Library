@@ -78,6 +78,8 @@ Rules:
 * Accept letters and digits only.
 * Buffer typed input until `max(500ms, Windows keyboard repeat delay)`.
 * Resolve each completed typed prefix from the beginning of the current result set; the current selection does not constrain a new typed-jump sequence.
+* A successful typed jump focuses the result grid so Enter and subsequent browsing keys operate on the matched row.
+* Reloading an already-open detached editor from a view-pane selection change must not activate the editor or move keyboard focus away from the view pane.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.
 * In grouped views, use measured previous-row anchoring to preserve category/subcategory headers.

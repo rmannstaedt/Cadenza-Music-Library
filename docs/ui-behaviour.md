@@ -130,6 +130,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-15.5 Each typed-jump sequence searches from the beginning of the current result set, independently of the current selection.
 - UI-15.6 Letters and digits entered before the keyboard buffer timeout form one typed prefix. After the timeout resolves and clears that prefix, the next character starts a new search from the beginning.
 - UI-15.7 If no row matches the typed prefix, the selection does not change.
+- UI-15.8 A successful typed jump moves keyboard focus to the view pane so immediate browsing commands, including Enter, apply to the matched row.
 
 ## UI-16 — Search input and matching
 
@@ -192,6 +193,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
 - UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, and `Ctrl+E` enables disc editing where that action is available.
 - UI-23.6 Editor toolbar actions are grouped by intent: new/edit actions, dangerous delete actions, and confirmation actions.
+- UI-23.7 While the detached editor is open, keyboard focus may remain in the view pane so arrow-key navigation can reload successive rows in the editor without the editor window activating or taking keyboard focus.
 
 ## UI-24 — Opening the editor window loads the selected disc
 

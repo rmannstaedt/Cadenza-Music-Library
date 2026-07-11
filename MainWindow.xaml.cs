@@ -722,13 +722,13 @@ namespace MusicLibrary
             }
 
             libraryRowsGridViewManager.CancelPendingViewportReset();
-            SelectLibraryRow(row);
+            SelectLibraryRow(row, focusGrid: true);
             return true;
         }
 
-        private void SelectLibraryRow(LibraryViewRow row)
+        private void SelectLibraryRow(LibraryViewRow row, bool focusGrid = false)
         {
-            libraryRowsGridViewManager.SelectAndPositionRowForJump(row);
+            libraryRowsGridViewManager.SelectAndPositionRowForJump(row, focusGrid);
         }
 
         private void PositionLibraryRowsGridRow(LibraryViewRow row)
