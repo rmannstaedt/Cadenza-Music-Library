@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -108,7 +107,7 @@ public partial class EditorWindow : Window
 
     private void OnEditorPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!IsEscapeKey(e) || IsComboBoxDropDownOpen(e.OriginalSource as DependencyObject))
+        if (!IsEscapeKey(e))
         {
             return;
         }
@@ -207,16 +206,13 @@ public partial class EditorWindow : Window
     {
         if (sender is not ComboBox comboBox
             || !comboBox.IsDropDownOpen
+            || Keyboard.Modifiers is not ModifierKeys.None
             || GetKey(e) is not (Key.Enter or Key.Return or Key.Tab))
         {
             return;
         }
 
-        var selectedItem = comboBox.SelectedItem;
-        if (selectedItem is null && comboBox.Items.Count == 1)
-        {
-            selectedItem = comboBox.Items[0];
-        }
+        var selectedItem = GetCurrentLookupChoice(comboBox);
 
         if (selectedItem is not null)
         {
@@ -225,6 +221,28 @@ public partial class EditorWindow : Window
 
         comboBox.IsDropDownOpen = false;
         e.Handled = GetKey(e) is Key.Enter or Key.Return;
+    }
+
+    private static object? GetCurrentLookupChoice(ComboBox comboBox)
+    {
+        if (comboBox.SelectedItem is not null)
+        {
+            return comboBox.SelectedItem;
+        }
+
+        if (Keyboard.FocusedElement is ComboBoxItem { Content: not null } focusedItem
+            && comboBox.Items.Contains(focusedItem.Content))
+        {
+            return focusedItem.Content;
+        }
+
+        if (comboBox.Items.CurrentItem is not null
+            && comboBox.Items.Contains(comboBox.Items.CurrentItem))
+        {
+            return comboBox.Items.CurrentItem;
+        }
+
+        return comboBox.Items.Count > 0 ? comboBox.Items[0] : null;
     }
 
     private void OnEditableLookupLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -393,28 +411,6 @@ public partial class EditorWindow : Window
             Key.System => e.SystemKey,
             _ => e.Key
         };
-    }
-
-    private static bool IsComboBoxDropDownOpen(DependencyObject? source)
-    {
-        while (source is not null)
-        {
-            if (source is ComboBox { IsDropDownOpen: true })
-            {
-                return true;
-            }
-
-            source = GetParent(source);
-        }
-
-        return false;
-    }
-
-    private static DependencyObject? GetParent(DependencyObject source)
-    {
-        return source is Visual
-            ? VisualTreeHelper.GetParent(source)
-            : LogicalTreeHelper.GetParent(source);
     }
 
     private void TryCompleteCurrentPerformerLine(TextBox textBox)

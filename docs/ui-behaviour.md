@@ -120,6 +120,7 @@ For this document, “editor window” means the separate window used to edit th
   * Left/Right    Horizontal scroll, one column per key press where possible.
 - UI-14.6 Shift+Up, Shift+Down, and Shift-click extend or contract a contiguous row selection from the visibly selected row selection anchor.
 - UI-14.7 Clicking a single row without Shift or moving with an ordinary navigation key resets the range anchor to the visibly selected row.
+- UI-14.8 Main-window shortcuts work from the startup/default browsing focus state: `Ctrl+F` focuses and selects the current text in the view Search box; `Ctrl+D` starts a new disc without requiring a selected row; `Ctrl+T` starts a new track when a row is selected; and `Ctrl+E` opens the selected track for editing.
 
 ## UI-15 — Typed jump
 
@@ -188,10 +189,10 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-23 — Activating the editor window
 
 - UI-23.1 Double-clicking a view pane row opens the editor window for that row.
-- UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row.
+- UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row, including when window-level browsing keys changed the row while focus remained on the main browsing shell or navigation tree.
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
-- UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, and `Ctrl+E` enables disc editing where that action is available.
+- UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, `Ctrl+E` enables disc editing where that action is available, and `Ctrl+Enter` saves valid changes and closes the editor.
 - UI-23.6 Editor toolbar actions are grouped by intent: new/edit actions, dangerous delete actions, and confirmation actions.
 - UI-23.7 While the detached editor is open, keyboard focus may remain in the view pane so arrow-key navigation can reload successive rows in the editor without the editor window activating or taking keyboard focus.
 
@@ -233,6 +234,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-27.2 Closing the editor window with the `Close` button, title bar close button, or Escape prompts the user to save, discard, or cancel the close when the editor contains unsaved changes.
 - UI-27.3 Closing the application while the editor window contains unsaved changes prompts the user to save or discard those changes before the application closes.
 - UI-27.4 The editor window can navigate back to the current disc. This uses the usual save/discard/cancel prompt for unsaved changes once, then switches to `Music > index`, clears active search text, programmatically selects the first visible track row for the disc without re-entering the ordinary dirty-editor selection-change prompt, closes the editor, and positions that disc near the top of the view with its group context visible after the refreshed view has settled.
+- UI-27.5 Escape uses the editor close workflow even while an editable dropdown is open.
 
 ## UI-28 — Edit save validation and feedback
 
@@ -267,7 +269,14 @@ For this document, “editor window” means the separate window used to edit th
 - UI-31.2 Typing filters that field's suggestions case-insensitively by text occurring anywhere in a known value; filtering one field does not change another field's suggestions.
 - UI-31.3 `Filed under` and `Composed by` match both the stored composer name and the surname-first list form, and display composer suggestions in surname-first form.
 - UI-31.4 When typing leaves between one and five matches, the suggestion list opens automatically without selecting the text already typed. More than five matches remain filtered but do not open automatically, and zero matches do not replace or reject the typed text.
-- UI-31.5 A suggestion can be accepted with the mouse or by moving through the list with Up/Down and pressing Enter or Tab.
+- UI-31.5 A suggestion can be accepted with the mouse or by moving through the list with Up/Down and pressing Enter or Tab. If the open list has no explicit selection, Enter or Tab accepts its current item or first visible suggestion.
 - UI-31.6 Accepting a surname-first composer suggestion writes the normal composer name to the editable field.
 - UI-31.7 Leaving an editable dropdown restores its complete suggestion list for the next interaction without changing the field value.
 - UI-31.8 Media, file format, and genre remain fixed-choice dropdowns and do not permit free-form values.
+
+## UI-32 — Quick Reference
+
+- UI-32.1 The wheel menu provides `Quick Reference...` as a modeless reference window that can remain open beside Music Library.
+- UI-32.2 Keyboard shortcuts are the first Quick Reference section.
+- UI-32.3 Quick Reference also summarizes browsing and search, editor use, new tracks and discs, multi-row editing, deletion, backups and data transfer, database selection, updates, and application information.
+- UI-32.4 Reopening Quick Reference activates the existing window instead of creating duplicates.

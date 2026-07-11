@@ -34,7 +34,7 @@ The result view is row-based. Select whole rows, not individual cells.
 
 Columns depend on the selected view. You can resize columns, and Music Library remembers column widths per view.
 
-Column header sorting is intentionally disabled. Sorting is controlled by the selected view.
+The selected view determines the default grouping and sort order. Click a visible column header to sort rows by that column within the current category or subcategory; click the same header again to reverse the direction.
 
 ## Searching
 
@@ -61,6 +61,10 @@ When focus is in browsing mode, the result view supports:
 - `Ctrl+Home`: first row and leftmost horizontal position
 - `Ctrl+End`: last row and leftmost horizontal position
 - `Left` and `Right`: horizontal scrolling
+- `Ctrl+F`: focus the view Search box and select its current text
+- `Ctrl+D`: start a new disc; no selected row is required
+- `Ctrl+T`: start a new track from the selected row
+- `Ctrl+E`: open the selected track for editing
 
 Typing letters or digits performs a typed jump:
 
@@ -69,6 +73,8 @@ Typing letters or digits performs a typed jump:
 - each typed-jump sequence searches from the beginning of the current result set
 
 Keyboard browsing does not apply while typing in editor fields, search fields, combo boxes, or other text-entry controls.
+
+The wheel menu contains **Quick Reference...**, which opens an in-application summary of keyboard shortcuts and the principal browsing, editing, selection, deletion, backup, database, and update workflows.
 
 ## Opening The Editor
 
@@ -88,7 +94,16 @@ Disc-level fields include Disc title, Disc index, Media, Label, Sound quality, F
 
 Media defaults to `CD`. If you choose `file`, the editor shows file-audio fields. `Lossless` files can record sample rate and bit depth; `Lossy` files can record codec, sample rate, and bit rate. Changing Media back from `file` to `CD` or `blu-ray` clears the file-only fields.
 
-Use `OK` to save valid changes and close the editor. Use `Cancel` to discard changes and close the editor.
+Use `OK` to save valid changes and close the editor. Use `Close` to leave the editor, with a save/discard/cancel prompt when changes are unsaved.
+
+Editor keyboard controls:
+
+- `Ctrl+N`: save the current valid edit and start another track on the same disc
+- `Ctrl+D`: save the current valid edit and start a new disc
+- `Ctrl+E`: enable disc-field editing where available
+- `Ctrl+Enter`: save valid changes and close the editor
+- `Escape`: close the editor, prompting when unsaved changes exist
+- `Enter` or `Tab` in an open dropdown: accept the current suggestion
 
 If a required field is missing or invalid, Music Library marks the failing field border in red. Correct the marked fields and save again.
 
@@ -101,13 +116,13 @@ Required save rules include:
 
 ## New Track
 
-Use `New track` from the main window or `Ctrl+N` in the editor.
+Use `New track` from the main window, `Ctrl+T` in the main window, or `Ctrl+N` in the editor.
 
 New track starts from the selected music as a template. The track title is focused and selected so it can be replaced quickly.
 
 ## New Disc
 
-Use `New disc` from the main window or `Ctrl+D` in the editor.
+Use `New disc` from the main window or `Ctrl+D` in either the main window or editor.
 
 New disc starts from the selected music as a template where useful, but the new disc title must be entered. New disc numbers are allocated from the next available catalog number and normal deletes do not reuse old disc numbers.
 

@@ -42,14 +42,16 @@ Agents and AI coding tools should read `AGENTS.md` before making changes.
 ## Build
 
 ```powershell
-dotnet build MusicLibrary.slnx
+dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ## Test
 
 ```powershell
-dotnet test MusicLibrary.slnx
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
+
+The excluded `Phase2WpfUiAutomationTests` send real keyboard and mouse input. Run them only when the computer is free for UI automation.
 
 ## Run
 

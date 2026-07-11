@@ -18,6 +18,8 @@ This file is only for compact current status. Durable architecture, behaviour, a
 * The WPF result grid, navigation tree, typed jump, column persistence, progressive loading, detached editor, selection edit, delete workflows, SQL setup, native backup/import, and legacy CSV replacement import are implemented and documented in the formal docs listed above.
 * Explicit EF retry paths use fresh contexts, overlapping single-row editor loads are generation-protected, the migration chain has isolated integration coverage, and installer publishing is pinned to `win-x64`.
 * Every editable editor dropdown now provides independent substring-filtered suggestions without forcing known values over free-form user input.
+* Current version 1.3.8 includes the modeless Quick Reference window, startup-ready main-window shortcuts, editor save/close shortcuts, corrected dropdown Enter/Tab acceptance, first-match typed jump, natural numeric title sorting, and focus-safe browsing beside the detached editor.
+* The `win-x64` installer was built and verified at `artifacts/installer/MusicLibrarySetup-1.3.8.exe`.
 
 ## Watch Items
 

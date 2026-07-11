@@ -237,6 +237,7 @@ This satisfies the UI requirement that users can continue viewing and browsing t
 Implications:
 
 * WPF window activation belongs in the executable.
+* Reloading the already-open editor from main-window browsing must not activate it or steal keyboard focus from the view pane.
 * Save validation and persistence remain in Application services.
 * Selection-change and unsaved-change rules remain testable through view models and focused UI automation.
 
@@ -623,6 +624,8 @@ Rules:
 * Jump only after `max(500ms, Windows keyboard repeat delay)`.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.
+* Each completed typed prefix searches from the beginning of the current result set rather than from the current selection.
+* A successful jump focuses the result grid so Enter and subsequent browsing keys apply to the matched row.
 * Grouped positioning uses measured previous-row anchoring so group headers remain visible.
 
 Rationale:
@@ -640,6 +643,30 @@ Related:
 * `LibraryViewRow`
 * `LibraryColumnLayoutViewModel`
 * `.agents/standards/ui-mechanics.md`
+
+## Keyboard Commands Are Scoped By Window
+
+Decision:
+
+Main-window command shortcuts are routed at window level before focus-specific browsing handling, while editor shortcuts remain scoped to the detached editor window.
+
+Rules:
+
+* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track.
+* Editor: `Ctrl+N` saves and starts another track, `Ctrl+D` saves and starts a new disc, `Ctrl+E` enables disc editing, `Ctrl+Enter` saves and closes, and Escape uses the prompted close workflow.
+* Plain Enter or Tab accepts the current choice in an open editable dropdown; `Ctrl+Enter` remains available to save and close.
+
+Rationale:
+
+Frequent catalog work should be keyboard-operable immediately after startup, without requiring a preparatory click, while text-entry and editor behaviors remain predictable within their own window.
+
+Related:
+
+* `MainWindow.xaml.cs`
+* `EditorWindow.xaml`
+* `EditorWindow.xaml.cs`
+* `QuickReferenceWindow.xaml`
+* `docs/ui-behaviour.md`
 
 ## WPF Scroll Positioning Must Be Measured
 

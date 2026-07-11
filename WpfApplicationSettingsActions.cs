@@ -19,6 +19,7 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
 
     private readonly IConfiguration configuration;
     private readonly IMusicLibraryBackupService backupService;
+    private QuickReferenceWindow? quickReferenceWindow;
 
     public WpfApplicationSettingsActions(
         IConfiguration configuration,
@@ -177,6 +178,40 @@ public sealed class WpfApplicationSettingsActions : IApplicationSettingsActions
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task ShowQuickReferenceAsync()
+    {
+        if (quickReferenceWindow is not null)
+        {
+            if (quickReferenceWindow.WindowState == WindowState.Minimized)
+            {
+                quickReferenceWindow.WindowState = WindowState.Normal;
+            }
+
+            quickReferenceWindow.Activate();
+            return Task.CompletedTask;
+        }
+
+        var window = new QuickReferenceWindow
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        window.Closed += OnQuickReferenceWindowClosed;
+        quickReferenceWindow = window;
+        window.Show();
+        window.Activate();
+        return Task.CompletedTask;
+    }
+
+    private void OnQuickReferenceWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is QuickReferenceWindow window)
+        {
+            window.Closed -= OnQuickReferenceWindowClosed;
+        }
+
+        quickReferenceWindow = null;
     }
 
     public Task ShowAboutAsync()

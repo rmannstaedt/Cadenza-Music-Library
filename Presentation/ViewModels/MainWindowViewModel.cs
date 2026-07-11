@@ -67,6 +67,9 @@ public sealed class MainWindowViewModel : ObservableObject
         SelectSqlServerCommand = new AsyncRelayCommand(
             SelectSqlServerAsync,
             () => CanRunCommand() && this.applicationSettingsActions is not null);
+        ShowQuickReferenceCommand = new AsyncRelayCommand(
+            ShowQuickReferenceAsync,
+            () => CanRunCommand() && this.applicationSettingsActions is not null);
         ShowAboutCommand = new AsyncRelayCommand(
             ShowAboutAsync,
             () => CanRunCommand() && this.applicationSettingsActions is not null);
@@ -95,6 +98,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand SelectSqlServerCommand { get; }
 
+    public AsyncRelayCommand ShowQuickReferenceCommand { get; }
+
     public AsyncRelayCommand ShowAboutCommand { get; }
 
     public AsyncRelayCommand CheckForUpdatesCommand { get; }
@@ -113,6 +118,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
                 ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
                 SelectSqlServerCommand.RaiseCanExecuteChanged();
+                ShowQuickReferenceCommand.RaiseCanExecuteChanged();
                 ShowAboutCommand.RaiseCanExecuteChanged();
                 CheckForUpdatesCommand.RaiseCanExecuteChanged();
             }
@@ -198,6 +204,11 @@ public sealed class MainWindowViewModel : ObservableObject
     private Task SelectSqlServerAsync()
     {
         return applicationSettingsActions?.SelectSqlServerAsync() ?? Task.CompletedTask;
+    }
+
+    private Task ShowQuickReferenceAsync()
+    {
+        return applicationSettingsActions?.ShowQuickReferenceAsync() ?? Task.CompletedTask;
     }
 
     private Task ShowAboutAsync()
