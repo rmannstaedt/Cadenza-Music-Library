@@ -380,13 +380,31 @@ namespace MusicLibrary
 
         private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (IsTextEntryControl(e.OriginalSource as DependencyObject))
+            var originalSource = e.OriginalSource as DependencyObject;
+
+            if (TryHandleMainWindowShortcut(e))
+            {
+                ClearCategoryJumpText();
+                e.Handled = true;
+                return;
+            }
+
+            if (IsTextEntryControl(originalSource))
             {
                 return;
             }
 
             if (IsLibraryRowsNavigationKey(e) && HandleLibraryRowsNavigationKey(e))
             {
+                return;
+            }
+
+            if (Keyboard.Modifiers is ModifierKeys.None
+                && e.Key is Key.Enter or Key.Return
+                && !IsCommandControl(originalSource)
+                && ExecuteEditSelectionCommand())
+            {
+                e.Handled = true;
                 return;
             }
 
@@ -399,6 +417,43 @@ namespace MusicLibrary
             if (TryHandleCategoryJumpText(text))
             {
                 e.Handled = true;
+            }
+        }
+
+        private bool TryHandleMainWindowShortcut(KeyEventArgs e)
+        {
+            if (Keyboard.Modifiers is not ModifierKeys.Control)
+            {
+                return false;
+            }
+
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            switch (key)
+            {
+                case Key.F:
+                    SearchBox.Focus();
+                    SearchBox.SelectAll();
+                    return true;
+                case Key.D:
+                    ExecuteCommandIfAvailable(viewModel.Editor.StartNewDiscCommand);
+                    return true;
+                case Key.T:
+                    ExecuteCommandIfAvailable(viewModel.Editor.StartNewTrackCommand);
+                    return true;
+                case Key.E:
+                    ExecuteCommandIfAvailable(viewModel.Editor.EditSelectionCommand);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static void ExecuteCommandIfAvailable(ICommand command)
+        {
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
             }
         }
 
@@ -487,6 +542,12 @@ namespace MusicLibrary
         {
             return FindAncestor<TextBoxBase>(dependencyObject) is not null
                 || FindAncestor<ComboBox>(dependencyObject) is not null;
+        }
+
+        private static bool IsCommandControl(DependencyObject? dependencyObject)
+        {
+            return FindAncestor<ButtonBase>(dependencyObject) is not null
+                || FindAncestor<MenuItem>(dependencyObject) is not null;
         }
 
         private void OnLibraryRowsGridPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

@@ -392,13 +392,63 @@ public sealed class WpfViewPaneMechanicsTests
             "private void OnWindowPreviewKeyDown",
             "private void OnSearchBoxPreviewKeyDown");
 
-        handler.Should().Contain("IsTextEntryControl(e.OriginalSource as DependencyObject)");
+        handler.Should().Contain("var originalSource = e.OriginalSource as DependencyObject;");
+        handler.Should().Contain("IsTextEntryControl(originalSource)");
         handler.Should().Contain("IsLibraryRowsNavigationKey(e)");
         handler.Should().Contain("HandleLibraryRowsNavigationKey(e)");
         handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
             .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
         handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
             .Should().BeLessThan(handler.IndexOf("Keyboard.Modifiers", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Main_window_routes_enter_to_selected_row_after_window_level_navigation()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnWindowPreviewKeyDown",
+            "private void OnSearchBoxPreviewKeyDown");
+        var commandControlGuard = ExtractMethodSource(
+            source,
+            "private static bool IsCommandControl",
+            "private void OnLibraryRowsGridPreviewMouseLeftButtonUp");
+
+        handler.Should().Contain("e.Key is Key.Enter or Key.Return");
+        handler.Should().Contain("!IsCommandControl(originalSource)");
+        handler.Should().Contain("ExecuteEditSelectionCommand()");
+        handler.IndexOf("ExecuteEditSelectionCommand()", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
+        commandControlGuard.Should().Contain("FindAncestor<ButtonBase>(dependencyObject)");
+        commandControlGuard.Should().Contain("FindAncestor<MenuItem>(dependencyObject)");
+    }
+
+    [Fact]
+    public void Main_window_defines_startup_ready_command_shortcuts()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnWindowPreviewKeyDown",
+            "private bool TryHandleMainWindowShortcut");
+        var shortcuts = ExtractMethodSource(
+            source,
+            "private bool TryHandleMainWindowShortcut",
+            "private static void ExecuteCommandIfAvailable");
+
+        handler.Should().Contain("TryHandleMainWindowShortcut(e)");
+        handler.IndexOf("TryHandleMainWindowShortcut(e)", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("IsTextEntryControl(originalSource)", StringComparison.Ordinal));
+        shortcuts.Should().Contain("case Key.F:");
+        shortcuts.Should().Contain("SearchBox.Focus();");
+        shortcuts.Should().Contain("SearchBox.SelectAll();");
+        shortcuts.Should().Contain("case Key.D:");
+        shortcuts.Should().Contain("viewModel.Editor.StartNewDiscCommand");
+        shortcuts.Should().Contain("case Key.T:");
+        shortcuts.Should().Contain("viewModel.Editor.StartNewTrackCommand");
+        shortcuts.Should().Contain("case Key.E:");
+        shortcuts.Should().Contain("viewModel.Editor.EditSelectionCommand");
     }
 
     [Fact]
@@ -535,6 +585,29 @@ public sealed class WpfViewPaneMechanicsTests
         KeyBindingCommand(keyBindings, "N", "Control").Should().Contain("NewMusicCommand");
         KeyBindingCommand(keyBindings, "D", "Control").Should().Contain("NewDiscCommand");
         KeyBindingCommand(keyBindings, "E", "Control").Should().Contain("EditDiscCommand");
+        KeyBindingCommand(keyBindings, "Enter", "Control").Should().Contain("SaveCommand");
+    }
+
+    [Fact]
+    public void Editor_dropdown_accepts_current_choice_with_plain_enter_or_tab()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnEditableLookupPreviewKeyDown",
+            "private static object? GetCurrentLookupChoice");
+        var currentChoice = ExtractMethodSource(
+            source,
+            "private static object? GetCurrentLookupChoice",
+            "private void OnEditableLookupLostKeyboardFocus");
+
+        handler.Should().Contain("Keyboard.Modifiers is not ModifierKeys.None");
+        handler.Should().Contain("Key.Enter or Key.Return or Key.Tab");
+        handler.Should().Contain("GetCurrentLookupChoice(comboBox)");
+        currentChoice.Should().Contain("comboBox.SelectedItem");
+        currentChoice.Should().Contain("Keyboard.FocusedElement is ComboBoxItem");
+        currentChoice.Should().Contain("comboBox.Items.CurrentItem");
+        currentChoice.Should().Contain("comboBox.Items.Count > 0 ? comboBox.Items[0] : null");
     }
 
     [Fact]
@@ -556,6 +629,28 @@ public sealed class WpfViewPaneMechanicsTests
         discHeaderSection.Descendants(PresentationNamespace + "TextBlock")
             .Select(element => element.Attribute("Text")?.Value)
             .Should().NotContain("Media");
+    }
+
+    [Fact]
+    public void Settings_menu_exposes_keyboard_first_quick_reference()
+    {
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var quickReferenceItem = mainWindow
+            .Descendants(PresentationNamespace + "MenuItem")
+            .Single(element => element.Attribute("Header")?.Value == "Quick Reference...");
+        var quickReference = XDocument.Load(FindRepositoryFile("QuickReferenceWindow.xaml"));
+        var headings = quickReference
+            .Descendants(PresentationNamespace + "TextBlock")
+            .Where(element => HasAutomationId(element, "KeyboardShortcutsHeading")
+                || HasAutomationId(element, "BrowsingHeading"))
+            .ToArray();
+
+        quickReferenceItem.Attribute("Command")?.Value.Should().Contain("ShowQuickReferenceCommand");
+        GetAutomationId(quickReferenceItem).Should().Be("QuickReferenceMenuItem");
+        headings.Select(element => element.Attribute("Text")?.Value)
+            .Should().StartWith("Keyboard shortcuts", "Browsing and finding music");
+        quickReference.ToString().Should().Contain("Ctrl+N");
+        quickReference.ToString().Should().Contain("Backups and data transfer");
     }
 
     [Fact]

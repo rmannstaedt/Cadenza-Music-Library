@@ -70,6 +70,7 @@ Dependency direction:
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
 * `DatabaseSetupWindow.xaml` is the WPF startup database setup surface. It collects SQL Server connection settings, tests SQL login reachability, and writes per-user configuration through executable-owned configuration helpers.
 * `EditorWindow.xaml` is the detached editor surface for New disc, New Music, Edit Music, and Edit Selection workflows.
+* `QuickReferenceWindow.xaml` is the modeless WPF-owned keyboard and workflow reference opened from the wheel menu.
 * `WpfUiRenderScheduler` is the WPF dispatcher implementation of `IUiRenderScheduler`.
 * `UiTestServices.cs` provides a UI-test composition path only when `MUSICLIBRARY_UI_TEST_MODE` is enabled.
 

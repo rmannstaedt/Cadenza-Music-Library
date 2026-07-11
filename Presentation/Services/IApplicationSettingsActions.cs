@@ -12,6 +12,8 @@ public interface IApplicationSettingsActions
 
     Task SelectSqlServerAsync();
 
+    Task ShowQuickReferenceAsync();
+
     Task ShowAboutAsync();
 
     Task CheckForUpdatesAsync();

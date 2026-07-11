@@ -214,6 +214,9 @@
         <KeyBinding Key="E"
                     Modifiers="Control"
                     Command="{Binding EditDiscCommand}" />
+        <KeyBinding Key="Enter"
+                    Modifiers="Control"
+                    Command="{Binding SaveCommand}" />
     </Window.InputBindings>
 
     <DockPanel>

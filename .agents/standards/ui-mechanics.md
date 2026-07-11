@@ -79,6 +79,8 @@ Rules:
 * Buffer typed input until `max(500ms, Windows keyboard repeat delay)`.
 * Resolve each completed typed prefix from the beginning of the current result set; the current selection does not constrain a new typed-jump sequence.
 * A successful typed jump focuses the result grid so Enter and subsequent browsing keys operate on the matched row.
+* Window-level Enter opens the selected result row after window-level navigation, but must not intercept Enter from buttons, menus, or text-entry controls.
+* Main-window Ctrl+F, Ctrl+D, Ctrl+T, and Ctrl+E are routed before focus-specific browsing handling so they work from startup without a preparatory click.
 * Reloading an already-open detached editor from a view-pane selection change must not activate the editor or move keyboard focus away from the view pane.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.

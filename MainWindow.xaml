@@ -199,6 +199,10 @@
                                       AutomationProperties.AutomationId="SelectSqlServerMenuItem"
                                       Command="{Binding SelectSqlServerCommand}" />
                             <Separator />
+                            <MenuItem Header="Quick Reference..."
+                                      AutomationProperties.AutomationId="QuickReferenceMenuItem"
+                                      Command="{Binding ShowQuickReferenceCommand}" />
+                            <Separator />
                             <MenuItem Header="Check for updates..."
                                       AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
                                       Command="{Binding CheckForUpdatesCommand}" />
