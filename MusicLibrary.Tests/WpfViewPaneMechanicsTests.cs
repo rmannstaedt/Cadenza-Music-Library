@@ -402,6 +402,38 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Successful_typed_jump_focuses_view_pane_for_following_enter_key()
+    {
+        var windowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var typedJumpHandler = ExtractMethodSource(
+            windowSource,
+            "private bool TrySelectCategory",
+            "private void SelectLibraryRow");
+        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
+        var jumpPositioning = ExtractMethodSource(
+            managerSource,
+            "public void SelectAndPositionRowForJump",
+            "public void PositionRowWithoutSelectionChange");
+
+        typedJumpHandler.Should().Contain("SelectLibraryRow(row, focusGrid: true);");
+        jumpPositioning.Should().Contain("if (focusGrid)");
+        jumpPositioning.Should().Contain("libraryRowsGrid.Focus();");
+    }
+
+    [Fact]
+    public void Inactive_editor_reload_does_not_steal_browsing_focus()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnViewModelPropertyChanged",
+            "private void FocusInitialField");
+
+        handler.Should().Contain("if (IsActive)");
+        handler.Should().Contain("FocusInitialField();");
+    }
+
+    [Fact]
     public void Result_grid_handles_shift_vertical_arrows_with_explicit_range_state()
     {
         var source = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));

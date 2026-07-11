@@ -171,10 +171,18 @@ internal sealed class LibraryRowsGridViewManager
         return true;
     }
 
-    public void SelectAndPositionRowForJump(LibraryViewRow row)
+    public void SelectAndPositionRowForJump(LibraryViewRow row, bool focusGrid = false)
     {
         libraryRowsGrid.Dispatcher.InvokeAsync(
-            () => PositionRow(row, LibraryRowsGridRowPosition.AlignToTop, selectAfterPosition: true),
+            () =>
+            {
+                PositionRow(row, LibraryRowsGridRowPosition.AlignToTop, selectAfterPosition: true);
+
+                if (focusGrid)
+                {
+                    libraryRowsGrid.Focus();
+                }
+            },
             DispatcherPriority.Loaded);
     }
 
