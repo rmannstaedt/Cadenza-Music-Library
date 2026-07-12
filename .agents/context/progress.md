@@ -18,9 +18,9 @@ This file is only for compact current status. Durable architecture, behaviour, a
 * The WPF result grid, navigation tree, typed jump, column persistence, progressive loading, detached editor, selection edit, delete workflows, SQL setup, native backup/import, and legacy CSV replacement import are implemented and documented in the formal docs listed above.
 * Explicit EF retry paths use fresh contexts, overlapping single-row editor loads are generation-protected, the migration chain has isolated integration coverage, and installer publishing is pinned to `win-x64`.
 * Every editable editor dropdown now provides independent substring-filtered suggestions without forcing known values over free-form user input.
-* Current version 1.3.9 includes the modeless Quick Reference window, startup-ready main-window shortcuts, editor save/close shortcuts, corrected dropdown Enter/Tab acceptance, first-match typed jump, natural numeric title sorting, and focus-safe browsing beside the detached editor.
-* Version 1.3.9 makes Disc index editing an explicit, independent `Edit disc ID` action. A changed ID moves the saved track or selection through the atomic selection batch, direct disc deletion is absent from the editor, and deleting every remaining track continues to delete the empty disc through the confirmed track-delete operation.
-* The `win-x64` installer is built at `artifacts/installer/MusicLibrarySetup-1.3.9.exe`.
+* Current version 1.4.0 includes the modeless Quick Reference window, startup-ready main-window shortcuts, editor save/close shortcuts, corrected dropdown Enter/Tab acceptance, first-match typed jump, natural numeric title sorting, and focus-safe browsing beside the detached editor.
+* Version 1.4.0 makes Disc index editing an explicit, independent `Edit disc ID` action. A changed ID moves the saved track or selection through the atomic selection batch and deletes source discs left empty by that move; direct disc deletion is absent from the editor, and deleting every remaining track continues to delete the empty disc through the confirmed track-delete operation.
+* The `win-x64` installer is built at `artifacts/installer/MusicLibrarySetup-1.4.0.exe`.
 
 ## Watch Items
 

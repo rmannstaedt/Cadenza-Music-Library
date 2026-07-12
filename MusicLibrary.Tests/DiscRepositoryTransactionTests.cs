@@ -502,7 +502,62 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
-    public async Task Selection_batch_move_assigns_next_track_index_on_target_disc()
+    public async Task Selection_batch_move_assigns_target_indexes_and_deletes_all_empty_source_discs()
+    {
+        var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var factory = new TestDbContextFactory(connectionString);
+
+        try
+        {
+            await using (var dbContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+            {
+                await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+            }
+
+            var repository = new DiscRepository(factory);
+            var firstSourceDisc = CreateDisc();
+            var secondSourceDisc = CreateDisc();
+            secondSourceDisc.DiscIndex = 101;
+            var targetDisc = CreateDisc();
+            targetDisc.DiscIndex = 102;
+            targetDisc.Tracks.Single().TrackIndex = 3;
+            await repository.AddRangeAsync(
+                new[] { firstSourceDisc, secondSourceDisc, targetDisc },
+                TestContext.Current.CancellationToken);
+
+            var firstTrackToMove = firstSourceDisc.Tracks.Single();
+            var secondTrackToMove = secondSourceDisc.Tracks.Single();
+            firstTrackToMove.DiscId = targetDisc.Id;
+            secondTrackToMove.DiscId = targetDisc.Id;
+            await repository.UpdateDiscsAndTracksAsync(
+                Array.Empty<Disc>(),
+                new[] { firstTrackToMove, secondTrackToMove },
+                discToCreate: null,
+                TestContext.Current.CancellationToken);
+
+            await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var persistedDiscs = await verificationContext.Discs
+                .Include(disc => disc.Tracks)
+                .ToArrayAsync(TestContext.Current.CancellationToken);
+
+            persistedDiscs.Should().ContainSingle()
+                .Which.Id.Should().Be(targetDisc.Id);
+            persistedDiscs.Single().Tracks
+                .OrderBy(track => track.TrackIndex)
+                .Select(track => track.TrackIndex)
+                .Should().Equal(3, 4, 5);
+        }
+        finally
+        {
+            await using var cleanupContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Selection_batch_move_keeps_source_disc_when_a_track_remains()
     {
         var databaseName = $"MusicLibraryTests_{Guid.NewGuid():N}";
         var connectionString =
@@ -518,12 +573,19 @@ public sealed class DiscRepositoryTransactionTests
 
             var repository = new DiscRepository(factory);
             var sourceDisc = CreateDisc();
+            sourceDisc.Tracks.Add(new Track
+            {
+                TrackIndex = 2,
+                Genre = TrackGenre.Classical,
+                Composer = "Composer",
+                Title = "Remaining Track",
+                NotesMarkdown = ""
+            });
             var targetDisc = CreateDisc();
             targetDisc.DiscIndex = 101;
-            targetDisc.Tracks.Single().TrackIndex = 3;
             await repository.AddRangeAsync(new[] { sourceDisc, targetDisc }, TestContext.Current.CancellationToken);
 
-            var trackToMove = sourceDisc.Tracks.Single();
+            var trackToMove = sourceDisc.Tracks.Single(track => track.Title == "Existing Track");
             trackToMove.DiscId = targetDisc.Id;
             await repository.UpdateDiscsAndTracksAsync(
                 Array.Empty<Disc>(),
@@ -532,11 +594,12 @@ public sealed class DiscRepositoryTransactionTests
                 TestContext.Current.CancellationToken);
 
             await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
-            var movedTrack = await verificationContext.Tracks
-                .SingleAsync(track => track.Id == trackToMove.Id, TestContext.Current.CancellationToken);
+            var persistedSourceDisc = await verificationContext.Discs
+                .Include(disc => disc.Tracks)
+                .SingleAsync(disc => disc.Id == sourceDisc.Id, TestContext.Current.CancellationToken);
 
-            movedTrack.DiscId.Should().Be(targetDisc.Id);
-            movedTrack.TrackIndex.Should().Be(4);
+            persistedSourceDisc.Tracks.Should().ContainSingle()
+                .Which.Title.Should().Be("Remaining Track");
         }
         finally
         {

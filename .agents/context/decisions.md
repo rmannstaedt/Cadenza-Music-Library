@@ -241,6 +241,7 @@ Implications:
 * The editable Disc index field accepts at most five characters.
 * Changing Disc index for a saved single track uses the same atomic destination-disc move path as Edit Selection, including simultaneous Title and Opus changes; it does not attempt to renumber the whole source disc.
 * Disc index editing is unavailable in New track mode because that unsaved track does not yet have a stable move identity.
+* The move transaction deletes each source disc for which every track was moved away, while preserving source discs that retain any track. Existing empty rows created before this rule are cleaned manually by the project owner.
 * Deleting the final track or final selected set of tracks on a disc removes that disc atomically through `MusicLibraryDeleteService`.
 * Application-level delete-disc capabilities are not part of the editor surface and may remain available for internal or future workflows.
 

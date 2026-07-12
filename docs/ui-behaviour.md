@@ -247,7 +247,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.5 Disc index can be changed only after invoking `Edit disc ID`. For either a single saved track or a selection, entering an existing index moves the selected track or tracks to that disc; entering an unused index creates a destination disc copied from the source disc information when the existing selection rules permit it.
 - UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
 - UI-28.7 When New track saves edited disc fields together with the new track, the disc update and track insert are saved together or rolled back together.
-- UI-28.8 A single-track Disc index move and any simultaneous Title, Opus, track metadata, or disc-field edits are saved together through the selection batch or rolled back together.
+- UI-28.8 A Disc index move, any simultaneous Title, Opus, track metadata, or disc-field edits, and deletion of source discs left without tracks are saved together through the selection batch or rolled back together. Source discs that retain tracks are not deleted.
 
 ## UI-29 — Application save behaviour when editing data
 
