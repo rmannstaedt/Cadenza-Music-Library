@@ -230,7 +230,7 @@
                 <TextBlock Style="{StaticResource BodyText}"
                            Text="New track uses the current track and disc as a template. Replace the track-specific values, then use Ctrl+N to save it and continue with another track on the same disc. OK saves the current track and closes." />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="New disc carries forward useful template values, allocates the next catalog number, and leaves the new disc title for you to enter. Edit disc enables disc-level fields while editing an existing track." />
+                           Text="New disc carries forward useful template values, allocates the next catalog number, and leaves the new disc title for you to enter. Edit disc enables ordinary disc-level fields; Edit disc ID separately enables the compact catalog-number field for a saved track or selection and moves it to the entered disc." />
 
                 <TextBlock Text="Editing several rows"
                            Style="{StaticResource SectionHeading}" />
@@ -240,7 +240,7 @@
                 <TextBlock Text="Deleting music"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Delete track and Delete disc are available from the editor when the current item can be identified. Music Library always asks for confirmation. Deletion cannot be undone inside the application, so keep a current backup." />
+                           Text="Delete track is the editor's deletion action. Music Library always asks for confirmation, and automatically deletes a disc when all of its remaining tracks are deleted. Deletion cannot be undone inside the application, so keep a current backup." />
 
                 <TextBlock Text="Backups and data transfer"
                            Style="{StaticResource SectionHeading}" />

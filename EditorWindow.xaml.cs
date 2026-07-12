@@ -77,7 +77,8 @@ public partial class EditorWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DiscEditorWorkspaceViewModel.ShouldFocusDiscTitle)
-            or nameof(DiscEditorWorkspaceViewModel.ShouldFocusTrackTitle))
+            or nameof(DiscEditorWorkspaceViewModel.ShouldFocusTrackTitle)
+            or nameof(DiscEditorWorkspaceViewModel.ShouldFocusDiscIndex))
         {
             Dispatcher.InvokeAsync(() =>
             {
@@ -91,6 +92,13 @@ public partial class EditorWindow : Window
 
     private void FocusInitialField()
     {
+        if (viewModel.ShouldFocusDiscIndex)
+        {
+            DiscIndexBox.Focus();
+            DiscIndexBox.SelectAll();
+            return;
+        }
+
         if (viewModel.ShouldFocusDiscTitle)
         {
             DiscTitleBox.Focus();

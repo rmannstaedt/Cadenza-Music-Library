@@ -497,6 +497,7 @@ public sealed class DiscRepository : IDiscRepository
                     .Where(track => trackIds.Contains(track.Id))
                     .ToDictionaryAsync(track => track.Id, cancellationToken);
                 var nextTrackIndexesByDiscId = new Dictionary<int, int>();
+                var movedTrackIdsBySourceDiscId = new Dictionary<int, List<int>>();
 
                 foreach (var sourceTrack in trackSnapshots)
                 {
@@ -511,6 +512,13 @@ public sealed class DiscRepository : IDiscRepository
 
                     if (entity.DiscId != targetDiscId)
                     {
+                        if (!movedTrackIdsBySourceDiscId.TryGetValue(entity.DiscId, out var movedTrackIds))
+                        {
+                            movedTrackIds = new List<int>();
+                            movedTrackIdsBySourceDiscId.Add(entity.DiscId, movedTrackIds);
+                        }
+
+                        movedTrackIds.Add(entity.Id);
                         entity.TrackIndex = await GetNextTrackIndexAsync(
                             dbContext,
                             targetDiscId,
@@ -528,6 +536,29 @@ public sealed class DiscRepository : IDiscRepository
                     entity.PerformedBy = NormalizeOptional(sourceTrack.PerformedBy);
                     entity.NotesMarkdown = sourceTrack.NotesMarkdown;
                     savedIdentities.Add(new SavedTrackIdentity(entity.DiscId, entity.Id));
+                }
+
+                foreach (var (sourceDiscId, movedTrackIds) in movedTrackIdsBySourceDiscId)
+                {
+                    var hasRemainingTracks = await dbContext.Tracks
+                        .AsNoTracking()
+                        .AnyAsync(
+                            track => track.DiscId == sourceDiscId && !movedTrackIds.Contains(track.Id),
+                            cancellationToken);
+
+                    if (hasRemainingTracks)
+                    {
+                        continue;
+                    }
+
+                    var emptySourceDisc = await dbContext.Discs.SingleOrDefaultAsync(
+                        disc => disc.Id == sourceDiscId,
+                        cancellationToken);
+
+                    if (emptySourceDisc is not null)
+                    {
+                        dbContext.Discs.Remove(emptySourceDisc);
+                    }
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);

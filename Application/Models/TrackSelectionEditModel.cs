@@ -56,6 +56,14 @@ public sealed class TrackSelectionEditModel
 
     public string Composer { get; init; } = string.Empty;
 
+    public bool ApplyTrackTitle { get; init; }
+
+    public string TrackTitle { get; init; } = string.Empty;
+
+    public bool ApplyTrackOpus { get; init; }
+
+    public string? TrackOpus { get; init; }
+
     public bool ApplyPerformedBy { get; init; }
 
     public string? PerformedBy { get; init; }

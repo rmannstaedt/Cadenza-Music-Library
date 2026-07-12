@@ -152,7 +152,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-17.4 Search does not change the view navigation tree selection.
 - UI-17.5 When the search box is cleared, the unfiltered data for the current view is displayed again.
 - UI-17.6 Searchable fields are the disc index plus user-editable disc and track fields exposed by the editor form.
-- UI-17.7 Search does not include internal database identities, technical keys, or fields that are not exposed for editing in the editor form (except for the disc index, which is searchable but not editable).
+- UI-17.7 Search does not include internal database identities, technical keys, or fields that are not exposed for editing in the editor form. The user-visible disc index is searchable and can be edited only through the explicit `Edit disc ID` action.
 - UI-17.8 For editor fields with predefined choices, search matches the user-visible display text of the selected value, not any internal stored enum/key value.
 
 ## UI-18 — Search, selection, and editor state
@@ -191,10 +191,11 @@ For this document, “editor window” means the separate window used to edit th
 - UI-23.1 Double-clicking a view pane row opens the editor window for that row.
 - UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row, including when window-level browsing keys changed the row while focus remained on the main browsing shell or navigation tree.
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
-- UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats disc fields as editable.
+- UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats ordinary disc fields as editable. Disc index remains read-only until the user invokes `Edit disc ID`.
 - UI-23.5 In the editor window, `Ctrl+N` starts a new track, `Ctrl+D` starts a new disc, `Ctrl+E` enables disc editing where that action is available, and `Ctrl+Enter` saves valid changes and closes the editor.
 - UI-23.6 Editor toolbar actions are grouped by intent: new/edit actions, dangerous delete actions, and confirmation actions.
 - UI-23.7 While the detached editor is open, keyboard focus may remain in the view pane so arrow-key navigation can reload successive rows in the editor without the editor window activating or taking keyboard focus.
+- UI-23.8 `Edit disc` enables ordinary disc metadata without enabling Disc index. `Edit disc ID` independently enables and focuses the Disc index field for an existing saved track or track selection; it is not available for an unsaved New track.
 
 ## UI-24 — Opening the editor window loads the selected disc
 
@@ -218,6 +219,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-25.1 Disc title, label, and track text fields must respect the maximum lengths defined by the application/database model.
 - UI-25.2 The application prevents users from entering values exceeding those limits where practical. 
 - UI-25.3 Save validation rejects values that exceed those limits.
+- UI-25.4 The editable Disc index field is compact and accepts no more than five characters.
 
 ## UI-26 — Changing selection while editing
 
@@ -242,9 +244,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-28.2 If validation succeeds, the changes are persisted in the database, success is reported, and the view pane is updated with the latest data.
 - UI-28.3 If validation fails, the save is rejected and validation feedback is shown.
 - UI-28.4 If validation fails, the editor window remains open with the current disc loaded so the user can correct the issues.
-- UI-28.5 Saving selection edits applies only the editor fields changed in the selection editor to the selected tracks. If Disc index is changed, selected tracks move to the existing disc with that index or to a newly-created disc copied from the source disc information.
+- UI-28.5 Disc index can be changed only after invoking `Edit disc ID`. For either a single saved track or a selection, entering an existing index moves the selected track or tracks to that disc; entering an unused index creates a destination disc copied from the source disc information when the existing selection rules permit it.
 - UI-28.6 Selection edit saves are all-or-nothing: selected track updates, related disc field updates, and any newly-created destination disc are saved together or rolled back together.
 - UI-28.7 When New track saves edited disc fields together with the new track, the disc update and track insert are saved together or rolled back together.
+- UI-28.8 A Disc index move, any simultaneous Title, Opus, track metadata, or disc-field edits, and deletion of source discs left without tracks are saved together through the selection batch or rolled back together. Source discs that retain tracks are not deleted.
 
 ## UI-29 — Application save behaviour when editing data
 
@@ -256,10 +259,10 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-30 — Delete confirmation and return position
 
-- UI-30.1 Delete track and delete disc actions are available from the editor window when the current editor mode has enough selected data to identify what would be deleted.
-- UI-30.2 Delete actions require confirmation before deleting data.
-- UI-30.3 If deleting tracks would remove the final remaining track on a disc, the confirmation must make clear that the entire disc will also be deleted.
-- UI-30.4 Disc-delete confirmation text must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
+- UI-30.1 `Delete track...` is the editor's deletion action and is available when the current editor mode identifies one or more tracks. The editor does not expose a direct delete-disc action.
+- UI-30.2 Track deletion requires confirmation before deleting data.
+- UI-30.3 If the selected tracks are every remaining track on a disc, the same confirmed operation automatically deletes that disc instead of leaving an empty disc.
+- UI-30.4 Confirmation text for a deletion that also removes a disc must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
 - UI-30.5 After a confirmed delete, the editor closes and the view pane reloads around the deleted location, selecting the next surviving row where possible or the previous surviving row when the deleted row was at the end of the view.
 - UI-30.6 If no rows remain after a confirmed delete, no row is selected.
 
