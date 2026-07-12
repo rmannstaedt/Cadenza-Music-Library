@@ -509,6 +509,7 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
 
         workspace.IsDiscEditable.Should().BeFalse();
+        workspace.IsDiscIndexEditable.Should().BeFalse();
         workspace.EditDiscCommand.CanExecute(null).Should().BeTrue();
 
         workspace.EditDiscCommand.Execute(null);
@@ -517,6 +518,8 @@ public sealed class Phase1DEditorViewModelTests
         workspace.ShouldFocusDiscTitle.Should().BeTrue();
         workspace.ShouldFocusTrackTitle.Should().BeFalse();
         workspace.EditDiscCommand.CanExecute(null).Should().BeFalse();
+        workspace.IsDiscIndexEditable.Should().BeFalse();
+        workspace.EditDiscIndexCommand.CanExecute(null).Should().BeTrue();
         workspace.SelectedDisc!.Title = "Changed Disc";
         workspace.SelectedTrack!.Title = "Changed Track";
         workspace.SaveCommand.Execute(null);
@@ -525,6 +528,59 @@ public sealed class Phase1DEditorViewModelTests
         editingService.SavedDiscs.Single().Title.Should().Be("Changed Disc");
         editingService.SavedDiscs.Single().Tracks.Single().Title.Should().Be("Changed Track");
         workspace.IsEditorOpen.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Edit_disc_id_moves_single_track_through_selection_batch_and_preserves_track_edits()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+        workspace.EditSelectionCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.IsDiscEditable.Should().BeFalse();
+        workspace.IsDiscIndexEditable.Should().BeFalse();
+        workspace.EditDiscIndexCommand.CanExecute(null).Should().BeTrue();
+
+        workspace.EditDiscIndexCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.IsDiscIndexEditable);
+
+        workspace.IsDiscEditable.Should().BeFalse();
+        workspace.ShouldFocusDiscIndex.Should().BeTrue();
+        workspace.EditDiscIndexCommand.CanExecute(null).Should().BeFalse();
+        workspace.SelectedDisc!.DiscIndexText = "12345";
+        workspace.SelectedTrack!.Title = "Changed Track";
+        workspace.SelectedTrack.Opus = "Changed Opus";
+        var trackId = workspace.SelectedTrack.Id;
+        workspace.SaveCommand.Execute(null);
+        await WaitUntilAsync(() => editingService.SelectionEdits.Count == 1);
+
+        var edit = editingService.SelectionEdits.Single();
+        edit.TrackIds.Should().Equal(trackId);
+        edit.ApplyDiscIndex.Should().BeTrue();
+        edit.DiscIndex.Should().Be(12345);
+        edit.ApplyTrackTitle.Should().BeTrue();
+        edit.TrackTitle.Should().Be("Changed Track");
+        edit.ApplyTrackOpus.Should().BeTrue();
+        edit.TrackOpus.Should().Be("Changed Opus");
+        workspace.IsEditorOpen.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Edit_disc_id_is_not_available_for_unsaved_new_track()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, title: "Original Title");
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Original Title"));
+
+        workspace.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.SelectedDisc is not null);
+
+        workspace.IsDiscIndexEditable.Should().BeFalse();
+        workspace.EditDiscIndexCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -547,7 +603,6 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.SelectedDisc is not null);
 
         workspace.DeleteTrackCommand.CanExecute(null).Should().BeTrue();
-        workspace.DeleteDiscCommand.CanExecute(null).Should().BeTrue();
         workspace.DeleteTrackCommand.Execute(null);
         await WaitUntilAsync(() => editingService.DeletedTrackIds.Count == 1);
 
@@ -575,57 +630,6 @@ public sealed class Phase1DEditorViewModelTests
 
         editingService.DeletedTrackIds.Should().BeEmpty();
         workspace.IsEditorOpen.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Selection_editor_allows_disc_delete_when_selection_belongs_to_one_disc()
-    {
-        var editingService = new FakeEditingService();
-        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "Original Title");
-        var prompt = new RecordingDeleteConfirmationPrompt { Result = true };
-        var reloadCount = 0;
-        var workspace = CreateWorkspace(
-            editingService,
-            reloadRowsAsync: () =>
-            {
-                reloadCount++;
-                return Task.CompletedTask;
-            },
-            deleteConfirmationPrompt: prompt);
-
-        await workspace.OpenEditTrackSelectionAsync(new[]
-        {
-            Row(10, 100, "Original Title")
-        });
-
-        workspace.DeleteDiscCommand.CanExecute(null).Should().BeTrue();
-        workspace.DeleteDiscCommand.Execute(null);
-        await WaitUntilAsync(() => editingService.DeletedDiscIds.Count == 1);
-
-        prompt.Plans.Should().ContainSingle()
-            .Which.Discs.Should().ContainSingle()
-            .Which.DiscId.Should().Be(10);
-        editingService.DeletedDiscIds.Should().Equal(10);
-        workspace.IsEditorOpen.Should().BeFalse();
-        reloadCount.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Selection_editor_disables_disc_delete_when_selection_spans_multiple_discs()
-    {
-        var editingService = new FakeEditingService();
-        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 100, title: "First Disc");
-        editingService.Discs[20] = CreateDisc(id: 20, discIndex: 200, trackId: 200, title: "Second Disc");
-        var workspace = CreateWorkspace(editingService);
-
-        await workspace.OpenEditTrackSelectionAsync(new[]
-        {
-            Row(10, 100, "First Disc"),
-            Row(20, 200, "Second Disc")
-        });
-
-        workspace.DeleteTrackCommand.CanExecute(null).Should().BeTrue();
-        workspace.DeleteDiscCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -673,11 +677,14 @@ public sealed class Phase1DEditorViewModelTests
         workspace.EditorStatusText.Should().Be("Editing 2 tracks across 2 discs");
         workspace.IsEditorStatusWarning.Should().BeFalse();
         workspace.IsDiscEditable.Should().BeTrue();
-        workspace.IsDiscIndexEditable.Should().BeTrue();
+        workspace.IsDiscIndexEditable.Should().BeFalse();
+        workspace.EditDiscIndexCommand.CanExecute(null).Should().BeTrue();
         workspace.IsTrackTitleVisible.Should().BeFalse();
         workspace.IsOpusVisible.Should().BeFalse();
         workspace.SelectedDisc!.DiscIndexText.Should().BeEmpty();
 
+        workspace.EditDiscIndexCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.IsDiscIndexEditable);
         workspace.SelectedDisc.DiscIndexText = "300";
         workspace.SelectedDisc.Media = "file";
         workspace.SelectedDisc.FileSampleRate = "96 kHz";
@@ -754,6 +761,8 @@ public sealed class Phase1DEditorViewModelTests
             Row(20, 200, "Second Disc")
         });
 
+        workspace.EditDiscIndexCommand.Execute(null);
+        await WaitUntilAsync(() => workspace.IsDiscIndexEditable);
         workspace.SelectedDisc!.DiscIndexText = "0";
         workspace.SelectedTrack!.Conductor = "New Conductor";
         workspace.SaveCommand.Execute(null);

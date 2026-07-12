@@ -116,6 +116,10 @@ public sealed class WpfViewPaneMechanicsTests
         var textBoxes = document.Descendants(PresentationNamespace + "TextBox").ToArray();
 
         FindTextBox(textBoxes, "DiscTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
+        var discIndexBox = FindTextBox(textBoxes, "DiscIndexBox");
+        discIndexBox.Attribute("MaxLength")?.Value.Should().Be("5");
+        discIndexBox.Attribute("Width")?.Value.Should().Be("64");
+        discIndexBox.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
         FindTextBox(textBoxes, "TrackTitleBox").Attribute("MaxLength")?.Value.Should().Be("256");
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.Opus", "128").Should().BeTrue();
         HasBoundTextBoxMaxLength(textBoxes, "SelectedTrack.PerformedBy", "1024").Should().BeTrue();
@@ -306,10 +310,19 @@ public sealed class WpfViewPaneMechanicsTests
 
         primaryGroup.Descendants(PresentationNamespace + "Button")
             .Select(GetAutomationId)
-            .Should().Equal("EditorNewDiscButton", "EditorNewMusicButton", "EditorEditDiscButton");
+            .Should().Equal(
+                "EditorNewDiscButton",
+                "EditorNewMusicButton",
+                "EditorEditDiscButton",
+                "EditorEditDiscIndexButton");
         dangerGroup.Descendants(PresentationNamespace + "Button")
             .Select(GetAutomationId)
-            .Should().Equal("EditorDeleteTrackButton", "EditorDeleteDiscButton");
+            .Should().Equal("EditorDeleteTrackButton");
+        document.Descendants(PresentationNamespace + "Button")
+            .Should().NotContain(button => GetAutomationId(button) == "EditorDeleteDiscButton");
+        primaryGroup.Descendants(PresentationNamespace + "Button")
+            .Single(button => GetAutomationId(button) == "EditorEditDiscIndexButton")
+            .Attribute("Command")?.Value.Should().Contain("EditDiscIndexCommand");
         confirmationGroup.Descendants(PresentationNamespace + "Button")
             .Select(GetAutomationId)
             .Should().Equal("EditorDoneButton", "EditorCancelButton");

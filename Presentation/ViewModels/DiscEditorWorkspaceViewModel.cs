@@ -46,6 +46,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private int selectionEditLoadVersion;
     private int editorCloseVersion;
     private bool isDiscEditingEnabled = true;
+    private bool isDiscIndexEditingEnabled;
     private bool isEditorOpen;
 
     public DiscEditorWorkspaceViewModel(
@@ -92,8 +93,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
         NewDiscCommand = new AsyncRelayCommand(SaveAndStartNewDiscAsync, CanSave);
         EditDiscCommand = new AsyncRelayCommand(EnableDiscEditingAsync, () => CanSave() && !IsDiscEditable);
+        EditDiscIndexCommand = new AsyncRelayCommand(
+            EnableDiscIndexEditingAsync,
+            () => CanSave()
+                && editorMode is EditorMode.EditTrack or EditorMode.EditSelection
+                && !IsDiscIndexEditable);
         DeleteTrackCommand = new AsyncRelayCommand(DeleteCurrentTracksAsync, CanDeleteTrack);
-        DeleteDiscCommand = new AsyncRelayCommand(DeleteCurrentDiscAsync, CanDeleteDisc);
         GoToDiscCommand = new AsyncRelayCommand(
             () => this.goToDiscAsync?.Invoke() ?? Task.CompletedTask,
             () => canRunCommand() && CanGoToDisc);
@@ -159,9 +164,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public AsyncRelayCommand EditDiscCommand { get; }
 
-    public AsyncRelayCommand DeleteTrackCommand { get; }
+    public AsyncRelayCommand EditDiscIndexCommand { get; }
 
-    public AsyncRelayCommand DeleteDiscCommand { get; }
+    public AsyncRelayCommand DeleteTrackCommand { get; }
 
     public AsyncRelayCommand GoToDiscCommand { get; }
 
@@ -392,7 +397,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool IsDiscIndexVisible => editorMode != EditorMode.NewDisc;
 
-    public bool IsDiscIndexEditable => editorMode == EditorMode.EditSelection;
+    public bool IsDiscIndexEditable => IsDiscIndexVisible && isDiscIndexEditingEnabled;
 
     public bool IsDiscIndexReadOnly => IsDiscIndexVisible && !IsDiscIndexEditable;
 
@@ -406,6 +411,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public bool ShouldFocusTrackTitle => editorMode != EditorMode.NewDisc
         && editorMode != EditorMode.EditSelection
         && !IsDiscEditable;
+
+    public bool ShouldFocusDiscIndex => IsDiscIndexEditable;
 
     public bool IsSelectionEditorOpen => IsEditorOpen && editorMode == EditorMode.EditSelection;
 
@@ -467,8 +474,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         NewMusicCommand.RaiseCanExecuteChanged();
         NewDiscCommand.RaiseCanExecuteChanged();
         EditDiscCommand.RaiseCanExecuteChanged();
+        EditDiscIndexCommand.RaiseCanExecuteChanged();
         DeleteTrackCommand.RaiseCanExecuteChanged();
-        DeleteDiscCommand.RaiseCanExecuteChanged();
         GoToDiscCommand.RaiseCanExecuteChanged();
     }
 
@@ -566,13 +573,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             && GetTrackIdsForDeletion().Count > 0;
     }
 
-    private bool CanDeleteDisc()
-    {
-        return canRunCommand()
-            && IsEditorOpen
-            && GetDiscIdForDeletion() > 0;
-    }
-
     private async Task OpenNewDiscAsync()
     {
         var template = selectedRow is null
@@ -668,6 +668,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         editorMode = mode;
         isDiscEditingEnabled = mode is EditorMode.NewDisc or EditorMode.EditSelection;
+        isDiscIndexEditingEnabled = false;
         OnPropertyChanged(nameof(ModeTitle));
         OnPropertyChanged(nameof(IsDiscEditable));
         OnPropertyChanged(nameof(IsDiscIndexVisible));
@@ -677,6 +678,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOpusVisible));
         OnPropertyChanged(nameof(ShouldFocusDiscTitle));
         OnPropertyChanged(nameof(ShouldFocusTrackTitle));
+        OnPropertyChanged(nameof(ShouldFocusDiscIndex));
         OnPropertyChanged(nameof(IsSelectionEditorOpen));
         OnPropertyChanged(nameof(EditorStatusText));
         OnPropertyChanged(nameof(IsEditorStatusWarning));
@@ -686,6 +688,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         baselineTrack = track.ToModel();
         ClearSaveValidationFields();
         IsEditorOpen = true;
+        RefreshCommands();
         setStatusMessage($"{ModeTitle}: {disc.Title}");
         _ = LoadEditorLookupsAsync(track.Genre);
     }
@@ -833,6 +836,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    private Task EnableDiscIndexEditingAsync()
+    {
+        isDiscIndexEditingEnabled = true;
+        OnPropertyChanged(nameof(IsDiscIndexEditable));
+        OnPropertyChanged(nameof(IsDiscIndexReadOnly));
+        OnPropertyChanged(nameof(ShouldFocusDiscIndex));
+        RefreshCommands();
+        return Task.CompletedTask;
+    }
+
     private async Task DeleteCurrentTracksAsync()
     {
         var trackIds = GetTrackIdsForDeletion();
@@ -871,44 +884,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         setStatusMessage(CreateDeleteStatusMessage(result));
     }
 
-    private async Task DeleteCurrentDiscAsync()
-    {
-        var discId = GetDiscIdForDeletion();
-
-        if (discId is not > 0)
-        {
-            return;
-        }
-
-        DeletePlanModel? plan = null;
-
-        await runBusyAsync(async () =>
-        {
-            plan = await editingService.PreviewDeleteDiscAsync(discId.Value);
-        });
-
-        if (plan is null || !await deleteConfirmationPrompt.ConfirmDeleteAsync(plan))
-        {
-            return;
-        }
-
-        DeleteResultModel? result = null;
-
-        await runBusyAsync(async () =>
-        {
-            result = await editingService.DeleteDiscAsync(discId.Value);
-        });
-
-        if (result is null)
-        {
-            return;
-        }
-
-        CloseEditor();
-        await reloadRowsAfterDeleteAsync(plan);
-        setStatusMessage(CreateDeleteStatusMessage(result));
-    }
-
     private async Task<SavedTrackIdentity?> SaveCurrentAsync()
     {
         if (SelectedDisc is null || SelectedTrack is null)
@@ -920,10 +895,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         var disc = SelectedDisc.ToModel();
         var track = SelectedTrack.ToModel();
         var isDiscEditable = IsDiscEditable;
+        var discIndexChanged = baselineDisc is not null
+            && SelectedDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex);
         var closeVersion = editorCloseVersion;
-        var selectionEdit = mode == EditorMode.EditSelection
-            ? CreateSelectionEditModel()
-            : null;
+        var selectionEdit = mode switch
+        {
+            EditorMode.EditSelection => CreateSelectionEditModel(selectedTrackIds, includeTrackTitleAndOpus: false),
+            EditorMode.EditTrack when discIndexChanged && track.Id > 0 =>
+                CreateSelectionEditModel(new[] { track.Id }, includeTrackTitleAndOpus: true),
+            _ => null
+        };
         SavedTrackIdentity? identity = null;
 
         await runBusyAsync(async () =>
@@ -938,6 +919,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                         CreateDiscWithSelectedTrack(disc, track)),
                     EditorMode.NewTrack when isDiscEditable => await editingService.UpdateDiscAndAddTrackAsync(disc, track),
                     EditorMode.NewTrack => await editingService.AddTrackAsync(disc.Id, track),
+                    EditorMode.EditTrack when selectionEdit is not null => await SaveTrackSelectionAsync(selectionEdit),
                     EditorMode.EditTrack when isDiscEditable => await editingService.UpdateDiscAndTrackAsync(disc, track),
                     EditorMode.EditTrack => await editingService.UpdateTrackAsync(disc.Id, track),
                     EditorMode.EditSelection => await SaveTrackSelectionAsync(selectionEdit!),
@@ -1033,14 +1015,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             : null;
     }
 
-    private TrackSelectionEditModel CreateSelectionEditModel()
+    private TrackSelectionEditModel CreateSelectionEditModel(
+        IReadOnlyCollection<int> trackIds,
+        bool includeTrackTitleAndOpus)
     {
         var disc = SelectedDisc!.ToModel();
         var track = SelectedTrack!.ToModel();
 
         return new TrackSelectionEditModel
         {
-            TrackIds = selectedTrackIds,
+            TrackIds = trackIds,
             ApplyDiscIndex = baselineDisc is not null
                 && SelectedDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex),
             DiscIndex = disc.DiscIndex,
@@ -1070,6 +1054,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             Genre = track.Genre,
             ApplyComposer = baselineTrack is not null && track.Composer != baselineTrack.Composer,
             Composer = track.Composer,
+            ApplyTrackTitle = includeTrackTitleAndOpus
+                && baselineTrack is not null
+                && track.Title != baselineTrack.Title,
+            TrackTitle = track.Title,
+            ApplyTrackOpus = includeTrackTitleAndOpus
+                && baselineTrack is not null
+                && track.Opus != baselineTrack.Opus,
+            TrackOpus = track.Opus,
             ApplyConductor = baselineTrack is not null && track.Conductor != baselineTrack.Conductor,
             Conductor = track.Conductor,
             ApplyOrchestra = baselineTrack is not null && track.Orchestra != baselineTrack.Orchestra,
@@ -1331,21 +1323,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return SelectedTrack?.Id > 0
             ? new[] { SelectedTrack.Id }
             : Array.Empty<int>();
-    }
-
-    private int? GetDiscIdForDeletion()
-    {
-        if (editorMode == EditorMode.EditTrack)
-        {
-            return SelectedDisc?.Id > 0 ? SelectedDisc.Id : null;
-        }
-
-        if (editorMode == EditorMode.EditSelection && selectedDiscIds.Count == 1)
-        {
-            return selectedDiscIds.Single();
-        }
-
-        return null;
     }
 
     private static string CreateDeleteStatusMessage(DeleteResultModel result)
