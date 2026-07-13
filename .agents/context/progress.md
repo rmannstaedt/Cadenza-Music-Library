@@ -12,7 +12,7 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
-* No active implementation plan is in progress.
+* Active plan: `.agents/implementation-plans/active/2026-07-12-folder-tree-filesystem-integration.md` defines a staged MusicLibrary filesystem view, selected scanning, normalized SQL storage of disc/track locations, read-only editor path display, and previewed/journaled folder-name transformations. Implementation has not started.
 * The completed post-1.0 feature and refactor plans have been folded into durable project documentation and removed from active documentation.
 * Local reusable AI workflows are stored in `.agents/skills/`.
 * The WPF result grid, navigation tree, typed jump, column persistence, progressive loading, detached editor, selection edit, delete workflows, SQL setup, native backup/import, and legacy CSV replacement import are implemented and documented in the formal docs listed above.
@@ -29,9 +29,16 @@ This file is only for compact current status. Durable architecture, behaviour, a
 * Keep `LibraryViewProjector` as the owner of browse-view projection rules; consider focused extraction only if unrelated rule clusters keep accumulating.
 * Keep live search semantics above repositories unless a deliberate SQL-side search design is introduced.
 * Treat view/category names as persisted UI keys.
+* Persist filesystem roots and one-to-many disc/track locations in dedicated SQL tables; do not add single path columns to `Disc` or `Track` domain entities.
+* Keep the editor's single `Disc filepath` and relative `Track subpath` pair read-only and outside editable models, validation, saves, dirty-state detection, and unsaved-change prompts; alternate locations belong in Folder Tree.
+* The editor's icon-only `Refresh filepaths` action reuses Folder Tree scan/reconciliation and updates the SQL preferred pair. Several verified files are always marked as a conflict; an existing preference or confirmed root precedence selects the display, with explicit choice only for equal-precedence ambiguity.
+* Application initialization loads SQL filepath rows once into a shared session snapshot. Editor open reads that snapshot only—no repeated SQL and no filesystem probing; the refresh icon is the editor's sole scan trigger.
+* The first Folder Tree slice is scoped to the `Music: Neoclassical` view list and the three exact `NEOCLASSICAL` roots under `CD-RIP`, `MUSIC`, and `MUSIC - LESS GOOD`, plus confirmed `Unknown`. Four tabs use one reusable pane type with independent state; double-click detaches a tab and dragging its peer window back to the strip reattaches it for side-by-side comparison.
+* Keep detach/reattach as WPF window/visual mechanics coordinated by typed Presentation state. It must not trigger SQL/filesystem I/O or introduce a general docking dependency.
+* Backup import updates SQL filepath state atomically with every added/updated track and never touches the audio filesystem. Version 5 and older backups remain supported and treat their absent filepath payload as an explicit empty value; skipped tracks remain untouched.
+* Do not apply the superseded ` -dddd[a]` migration manifest or script path; the approved folder convention is `<title> #dddd[a]` and migration is now selected and in-app.
 
 ## Next Work
 
-* Use focused code review for the area touched by the next feature or bug fix.
-* Use architecture review when ownership or dependency direction is unclear.
-* Update this file only when there is genuine active state, blocker, or near-term guidance that is not already captured in formal docs.
+* All pre-implementation product decisions in the active plan are confirmed. Begin Stage 1 filesystem contracts, SQL schema, parser fixtures, and backup/import contract tests when implementation is authorized.
+* Keep the first live interaction read-only; mutation commands follow only after Folder Tree scanning is manually accepted.

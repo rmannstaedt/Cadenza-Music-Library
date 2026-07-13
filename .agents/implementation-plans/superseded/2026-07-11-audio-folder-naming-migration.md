@@ -1,9 +1,14 @@
 # Audio Folder Naming Migration
 
-**Status:** Active — Stages 1–2 complete; Stage 3 dry run generated and awaiting review decisions  
+**Status:** Superseded on 2026-07-12 by `2026-07-12-folder-tree-filesystem-integration.md`; do not apply the generated manifest  
 **Created:** 2026-07-11  
 **Last updated:** 2026-07-12  
 **Owner/context:** MusicLibrary filesystem integration and F-drive naming migration
+
+> This plan and its artifacts describe the abandoned ` -dddd[a]` target convention.
+> They remain useful as safety and inventory evidence only. The approved direction is
+> the gradual in-app Folder Tree workflow and `<title> #dddd[a]` convention documented
+> in the replacement plan. No Apply operation from this plan is authorized.
 
 ## Goal
 
