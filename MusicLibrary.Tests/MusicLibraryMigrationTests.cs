@@ -59,6 +59,10 @@ public sealed class MusicLibraryMigrationTests
                 .SingleAsync(TestContext.Current.CancellationToken);
             var pendingMigrations = await dbContext.Database.GetPendingMigrationsAsync(
                 TestContext.Current.CancellationToken);
+            var audioRoots = await dbContext.AudioStorageRoots
+                .AsNoTracking()
+                .OrderBy(root => root.PreferencePriority)
+                .ToArrayAsync(TestContext.Current.CancellationToken);
 
             disc.DiscIndex.Should().Be(321);
             disc.FiledUnder.Should().Be("Filed First");
@@ -70,6 +74,10 @@ public sealed class MusicLibraryMigrationTests
                 .Should().Equal(1, 2);
             disc.Tracks.Should().OnlyContain(track => track.LastModified != default);
             catalogState.NextDiscIndex.Should().Be(322);
+            audioRoots.Select(root => root.Key).Should().Equal(
+                "NeoclassicalMusic",
+                "NeoclassicalMusicLessGood",
+                "NeoclassicalCdRip");
             pendingMigrations.Should().BeEmpty();
         }
         finally

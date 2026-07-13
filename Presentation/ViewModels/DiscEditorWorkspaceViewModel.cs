@@ -1,4 +1,5 @@
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Enums;
@@ -18,6 +19,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly Action<string> setStatusMessage;
     private readonly IDeleteConfirmationPrompt deleteConfirmationPrompt;
     private readonly Func<Task>? goToDiscAsync;
+    private readonly AudioLocationPresentationService? audioLocations;
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
     private TrackEditViewModel? selectedTrack;
@@ -48,6 +50,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private bool isDiscEditingEnabled = true;
     private bool isDiscIndexEditingEnabled;
     private bool isEditorOpen;
+    private string discFilePath = "unknown";
+    private string trackFileSubpath = "unknown";
+    private string fileLocationStatus = "unknown";
+    private bool hasFilepathConflict;
+    private AudioTrackLocationObservation? audioLocationContext;
 
     public DiscEditorWorkspaceViewModel(
         IMusicLibraryEditingService editingService,
@@ -58,7 +65,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         Action<string> setStatusMessage,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null,
-        Func<Task>? goToDiscAsync = null)
+        Func<Task>? goToDiscAsync = null,
+        AudioLocationPresentationService? audioLocations = null)
     {
         this.editingService = editingService;
         this.runBusyAsync = runBusyAsync;
@@ -69,6 +77,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         this.setStatusMessage = setStatusMessage;
         this.deleteConfirmationPrompt = deleteConfirmationPrompt ?? new DefaultDeleteConfirmationPrompt();
         this.goToDiscAsync = goToDiscAsync;
+        this.audioLocations = audioLocations;
 
         DiscQualities = new[] { string.Empty }
             .Concat(Enum.GetNames<DiscQuality>().Where(name => name != nameof(DiscQuality.Unknown)))
@@ -102,6 +111,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         GoToDiscCommand = new AsyncRelayCommand(
             () => this.goToDiscAsync?.Invoke() ?? Task.CompletedTask,
             () => canRunCommand() && CanGoToDisc);
+        RefreshFilepathsCommand = new AsyncRelayCommand(
+            RefreshFilepathsAsync,
+            () => canRunCommand() && CanRefreshFilepaths);
     }
 
     public IReadOnlyCollection<string> DiscQualities { get; }
@@ -169,6 +181,32 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public AsyncRelayCommand DeleteTrackCommand { get; }
 
     public AsyncRelayCommand GoToDiscCommand { get; }
+
+    public AsyncRelayCommand RefreshFilepathsCommand { get; }
+
+    public string DiscFilePath
+    {
+        get => discFilePath;
+        private set => SetProperty(ref discFilePath, value);
+    }
+
+    public string TrackFileSubpath
+    {
+        get => trackFileSubpath;
+        private set => SetProperty(ref trackFileSubpath, value);
+    }
+
+    public string FileLocationStatus
+    {
+        get => fileLocationStatus;
+        private set => SetProperty(ref fileLocationStatus, value);
+    }
+
+    public bool HasFilepathConflict
+    {
+        get => hasFilepathConflict;
+        private set => SetProperty(ref hasFilepathConflict, value);
+    }
 
     public DiscEditViewModel? SelectedDisc
     {
@@ -420,6 +458,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         && SelectedDisc?.Id > 0
         && goToDiscAsync is not null;
 
+    public bool CanRefreshFilepaths => IsEditorOpen
+        && audioLocations is not null
+        && GetDisplayedTrackIds().Count > 0
+        && baselineDisc is not null
+        && SelectedDisc?.DiscIndexText == DiscIndexToText(baselineDisc.DiscIndex);
+
     public bool IsEditorOpen
     {
         get => isEditorOpen;
@@ -429,6 +473,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(IsSelectionEditorOpen));
                 OnPropertyChanged(nameof(CanGoToDisc));
+                OnPropertyChanged(nameof(CanRefreshFilepaths));
                 RefreshCommands();
             }
         }
@@ -445,9 +490,15 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public void SelectRow(LibraryViewRow? row)
     {
         selectedRow = row;
+        audioLocationContext = null;
         singleTrackLoadVersion++;
         StartNewTrackCommand.RaiseCanExecuteChanged();
         EditSelectionCommand.RaiseCanExecuteChanged();
+    }
+
+    public void SetAudioLocationContext(AudioTrackLocationObservation? location)
+    {
+        audioLocationContext = location;
     }
 
     public void CloseEditor()
@@ -463,6 +514,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         baselineTrack = null;
         selectedTrackIds = Array.Empty<int>();
         selectedDiscIds = Array.Empty<int>();
+        audioLocationContext = null;
+        ApplyAudioLocationDisplay(AudioLocationDisplayPair.Unknown());
     }
 
     public void RefreshCommands()
@@ -477,6 +530,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditDiscIndexCommand.RaiseCanExecuteChanged();
         DeleteTrackCommand.RaiseCanExecuteChanged();
         GoToDiscCommand.RaiseCanExecuteChanged();
+        RefreshFilepathsCommand.RaiseCanExecuteChanged();
     }
 
     public Task OpenEditTrackForCurrentSelectionAsync()
@@ -686,11 +740,68 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SelectedTrack = track;
         baselineDisc = disc.ToModel();
         baselineTrack = track.ToModel();
+        UpdateAudioLocationDisplay();
+        OnPropertyChanged(nameof(CanRefreshFilepaths));
         ClearSaveValidationFields();
         IsEditorOpen = true;
         RefreshCommands();
         setStatusMessage($"{ModeTitle}: {disc.Title}");
         _ = LoadEditorLookupsAsync(track.Genre);
+    }
+
+    private async Task RefreshFilepathsAsync()
+    {
+        if (audioLocations is null)
+        {
+            return;
+        }
+
+        var trackIds = GetDisplayedTrackIds();
+        var tracks = audioLocations.Current.CatalogTracks
+            .Where(track => trackIds.Contains(track.TrackId))
+            .ToArray();
+        if (tracks.Length == 0)
+        {
+            return;
+        }
+
+        await runBusyAsync(async () =>
+        {
+            setStatusMessage("Refreshing filepaths…");
+            var result = await audioLocations.RefreshAsync(
+                tracks,
+                rootKeys: null,
+                AudioLocationScanScope.Selected);
+            audioLocationContext = null;
+            UpdateAudioLocationDisplay();
+            setStatusMessage(
+                $"Filepath refresh complete: {result.TrackLocationsFound} matches, {result.IssueCount} issues");
+        });
+    }
+
+    private IReadOnlyCollection<int> GetDisplayedTrackIds()
+    {
+        if (editorMode == EditorMode.EditSelection)
+        {
+            return selectedTrackIds.Where(trackId => trackId > 0).Distinct().ToArray();
+        }
+
+        return SelectedTrack?.Id > 0 ? [SelectedTrack.Id] : [];
+    }
+
+    private void UpdateAudioLocationDisplay()
+    {
+        var pair = audioLocations?.ResolveDisplayPair(GetDisplayedTrackIds(), audioLocationContext)
+            ?? AudioLocationDisplayPair.Unknown();
+        ApplyAudioLocationDisplay(pair);
+    }
+
+    private void ApplyAudioLocationDisplay(AudioLocationDisplayPair pair)
+    {
+        DiscFilePath = pair.DiscFilePath;
+        TrackFileSubpath = pair.TrackSubpath;
+        FileLocationStatus = pair.Status;
+        HasFilepathConflict = pair.HasConflict;
     }
 
     private static DiscEditViewModel CreateSelectionDisc(IReadOnlyCollection<DiscEditViewModel> discs)
@@ -1224,6 +1335,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 ClearSaveValidationField(DiscEditorValidationFields.DiscFileBitRate);
                 break;
         }
+
+        OnPropertyChanged(nameof(CanRefreshFilepaths));
+        RefreshFilepathsCommand.RaiseCanExecuteChanged();
     }
 
     private static string FormatComposerListValue(string composer)

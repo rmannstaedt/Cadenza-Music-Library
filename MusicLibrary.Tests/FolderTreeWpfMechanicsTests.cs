@@ -1,0 +1,99 @@
+using FluentAssertions;
+using System.Xml.Linq;
+
+namespace MusicLibrary.Tests;
+
+public sealed class FolderTreeWpfMechanicsTests
+{
+    private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+    [Fact]
+    public void Main_window_hosts_docked_panes_from_workspace_and_routes_double_click_detach()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var tabs = document.Descendants(Presentation + "TabControl")
+            .Single(element => (string?)element.Attribute("Name") == "FolderTreeTabs"
+                || (string?)element.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name") == "FolderTreeTabs");
+
+        ((string?)tabs.Attribute("ItemsSource")).Should().Be("{Binding FolderTree.DockedPanes}");
+        ((string?)tabs.Attribute("SelectedItem")).Should().Be("{Binding FolderTree.SelectedPane}");
+        ((string?)tabs.Attribute("PreviewMouseDoubleClick")).Should().Be("OnFolderTreeTabPreviewMouseDoubleClick");
+        tabs.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
+    }
+
+    [Fact]
+    public void Reusable_pane_exposes_stable_columns_and_only_explicit_refresh_commands()
+    {
+        var document = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
+        var headers = document.Descendants(Presentation + "DataGridTextColumn")
+            .Select(column => (string?)column.Attribute("Header"))
+            .ToArray();
+
+        headers.Should().Equal(
+            "Disc ID", "Track", "Title", "Genre", "Root",
+            "Folder path", "File path", "Format", "Status");
+        document.Descendants(Presentation + "Button")
+            .Select(button => (string?)button.Attribute("Command"))
+            .Should().Contain("{Binding RefreshSelectedCommand}", "{Binding RefreshCurrentTabCommand}");
+        File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
+            .Should().NotContain("RefreshCurrentTabCommand.Execute");
+    }
+
+    [Fact]
+    public void Detached_window_supports_reusable_pane_drag_drop_highlight_and_accessible_reattach()
+    {
+        var document = XDocument.Load(FindRepositoryFile("DetachedFolderTreeWindow.xaml"));
+        var source = File.ReadAllText(FindRepositoryFile("DetachedFolderTreeWindow.xaml.cs"));
+        var mainSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        document.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
+        document.Descendants(Presentation + "Button").Should().Contain(button =>
+            (string?)button.Attribute("Command") == "{Binding ReattachCommand}");
+        source.Should().Contain("DragMove()");
+        source.Should().Contain("setDropHighlight");
+        mainSource.Should().Contain("IsPointerOverFolderTreeTabStrip");
+        mainSource.Should().Contain("SetFolderTreeDropHighlight");
+    }
+
+    [Fact]
+    public void Editor_filepath_fields_are_read_only_one_way_and_refresh_is_icon_only_accessible_action()
+    {
+        var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var discPath = FindByAutomationId(document, "DiscFilePathBox");
+        var trackPath = FindByAutomationId(document, "TrackFileSubpathBox");
+        var refresh = FindByAutomationId(document, "RefreshFilepathsButton");
+
+        ((string?)discPath.Attribute("IsReadOnly")).Should().Be("True");
+        ((string?)trackPath.Attribute("IsReadOnly")).Should().Be("True");
+        ((string?)discPath.Attribute("Text")).Should().Contain("Mode=OneWay");
+        ((string?)trackPath.Attribute("Text")).Should().Contain("Mode=OneWay");
+        ((string?)refresh.Attribute("ToolTip")).Should().Be("Refresh filepaths");
+        ((string?)refresh.Attribute("Content")).Should().NotContain("Refresh");
+    }
+
+    private static XElement FindByAutomationId(XDocument document, string automationId)
+    {
+        var automation = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation") + "AutomationProperties.AutomationId";
+        return document.Descendants().Single(element =>
+            element.Attributes().Any(attribute =>
+                attribute.Name.LocalName == automation.LocalName && attribute.Value == automationId));
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException(relativePath);
+    }
+}

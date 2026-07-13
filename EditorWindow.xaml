@@ -793,6 +793,73 @@
                 <StackPanel Grid.Row="6"
                             Grid.Column="0"
                             Grid.ColumnSpan="3">
+                    <Border Style="{StaticResource SectionBorder}"
+                            Margin="0,0,0,16"
+                            Background="#F9FAFB">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0"
+                                       Grid.Column="0"
+                                       Grid.ColumnSpan="2"
+                                       Style="{StaticResource FieldLabel}"
+                                       Foreground="#000080"
+                                       Text="File locations" />
+                            <Button Grid.Row="0"
+                                    Grid.Column="2"
+                                    Width="24"
+                                    Height="22"
+                                    Padding="0"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="13"
+                                    AutomationProperties.AutomationId="RefreshFilepathsButton"
+                                    AutomationProperties.Name="Refresh filepaths"
+                                    ToolTip="Refresh filepaths"
+                                    Command="{Binding RefreshFilepathsCommand}"
+                                    Content="&#xE72C;" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc filepath" />
+                            <TextBox Grid.Row="1"
+                                     Grid.Column="1"
+                                     Grid.ColumnSpan="2"
+                                     AutomationProperties.AutomationId="DiscFilePathBox"
+                                     Style="{StaticResource FieldBox}"
+                                     Margin="0,3,0,2"
+                                     IsReadOnly="True"
+                                     IsTabStop="False"
+                                     Text="{Binding DiscFilePath, Mode=OneWay}" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Track subpath" />
+                            <TextBox Grid.Row="2"
+                                     Grid.Column="1"
+                                     Grid.ColumnSpan="2"
+                                     AutomationProperties.AutomationId="TrackFileSubpathBox"
+                                     Style="{StaticResource FieldBox}"
+                                     Margin="0,2,0,0"
+                                     IsReadOnly="True"
+                                     IsTabStop="False"
+                                     Text="{Binding TrackFileSubpath, Mode=OneWay}" />
+                            <StackPanel Grid.Row="0"
+                                        Grid.Column="1"
+                                        Margin="100,0,8,0"
+                                        Orientation="Horizontal"
+                                        HorizontalAlignment="Right">
+                                <TextBlock Foreground="#6B7280"
+                                           Text="{Binding FileLocationStatus}" />
+                                <TextBlock Margin="8,0,0,0"
+                                           Foreground="#B42318"
+                                           FontWeight="SemiBold"
+                                           Text="Conflict: multiple verified files"
+                                           Visibility="{Binding HasFilepathConflict, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                     <TextBlock Style="{StaticResource FieldLabel}"
                                Foreground="#000080"
                                Text="Music Notes" />

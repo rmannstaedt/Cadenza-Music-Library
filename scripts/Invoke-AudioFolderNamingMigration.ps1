@@ -19,6 +19,14 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:SupersededMutationMessage = @'
+Apply and Rollback are permanently disabled in this superseded utility because it targets the abandoned " -dddd[a]" folder convention. Use the MusicLibrary Folder Tree workflow for approved " #dddd[a]" transformations.
+'@.Trim()
+
+if ($Mode -in @('Apply', 'Rollback')) {
+    throw $script:SupersededMutationMessage
+}
+
 $script:SupportedRoots = @('MUSIC', 'MUSIC - LESS GOOD', 'CD-RIP')
 $script:ManifestSchemaVersion = 1
 $script:PathComparer = [StringComparer]::OrdinalIgnoreCase
@@ -615,6 +623,8 @@ function Invoke-Apply {
         [Parameter(Mandatory)][string]$ConfirmationText
     )
 
+    throw $script:SupersededMutationMessage
+
     if ($ConfirmationText -cne 'APPLY') {
         throw "Apply requires -Confirmation APPLY."
     }
@@ -716,6 +726,8 @@ function Invoke-Rollback {
         [Parameter(Mandatory)][object[]]$Entries,
         [Parameter(Mandatory)][string]$ConfirmationText
     )
+
+    throw $script:SupersededMutationMessage
 
     if ($ConfirmationText -cne 'ROLLBACK') {
         throw "Rollback requires -Confirmation ROLLBACK."

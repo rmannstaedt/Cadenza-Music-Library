@@ -114,6 +114,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         set => SelectView(value, requestLoad: true);
     }
 
+    public bool IsFolderTreeView => LibraryViewCatalog.IsFolderTreeView(SelectedView);
+
     public LibraryNavigationItem? SelectedNavigationItem
     {
         get => selectedNavigationItem;
@@ -146,6 +148,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task LoadRowsAsync()
     {
+        if (IsFolderTreeView)
+        {
+            ShowFolderTreePlaceholder();
+            return;
+        }
+
         await runBusyAsync(async () =>
         {
             isLoadingRows = true;
@@ -322,13 +330,25 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SelectNavigationItemForView(selectedView);
         SaveCurrentView();
         SelectedViewChanged?.Invoke(this, selectedView);
+        OnPropertyChanged(nameof(IsFolderTreeView));
 
-        if (requestLoad)
+        if (LibraryViewCatalog.IsFolderTreeView(selectedView))
+        {
+            ShowFolderTreePlaceholder();
+        }
+        else if (requestLoad)
         {
             RequestLoadRows();
         }
 
         return true;
+    }
+
+    private void ShowFolderTreePlaceholder()
+    {
+        LibraryRows = new ObservableCollection<LibraryViewRow>();
+        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
+        setStatusMessage("Folder Tree shows last-known SQL paths; refresh explicitly to scan");
     }
 
     private void ClearSearchTextWithoutLoadRequest()

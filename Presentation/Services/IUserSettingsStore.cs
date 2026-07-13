@@ -20,6 +20,10 @@ public sealed class StoredUiState
     public StoredWindowBounds? WindowBounds { get; set; }
 
     public StoredWindowBounds? EditorWindowBounds { get; set; }
+
+    public string? FolderTreeSelectedTabKey { get; set; }
+
+    public Dictionary<string, Dictionary<string, double>>? FolderTreeColumnWidths { get; set; }
 }
 
 public sealed record StoredSelectedView(string CategoryName, string Name, string? GenreFilter);

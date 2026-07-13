@@ -12,6 +12,59 @@ namespace MusicLibrary.Tests;
 public sealed class Phase2WpfUiAutomationTests
 {
     [Fact]
+    public void Neoclassical_folder_tree_opens_known_track_in_editor_with_snapshot_paths()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "MUSIC").Click();
+        WaitForText(tabs, "LESS GOOD");
+        WaitForText(tabs, "Unknown");
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "Concerto for Orchestra").DoubleClick();
+
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "Edit Music");
+        WaitForAutomationId(desktop, "DiscFilePathBox").AsTextBox().Text
+            .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
+        WaitForAutomationId(desktop, "TrackFileSubpathBox").AsTextBox().Text
+            .Should().Be("01 - Concerto for Orchestra.flac");
+        FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Folder_tree_tab_explicitly_detaches_to_peer_window_and_reattaches_once()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var desktop = automation.GetDesktop();
+        var musicTab = WaitForText(tabs, "MUSIC");
+        musicTab.Click();
+        musicTab.RightClick();
+        var detach = WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem();
+        detach.IsEnabled.Should().BeTrue();
+        detach.Invoke();
+
+        var detached = WaitForAutomationId(desktop, "DetachedFolderTreeWindow");
+        WaitForAutomationId(detached, "FolderTreeRowsGrid");
+        FindByAutomationId(detached, "ReattachFolderTreeTabButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "DetachedFolderTreeWindow"));
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC");
+        desktop.FindAllDescendants(condition => condition.ByAutomationId("DetachedFolderTreeWindow"))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
     public void App_launches_in_ui_test_mode_and_shows_default_view_rows()
     {
         using var app = LaunchApplication();
@@ -645,6 +698,27 @@ public sealed class Phase2WpfUiAutomationTests
         Keyboard.Press(VirtualKeyShort.KEY_A);
         Keyboard.Release(VirtualKeyShort.CONTROL);
         Keyboard.Type(text);
+    }
+
+    private static void OpenNeoclassicalFolderTree(AutomationElement window)
+    {
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        FindTreeItemByText(navigation, "Music").Expand();
+        FindTreeItemByText(navigation, "Neoclassical").Expand();
+        WaitForText(navigation, "folder tree").Click();
+        WaitForAutomationId(window, "FolderTreeTabs");
+    }
+
+    private static TreeItem FindTreeItemByText(AutomationElement root, string text)
+    {
+        var element = WaitForText(root, text);
+        while (element is not null && element.ControlType != ControlType.TreeItem)
+        {
+            element = element.Parent;
+        }
+
+        return element?.AsTreeItem()
+            ?? throw new InvalidOperationException($"Could not find tree item '{text}'.");
     }
 
     private static void PressShiftArrow(VirtualKeyShort key)

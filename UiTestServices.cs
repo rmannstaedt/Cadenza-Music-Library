@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Services;
 
@@ -292,6 +293,71 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
     {
         return Task.FromResult(new DeleteResultModel(0, 0));
     }
+}
+
+internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioFileLocationRepository
+{
+    public UiTestAudioLocationState()
+    {
+        var roots = new[]
+        {
+            new AudioStorageRoot("NeoclassicalCdRip", "CD-RIP", @"F:\CD-RIP\NEOCLASSICAL", AudioStorageRootRole.Staging, 2),
+            new AudioStorageRoot("NeoclassicalMusic", "MUSIC", @"F:\MUSIC\NEOCLASSICAL", AudioStorageRootRole.Curated, 0),
+            new AudioStorageRoot("NeoclassicalMusicLessGood", "LESS GOOD", @"F:\MUSIC - LESS GOOD\NEOCLASSICAL", AudioStorageRootRole.Secondary, 1)
+        };
+        var catalogTracks = new[]
+        {
+            new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical"),
+            new AudioCatalogTrack(20, 20, "Beethoven Symphonies", 2001, 1, "Symphony No. 5", "Neoclassical"),
+            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical")
+        };
+        var discLocation = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Bela Bartok #0005", 5, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var trackLocation = new AudioTrackLocationObservation(
+            discLocation, "01 - Concerto for Orchestra.flac", 1,
+            AudioLocationStatus.Known, 501, true, DateTime.UtcNow, DateTime.UtcNow);
+        Current = new AudioLocationSnapshotState(
+            DateTime.UtcNow, roots, catalogTracks, [discLocation], [trackLocation]);
+    }
+
+    public AudioLocationSnapshotState Current { get; }
+    public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Current);
+    public Task ReconcileScanAsync(
+        AudioLocationScanRequest request,
+        AudioLocationScanResult result,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task SetPreferredTrackLocationAsync(
+        int trackId,
+        string rootKey,
+        string discRelativeFolderPath,
+        string relativeFilePath,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
+{
+    public Task<AudioLocationScanResult> ScanAsync(
+        AudioLocationScanRequest request,
+        CancellationToken cancellationToken = default,
+        IProgress<AudioLocationScanProgress>? progress = null)
+    {
+        var now = DateTime.UtcNow;
+        return Task.FromResult(new AudioLocationScanResult(
+            request.RootKey, now, now, true, [], [], []));
+    }
+}
+
+internal sealed class UiTestAudioLocationPreferencePrompt : IAudioLocationPreferencePrompt
+{
+    public Task<AudioTrackLocationObservation?> SelectPreferredAsync(
+        AudioCatalogTrack track,
+        IReadOnlyCollection<AudioTrackLocationObservation> candidates,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<AudioTrackLocationObservation?>(candidates.FirstOrDefault());
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

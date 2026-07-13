@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -18,10 +19,12 @@ namespace MusicLibrary
         private readonly IUserSettingsStore userSettingsStore;
         private readonly LibraryRowsGridViewManager libraryRowsGridViewManager;
         private readonly DispatcherTimer categoryJumpTimer = new();
+        private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
         private EditorWindow? editorWindow;
         private LibraryViewRow? pendingEditorCloseSelectionRestore;
         private string categoryJumpText = string.Empty;
         private bool closeConfirmed;
+        private bool isShuttingDown;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
@@ -40,6 +43,12 @@ namespace MusicLibrary
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
+            if (viewModel.FolderTree is not null)
+            {
+                viewModel.FolderTree.DetachRequested += OnFolderTreeDetachRequested;
+                viewModel.FolderTree.ReattachRequested += OnFolderTreeReattachRequested;
+                viewModel.FolderTree.RowOpenRequested += OnFolderTreeRowOpenRequested;
+            }
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -78,6 +87,14 @@ namespace MusicLibrary
             }
 
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
+            isShuttingDown = true;
+            CloseDetachedFolderTreeWindows();
+            if (viewModel.FolderTree is not null)
+            {
+                viewModel.FolderTree.DetachRequested -= OnFolderTreeDetachRequested;
+                viewModel.FolderTree.ReattachRequested -= OnFolderTreeReattachRequested;
+                viewModel.FolderTree.RowOpenRequested -= OnFolderTreeRowOpenRequested;
+            }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
             SaveWindowBounds();
@@ -87,6 +104,102 @@ namespace MusicLibrary
             }
 
             CloseEditorWindowFromViewModel();
+        }
+
+        private void OnFolderTreeTabPreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (FindAncestor<TabItem>(e.OriginalSource as DependencyObject)?.DataContext
+                is FolderTreePaneViewModel pane)
+            {
+                DetachFolderTreePane(pane);
+                e.Handled = true;
+            }
+        }
+
+        private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane) =>
+            DetachFolderTreePane(pane);
+
+        private void OnFolderTreeReattachRequested(object? sender, FolderTreePaneViewModel pane) =>
+            ReattachFolderTreePane(pane);
+
+        private async void OnFolderTreeRowOpenRequested(object? sender, FolderTreeRowViewModel row)
+        {
+            await viewModel.OpenEditorForFolderTreeRowAsync(row);
+        }
+
+        private void DetachFolderTreePane(FolderTreePaneViewModel pane)
+        {
+            if (viewModel.FolderTree is null || detachedFolderTreeWindows.ContainsKey(pane))
+            {
+                return;
+            }
+
+            viewModel.FolderTree.Detach(pane);
+            var window = new DetachedFolderTreeWindow(
+                pane,
+                IsPointerOverFolderTreeTabStrip,
+                SetFolderTreeDropHighlight);
+            window.ReattachRequested += (_, _) => ReattachFolderTreePane(pane);
+            detachedFolderTreeWindows.Add(pane, window);
+            window.Show();
+            window.Activate();
+        }
+
+        private void ReattachFolderTreePane(FolderTreePaneViewModel pane)
+        {
+            if (viewModel.FolderTree is null)
+            {
+                return;
+            }
+
+            viewModel.FolderTree.Reattach(pane);
+            if (detachedFolderTreeWindows.Remove(pane, out var window))
+            {
+                window.CloseFromCoordinator();
+            }
+        }
+
+        private void CloseDetachedFolderTreeWindows()
+        {
+            foreach (var window in detachedFolderTreeWindows.Values.ToArray())
+            {
+                window.CloseFromCoordinator();
+            }
+
+            detachedFolderTreeWindows.Clear();
+        }
+
+        private bool IsPointerOverFolderTreeTabStrip()
+        {
+            if (isShuttingDown || !viewModel.IsFolderTreeActive || !GetCursorPos(out var point))
+            {
+                return false;
+            }
+
+            var localPoint = FolderTreeTabs.PointFromScreen(new Point(point.X, point.Y));
+            return localPoint.X >= 0
+                && localPoint.Y >= 0
+                && localPoint.X <= FolderTreeTabs.ActualWidth
+                && localPoint.Y <= 36;
+        }
+
+        private void SetFolderTreeDropHighlight(bool isVisible)
+        {
+            FolderTreeTabs.BorderBrush = isVisible
+                ? new SolidColorBrush(Color.FromRgb(14, 165, 233))
+                : SystemColors.ControlDarkBrush;
+            FolderTreeTabs.BorderThickness = isVisible ? new Thickness(3) : new Thickness(1);
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetCursorPos(out NativePoint point);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X;
+            public int Y;
         }
 
         private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)

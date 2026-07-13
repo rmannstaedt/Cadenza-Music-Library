@@ -20,6 +20,12 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
 
+    public DbSet<AudioStorageRootEntity> AudioStorageRoots => Set<AudioStorageRootEntity>();
+
+    public DbSet<DiscFileLocationEntity> DiscFileLocations => Set<DiscFileLocationEntity>();
+
+    public DbSet<TrackFileLocationEntity> TrackFileLocations => Set<TrackFileLocationEntity>();
+
     public bool PreserveSuppliedLastModified { get; set; }
 
     public override int SaveChanges()
@@ -138,6 +144,8 @@ public sealed class MusicLibraryDbContext : DbContext
         catalogStateBuilder.HasKey(catalogState => catalogState.Id);
         catalogStateBuilder.Property(catalogState => catalogState.Id).ValueGeneratedNever();
         catalogStateBuilder.Property(catalogState => catalogState.NextDiscIndex).IsRequired();
+
+        AudioFileLocationModelConfiguration.Configure(modelBuilder);
 
         base.OnModelCreating(modelBuilder);
     }

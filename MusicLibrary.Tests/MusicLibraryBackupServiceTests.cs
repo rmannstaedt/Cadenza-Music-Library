@@ -200,7 +200,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -489,7 +489,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -540,7 +540,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -629,7 +629,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -705,7 +705,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -799,7 +799,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var invalidDocument = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -876,7 +876,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -1000,7 +1000,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var document = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -1485,7 +1485,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var invalidDocument = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",
@@ -1590,7 +1590,7 @@ public sealed class MusicLibraryBackupServiceTests
             }
 
             var invalidDocument = new MusicLibraryBackupDocument(
-                MusicLibraryBackupService.CurrentFormatVersion,
+                5,
                 DateTime.UtcNow,
                 "Music Library",
                 "1.0",

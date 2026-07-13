@@ -112,6 +112,10 @@ public static class LibraryViewCatalog
             || item.Children.Any(child => ContainsView(child, viewOption));
     }
 
+    public static bool IsFolderTreeView(LibraryViewOption viewOption) =>
+        viewOption.CategoryName == "Music: Neoclassical"
+        && viewOption.Name == "folder tree";
+
     public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
     {
         foreach (var item in items)
@@ -130,9 +134,18 @@ public static class LibraryViewCatalog
         string categoryName,
         string genreFilter)
     {
-        AddViewOptions(options, categoryName, genreFilter, new[]
+        var views = new List<(string Name, LibraryViewMode Mode)>
         {
             ("index", LibraryViewMode.AllDiscs),
+        };
+
+        if (categoryName == "Music: Neoclassical")
+        {
+            views.Add(("folder tree", LibraryViewMode.AllDiscs));
+        }
+
+        views.AddRange(new[]
+        {
             ("composer", LibraryViewMode.ByComposer),
             ("conductor", LibraryViewMode.ByConductor),
             ("orchestra", LibraryViewMode.ByOrchestra),
@@ -142,6 +155,7 @@ public static class LibraryViewCatalog
             ("composer - disc title", LibraryViewMode.ByComposer),
             ("composer - track title", LibraryViewMode.ByComposerTitle)
         });
+        AddViewOptions(options, categoryName, genreFilter, views);
     }
 
     private static void AddModernViewOptions(
@@ -189,9 +203,18 @@ public static class LibraryViewCatalog
         string genreFilter,
         bool isExpanded = false)
     {
-        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[]
+        var viewNames = new List<string>
         {
             "index",
+        };
+
+        if (categoryName == "Music: Neoclassical")
+        {
+            viewNames.Add("folder tree");
+        }
+
+        viewNames.AddRange(new[]
+        {
             "composer",
             "conductor",
             "orchestra",
@@ -201,6 +224,7 @@ public static class LibraryViewCatalog
             "composer - disc title",
             "composer - track title"
         });
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, viewNames);
     }
 
     private static void AddModernCategory(

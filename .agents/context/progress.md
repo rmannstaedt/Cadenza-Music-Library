@@ -12,7 +12,9 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
-* Active plan: `.agents/implementation-plans/active/2026-07-12-folder-tree-filesystem-integration.md` defines a staged MusicLibrary filesystem view, selected scanning, normalized SQL storage of disc/track locations, read-only editor path display, and previewed/journaled folder-name transformations. Implementation has not started.
+* Active plan: `.agents/implementation-plans/active/2026-07-12-folder-tree-filesystem-integration.md` defines a staged MusicLibrary filesystem view, selected scanning, normalized SQL storage of disc/track locations, read-only editor path display, and previewed/journaled folder-name transformations. Stages 1-2 are complete; Stage 3 is implemented and paused at its owner-approved UI/manual acceptance gate before mutation work.
+* Stage 3 adds the stable Neoclassical `folder tree` view, four reusable root/Unknown panes, independent pane state, explicit selected/current-tab scanning, peer-window detach/reattach, occurrence-aware editor routing, read-only snapshot-backed editor paths, conflict/preference handling, and cross-window snapshot refresh. The build is clean, 48 focused tests, 299 headless tests, and all 33 FlaUI tests pass. Automation found and verified the fix for a selected-tab detach crash; manual interaction acceptance remains pending.
+* Stage 2 added the three exact seeded Neoclassical roots, normalized disc/track location tables and migration, read-only selected/root scanning and reconciliation, a shared startup SQL snapshot, stale invalidation for catalog renumber/move/delete, and native backup version 6 with SQL-only current/legacy replacement and atomic incremental filepath semantics. Build is clean, all 295 non-UI tests pass, and a live selected scan of DiscIndex `0006` track `01` made no filesystem change.
 * The completed post-1.0 feature and refactor plans have been folded into durable project documentation and removed from active documentation.
 * Local reusable AI workflows are stored in `.agents/skills/`.
 * The WPF result grid, navigation tree, typed jump, column persistence, progressive loading, detached editor, selection edit, delete workflows, SQL setup, native backup/import, and legacy CSV replacement import are implemented and documented in the formal docs listed above.
@@ -40,5 +42,5 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Next Work
 
-* All pre-implementation product decisions in the active plan are confirmed. Begin Stage 1 filesystem contracts, SQL schema, parser fixtures, and backup/import contract tests when implementation is authorized.
-* Keep the first live interaction read-only; mutation commands follow only after Folder Tree scanning is manually accepted.
+* Manually accept Stage 3 scanning, double-click detach/drag reattach across available monitor/DPI arrangements, editor refresh, and shutdown behavior.
+* Keep all current interaction read-only; Stage 4 mutation planning follows only after Folder Tree scanning is manually accepted.

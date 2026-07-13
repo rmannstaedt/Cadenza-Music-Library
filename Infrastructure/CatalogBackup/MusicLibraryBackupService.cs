@@ -10,7 +10,7 @@ namespace MusicLibrary.Infrastructure.Backup;
 
 public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 {
-    public const int CurrentFormatVersion = 5;
+    public const int CurrentFormatVersion = 6;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -21,13 +21,16 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 
     private readonly IDbContextFactory<MusicLibraryDbContext> dbContextFactory;
     private readonly IMusicImportService? musicImportService;
+    private readonly IAudioLocationSnapshot? audioLocationSnapshot;
 
     public MusicLibraryBackupService(
         IDbContextFactory<MusicLibraryDbContext> dbContextFactory,
-        IMusicImportService? musicImportService = null)
+        IMusicImportService? musicImportService = null,
+        IAudioLocationSnapshot? audioLocationSnapshot = null)
     {
         this.dbContextFactory = dbContextFactory;
         this.musicImportService = musicImportService;
+        this.audioLocationSnapshot = audioLocationSnapshot;
     }
 
     public async Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
@@ -92,7 +95,9 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             discs,
             nextDiscIndex,
             preserveSuppliedLastModified: true,
+            document,
             cancellationToken);
+        await RefreshSnapshotAsync(cancellationToken);
     }
 
     public async Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default)
@@ -112,7 +117,9 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 discs,
                 DiscIndexAllocator.GetNextDiscIndexAfter(discs),
                 preserveSuppliedLastModified: false,
+                backupDocument: null,
                 cancellationToken);
+            await RefreshSnapshotAsync(cancellationToken);
             return;
         }
 
@@ -126,7 +133,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
         MusicLibraryBackupImportResult? plannedResult = null;
 
-        return await DbContextRetryExecutor.ExecuteAsync(
+        var result = await DbContextRetryExecutor.ExecuteAsync(
             dbContextFactory,
             async dbContext =>
             {
@@ -150,10 +157,23 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);
+                var selectedTrackKeys = plan.AddedTracks
+                    .Select(track => (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex))
+                    .Concat(plan.UpdatedTracks.Select(track =>
+                        (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex)))
+                    .ToArray();
+                await BackupAudioLocationImporter.ApplyIncrementalAsync(
+                    dbContext,
+                    document,
+                    selectedTrackKeys,
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return plannedResult;
             },
             cancellationToken);
+        await RefreshSnapshotAsync(cancellationToken);
+        return result;
     }
 
     public async Task<MusicLibraryBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
@@ -175,6 +195,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         IReadOnlyCollection<Disc> discs,
         int nextDiscIndex,
         bool preserveSuppliedLastModified,
+        MusicLibraryBackupDocument? backupDocument,
         CancellationToken cancellationToken)
     {
         var snapshots = discs.Select(CatalogEntityCloner.CloneDisc).ToArray();
@@ -186,6 +207,11 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 dbContext.PreserveSuppliedLastModified = preserveSuppliedLastModified;
                 var attemptDiscs = snapshots.Select(CatalogEntityCloner.CloneDisc).ToArray();
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+                await BackupAudioLocationImporter.PrepareForReplacementAsync(
+                    dbContext,
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
 
                 dbContext.Tracks.RemoveRange(dbContext.Tracks);
                 dbContext.Discs.RemoveRange(dbContext.Discs);
@@ -199,6 +225,11 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 await DiscIndexAllocator.ResetNextDiscIndexAsync(
                     dbContext,
                     nextDiscIndex,
+                    cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await BackupAudioLocationImporter.ApplyReplacementAsync(
+                    dbContext,
+                    backupDocument,
                     cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -228,6 +259,25 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             .ToDictionary(group => group.Key, group => group.ToArray());
 
         var nextDiscIndex = await GetNextDiscIndexAsync(dbContext, discs, cancellationToken);
+        var roots = await dbContext.AudioStorageRoots
+            .AsNoTracking()
+            .OrderBy(root => root.PreferencePriority)
+            .ThenBy(root => root.Id)
+            .ToArrayAsync(cancellationToken);
+        var discLocations = await dbContext.DiscFileLocations
+            .AsNoTracking()
+            .Include(location => location.AudioStorageRoot)
+            .Include(location => location.Disc)
+            .OrderBy(location => location.Id)
+            .ToArrayAsync(cancellationToken);
+        var trackLocations = await dbContext.TrackFileLocations
+            .AsNoTracking()
+            .Include(location => location.Track)
+            .ThenInclude(track => track!.Disc)
+            .Include(location => location.DiscFileLocation)
+            .ThenInclude(location => location.AudioStorageRoot)
+            .OrderBy(location => location.Id)
+            .ToArrayAsync(cancellationToken);
 
         return new MusicLibraryBackupDocument(
             CurrentFormatVersion,
@@ -235,7 +285,38 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             "Music Library",
             GetApplicationVersion(),
             nextDiscIndex,
-            discs.Select(disc => MusicLibraryBackupMapper.ToBackupDisc(disc, tracksByDiscId)).ToArray());
+            discs.Select(disc => MusicLibraryBackupMapper.ToBackupDisc(disc, tracksByDiscId)).ToArray(),
+            roots.Select(root => new MusicLibraryBackupStorageRoot(
+                    root.Key,
+                    root.DisplayName,
+                    root.RootPath,
+                    root.Role.ToString(),
+                    root.PreferencePriority,
+                    root.IsEnabled))
+                .ToArray(),
+            discLocations.Select(location => new MusicLibraryBackupDiscLocation(
+                    location.Disc?.DiscIndex,
+                    location.ObservedDiscIndex,
+                    location.AudioStorageRoot.Key,
+                    location.RelativeFolderPath,
+                    location.SegmentSuffix,
+                    location.NamingFormat.ToString(),
+                    location.Status.ToString(),
+                    location.LastSeenUtc,
+                    location.LastVerifiedUtc))
+                .ToArray(),
+            trackLocations.Select(location => new MusicLibraryBackupTrackLocation(
+                    location.Track?.Disc.DiscIndex,
+                    location.Track?.TrackIndex,
+                    location.ObservedTrackIndex,
+                    location.DiscFileLocation.AudioStorageRoot.Key,
+                    location.DiscFileLocation.RelativeFolderPath,
+                    location.RelativeFilePath,
+                    location.IsPreferred,
+                    location.Status.ToString(),
+                    location.LastSeenUtc,
+                    location.LastVerifiedUtc))
+                .ToArray());
     }
 
     private static async Task<int> GetNextDiscIndexAsync(
@@ -284,4 +365,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             validateReplacementRows);
         return document;
     }
+
+    private Task RefreshSnapshotAsync(CancellationToken cancellationToken) =>
+        audioLocationSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
 }

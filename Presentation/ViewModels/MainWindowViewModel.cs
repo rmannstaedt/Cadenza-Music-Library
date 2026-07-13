@@ -27,7 +27,8 @@ public sealed class MainWindowViewModel : ObservableObject
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         IUiRenderScheduler? uiRenderScheduler = null,
         LibraryRowsLoader? rowsLoader = null,
-        IApplicationSettingsActions? applicationSettingsActions = null)
+        IApplicationSettingsActions? applicationSettingsActions = null,
+        AudioLocationPresentationService? audioLocations = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
@@ -42,6 +43,9 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             SetErrorMessage);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
+        FolderTree = audioLocations is null
+            ? null
+            : new FolderTreeWorkspaceViewModel(audioLocations, userSettingsStore);
         Editor = new DiscEditorWorkspaceViewModel(
             editingService,
             RunBusyAsync,
@@ -51,7 +55,8 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             deleteConfirmationPrompt,
             Browser.ReloadRowsAfterDeleteAsync,
-            GoToCurrentEditorDiscAsync);
+            GoToCurrentEditorDiscAsync,
+            audioLocations);
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
@@ -85,6 +90,12 @@ public sealed class MainWindowViewModel : ObservableObject
     public LibraryBrowserViewModel Browser { get; }
 
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
+
+    public FolderTreeWorkspaceViewModel? FolderTree { get; }
+
+    public bool IsFolderTreeActive => Browser.IsFolderTreeView && FolderTree is not null;
+
+    public bool IsCatalogViewActive => !IsFolderTreeActive;
 
     public DiscEditorWorkspaceViewModel Editor { get; }
 
@@ -171,6 +182,19 @@ public sealed class MainWindowViewModel : ObservableObject
         return Editor.OpenEditTrackSelectionAsync(rows);
     }
 
+    public Task OpenEditorForFolderTreeRowAsync(FolderTreeRowViewModel row)
+    {
+        var libraryRow = row.ToLibraryViewRow();
+        if (libraryRow is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        Editor.SelectRow(libraryRow);
+        Editor.SetAudioLocationContext(row.Location);
+        return Editor.OpenEditTrackForCurrentSelectionAsync();
+    }
+
     public async Task GoToCurrentEditorDiscAsync()
     {
         var discId = Editor.SelectedDisc?.Id ?? 0;
@@ -249,6 +273,7 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             SelectRows(Array.Empty<LibraryViewRow>());
             await Browser.ReloadRowsAfterCatalogReplacementAsync();
+            FolderTree?.ReloadRows();
             StatusMessage = "Library replaced from backup";
         }
     }
@@ -265,6 +290,7 @@ public sealed class MainWindowViewModel : ObservableObject
         if (result is not null)
         {
             await Browser.ReloadRowsAsync();
+            FolderTree?.ReloadRows();
             StatusMessage = result.AppliedCount == 0
                 ? "No new or modified library data imported"
                 : "New or modified library data imported";
@@ -324,7 +350,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption viewOption)
     {
-        ColumnLayout.SelectView(viewOption);
+        if (!LibraryViewCatalog.IsFolderTreeView(viewOption))
+        {
+            ColumnLayout.SelectView(viewOption);
+        }
+
+        FolderTree?.ReloadRows();
+        OnPropertyChanged(nameof(IsFolderTreeActive));
+        OnPropertyChanged(nameof(IsCatalogViewActive));
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

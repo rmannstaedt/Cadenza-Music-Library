@@ -1,6 +1,6 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — architecture baseline drafted; implementation has not started  
+**Status:** Active — Stages 1-2 completed; Stage 3 implemented and awaiting manual acceptance
 **Created:** 2026-07-12  
 **Last updated:** 2026-07-13  
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
@@ -451,7 +451,7 @@ During and after mutation:
 
 ### 1. Establish Filesystem Contracts And Fixtures
 
-**Status:** Pending
+**Status:** Completed 2026-07-13
 
 Deliverables:
 
@@ -467,9 +467,28 @@ Verification gate:
 - Architecture test/review confirms Domain remains unchanged and Application has no Infrastructure/Presentation/WPF dependency.
 - No live audio path is changed.
 
+Implementation result:
+
+- Added persistence-independent Application contracts under `Application/Filesystem/` for roots, identities, observations, statuses, scan requests/results, and transformation plans.
+- Added an anchored parser for leading, trailing-hash, and explicitly enabled legacy-parenthetical folder identities plus a formatter that writes only the approved leading or trailing-hash forms.
+- Added 28 focused fixtures/tests covering real `F:\tree.txt` names, Unicode, quoted numbers, suffixes, structural folders, legacy compatibility, zero/invalid tokens, multiple-token ambiguity, staging/curated overlap, and long descriptive names.
+- Kept the SQL schema, relationships, migration behavior, and backup-version rules explicit in this plan for Stage 2 implementation; no EF or Domain type was introduced in Stage 1.
+- Quarantined the superseded PowerShell utility: `Apply` and `Rollback` fail immediately with the abandoned-convention warning, while the historical fixture logic remains as reference evidence.
+
+Verification completed:
+
+- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~AudioFolderNameParserTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 28 tests.
+- `.\scripts\Test-AudioFolderNamingMigration.ps1` — passed; both retired mutation modes are blocked.
+- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 273 tests.
+- `dotnet list Application\MusicLibrary.Application.csproj reference` confirms Application still references only Domain; `Domain/` is unchanged.
+- No `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after verification, and no live audio path was accessed for mutation.
+
+**User action:** No blocking user action. Plan-runner may continue automatically to Stage 2.
+
 ### 2. Implement SQL Location Persistence, Neoclassical Roots, And Scan
 
-**Status:** Pending
+**Status:** Completed 2026-07-13
 
 Deliverables:
 
@@ -490,9 +509,29 @@ Verification gate:
 - Snapshot tests cover one startup load, editor/Folder Tree shared reads, committed refresh, failed-write isolation, catalog invalidation/reload, and thread-safe replacement.
 - A read-only live pilot scans a small selected set and produces no filesystem writes.
 
+Implementation result:
+
+- Added normalized EF Core entities/configuration and migration `AddAudioFileLocations` for seeded storage roots, nullable catalog associations, one-to-many disc/track observations, fixed SHA-256 path keys, statuses, verification timestamps, and the filtered single-preferred constraint.
+- Added the read-only Windows filesystem adapter, deterministic FLAC track-index parser, cancellable selected/root scan contracts with progress and explicit unavailable-root/excluded handling, SQL reconciliation, conflict derivation, and confirmed root precedence.
+- Added one immutable shared SQL snapshot loaded during application initialization. Scans, backup imports, DiscIndex changes, track moves, and deletes refresh it only after their SQL commit; failed refreshes leave the prior committed snapshot visible.
+- Integrated catalog renumber/move/delete invalidation without moving audio: affected observations remain durable `stale` evidence, and deleted catalog foreign keys become null through `SetNull` relationships.
+- Bumped native backup to version 6 with stable root/path and `DiscIndex`/`TrackIndex` identities. Replacement restores observations as unverified, incremental import replaces the complete filepath set only for added/updated tracks in the same transaction, skipped tracks remain untouched, and versions 3-5 supply an empty filepath set.
+- Kept backup import SQL-only: the backup service has no filesystem-reader dependency and does not enumerate, verify, or mutate audio paths.
+
+Verification completed:
+
+- Migration and repository integration tests cover seeded roots, several verified locations, conflict/preference precedence, unavailable-root preservation, current/legacy replacement, atomic current incremental import, stale legacy empty payloads, DiscIndex invalidation, track moves, and catalog deletion without observation loss.
+- Filesystem/snapshot tests cover anchored track names, mixed folder formats, split/nested nearest-disc association, selected scans, ambiguous duplicate indexes, missing roots, one startup load, committed refresh, and failed-refresh isolation.
+- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 295 tests.
+- Read-only live pilot through `WindowsAudioFilesystemReader` selected `F:\MUSIC\NEOCLASSICAL` DiscIndex `0006`, track `01`: one disc and one track matched with no issues; filename, length, and last-write timestamp were unchanged.
+- No `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after the completed verification run.
+
+**User action:** No blocking user action. Plan-runner may continue automatically to Stage 3.
+
 ### 3. Add Folder Tree Navigation And Read-Only View
 
-**Status:** Pending
+**Status:** Implementation and automated verification complete — awaiting manual acceptance
 
 Deliverables:
 
@@ -507,7 +546,7 @@ Deliverables:
 - Full-width read-only editor `File locations` section above notes with one `Disc filepath` and one relative `Track subpath`, or `unknown`.
 - Context-preserving/preferred-pair resolution, generation-safe loading, and refresh after successful scans/transformations.
 - Zero filesystem or SQL location access during editor open; load last-known values/status from the shared startup snapshot only.
-- Compact icon-only `Refresh filepaths` button that reuses selected-track scanning, auto-accepts one verified pair, and asks the user to choose when several pairs are valid.
+- Compact icon-only `Refresh filepaths` button that reuses selected-track scanning, marks several verified pairs as a conflict, selects by the confirmed preference precedence, and asks the user only for equal-precedence ambiguity.
 
 Verification gate:
 
@@ -523,6 +562,27 @@ Verification gate:
 - Tests prove editor open/selection/save never calls the filesystem scanner, path-probing adapter, or SQL location repository and never advances verification timestamps.
 - Tests cover refresh-button availability, single-candidate reconciliation, multiple-candidate conflict persistence, precedence selection, equal-precedence choice, no-result stale handling, cancellation/error state, unsaved Disc ID protection, and isolation from editor save/dirty state.
 - Folder Tree selected-scan behavior is manually accepted before mutation commands are implemented.
+
+Implementation result:
+
+- Added the stable `Music: Neoclassical\folder tree` navigation leaf immediately after `index`, with `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes projected from the shared startup snapshot. Selecting the view or switching tabs performs no scan or extra SQL read.
+- Added one reusable grouped/searchable Folder Tree pane with independent selection, vertical/horizontal scroll offsets, and persisted per-pane column widths. Root panes include matched tracks, disc-only observations, transient scan issues, unavailable-root state, and last-known SQL rows; the Unknown pane projects catalog tracks without a verified occurrence.
+- Added explicit cancellable `Refresh selected` and `Refresh current tab` commands with progress and result summaries. Successful reconciliation broadcasts the new snapshot to every visible Folder Tree/editor consumer without triggering another filesystem scan.
+- Added EmEditor-style peer windows with tab-header double-click detach, explicit accessible Detach/Reattach commands, close-to-reattach, canonical tab ordering, duplicate-host guards, tab-strip drop highlighting, and screen-coordinate hit testing suitable for negative virtual coordinates and mixed-DPI WPF conversion.
+- Added safe Folder Tree row-to-editor routing with occurrence context. The editor now shows one read-only disc filepath and relative track subpath above notes, an explicit icon-only refresh action, conflict/status presentation, preferred/context resolution, and no filepath contribution to editable models, save payloads, validation, or dirty state.
+- Added equal-precedence preference selection and persistence, startup/test composition support, and SQL-snapshot notifications so editor refreshes immediately update all Folder Tree panes.
+
+Automated verification completed:
+
+- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- Focused Folder Tree, WPF-mechanics, editor, and audio-location repository tests — passed, 48 tests.
+- Headless suite excluding both FlaUI collections, `Phase2WpfUiAutomationTests` and `Phase3PerformanceSmokeTests` — passed, 299 tests.
+- Both FlaUI collections, including new Neoclassical Folder Tree path-display and explicit detach/reattach scenarios — passed, 33 tests.
+- Focused automation initially exposed a real WPF `TabControl` crash when the selected pane was removed before selection changed. Detach now transitions selection first, supports the valid all-tabs-detached state, and the lifecycle plus complete desktop suite pass after the correction.
+- `git diff --check` reported no whitespace errors; no `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after verification.
+- The repository's previously documented “non-UI” filter excludes only `Phase2WpfUiAutomationTests` but still includes the FlaUI-based `Phase3PerformanceSmokeTests`; both collections must be excluded from future headless runs.
+
+**User action:** Manually accept selected scanning, double-click detach/drag reattach (including available monitor/DPI arrangements), editor filepath refresh, and clean shutdown. Stage 4 must not begin before that acceptance.
 
 ### 4. Implement Transformation Planning And Preview
 
@@ -692,3 +752,4 @@ Additional decisions:
 - 2026-07-13: User confirmed explicit initial population through `Refresh selected` and `Refresh current tab`, with no automatic scan on view, tab, or editor open and no first-release cross-root refresh.
 - 2026-07-13: User modified and confirmed the native-backup contract: incremental import is not catalog-field selective. When a track is added or updated, its complete filepath observations are imported atomically with its other fields; a skipped track is untouched.
 - 2026-07-13: User confirmed legacy compatibility and the import safety boundary. Version 5 and older backups remain importable with filepath treated as an empty field, and every backup import is SQL-only with no access to or mutation of actual audio files.
+- 2026-07-13: Stage 1 completed. Added Application filesystem contracts, anchored lossless folder parsing/formatting, 28 focused fixtures/tests, and hard quarantine guards for the superseded migration utility. Full build and 273-test non-UI suite passed; no live audio path was changed.

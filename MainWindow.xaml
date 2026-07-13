@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewModels="clr-namespace:MusicLibrary.Presentation.ViewModels;assembly=MusicLibrary.Presentation"
         xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
+        xmlns:local="clr-namespace:MusicLibrary"
         mc:Ignorable="d"
         Title="Music Library"
         Icon="Assets/Icons/MusicLibrary.ico"
@@ -239,6 +240,7 @@
             </Grid.RowDefinitions>
 
             <DockPanel Grid.Row="0"
+                       Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
                        Background="Black"
                        LastChildFill="False">
                 <Button DockPanel.Dock="Left"
@@ -264,6 +266,7 @@
             </DockPanel>
 
             <Grid Grid.Row="1"
+                  Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
                   Margin="8,6,8,4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -306,6 +309,7 @@
             <DataGrid Grid.Row="2"
                       x:Name="LibraryRowsGrid"
                       Margin="8,0,8,4"
+                          Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
                           AutomationProperties.AutomationId="LibraryRowsGrid"
                           ItemsSource="{Binding Browser.LibraryRowsView}"
                           SelectedItem="{Binding Browser.SelectedRow}"
@@ -445,6 +449,39 @@
                                             MinWidth="40" />
                     </DataGrid.Columns>
                 </DataGrid>
+
+            <Grid Grid.Row="0"
+                  Grid.RowSpan="3"
+                  Visibility="{Binding IsFolderTreeActive, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TabControl x:Name="FolderTreeTabs"
+                            Margin="8,6,8,4"
+                            AutomationProperties.AutomationId="FolderTreeTabs"
+                            AutomationProperties.Name="Folder Tree roots"
+                            ItemsSource="{Binding FolderTree.DockedPanes}"
+                            SelectedItem="{Binding FolderTree.SelectedPane}"
+                            PreviewMouseDoubleClick="OnFolderTreeTabPreviewMouseDoubleClick">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Padding="8,2"
+                                       Text="{Binding Header}"
+                                       ToolTip="{Binding ToolTip}">
+                                <TextBlock.ContextMenu>
+                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="Detach"
+                                                  AutomationProperties.Name="Detach Folder Tree tab"
+                                                  Command="{Binding DetachCommand}" />
+                                    </ContextMenu>
+                                </TextBlock.ContextMenu>
+                            </TextBlock>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate>
+                        <DataTemplate>
+                            <local:FolderTreePane />
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
+            </Grid>
 
             <DockPanel Grid.Row="3"
                        Margin="8,0,8,6">

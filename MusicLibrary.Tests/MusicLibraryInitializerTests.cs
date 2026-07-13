@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
@@ -76,18 +77,49 @@ public sealed class MusicLibraryInitializerTests
         repository.AddedDiscs.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Startup_loads_filepath_snapshot_once_after_catalog_initialization()
+    {
+        var repository = new FakeDiscRepository { HasAnyResult = true };
+        var snapshot = new FakeAudioLocationSnapshot();
+        var initializer = CreateInitializer(
+            repository,
+            new FakeMusicLibraryBackupService(),
+            new FakeStartupImportFilePathProvider(null),
+            snapshot: snapshot);
+
+        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+
+        snapshot.RefreshCount.Should().Be(1);
+    }
+
     private static MusicLibraryInitializer CreateInitializer(
         FakeDiscRepository repository,
         FakeMusicLibraryBackupService backupService,
         FakeStartupImportFilePathProvider pathProvider,
-        MusicLibraryImportOptions? options = null)
+        MusicLibraryImportOptions? options = null,
+        IAudioLocationSnapshot? snapshot = null)
     {
         return new MusicLibraryInitializer(
             new FakeMusicDatabaseMigrator(),
             repository,
             backupService,
             pathProvider,
-            Options.Create(options ?? new MusicLibraryImportOptions()));
+            Options.Create(options ?? new MusicLibraryImportOptions()),
+            snapshot);
+    }
+
+    private sealed class FakeAudioLocationSnapshot : IAudioLocationSnapshot
+    {
+        public AudioLocationSnapshotState Current { get; } = AudioLocationSnapshotState.Empty;
+
+        public int RefreshCount { get; private set; }
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            RefreshCount++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeMusicDatabaseMigrator : IMusicDatabaseMigrator

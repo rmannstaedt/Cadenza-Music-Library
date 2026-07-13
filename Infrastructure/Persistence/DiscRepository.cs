@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
@@ -9,10 +10,14 @@ namespace MusicLibrary.Infrastructure.Persistence;
 public sealed class DiscRepository : IDiscRepository
 {
     private readonly IDbContextFactory<MusicLibraryDbContext> dbContextFactory;
+    private readonly IAudioLocationSnapshot? audioLocationSnapshot;
 
-    public DiscRepository(IDbContextFactory<MusicLibraryDbContext> dbContextFactory)
+    public DiscRepository(
+        IDbContextFactory<MusicLibraryDbContext> dbContextFactory,
+        IAudioLocationSnapshot? audioLocationSnapshot = null)
     {
         this.dbContextFactory = dbContextFactory;
+        this.audioLocationSnapshot = audioLocationSnapshot;
     }
 
     public async Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
@@ -258,6 +263,15 @@ public sealed class DiscRepository : IDiscRepository
             {
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+                await MarkTrackLocationsStaleAsync(
+                    dbContext,
+                    distinctTrackIds,
+                    cancellationToken);
+                await MarkDiscLocationsStaleAsync(
+                    dbContext,
+                    distinctDiscIds,
+                    cancellationToken);
+
                 if (distinctTrackIds.Length > 0)
                 {
                     var tracks = await dbContext.Tracks
@@ -281,6 +295,7 @@ public sealed class DiscRepository : IDiscRepository
                 await transaction.CommitAsync(cancellationToken);
             },
             cancellationToken);
+        await RefreshLocationSnapshotAsync(cancellationToken);
     }
 
     public async Task<Disc> AddDiscAsync(
@@ -334,6 +349,7 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         NormalizeDiscMetadata(disc);
+        var discIndexChanged = entity.DiscIndex != disc.DiscIndex;
         ApplyDiscMetadata(entity, disc);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
@@ -343,7 +359,13 @@ public sealed class DiscRepository : IDiscRepository
         NormalizeTrack(track);
         await dbContext.Tracks.AddAsync(track, cancellationToken);
 
+        if (discIndexChanged)
+        {
+            await MarkDiscLocationsStaleAsync(dbContext, [entity.Id], cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RefreshLocationSnapshotAsync(cancellationToken);
         return track;
     }
 
@@ -393,6 +415,7 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         NormalizeDisc(disc);
+        var discIndexChanged = entity.DiscIndex != disc.DiscIndex;
         ApplyDiscMetadata(entity, disc);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
@@ -416,7 +439,13 @@ public sealed class DiscRepository : IDiscRepository
             track.NotesMarkdown = sourceTrack.NotesMarkdown;
         }
 
+        if (discIndexChanged)
+        {
+            await MarkDiscLocationsStaleAsync(dbContext, [entity.Id], cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RefreshLocationSnapshotAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
@@ -444,13 +473,14 @@ public sealed class DiscRepository : IDiscRepository
         var trackSnapshots = tracks.Select(CatalogEntityCloner.CloneTrack).ToArray();
         var newDiscSnapshot = discToCreate is null ? null : CatalogEntityCloner.CloneDisc(discToCreate);
 
-        return await DbContextRetryExecutor.ExecuteAsync(
+        var result = await DbContextRetryExecutor.ExecuteAsync(
             dbContextFactory,
             async dbContext =>
             {
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
                 var savedIdentities = new List<SavedTrackIdentity>();
                 var newDiscId = default(int?);
+                var changedDiscIndexIds = new HashSet<int>();
 
                 if (newDiscSnapshot is not null)
                 {
@@ -487,6 +517,11 @@ public sealed class DiscRepository : IDiscRepository
                     if (entity is null)
                     {
                         throw new InvalidOperationException("One or more selected discs no longer exist.");
+                    }
+
+                    if (entity.DiscIndex != sourceDisc.DiscIndex)
+                    {
+                        changedDiscIndexIds.Add(entity.Id);
                     }
 
                     ApplyDiscMetadata(entity, sourceDisc);
@@ -557,15 +592,30 @@ public sealed class DiscRepository : IDiscRepository
 
                     if (emptySourceDisc is not null)
                     {
+                        await MarkDiscLocationsStaleAsync(
+                            dbContext,
+                            [sourceDiscId],
+                            cancellationToken);
                         dbContext.Discs.Remove(emptySourceDisc);
                     }
                 }
+
+                await MarkTrackLocationsStaleAsync(
+                    dbContext,
+                    movedTrackIdsBySourceDiscId.Values.SelectMany(ids => ids),
+                    cancellationToken);
+                await MarkDiscLocationsStaleAsync(
+                    dbContext,
+                    changedDiscIndexIds,
+                    cancellationToken);
 
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return (IReadOnlyCollection<SavedTrackIdentity>)savedIdentities.ToArray();
             },
             cancellationToken);
+        await RefreshLocationSnapshotAsync(cancellationToken);
+        return result;
     }
 
     private static async Task<Disc[]?> TryLoadCommittedAddRangeAsync(
@@ -756,6 +806,63 @@ public sealed class DiscRepository : IDiscRepository
         {
             track.TrackIndex = nextTrackIndex++;
         }
+    }
+
+    private static async Task MarkTrackLocationsStaleAsync(
+        MusicLibraryDbContext dbContext,
+        IEnumerable<int> trackIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = trackIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        var locations = await dbContext.TrackFileLocations
+            .Where(location => location.TrackId.HasValue && ids.Contains(location.TrackId.Value))
+            .ToArrayAsync(cancellationToken);
+
+        foreach (var location in locations)
+        {
+            location.Status = AudioLocationStatus.Stale;
+            location.IsPreferred = false;
+        }
+    }
+
+    private static async Task MarkDiscLocationsStaleAsync(
+        MusicLibraryDbContext dbContext,
+        IEnumerable<int> discIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = discIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        var discLocations = await dbContext.DiscFileLocations
+            .Where(location => location.DiscId.HasValue && ids.Contains(location.DiscId.Value))
+            .ToArrayAsync(cancellationToken);
+        var trackLocations = await dbContext.TrackFileLocations
+            .Where(location => location.Track != null && ids.Contains(location.Track.DiscId))
+            .ToArrayAsync(cancellationToken);
+
+        foreach (var location in discLocations)
+        {
+            location.Status = AudioLocationStatus.Stale;
+        }
+
+        foreach (var location in trackLocations)
+        {
+            location.Status = AudioLocationStatus.Stale;
+            location.IsPreferred = false;
+        }
+    }
+
+    private Task RefreshLocationSnapshotAsync(CancellationToken cancellationToken)
+    {
+        return audioLocationSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
     }
 
     private static async Task<int> GetNextTrackIndexAsync(
