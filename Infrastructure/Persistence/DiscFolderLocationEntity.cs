@@ -3,7 +3,7 @@ using MusicLibrary.Domain.Entities;
 
 namespace MusicLibrary.Infrastructure.Persistence;
 
-public sealed class DiscFileLocationEntity
+public sealed class DiscFolderLocationEntity
 {
     public long Id { get; set; }
 

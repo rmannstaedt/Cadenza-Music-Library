@@ -811,7 +811,7 @@ public sealed class DiscRepository : IDiscRepository
             return;
         }
 
-        var discLocations = await dbContext.DiscFileLocations
+        var discLocations = await dbContext.DiscFolderLocations
             .Include(location => location.AudioFiles)
             .Where(location => location.DiscId.HasValue && ids.Contains(location.DiscId.Value))
             .ToArrayAsync(cancellationToken);

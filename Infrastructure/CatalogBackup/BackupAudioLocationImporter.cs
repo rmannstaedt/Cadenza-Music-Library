@@ -12,7 +12,7 @@ internal static class BackupAudioLocationImporter
         MusicLibraryDbContext dbContext,
         CancellationToken cancellationToken)
     {
-        var discLocations = await dbContext.DiscFileLocations.ToArrayAsync(cancellationToken);
+        var discLocations = await dbContext.DiscFolderLocations.ToArrayAsync(cancellationToken);
         var audioFileLocations = await dbContext.AudioFileLocations.ToArrayAsync(cancellationToken);
 
         foreach (var location in discLocations)
@@ -58,7 +58,7 @@ internal static class BackupAudioLocationImporter
             .Where(disc => affectedDiscIndexes.Contains(disc.DiscIndex))
             .Select(disc => disc.Id)
             .ToArrayAsync(cancellationToken);
-        var existingLocations = await dbContext.DiscFileLocations
+        var existingLocations = await dbContext.DiscFolderLocations
             .Include(location => location.AudioFiles)
             .Where(location =>
                 affectedDiscIndexes.Contains(location.ObservedDiscIndex)
@@ -145,14 +145,14 @@ internal static class BackupAudioLocationImporter
         return rootsByKey;
     }
 
-    private static async Task<Dictionary<string, DiscFileLocationEntity>> UpsertDiscLocationsAsync(
+    private static async Task<Dictionary<string, DiscFolderLocationEntity>> UpsertDiscLocationsAsync(
         MusicLibraryDbContext dbContext,
         IReadOnlyDictionary<string, AudioStorageRootEntity> roots,
         IReadOnlyDictionary<int, Domain.Entities.Disc> catalogDiscs,
         IReadOnlyCollection<MusicLibraryBackupDiscLocation> sourceLocations,
         CancellationToken cancellationToken)
     {
-        var existing = await dbContext.DiscFileLocations
+        var existing = await dbContext.DiscFolderLocations
             .Include(location => location.AudioStorageRoot)
             .ToArrayAsync(cancellationToken);
         var existingByKey = existing.ToDictionary(
@@ -164,13 +164,13 @@ internal static class BackupAudioLocationImporter
             var key = LocationKey(source.RootKey, source.RelativeFolderPath);
             if (!existingByKey.TryGetValue(key, out var location))
             {
-                location = new DiscFileLocationEntity
+                location = new DiscFolderLocationEntity
                 {
                     AudioStorageRoot = roots[source.RootKey],
                     RelativeFolderPath = source.RelativeFolderPath,
                     RelativeFolderPathKey = AudioPathKey.Create(source.RelativeFolderPath)
                 };
-                dbContext.DiscFileLocations.Add(location);
+                dbContext.DiscFolderLocations.Add(location);
                 existingByKey.Add(key, location);
             }
 
@@ -197,18 +197,18 @@ internal static class BackupAudioLocationImporter
 
     private static async Task UpsertAudioFileLocationsAsync(
         MusicLibraryDbContext dbContext,
-        IReadOnlyDictionary<string, DiscFileLocationEntity> discLocations,
+        IReadOnlyDictionary<string, DiscFolderLocationEntity> discLocations,
         IReadOnlyCollection<MusicLibraryBackupAudioFileLocation> sourceLocations,
         CancellationToken cancellationToken)
     {
         var existing = await dbContext.AudioFileLocations
-            .Include(location => location.DiscFileLocation)
+            .Include(location => location.DiscFolderLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .ToArrayAsync(cancellationToken);
         var existingByKey = existing.ToDictionary(
             location => AudioFileLocationKey(
-                location.DiscFileLocation.AudioStorageRoot.Key,
-                location.DiscFileLocation.RelativeFolderPath,
+                location.DiscFolderLocation.AudioStorageRoot.Key,
+                location.DiscFolderLocation.RelativeFolderPath,
                 location.RelativeFilePath),
             StringComparer.OrdinalIgnoreCase);
 
@@ -222,7 +222,7 @@ internal static class BackupAudioLocationImporter
             {
                 location = new AudioFileLocationEntity
                 {
-                    DiscFileLocation = discLocations[
+                    DiscFolderLocation = discLocations[
                         LocationKey(source.RootKey, source.DiscRelativeFolderPath)],
                     RelativeFilePath = source.RelativeFilePath,
                     RelativeFilePathKey = AudioPathKey.Create(source.RelativeFilePath)
@@ -232,7 +232,7 @@ internal static class BackupAudioLocationImporter
             }
 
             location.PhysicalTrackIndex = source.PhysicalTrackIndex;
-            location.Status = location.DiscFileLocation.DiscId is null || IsStale(source.Status)
+            location.Status = location.DiscFolderLocation.DiscId is null || IsStale(source.Status)
                 ? AudioLocationStatus.Stale
                 : AudioLocationStatus.Unverified;
             location.LastSeenUtc = source.LastSeenUtc;
@@ -248,7 +248,7 @@ internal static class BackupAudioLocationImporter
     {
         var discs = await dbContext.Discs
             .ToDictionaryAsync(disc => disc.DiscIndex, cancellationToken);
-        var discLocations = await dbContext.DiscFileLocations.ToArrayAsync(cancellationToken);
+        var discLocations = await dbContext.DiscFolderLocations.ToArrayAsync(cancellationToken);
 
         foreach (var discLocation in discLocations)
         {

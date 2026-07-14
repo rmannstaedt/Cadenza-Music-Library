@@ -264,7 +264,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             .OrderBy(root => root.PreferencePriority)
             .ThenBy(root => root.Id)
             .ToArrayAsync(cancellationToken);
-        var discLocations = await dbContext.DiscFileLocations
+        var discLocations = await dbContext.DiscFolderLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
             .Include(location => location.Disc)
@@ -272,7 +272,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             .ToArrayAsync(cancellationToken);
         var audioFileLocations = await dbContext.AudioFileLocations
             .AsNoTracking()
-            .Include(location => location.DiscFileLocation)
+            .Include(location => location.DiscFolderLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
@@ -305,8 +305,8 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 .ToArray(),
             audioFileLocations.Select(location => new MusicLibraryBackupAudioFileLocation(
                     location.PhysicalTrackIndex,
-                    location.DiscFileLocation.AudioStorageRoot.Key,
-                    location.DiscFileLocation.RelativeFolderPath,
+                    location.DiscFolderLocation.AudioStorageRoot.Key,
+                    location.DiscFolderLocation.RelativeFolderPath,
                     location.RelativeFilePath,
                     location.Status.ToString(),
                     location.LastSeenUtc,

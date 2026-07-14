@@ -139,8 +139,8 @@ Audio filesystem integration is catalog-adjacent rather than part of the Domain 
 
 * Application owns storage-root, disc-scan, observation, status, and snapshot contracts under `Application/Filesystem/`.
 * Infrastructure owns read-only Windows enumeration, folder/file parsing details, normalized SQL persistence, EF migrations, and native-backup mapping.
-* `DiscFileLocations` associates a physical folder occurrence with a catalog disc through parsed unique `DiscIndex`; several occurrences per disc are normal.
-* `AudioFileLocations` belongs only to a `DiscFileLocation`. It has no catalog `TrackId`; an optional filename number is display/order metadata only.
+* `DiscFolderLocations` associates a physical folder occurrence with a catalog disc through parsed unique `DiscIndex`; several occurrences per disc are normal.
+* `AudioFileLocations` belongs only to a `DiscFolderLocation`. It has no catalog `TrackId`; an optional filename number is display/order metadata only.
 * Every FLAC beneath the nearest recognized disc folder, including subfolders, belongs to that disc occurrence. No title, composer, tag, position, or filename-similarity heuristic may infer a catalog-track association.
 * Windows enumeration treats a missing configured genre directory as a successful empty category only when its parent storage directory is reachable. It remains read-only and does not create the category directory; an unavailable parent or enumeration failure remains a root failure.
 * `AudioLocationSnapshot` supplies one immutable/session-safe last-known SQL snapshot to Folder Tree and the editor. Opening either surface performs no filesystem verification.

@@ -52,6 +52,7 @@ public sealed class Phase1BProjectionSearchTests
             audioLocations: CreateAudioPresentationService(snapshot));
 
         await viewModel.InitializeAsync();
+        await WaitUntilAsync(() => queryService.PreloadCatalogCallCount == 1);
 
         snapshot.RefreshCount.Should().Be(1);
         snapshot.PriorityConditionWasTrue.Should().BeTrue();

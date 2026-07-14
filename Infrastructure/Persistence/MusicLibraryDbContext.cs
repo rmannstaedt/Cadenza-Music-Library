@@ -22,7 +22,7 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<AudioStorageRootEntity> AudioStorageRoots => Set<AudioStorageRootEntity>();
 
-    public DbSet<DiscFileLocationEntity> DiscFileLocations => Set<DiscFileLocationEntity>();
+    public DbSet<DiscFolderLocationEntity> DiscFolderLocations => Set<DiscFolderLocationEntity>();
 
     public DbSet<AudioFileLocationEntity> AudioFileLocations => Set<AudioFileLocationEntity>();
 

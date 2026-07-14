@@ -12,7 +12,7 @@ internal static class AudioFileLocationModelConfiguration
     public static void Configure(ModelBuilder modelBuilder)
     {
         ConfigureRoots(modelBuilder);
-        ConfigureDiscLocations(modelBuilder);
+        ConfigureDiscFolderLocations(modelBuilder);
         ConfigureAudioFileLocations(modelBuilder);
     }
 
@@ -75,10 +75,10 @@ internal static class AudioFileLocationModelConfiguration
             });
     }
 
-    private static void ConfigureDiscLocations(ModelBuilder modelBuilder)
+    private static void ConfigureDiscFolderLocations(ModelBuilder modelBuilder)
     {
-        var builder = modelBuilder.Entity<DiscFileLocationEntity>();
-        builder.ToTable("DiscFileLocations");
+        var builder = modelBuilder.Entity<DiscFolderLocationEntity>();
+        builder.ToTable("DiscFolderLocations");
         builder.HasKey(location => location.Id);
         builder.Property(location => location.ObservedDiscIndex).IsRequired();
         builder.Property(location => location.RelativeFolderPath)
@@ -113,7 +113,7 @@ internal static class AudioFileLocationModelConfiguration
             .HasForeignKey(location => location.DiscId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(location => location.AudioStorageRoot)
-            .WithMany(root => root.DiscLocations)
+            .WithMany(root => root.DiscFolderLocations)
             .HasForeignKey(location => location.AudioStorageRootId)
             .OnDelete(DeleteBehavior.Restrict);
     }
@@ -137,13 +137,13 @@ internal static class AudioFileLocationModelConfiguration
             .IsRequired();
         builder.HasIndex(location => new
             {
-                location.DiscFileLocationId,
+                location.DiscFolderLocationId,
                 location.RelativeFilePathKey
             })
             .IsUnique();
-        builder.HasOne(location => location.DiscFileLocation)
-            .WithMany(discLocation => discLocation.AudioFiles)
-            .HasForeignKey(location => location.DiscFileLocationId)
+        builder.HasOne(location => location.DiscFolderLocation)
+            .WithMany(discFolderLocation => discFolderLocation.AudioFiles)
+            .HasForeignKey(location => location.DiscFolderLocationId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

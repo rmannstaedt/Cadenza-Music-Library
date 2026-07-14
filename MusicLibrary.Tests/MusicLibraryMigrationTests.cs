@@ -11,6 +11,7 @@ public sealed class MusicLibraryMigrationTests
 {
     private const string PreCatalogStateMigration = "20260515105643_RemoveArtistField";
     private const string RejectedTrackLocationMigration = "20260713105335_AddAudioFileLocations";
+    private const string CorrectedDiscInventoryMigration = "20260713232851_ReplaceTrackLocationsWithDiscAudioFiles";
 
     [Fact]
     public async Task Representative_pre_catalog_state_database_migrates_to_current_schema()
@@ -148,8 +149,102 @@ public sealed class MusicLibraryMigrationTests
             (await dbContext.Discs.SingleAsync(cancellationToken)).DiscIndex.Should().Be(907);
             (await dbContext.Tracks.SingleAsync(cancellationToken)).Title.Should().Be("Missa Muta");
             (await dbContext.AudioStorageRoots.CountAsync(cancellationToken)).Should().Be(3);
-            (await dbContext.DiscFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await dbContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(0);
             (await dbContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+        }
+        finally
+        {
+            await using var cleanupContext = new MusicLibraryDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Disc_folder_location_rename_migration_preserves_folder_and_audio_file_rows()
+    {
+        var databaseName = $"MusicLibraryFolderLocationRename_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<MusicLibraryDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
+            .Options;
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await using var dbContext = new MusicLibraryDbContext(options);
+            await dbContext.Database.EnsureDeletedAsync(cancellationToken);
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(CorrectedDiscInventoryMigration, cancellationToken);
+
+            var disc = new MusicLibrary.Domain.Entities.Disc
+            {
+                DiscIndex = 907,
+                Title = "Canti Seriosi",
+                Label = "Classcd",
+                Quality = DiscQuality.Good
+            };
+            disc.Tracks.Add(new MusicLibrary.Domain.Entities.Track
+            {
+                TrackIndex = 1,
+                Genre = TrackGenre.Neoclassical,
+                Composer = "Krol",
+                Title = "Missa Muta"
+            });
+            dbContext.Discs.Add(disc);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO [DiscFileLocations]
+                    ([DiscId], [ObservedDiscIndex], [AudioStorageRootId], [RelativeFolderPath],
+                     [RelativeFolderPathKey], [SegmentSuffix], [NamingFormat], [Status],
+                     [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    ({disc.Id}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'C', 64), NULL,
+                     N'Leading', N'Known', '2026-07-14T18:00:00', '2026-07-14T18:01:00');
+
+                DECLARE @LocationId bigint = CAST(SCOPE_IDENTITY() AS bigint);
+                INSERT INTO [AudioFileLocations]
+                    ([DiscFileLocationId], [PhysicalTrackIndex], [RelativeFilePath],
+                     [RelativeFilePathKey], [Status], [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    (@LocationId, 6, N'06 - Krol - Missa Muta - 1.flac', REPLICATE(N'D', 64),
+                     N'Known', '2026-07-14T18:00:00', '2026-07-14T18:01:00');
+                """,
+                cancellationToken);
+
+            await dbContext.Database.MigrateAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
+
+            var folderLocation = await dbContext.DiscFolderLocations
+                .Include(location => location.AudioFiles)
+                .SingleAsync(cancellationToken);
+            folderLocation.DiscId.Should().Be(disc.Id);
+            folderLocation.ObservedDiscIndex.Should().Be(907);
+            folderLocation.RelativeFolderPath.Should().Be("0907 Canti Seriosi");
+            folderLocation.Status.Should().Be(MusicLibrary.Application.Filesystem.AudioLocationStatus.Known);
+            folderLocation.LastSeenUtc.Should().Be(new DateTime(2026, 7, 14, 18, 0, 0));
+            folderLocation.AudioFiles.Should().ContainSingle(file =>
+                file.DiscFolderLocationId == folderLocation.Id
+                && file.PhysicalTrackIndex == 6
+                && file.RelativeFilePath == "06 - Krol - Missa Muta - 1.flac"
+                && file.Status == MusicLibrary.Application.Filesystem.AudioLocationStatus.Known);
+
+            var formerTableCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE [name] = N'DiscFileLocations'")
+                .SingleAsync(cancellationToken);
+            formerTableCount.Should().Be(0);
+
+            await migrator.MigrateAsync(CorrectedDiscInventoryMigration, cancellationToken);
+
+            var restoredFolderCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM [DiscFileLocations]")
+                .SingleAsync(cancellationToken);
+            var restoredFileCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM [AudioFileLocations]")
+                .SingleAsync(cancellationToken);
+            restoredFolderCount.Should().Be(1);
+            restoredFileCount.Should().Be(1);
         }
         finally
         {

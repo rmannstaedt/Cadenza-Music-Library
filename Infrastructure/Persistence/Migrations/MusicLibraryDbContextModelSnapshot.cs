@@ -189,7 +189,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<long>("DiscFileLocationId")
+                    b.Property<long>("DiscFolderLocationId")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime?>("LastSeenUtc")
@@ -220,7 +220,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscFileLocationId", "RelativeFilePathKey")
+                    b.HasIndex("DiscFolderLocationId", "RelativeFilePathKey")
                         .IsUnique();
 
                     b.ToTable("AudioFileLocations", (string)null);
@@ -325,7 +325,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.ToTable("CatalogState", (string)null);
                 });
 
-            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", b =>
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFolderLocationEntity", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -384,7 +384,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.HasIndex("AudioStorageRootId", "RelativeFolderPathKey")
                         .IsUnique();
 
-                    b.ToTable("DiscFileLocations", (string)null);
+                    b.ToTable("DiscFolderLocations", (string)null);
                 });
 
             modelBuilder.Entity("MusicLibrary.Domain.Entities.Track", b =>
@@ -400,19 +400,19 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFileLocationEntity", b =>
                 {
-                    b.HasOne("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", "DiscFileLocation")
+                    b.HasOne("MusicLibrary.Infrastructure.Persistence.DiscFolderLocationEntity", "DiscFolderLocation")
                         .WithMany("AudioFiles")
-                        .HasForeignKey("DiscFileLocationId")
+                        .HasForeignKey("DiscFolderLocationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("DiscFileLocation");
+                    b.Navigation("DiscFolderLocation");
                 });
 
-            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", b =>
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFolderLocationEntity", b =>
                 {
                     b.HasOne("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", "AudioStorageRoot")
-                        .WithMany("DiscLocations")
+                        .WithMany("DiscFolderLocations")
                         .HasForeignKey("AudioStorageRootId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -434,10 +434,10 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", b =>
                 {
-                    b.Navigation("DiscLocations");
+                    b.Navigation("DiscFolderLocations");
                 });
 
-            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", b =>
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFolderLocationEntity", b =>
                 {
                     b.Navigation("AudioFiles");
                 });

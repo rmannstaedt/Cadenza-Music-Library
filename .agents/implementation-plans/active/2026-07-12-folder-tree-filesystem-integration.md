@@ -1,6 +1,6 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — Stage 3 disc-owned filesystem correction approved and in progress
+**Status:** Active — Stage 3B complete; Stage 3A owner manual acceptance pending
 **Created:** 2026-07-12  
 **Last updated:** 2026-07-14
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
@@ -151,7 +151,7 @@ Recommended schema:
 
 The absolute root path is intentionally captured in SQL. A path that is unavailable on another computer remains durable but displays as `unavailable-root` until the root record is changed or the drive becomes available.
 
-### `DiscFileLocations`
+### `DiscFolderLocations`
 
 - internal primary key;
 - nullable `DiscId` foreign key to `Discs.Id` so an observation can survive catalog deletion/replacement as stale evidence;
@@ -168,13 +168,13 @@ Allow many rows per disc and allow stale/unmatched observations with no current 
 ### `AudioFileLocations`
 
 - internal primary key;
-- required `DiscFileLocationId` foreign key;
+- required `DiscFolderLocationId` foreign key;
 - optional physical track number parsed from the filename for display and ordering only;
 - normalized path relative to the disc folder, including any `disk N` subdirectory;
 - last-seen and last-verified UTC timestamps;
 - verification/status information.
 
-Every audio-file row belongs only to its `DiscFileLocation`; there is no `TrackId`, catalog `TrackIndex`, preferred-file flag, or catalog-track conflict state. Enforce a case-insensitive unique disc-location-plus-relative-file-path constraint. Several files under one disc folder and several folder occurrences for one catalog disc are normal.
+Every audio-file row belongs only to its `DiscFolderLocation`; there is no `TrackId`, catalog `TrackIndex`, preferred-file flag, or catalog-track conflict state. Enforce a case-insensitive unique disc-folder-location-plus-relative-file-path constraint. Several files under one disc folder and several folder occurrences for one catalog disc are normal.
 
 ### `AudioFolderOperations` And Entries
 
@@ -639,6 +639,42 @@ Stage 3A result:
 
 **User action:** Manually accept scanning, tab detach/drag reattach across the available monitor/DPI arrangements, editor disc refresh, and clean shutdown before Stage 4 begins.
 
+### 3B. Rename Disc Folder Persistence Terminology
+
+**Status:** Completed 2026-07-14
+
+Deliverables:
+
+- Rename the current SQL table from `DiscFileLocations` to `DiscFolderLocations` without dropping or recreating it.
+- Rename the current EF entity, `DbSet`, audio-file foreign key/navigation, indexes, and constraints from `DiscFileLocation` terminology to `DiscFolderLocation` terminology.
+- Preserve existing folder rows, audio-file rows, identities, associations, timestamps, and statuses through an explicit rename migration.
+- Keep historical migrations unchanged and retain the corrected version-6 JSON property name `DiscFileLocations` for backup compatibility.
+- Refresh durable architecture, decisions, progress, and handoff terminology after verification.
+
+Behavior-preserving boundary:
+
+- No scan, Folder Tree, editor, backup/import, catalog, or filesystem behavior changes.
+- No live audio path is read or mutated by the migration.
+- Existing corrected version-6 backups remain readable and newly exported version-6 backups retain their established JSON field names.
+
+Verification gate:
+
+- A focused migration integration test seeds a folder and physical-file row under the former schema, migrates to current, and proves both rows and their relationship survive under the renamed table/column.
+- Existing repository, backup, presentation, and editor tests remain green.
+- Solution build and complete non-UI suite pass with zero warnings/errors.
+
+Rollback point:
+
+- The migration `Down` path reverses the table, foreign-key column, index, and constraint names without transforming data.
+
+Stage 3B result:
+
+- Renamed the current EF entity, `DbSet`, root navigation, audio-file navigation/foreign key, table, indexes, and constraints to `DiscFolderLocation` terminology.
+- Added migration `RenameDiscFileLocationsToDiscFolderLocations` with rename-only table/column/index operations plus constraint replacement; it contains no table creation, table deletion, inventory deletion, or filesystem operation.
+- Added a LocalDB integration test that seeds the former schema, migrates forward, proves folder/file rows and their relationship survive, migrates backward, and proves both rows still survive.
+- Preserved historical migrations and corrected version-6 JSON property names. Stabilized an existing proactive-preload test by awaiting its intentionally background call; no runtime behavior changed.
+- Verification passed: isolated application build 0 warnings/errors, focused migration tests 3/3, and complete non-UI suite 308/308. The user's running application process was not stopped or modified.
+
 ### 4. Implement Transformation Planning And Preview
 
 **Status:** Pending
@@ -819,3 +855,5 @@ Additional decisions:
 - 2026-07-14: User removed the Folder Tree `Format` column from the accepted design because the relative folder group already communicates leading/trailing ID syntax more directly. Naming format remains internal state for later conversion logic.
 - 2026-07-14: User approved concise human-facing naming labels `ID first` and `ID last`, while leaving internal typed format naming to the implementation. Updated the hidden presentation/search text accordingly; typed parsing and transformation state remain unchanged.
 - 2026-07-14: Disc 0907 demonstrated that MusicLibrary catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.
+- 2026-07-14: User approved the clearer `DiscFolderLocations` persistence terminology. Stage 3B renames the current table, entity, audio-file foreign key, indexes, and constraints without recreating tables or losing observations; historical migrations and the corrected version-6 JSON property remain compatible with their established names.
+- 2026-07-14: Stage 3B completed. The rename-only migration passed forward/rollback data-preservation coverage, the isolated build passed with zero warnings/errors, and the complete non-UI suite passed 308/308.

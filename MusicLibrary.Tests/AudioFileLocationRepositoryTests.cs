@@ -36,7 +36,7 @@ public sealed class AudioFileLocationRepositoryTests
                 .UpdateDiscAsync(disc, cancellationToken);
 
             await using var verifyContext = new MusicLibraryDbContext(options);
-            var discLocation = await verifyContext.DiscFileLocations.SingleAsync(cancellationToken);
+            var discLocation = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
             var audioFile = await verifyContext.AudioFileLocations.SingleAsync(cancellationToken);
             discLocation.DiscId.Should().Be(seeded.DiscId);
             discLocation.Status.Should().Be(AudioLocationStatus.Stale);
@@ -85,7 +85,7 @@ public sealed class AudioFileLocationRepositoryTests
             await using var verifyContext = new MusicLibraryDbContext(options);
             (await verifyContext.Tracks.SingleAsync(track => track.Id == trackToMove.Id, cancellationToken))
                 .DiscId.Should().Be(targetDiscId);
-            var discLocation = await verifyContext.DiscFileLocations.SingleAsync(cancellationToken);
+            var discLocation = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
             discLocation.DiscId.Should().Be(sourceDiscId);
             discLocation.Status.Should().Be(AudioLocationStatus.Known);
             (await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken))
@@ -258,7 +258,7 @@ public sealed class AudioFileLocationRepositoryTests
             await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
 
             await using var verifyContext = new MusicLibraryDbContext(options);
-            (await verifyContext.DiscFileLocations.SingleAsync(cancellationToken))
+            (await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken))
                 .Status.Should().Be(AudioLocationStatus.Unverified);
             (await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken))
                 .Should().HaveCount(3)
@@ -312,7 +312,7 @@ public sealed class AudioFileLocationRepositoryTests
 
             await using var verifyContext = new MusicLibraryDbContext(options);
             (await verifyContext.Discs.SingleAsync(cancellationToken)).Title.Should().Be("Replacement Dvorak");
-            var location = await verifyContext.DiscFileLocations.SingleAsync(cancellationToken);
+            var location = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
             location.DiscId.Should().NotBeNull();
             location.Status.Should().Be(AudioLocationStatus.Stale);
             (await verifyContext.AudioFileLocations.SingleAsync(cancellationToken))

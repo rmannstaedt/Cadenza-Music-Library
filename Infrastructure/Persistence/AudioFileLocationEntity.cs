@@ -6,9 +6,9 @@ public sealed class AudioFileLocationEntity
 {
     public long Id { get; set; }
 
-    public long DiscFileLocationId { get; set; }
+    public long DiscFolderLocationId { get; set; }
 
-    public DiscFileLocationEntity DiscFileLocation { get; set; } = null!;
+    public DiscFolderLocationEntity DiscFolderLocation { get; set; } = null!;
 
     public int? PhysicalTrackIndex { get; set; }
 

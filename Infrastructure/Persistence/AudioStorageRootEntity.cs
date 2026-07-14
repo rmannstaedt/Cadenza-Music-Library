@@ -22,5 +22,5 @@ public sealed class AudioStorageRootEntity
 
     public DateTime? LastFailedScanUtc { get; set; }
 
-    public ICollection<DiscFileLocationEntity> DiscLocations { get; } = [];
+    public ICollection<DiscFolderLocationEntity> DiscFolderLocations { get; } = [];
 }

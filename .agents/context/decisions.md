@@ -591,7 +591,8 @@ Disc 0907 demonstrates the mismatch directly: seven catalog entries describe sev
 
 Implications:
 
-* SQL uses normalized storage-root, `DiscFileLocations`, and `AudioFileLocations` tables. `AudioFileLocations` has no `TrackId` or preferred-file flag.
+* SQL uses normalized storage-root, `DiscFolderLocations`, and `AudioFileLocations` tables. `AudioFileLocations` has no `TrackId` or preferred-file flag.
+* Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
 * `Folder Tree` root panes group physical files by catalog disc and relative folder. `Unknown` contains one Neoclassical catalog disc per unscanned identity, not one row per catalog track.

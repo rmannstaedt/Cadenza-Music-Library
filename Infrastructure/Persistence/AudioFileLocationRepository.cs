@@ -40,21 +40,21 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
                 track.Composer,
                 track.PerformedBy))
             .ToArrayAsync(cancellationToken);
-        var discEntities = await dbContext.DiscFileLocations
+        var discEntities = await dbContext.DiscFolderLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
         var fileEntities = await dbContext.AudioFileLocations
             .AsNoTracking()
-            .Include(location => location.DiscFileLocation)
+            .Include(location => location.DiscFolderLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
 
         var discModelsById = discEntities.ToDictionary(location => location.Id, ToModel);
         var fileModels = fileEntities
-            .Select(location => ToModel(location, discModelsById[location.DiscFileLocationId]))
+            .Select(location => ToModel(location, discModelsById[location.DiscFolderLocationId]))
             .ToArray();
 
         return new AudioLocationSnapshotState(
@@ -101,7 +101,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             return;
         }
 
-        var existingDiscLocations = await dbContext.DiscFileLocations
+        var existingDiscLocations = await dbContext.DiscFolderLocations
             .Where(location => location.AudioStorageRootId == root.Id)
             .Include(location => location.AudioFiles)
             .ToArrayAsync(cancellationToken);
@@ -115,20 +115,20 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
         var existingDiscByPathKey = existingDiscLocations.ToDictionary(
             location => location.RelativeFolderPathKey,
             StringComparer.OrdinalIgnoreCase);
-        var reconciledDiscs = new Dictionary<string, DiscFileLocationEntity>(StringComparer.OrdinalIgnoreCase);
+        var reconciledDiscs = new Dictionary<string, DiscFolderLocationEntity>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var observation in result.DiscLocations)
         {
             var pathKey = AudioPathKey.Create(observation.RelativeFolderPath);
             if (!existingDiscByPathKey.TryGetValue(pathKey, out var entity))
             {
-                entity = new DiscFileLocationEntity
+                entity = new DiscFolderLocationEntity
                 {
                     AudioStorageRoot = root,
                     RelativeFolderPath = observation.RelativeFolderPath,
                     RelativeFolderPathKey = pathKey
                 };
-                dbContext.DiscFileLocations.Add(entity);
+                dbContext.DiscFolderLocations.Add(entity);
                 existingDiscByPathKey.Add(pathKey, entity);
             }
             else
@@ -147,7 +147,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             reconciledDiscs.Add(pathKey, entity);
         }
 
-        var observedFileKeys = new HashSet<(DiscFileLocationEntity Disc, string PathKey)>();
+        var observedFileKeys = new HashSet<(DiscFolderLocationEntity Disc, string PathKey)>();
         foreach (var observation in result.AudioFileLocations)
         {
             var discPathKey = AudioPathKey.Create(observation.DiscLocation.RelativeFolderPath);
@@ -166,7 +166,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             {
                 entity = new AudioFileLocationEntity
                 {
-                    DiscFileLocation = discLocation,
+                    DiscFolderLocation = discLocation,
                     RelativeFilePath = observation.RelativeFilePath,
                     RelativeFilePathKey = pathKey
                 };
@@ -201,9 +201,9 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
     private static void MarkMissingLocations(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
-        IReadOnlyCollection<DiscFileLocationEntity> existingDiscLocations,
-        IEnumerable<DiscFileLocationEntity> reconciledDiscLocations,
-        IReadOnlySet<(DiscFileLocationEntity Disc, string PathKey)> observedFileKeys)
+        IReadOnlyCollection<DiscFolderLocationEntity> existingDiscLocations,
+        IEnumerable<DiscFolderLocationEntity> reconciledDiscLocations,
+        IReadOnlySet<(DiscFolderLocationEntity Disc, string PathKey)> observedFileKeys)
     {
         var observedDiscs = reconciledDiscLocations.ToHashSet();
         var selectedDiscIndexes = request.SelectedDiscs
@@ -252,7 +252,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             entity.LastSuccessfulScanUtc,
             entity.LastFailedScanUtc);
 
-    private static AudioDiscLocationObservation ToModel(DiscFileLocationEntity entity) =>
+    private static AudioDiscLocationObservation ToModel(DiscFolderLocationEntity entity) =>
         new(
             entity.AudioStorageRoot.Key,
             entity.RelativeFolderPath,
