@@ -182,7 +182,7 @@ The `folder tree` view is available under `Music > Neoclassical`, immediately af
 - `LESS GOOD`
 - `Unknown`
 
-The three root panes show last-known disc folders and the physical FLAC files found beneath them. Entries are grouped by disc and then by the folder path below the pane's Neoclassical category folder. `Unknown` contains one entry for each Neoclassical catalog disc that has no retained scanned folder.
+The three root panes show last-known disc folders and the physical FLAC files found beneath them. Entries are grouped by disc and then by the folder path below the pane's Neoclassical category folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each Neoclassical catalog disc that has no retained scanned folder.
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 

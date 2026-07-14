@@ -96,6 +96,7 @@
                   GridLinesVisibility="None"
                   HeadersVisibility="Column"
                   RowHeaderWidth="0"
+                  Sorting="OnSorting"
                   SelectionChanged="OnSelectionChanged">
             <DataGrid.ContextMenu>
                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -178,9 +179,9 @@
                 </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="CD track" Binding="{Binding PhysicalTrackIndex}" Width="72" MinWidth="40" />
-                <DataGridTextColumn Header="File path" Binding="{Binding FilePath}" Width="280" MinWidth="40" />
-                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105" MinWidth="40" />
+                <DataGridTextColumn Header="CD track" Binding="{Binding PhysicalTrackIndex}" SortMemberPath="PhysicalTrackIndex" Width="72" MinWidth="40" />
+                <DataGridTextColumn Header="File path" Binding="{Binding FilePath}" SortMemberPath="FilePath" Width="280" MinWidth="40" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" SortMemberPath="Status" Width="105" MinWidth="40" />
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>

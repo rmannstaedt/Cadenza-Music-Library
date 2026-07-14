@@ -326,15 +326,36 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
                 "Neoclassical",
                 "Scale Composer")));
         }
-        var discLocation = new AudioDiscLocationObservation(
+        var discLocation21 = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Beethoven Piano Sonatas #0021", 21, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 21,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var discLocation5 = new AudioDiscLocationObservation(
             "NeoclassicalMusic", "Bela Bartok #0005", 5, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
             DateTime.UtcNow, DateTime.UtcNow);
-        var audioFileLocation = new AudioFileLocationObservation(
-            discLocation, "01 - Concerto for Orchestra.flac", 1,
-            AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow);
+        var discLocation20 = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Beethoven Symphonies #0020", 20, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 20,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var audioFileLocations = new[]
+        {
+            new AudioFileLocationObservation(
+                discLocation21, "01 - Moonlight Sonata.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow),
+            new AudioFileLocationObservation(
+                discLocation5, "01 - Concerto for Orchestra.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow),
+            new AudioFileLocationObservation(
+                discLocation20, "01 - Symphony No. 5.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow)
+        };
         Current = new AudioLocationSnapshotState(
-            DateTime.UtcNow, roots, catalogTracks.ToArray(), [discLocation], [audioFileLocation]);
+            DateTime.UtcNow,
+            roots,
+            catalogTracks.ToArray(),
+            [discLocation21, discLocation5, discLocation20],
+            audioFileLocations);
     }
 
     public AudioLocationSnapshotState Current { get; }

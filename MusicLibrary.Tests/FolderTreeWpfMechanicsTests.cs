@@ -35,6 +35,12 @@ public sealed class FolderTreeWpfMechanicsTests
             .Select(button => (string?)button.Attribute("Command"))
             .Should().Contain("{Binding RefreshSelectedCommand}", "{Binding RefreshCurrentTabCommand}");
         document.Descendants(Presentation + "GroupStyle").Should().HaveCount(2);
+        var grid = document.Descendants(Presentation + "DataGrid")
+            .Single(element => (string?)element.Attribute("Name") == "RowsGrid"
+                || (string?)element.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name") == "RowsGrid");
+        ((string?)grid.Attribute("Sorting")).Should().Be("OnSorting");
+        document.Descendants(Presentation + "DataGridTextColumn")
+            .Should().OnlyContain(column => !string.IsNullOrWhiteSpace((string?)column.Attribute("SortMemberPath")));
         var scopeText = FindByAutomationId(document, "FolderTreeScopeText");
         ((string?)scopeText.Attribute("Text")).Should().Be("{Binding ScopeText}");
         ((string?)scopeText.Attribute("FontSize")).Should().Be("13");

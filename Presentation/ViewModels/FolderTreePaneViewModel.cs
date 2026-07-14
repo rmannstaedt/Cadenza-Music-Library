@@ -19,6 +19,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private bool isDetached;
     private IReadOnlyCollection<FolderTreeRowViewModel> selectedRows = [];
     private CancellationTokenSource? refreshCancellation;
+    private string activeSortColumnName = nameof(FolderTreeRowViewModel.PhysicalTrackIndex);
+    private ListSortDirection activeSortDirection = ListSortDirection.Ascending;
 
     public FolderTreePaneViewModel(
         string key,
@@ -48,8 +50,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         };
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FolderTreeRowViewModel.Category)));
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FolderTreeRowViewModel.FolderCategory)));
-        RowsView.SortDescriptions.Add(new SortDescription(nameof(FolderTreeRowViewModel.DiscIndex), ListSortDirection.Ascending));
-        RowsView.SortDescriptions.Add(new SortDescription(nameof(FolderTreeRowViewModel.PhysicalTrackIndex), ListSortDirection.Ascending));
+        ConfigureSorting();
         RefreshSelectedCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, true),
             () => !IsRefreshing && SelectedRows.Any(row => row.DiscId.HasValue));
@@ -127,6 +128,10 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public IReadOnlyCollection<FolderTreeRowViewModel> SelectedRows => selectedRows;
 
+    public string ActiveSortColumnName => activeSortColumnName;
+
+    public ListSortDirection ActiveSortDirection => activeSortDirection;
+
     public double VerticalOffset { get; set; }
 
     public double HorizontalOffset { get; set; }
@@ -151,9 +156,17 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         var selectedIdentities = SelectedRows
             .Select(row => (row.DiscId, row.Root, row.FolderPath, row.FilePath))
             .ToHashSet();
+        var orderedRows = rows
+            .OrderBy(row => row.DiscIndex)
+            .ThenBy(row => row.FolderCategory, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.PhysicalTrackIndex)
+            .ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         using (RowsView.DeferRefresh())
         {
-            mutableRows.ReplaceAll(rows);
+            // WPF creates group headers in source-arrival order even when the
+            // ListCollectionView's visible items have numeric sort descriptions.
+            mutableRows.ReplaceAll(orderedRows);
         }
 
         SetSelectedRows(Rows.Where(row => selectedIdentities.Contains(
@@ -178,6 +191,22 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             ColumnWidths[columnName] = width;
             saveColumnWidth(this, columnName, width);
         }
+    }
+
+    public ListSortDirection SortRowsByColumn(string columnName)
+    {
+        if (!SortableColumns.Contains(columnName))
+        {
+            return activeSortDirection;
+        }
+
+        activeSortDirection = string.Equals(activeSortColumnName, columnName, StringComparison.Ordinal)
+            && activeSortDirection == ListSortDirection.Ascending
+                ? ListSortDirection.Descending
+                : ListSortDirection.Ascending;
+        activeSortColumnName = columnName;
+        ConfigureSorting();
+        return activeSortDirection;
     }
 
     private bool MatchesSearch(object item)
@@ -231,4 +260,43 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         DetachCommand.RaiseCanExecuteChanged();
         ReattachCommand.RaiseCanExecuteChanged();
     }
+
+    private void ConfigureSorting()
+    {
+        using (RowsView.DeferRefresh())
+        {
+            RowsView.SortDescriptions.Clear();
+            RowsView.SortDescriptions.Add(new SortDescription(
+                nameof(FolderTreeRowViewModel.DiscIndex),
+                ListSortDirection.Ascending));
+            RowsView.SortDescriptions.Add(new SortDescription(
+                nameof(FolderTreeRowViewModel.FolderCategory),
+                ListSortDirection.Ascending));
+            AddSortDescriptionIfMissing(activeSortColumnName, activeSortDirection);
+            AddSortDescriptionIfMissing(
+                nameof(FolderTreeRowViewModel.PhysicalTrackIndex),
+                ListSortDirection.Ascending);
+            AddSortDescriptionIfMissing(
+                nameof(FolderTreeRowViewModel.FilePath),
+                ListSortDirection.Ascending);
+        }
+    }
+
+    private void AddSortDescriptionIfMissing(string propertyName, ListSortDirection direction)
+    {
+        if (!RowsView.SortDescriptions.Any(sort => string.Equals(
+                sort.PropertyName,
+                propertyName,
+                StringComparison.Ordinal)))
+        {
+            RowsView.SortDescriptions.Add(new SortDescription(propertyName, direction));
+        }
+    }
+
+    private static readonly IReadOnlySet<string> SortableColumns = new HashSet<string>(StringComparer.Ordinal)
+    {
+        nameof(FolderTreeRowViewModel.PhysicalTrackIndex),
+        nameof(FolderTreeRowViewModel.FilePath),
+        nameof(FolderTreeRowViewModel.Status)
+    };
 }

@@ -28,6 +28,11 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForAutomationId(window, "FolderTreeScopeText").Name
             .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var disc5 = WaitForText(rows, "5: Bela Bartok");
+        var disc20 = WaitForText(rows, "20: Beethoven Symphonies");
+        var disc21 = WaitForText(rows, "21: Beethoven Piano Sonatas");
+        disc5.BoundingRectangle.Top.Should().BeLessThan(disc20.BoundingRectangle.Top);
+        disc20.BoundingRectangle.Top.Should().BeLessThan(disc21.BoundingRectangle.Top);
         WaitForText(rows, "Bela Bartok #0005");
         WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
 

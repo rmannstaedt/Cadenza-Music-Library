@@ -39,6 +39,8 @@ public partial class FolderTreePane : UserControl
             scrollViewer.ScrollToVerticalOffset(viewModel.VerticalOffset);
             scrollViewer.ScrollToHorizontalOffset(viewModel.HorizontalOffset);
         }
+
+        ApplySortDirections(viewModel);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -68,6 +70,32 @@ public partial class FolderTreePane : UserControl
             {
                 viewModel.SaveColumnWidth(key, column.ActualWidth);
             }
+        }
+    }
+
+    private void OnSorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel is not { } viewModel
+            || string.IsNullOrWhiteSpace(e.Column.SortMemberPath))
+        {
+            return;
+        }
+
+        viewModel.SortRowsByColumn(e.Column.SortMemberPath);
+        ApplySortDirections(viewModel);
+    }
+
+    private void ApplySortDirections(FolderTreePaneViewModel viewModel)
+    {
+        foreach (var column in RowsGrid.Columns)
+        {
+            column.SortDirection = string.Equals(
+                column.SortMemberPath,
+                viewModel.ActiveSortColumnName,
+                StringComparison.Ordinal)
+                    ? viewModel.ActiveSortDirection
+                    : null;
         }
     }
 

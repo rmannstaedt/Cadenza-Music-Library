@@ -42,6 +42,8 @@ Keep:
 * header-click sorting routed through the ViewModel so categories and subcategories remain intact
 * rebuilt columns per selected view
 
+WPF grouped views may retain group-header order from the underlying source arrival sequence even when `ListCollectionView` item enumeration follows numeric sort descriptions. Folder Tree bulk publication therefore preorders source rows by Disc ID and relative-folder group before replacing the collection. Regression tests for grouped ordering must assert `RowsView.Groups`, not only the flattened row enumeration.
+
 Do not mutate one long-lived set of WPF `DataGridColumn` instances across views.
 
 Columns should be rebuilt per selected view to avoid stale WPF visual or column state leaking between views.

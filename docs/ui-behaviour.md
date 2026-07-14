@@ -288,7 +288,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-33.1 `folder tree` is a stable view inside `Music > Neoclassical`, immediately after `index`.
 - UI-33.2 The view has reusable `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes. Root panes show retained disc folders and their physical FLAC files; `Unknown` shows one entry per Neoclassical catalog disc with no retained scanned folder.
-- UI-33.3 Each root pane displays its root and category once above the grid. Rows are grouped first by the same `<DiscIndex>: <DiscTitle>` heading used by the genre index, then by folder path relative to the configured genre root.
+- UI-33.3 Each root pane displays its root and category once above the grid. Rows are grouped first by the same `<DiscIndex>: <DiscTitle>` heading used by the genre index, then by folder path relative to the configured genre root. Disc categories remain sorted by numeric `DiscIndex`, and folder groups remain ordered within each disc even when the user sorts a visible row column.
 - UI-33.4 Physical-file rows display only the optional CD track number, relative file path, and truthful status. They do not imply a relationship to a catalog track or composition.
 - UI-33.5 Opening or switching Folder Tree panes reads the shared last-known SQL snapshot and performs no filesystem scan. `Refresh selected` and `Refresh tab` are the explicit scan actions and display progress, cancellation, completion, and issue state.
 - UI-33.6 Double-clicking a tab header detaches that pane into a peer window. Dragging it back over the main tab strip, closing the detached window, or invoking the accessible Reattach command restores the same pane and its view state without SQL or filesystem work.

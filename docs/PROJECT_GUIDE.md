@@ -255,7 +255,7 @@ Disc-owned audio locations and Folder Tree:
 - The reader distinguishes an unavailable storage location from an absent genre directory beneath a reachable parent. The latter is a successful empty, read-only scan so an unused category does not produce a false root error.
 - `AudioFileLocationRepository` persists normalized one-to-many storage-root, disc-folder, and physical-file observations. It never stores `TrackId` on a physical file.
 - `AudioLocationSnapshot` is the shared immutable/session-safe SQL read snapshot used by Folder Tree and the editor. Ordinary startup displays the selected catalog view first and prepares Folder Tree proactively in the background.
-- `FolderTreeWorkspaceViewModel` owns the Neoclassical four-pane projection, explicit refresh commands, grouping, filtering, pane state, and detach/reattach presentation state. Root scan issues stay on their matching root pane; `Unknown` contains only catalog discs without retained inventory. The WPF executable owns only peer-window and drag/drop mechanics.
+- `FolderTreeWorkspaceViewModel` owns the Neoclassical four-pane projection, explicit refresh commands, grouping, filtering, pane state, and detach/reattach presentation state. `FolderTreePaneViewModel` keeps numeric Disc ID and folder-path grouping as leading sort keys while allowing visible-column sorting within those groups. Root scan issues stay on their matching root pane; `Unknown` contains only catalog discs without retained inventory. The WPF executable owns only peer-window, drag/drop, and grid-header event-routing mechanics.
 - The detached editor resolves every retained folder path by saved disc identity from the shared snapshot. It does not infer or display a physical-file path for a catalog track.
 
 EF migration example:

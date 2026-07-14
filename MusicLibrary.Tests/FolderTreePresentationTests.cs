@@ -1,4 +1,5 @@
 using FluentAssertions;
+using System.ComponentModel;
 using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
@@ -216,6 +217,57 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public void Pane_column_sorting_preserves_numeric_disc_category_and_folder_order()
+    {
+        var pane = new FolderTreePaneViewModel(
+            "Music",
+            "MUSIC",
+            "Music",
+            "NeoclassicalMusic",
+            (_, _) => Task.CompletedTask,
+            _ => { },
+            _ => { },
+            (_, _, _) => { });
+        pane.SetRows(
+        [
+            CreateSortRow(507, "B", 2, "second.flac", "known"),
+            CreateSortRow(6, "Z", 3, "third.flac", "known"),
+            CreateSortRow(507, "A", 1, "first.flac", "missing"),
+            CreateSortRow(6, "A", 1, "first.flac", "missing"),
+            CreateSortRow(709, "A", 1, "first.flac", "known")
+        ]);
+
+        pane.SortRowsByColumn(nameof(FolderTreeRowViewModel.Status));
+        pane.SortRowsByColumn(nameof(FolderTreeRowViewModel.Status));
+
+        pane.RowsView.Cast<FolderTreeRowViewModel>()
+            .Select(row => (row.DiscIndex, row.FolderCategory, row.PhysicalTrackIndex))
+            .Should().Equal(
+                (6, "A", 1),
+                (6, "Z", 3),
+                (507, "A", 1),
+                (507, "B", 2),
+                (709, "A", 1));
+        pane.RowsView.SortDescriptions.Take(2)
+            .Select(sort => (sort.PropertyName, sort.Direction))
+            .Should().Equal(
+                (nameof(FolderTreeRowViewModel.DiscIndex), ListSortDirection.Ascending),
+                (nameof(FolderTreeRowViewModel.FolderCategory), ListSortDirection.Ascending));
+        var visibleGroups = pane.RowsView.Groups!
+            .Cast<System.Windows.Data.CollectionViewGroup>()
+            .ToArray();
+        visibleGroups.Select(group => group.Name)
+            .Should().Equal(
+                "6: Disc 6",
+                "507: Disc 507",
+                "709: Disc 709");
+        visibleGroups[0].Items
+            .Cast<System.Windows.Data.CollectionViewGroup>()
+            .Select(group => group.Name)
+            .Should().Equal("A", "Z");
+    }
+
+    [Fact]
     public async Task Background_projection_scopes_the_real_catalog_scale_without_startup_sized_delay()
     {
         var fixture = CreateFixture();
@@ -301,6 +353,26 @@ public sealed class FolderTreePresentationTests
             scanService);
         return new Fixture(service, snapshot, scanService, new FakeUserSettingsStore());
     }
+
+    private static FolderTreeRowViewModel CreateSortRow(
+        int discIndex,
+        string folderCategory,
+        int trackIndex,
+        string filePath,
+        string status) =>
+        new(
+            discIndex,
+            discIndex,
+            trackIndex,
+            $"Disc {discIndex}",
+            string.Empty,
+            "MUSIC",
+            folderCategory,
+            filePath,
+            status,
+            null,
+            $"{discIndex}: Disc {discIndex}",
+            folderCategory);
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
