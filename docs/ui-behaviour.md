@@ -295,3 +295,12 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.7 The detached catalog editor shows every retained absolute folder path for the displayed saved disc in one read-only `File locations` section above notes. It does not show a physical path for the selected catalog track.
 - UI-33.8 Editor open performs no filepath SQL query or filesystem verification. Its icon-only `Refresh filepaths` command explicitly scans the displayed saved disc across configured roots and refreshes the shared snapshot without affecting editable values, validation, dirty state, or save payloads.
 - UI-33.9 Scan issues appear only on the physical root pane to which they belong. `Unknown` remains a catalog-disc projection and does not duplicate root-specific failures. A missing genre folder beneath a reachable storage directory is displayed as an empty successfully scanned category, not an unavailable root.
+
+## UI-34 — Folder naming conversion begins with a read-only preview
+
+- UI-34.1 Each physical Folder Tree pane provides `Convert selected to #dddd format...` and `Convert selected to leading dddd format...`. `Unknown` cannot plan transformations.
+- UI-34.2 A conversion command is available only when at least one selected recognized folder has `known` or `unverified` typed state and does not already use the target format. Ineligible selected folders remain explicit rejected entries if they are included in a mixed preview.
+- UI-34.3 Several selected physical-file rows beneath the same folder produce one preview entry. The preview lists every physical file beneath that folder, not only the rows selected in the grid.
+- UI-34.4 The modal preview displays accepted/rejected state, suffix-aware Disc ID, storage-root role, source and target folders, stable preview entry ID, catalog association, warnings/rejections, inventory fingerprint, old/new component and longest-path lengths, and affected physical files.
+- UI-34.5 The preview has only a Close action and states that no folders will be changed. It exposes no confirm, execute, rename, or move action.
+- UI-34.6 Planning enumerates only after an explicit conversion-preview command, runs away from blocking UI work, and leaves the last-known SQL snapshot and on-disk inventory unchanged.

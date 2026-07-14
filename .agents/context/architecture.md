@@ -145,6 +145,8 @@ Audio filesystem integration is catalog-adjacent rather than part of the Domain 
 * Windows enumeration treats a missing configured genre directory as a successful empty category only when its parent storage directory is reachable. It remains read-only and does not create the category directory; an unavailable parent or enumeration failure remains a root failure.
 * `AudioLocationSnapshot` supplies one immutable/session-safe last-known SQL snapshot to Folder Tree and the editor. Opening either surface performs no filesystem verification.
 * Presentation owns Folder Tree pane projection, explicit refresh commands, status/progress, search, selection, and detach state. Root-specific scan issues remain on their physical root pane and are not projected into `Unknown`. WPF code-behind owns only peer-window and drag/drop mechanics.
+* `AudioFolderTransformationPlanner` owns pure forward/reverse folder-name planning and fail-closed validation. `WindowsAudioFolderTransformationInspector` supplies read-only sibling, reparse-point, descendant-inventory, timestamp, size, and root-boundary observations through an Application interface.
+* Presentation aggregates selected physical rows into unique disc folders and displays the resulting accepted/rejected plan in `FolderTransformationPreviewWindow`. The preview has only Close; no transformation executor, journal writer, or filesystem mutation command is registered or reachable in the current stage.
 * Backup import changes SQL only and never calls filesystem enumeration or mutation adapters.
 
 CSV source files are:

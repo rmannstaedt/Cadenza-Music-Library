@@ -22,7 +22,7 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Reusable_pane_exposes_stable_columns_and_only_explicit_refresh_commands()
+    public void Reusable_pane_exposes_stable_columns_explicit_refresh_and_preview_only_conversion_commands()
     {
         var document = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
         var headers = document.Descendants(Presentation + "DataGridTextColumn")
@@ -33,7 +33,11 @@ public sealed class FolderTreeWpfMechanicsTests
             "CD track", "File path", "Status");
         document.Descendants(Presentation + "Button")
             .Select(button => (string?)button.Attribute("Command"))
-            .Should().Contain("{Binding RefreshSelectedCommand}", "{Binding RefreshCurrentTabCommand}");
+            .Should().Contain(
+                "{Binding RefreshSelectedCommand}",
+                "{Binding RefreshCurrentTabCommand}",
+                "{Binding ConvertToTrailingHashCommand}",
+                "{Binding ConvertToLeadingCommand}");
         document.Descendants(Presentation + "GroupStyle").Should().HaveCount(2);
         var grid = document.Descendants(Presentation + "DataGrid")
             .Single(element => (string?)element.Attribute("Name") == "RowsGrid"
@@ -46,6 +50,25 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)scopeText.Attribute("FontSize")).Should().Be("13");
         File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
             .Should().NotContain("RefreshCurrentTabCommand.Execute");
+    }
+
+    [Fact]
+    public void Transformation_preview_is_read_only_and_exposes_no_execution_action()
+    {
+        var document = XDocument.Load(FindRepositoryFile("FolderTransformationPreviewWindow.xaml"));
+        var buttons = document.Descendants(Presentation + "Button").ToArray();
+
+        FindByAutomationId(document, "FolderTransformationPreviewEntriesGrid")
+            .Attribute("IsReadOnly")!.Value.Should().Be("True");
+        FindByAutomationId(document, "FolderTransformationPreviewPhysicalFiles")
+            .Should().NotBeNull();
+        FindByAutomationId(document, "FolderTransformationPreviewEntryId")
+            .Should().NotBeNull();
+        buttons.Should().ContainSingle();
+        buttons.Single().Attribute("Content")!.Value.Should().Be("Close");
+        buttons.Should().OnlyContain(button => button.Attribute("Command") == null);
+        File.ReadAllText(FindRepositoryFile("FolderTransformationPreviewWindow.xaml.cs"))
+            .Should().NotContain("Move(").And.NotContain("Directory.Move");
     }
 
     [Fact]

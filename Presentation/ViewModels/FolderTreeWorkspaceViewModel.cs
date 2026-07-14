@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
@@ -11,6 +12,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 {
     private const string CatalogGenre = "Neoclassical";
     private readonly AudioLocationPresentationService locations;
+    private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly object preparationLock = new();
@@ -24,10 +26,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     public FolderTreeWorkspaceViewModel(
         AudioLocationPresentationService locations,
-        IUserSettingsStore userSettingsStore)
+        IUserSettingsStore userSettingsStore,
+        IAudioFolderTransformationPlanningService? transformationPlanningService = null)
     {
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
+        this.transformationPlanningService = transformationPlanningService;
         uiSynchronizationContext = SynchronizationContext.Current;
         DockedPanes = [];
         locations.LocationsChanged += HandleLocationsChanged;
@@ -35,6 +39,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     public event EventHandler<FolderTreePaneViewModel>? DetachRequested;
     public event EventHandler<FolderTreePaneViewModel>? ReattachRequested;
+    public event EventHandler<AudioFolderTransformationPreviewRequestedEventArgs>? TransformationPreviewRequested;
 
     public ObservableCollection<FolderTreePaneViewModel> DockedPanes { get; }
     public IReadOnlyCollection<FolderTreePaneViewModel> AllPanes => canonicalPanes;
@@ -259,7 +264,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 RequestDetach,
                 RequestReattach,
                 SaveColumnWidth,
-                BuildScopeText(root)))
+                BuildScopeText(root),
+                PreviewTransformationAsync))
             .ToList();
         panes.Add(new FolderTreePaneViewModel(
             "Unknown",
@@ -270,7 +276,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             RequestDetach,
             RequestReattach,
             SaveColumnWidth,
-            $"Root: unknown    Category: {CatalogGenre.ToUpperInvariant()}"));
+            $"Root: unknown    Category: {CatalogGenre.ToUpperInvariant()}",
+            PreviewTransformationAsync));
         canonicalPanes.AddRange(panes);
 
         foreach (var pane in panes)
@@ -366,7 +373,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             StatusText(location.Status),
             location,
             catalog?.Category ?? BuildDiscCategory(discIndex, discTitle),
-            location.DiscLocation.RelativeFolderPath);
+            location.DiscLocation.RelativeFolderPath,
+            location.DiscLocation.NamingFormat,
+            location.DiscLocation.Status);
     }
 
     private static IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
@@ -400,7 +409,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 StatusText(discLocation.Status),
                 null,
                 catalog?.Category ?? BuildDiscCategory(discIndex, discTitle),
-                discLocation.RelativeFolderPath);
+                discLocation.RelativeFolderPath,
+                discLocation.NamingFormat,
+                discLocation.Status);
         }
     }
 
@@ -497,6 +508,56 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private void RequestReattach(FolderTreePaneViewModel pane) =>
         ReattachRequested?.Invoke(this, pane);
+
+    private async Task PreviewTransformationAsync(
+        FolderTreePaneViewModel pane,
+        AudioFolderTransformationTarget target)
+    {
+        if (transformationPlanningService is null || pane.RootKey is null)
+        {
+            pane.StatusText = "Folder transformation preview is unavailable";
+            return;
+        }
+
+        var selections = pane.SelectedRows
+            .Where(row => row.DiscId.HasValue
+                && !string.IsNullOrWhiteSpace(row.FolderCategory)
+                && !string.Equals(row.FolderCategory, "unknown", StringComparison.OrdinalIgnoreCase))
+            .Select(row => new AudioFolderTransformationSelection(
+                pane.RootKey,
+                row.FolderCategory!))
+            .DistinctBy(selection => selection.SourceRelativePath, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (selections.Length == 0)
+        {
+            pane.StatusText = "Select one or more scanned disc folders first";
+            return;
+        }
+
+        pane.IsPlanningTransformation = true;
+        pane.StatusText = $"Inspecting {selections.Length} selected folder{(selections.Length == 1 ? string.Empty : "s")}…";
+
+        try
+        {
+            var plan = await transformationPlanningService.CreatePlanAsync(
+                locations.Current,
+                selections,
+                target);
+            var preview = new AudioFolderTransformationPreviewViewModel(plan);
+            pane.StatusText = $"Preview ready: {plan.AcceptedCount} accepted, {plan.RejectedCount} rejected; no folders changed";
+            TransformationPreviewRequested?.Invoke(
+                this,
+                new AudioFolderTransformationPreviewRequestedEventArgs(preview));
+        }
+        catch (Exception exception)
+        {
+            pane.StatusText = $"Could not prepare transformation preview: {exception.Message}";
+        }
+        finally
+        {
+            pane.IsPlanningTransformation = false;
+        }
+    }
 
     private async void HandleLocationsChanged(object? sender, EventArgs e)
     {

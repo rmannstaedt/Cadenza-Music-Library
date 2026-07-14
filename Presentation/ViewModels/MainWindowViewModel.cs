@@ -28,7 +28,8 @@ public sealed class MainWindowViewModel : ObservableObject
         IUiRenderScheduler? uiRenderScheduler = null,
         LibraryRowsLoader? rowsLoader = null,
         IApplicationSettingsActions? applicationSettingsActions = null,
-        AudioLocationPresentationService? audioLocations = null)
+        AudioLocationPresentationService? audioLocations = null,
+        IAudioFolderTransformationPlanningService? audioFolderTransformationPlanningService = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
@@ -45,7 +46,10 @@ public sealed class MainWindowViewModel : ObservableObject
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
         FolderTree = audioLocations is null
             ? null
-            : new FolderTreeWorkspaceViewModel(audioLocations, userSettingsStore);
+            : new FolderTreeWorkspaceViewModel(
+                audioLocations,
+                userSettingsStore,
+                audioFolderTransformationPlanningService);
         Editor = new DiscEditorWorkspaceViewModel(
             editingService,
             RunBusyAsync,

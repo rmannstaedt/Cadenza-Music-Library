@@ -47,6 +47,7 @@ namespace MusicLibrary
             {
                 viewModel.FolderTree.DetachRequested += OnFolderTreeDetachRequested;
                 viewModel.FolderTree.ReattachRequested += OnFolderTreeReattachRequested;
+                viewModel.FolderTree.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
             }
             RestoreWindowBounds();
             Loaded += OnLoaded;
@@ -92,6 +93,7 @@ namespace MusicLibrary
             {
                 viewModel.FolderTree.DetachRequested -= OnFolderTreeDetachRequested;
                 viewModel.FolderTree.ReattachRequested -= OnFolderTreeReattachRequested;
+                viewModel.FolderTree.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
@@ -119,6 +121,17 @@ namespace MusicLibrary
 
         private void OnFolderTreeReattachRequested(object? sender, FolderTreePaneViewModel pane) =>
             ReattachFolderTreePane(pane);
+
+        private void OnFolderTransformationPreviewRequested(
+            object? sender,
+            AudioFolderTransformationPreviewRequestedEventArgs e)
+        {
+            var previewWindow = new FolderTransformationPreviewWindow(e.Preview)
+            {
+                Owner = this
+            };
+            previewWindow.ShowDialog();
+        }
 
         private void DetachFolderTreePane(FolderTreePaneViewModel pane)
         {

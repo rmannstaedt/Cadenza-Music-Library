@@ -94,3 +94,11 @@ This document describes stable application rules that should remain true even if
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
 - BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
 - BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
+
+## BR-15 — Audio folder name conversion is planned before any mutation
+
+- BR-15.1 A Folder Tree naming-conversion selection is aggregated into unique disc folders. Selecting several physical-file rows beneath one folder produces one plan entry.
+- BR-15.2 Conversion changes only the anchored Disc ID token between leading `dddd[a] <title>` and trailing `<title> #dddd[a]`. The historical `<title> (dddd[a])` form may be read for forward conversion but is never a write target.
+- BR-15.3 Planning reads the selected folders and rejects ambiguous identity, ineligible SQL state, changed FLAC inventory, target collision, reparse points, nested selected folders, root-boundary escape, invalid Windows components, and paths beyond the Windows extended-length limit.
+- BR-15.4 A preview identifies accepted and rejected entries, source and target paths, affected physical files, inventory fingerprint, and path-length effects. Preview creation never renames, moves, creates, overwrites, or deletes a folder or file.
+- BR-15.5 Until journaled execution is separately implemented and accepted, Music Library exposes no command that applies a naming-conversion preview.

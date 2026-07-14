@@ -9,6 +9,8 @@ namespace MusicLibrary.Presentation.ViewModels;
 public sealed class FolderTreePaneViewModel : ObservableObject
 {
     private readonly Func<FolderTreePaneViewModel, bool, Task> refreshAsync;
+    private readonly Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task> previewTransformationAsync;
+    private readonly bool canPreviewTransformations;
     private readonly Action<FolderTreePaneViewModel> requestDetach;
     private readonly Action<FolderTreePaneViewModel> requestReattach;
     private readonly Action<FolderTreePaneViewModel, string, double> saveColumnWidth;
@@ -16,6 +18,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private string searchText = string.Empty;
     private string statusText = "Last-known SQL paths";
     private bool isRefreshing;
+    private bool isPlanningTransformation;
     private bool isDetached;
     private IReadOnlyCollection<FolderTreeRowViewModel> selectedRows = [];
     private CancellationTokenSource? refreshCancellation;
@@ -31,7 +34,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         Action<FolderTreePaneViewModel> requestDetach,
         Action<FolderTreePaneViewModel> requestReattach,
         Action<FolderTreePaneViewModel, string, double> saveColumnWidth,
-        string scopeText = "")
+        string scopeText = "",
+        Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task>? previewTransformationAsync = null)
     {
         Key = key;
         Header = header;
@@ -39,6 +43,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RootKey = rootKey;
         ScopeText = scopeText;
         this.refreshAsync = refreshAsync;
+        this.previewTransformationAsync = previewTransformationAsync
+            ?? ((_, _) => Task.CompletedTask);
+        canPreviewTransformations = previewTransformationAsync is not null;
         this.requestDetach = requestDetach;
         this.requestReattach = requestReattach;
         this.saveColumnWidth = saveColumnWidth;
@@ -53,13 +60,19 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ConfigureSorting();
         RefreshSelectedCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, true),
-            () => !IsRefreshing && SelectedRows.Any(row => row.DiscId.HasValue));
+            () => !IsBusy && SelectedRows.Any(row => row.DiscId.HasValue));
         RefreshCurrentTabCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, false),
-            () => !IsRefreshing);
+            () => !IsBusy);
         CancelRefreshCommand = new AsyncRelayCommand(
             CancelRefreshAsync,
             () => IsRefreshing);
+        ConvertToTrailingHashCommand = new AsyncRelayCommand(
+            () => this.previewTransformationAsync(this, AudioFolderTransformationTarget.TrailingHash),
+            () => CanTransform(AudioFolderTransformationTarget.TrailingHash));
+        ConvertToLeadingCommand = new AsyncRelayCommand(
+            () => this.previewTransformationAsync(this, AudioFolderTransformationTarget.Leading),
+            () => CanTransform(AudioFolderTransformationTarget.Leading));
         DetachCommand = new AsyncRelayCommand(
             RequestDetachAsync,
             () => !IsDetached);
@@ -79,6 +92,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand RefreshSelectedCommand { get; }
     public AsyncRelayCommand RefreshCurrentTabCommand { get; }
     public AsyncRelayCommand CancelRefreshCommand { get; }
+    public AsyncRelayCommand ConvertToTrailingHashCommand { get; }
+    public AsyncRelayCommand ConvertToLeadingCommand { get; }
     public AsyncRelayCommand DetachCommand { get; }
     public AsyncRelayCommand ReattachCommand { get; }
     public Dictionary<string, double> ColumnWidths { get; } = new(StringComparer.Ordinal);
@@ -173,10 +188,24 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             (row.DiscId, row.Root, row.FolderPath, row.FilePath))));
     }
 
+    public bool IsPlanningTransformation
+    {
+        get => isPlanningTransformation;
+        internal set
+        {
+            if (SetProperty(ref isPlanningTransformation, value))
+            {
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool IsBusy => IsRefreshing || IsPlanningTransformation;
+
     public void SetSelectedRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
         selectedRows = rows.Distinct().ToArray();
-        RefreshSelectedCommand.RaiseCanExecuteChanged();
+        RefreshCommands();
     }
 
     public void SetLastScanIssues(IEnumerable<AudioLocationScanIssue> issues)
@@ -257,9 +286,38 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshSelectedCommand.RaiseCanExecuteChanged();
         RefreshCurrentTabCommand.RaiseCanExecuteChanged();
         CancelRefreshCommand.RaiseCanExecuteChanged();
+        ConvertToTrailingHashCommand.RaiseCanExecuteChanged();
+        ConvertToLeadingCommand.RaiseCanExecuteChanged();
         DetachCommand.RaiseCanExecuteChanged();
         ReattachCommand.RaiseCanExecuteChanged();
     }
+
+    private bool CanTransform(AudioFolderTransformationTarget target)
+    {
+        if (IsBusy || RootKey is null || !canPreviewTransformations)
+        {
+            return false;
+        }
+
+        return SelectedRows.Any(row =>
+            row.DiscId.HasValue
+            && row.FolderNamingFormat.HasValue
+            && IsEligibleStatus(row.LocationStatus)
+            && !IsTargetFormat(row.FolderNamingFormat.Value, target));
+    }
+
+    private static bool IsEligibleStatus(AudioLocationStatus? status) =>
+        status is AudioLocationStatus.Known or AudioLocationStatus.Unverified;
+
+    private static bool IsTargetFormat(
+        AudioFolderNamingFormat format,
+        AudioFolderTransformationTarget target) =>
+        target switch
+        {
+            AudioFolderTransformationTarget.TrailingHash => format == AudioFolderNamingFormat.TrailingHash,
+            AudioFolderTransformationTarget.Leading => format == AudioFolderNamingFormat.Leading,
+            _ => false
+        };
 
     private void ConfigureSorting()
     {

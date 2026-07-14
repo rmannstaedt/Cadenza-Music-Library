@@ -22,3 +22,10 @@ This document describes quality and performance requirements for user-visible be
 - QR-03.2 Folder Tree projection and publication must run outside blocking UI work and publish pane rows in bulk. Grouped row virtualization must remain enabled for real catalog scale.
 - QR-03.3 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
 - QR-03.4 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.
+
+## QR-04 — Folder transformation planning fails closed
+
+- QR-04.1 Transformation policy is pure Application logic; Windows enumeration is an Infrastructure inspection adapter, and the WPF preview contains no execution responsibility.
+- QR-04.2 Planning must reject ambiguity, collisions, reparse points, boundary escape, changed FLAC inventory, nested selections, invalid components, and over-limit paths rather than guessing or partially approving them.
+- QR-04.3 Preview entries carry a stable identity and complete inventory fingerprint so a later journaled executor can revalidate the exact approved state before mutation.
+- QR-04.4 Automated planning and preview tests use synthetic state or disposable temporary directories and must never rename or write beneath the configured live audio roots.

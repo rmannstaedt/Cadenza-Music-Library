@@ -51,6 +51,11 @@ namespace MusicLibrary
                         services.AddSingleton<IAudioFileLocationRepository>(provider =>
                             provider.GetRequiredService<UiTestAudioLocationState>());
                         services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
+                        services.AddSingleton<AudioFolderNameParser>();
+                        services.AddSingleton<AudioFolderNameFormatter>();
+                        services.AddSingleton<AudioFolderTransformationPlanner>();
+                        services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
+                        services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
@@ -81,11 +86,14 @@ namespace MusicLibrary
                     services.AddSingleton<IMusicLibraryBackupService, MusicLibraryBackupService>();
                     services.AddSingleton<AudioFolderNameParser>();
                     services.AddSingleton<AudioFolderNameFormatter>();
+                    services.AddSingleton<AudioFolderTransformationPlanner>();
                     services.AddSingleton<AudioTrackFileNameParser>();
                     services.AddSingleton<IAudioFileLocationRepository, AudioFileLocationRepository>();
                     services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
                     services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
                     services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
+                    services.AddSingleton<IAudioFolderTransformationInspector, WindowsAudioFolderTransformationInspector>();
+                    services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
                     services.AddSingleton<AudioLocationPresentationService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();

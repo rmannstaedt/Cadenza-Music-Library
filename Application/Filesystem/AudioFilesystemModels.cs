@@ -158,17 +158,63 @@ public sealed record AudioLocationSnapshotState(
         new(DateTime.MinValue, [], [], [], []);
 }
 
+public sealed record AudioFolderTransformationSelection(
+    string RootKey,
+    string SourceRelativePath);
+
+public sealed record AudioFolderTransformationInspectionRequest(
+    string RootKey,
+    string RootPath,
+    string SourceRelativePath);
+
+public sealed record AudioFolderInventoryEntry(
+    string RelativePath,
+    bool IsDirectory,
+    long? Length,
+    DateTime LastWriteTimeUtc);
+
+public sealed record AudioFolderTransformationInspection(
+    string RootKey,
+    string SourceRelativePath,
+    bool SourceExists,
+    bool IsWithinRoot,
+    bool ContainsReparsePoint,
+    IReadOnlyCollection<string> SiblingDirectoryNames,
+    IReadOnlyCollection<AudioFolderInventoryEntry> Inventory,
+    string? FailureReason = null);
+
 public sealed record AudioFolderTransformationPlanEntry(
     string EntryId,
     string RootKey,
+    AudioStorageRootRole RootRole,
     string SourceRelativePath,
     string TargetRelativePath,
-    AudioFolderIdentity Identity,
-    bool IsAccepted,
-    string? RejectionReason);
+    string SourcePath,
+    string TargetPath,
+    AudioFolderIdentity? Identity,
+    int? CatalogDiscId,
+    int ObservedDiscIndex,
+    IReadOnlyCollection<string> PhysicalFilePaths,
+    string InventoryFingerprint,
+    int SourceComponentLength,
+    int TargetComponentLength,
+    int LongestSourcePathLength,
+    int LongestTargetPathLength,
+    IReadOnlyCollection<string> Warnings,
+    IReadOnlyCollection<string> RejectionReasons)
+{
+    public bool IsAccepted => RejectionReasons.Count == 0;
+
+    public string RejectionReason => string.Join("; ", RejectionReasons);
+}
 
 public sealed record AudioFolderTransformationPlan(
     Guid PlanId,
     DateTime CreatedAtUtc,
     AudioFolderTransformationTarget Target,
-    IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries);
+    IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries)
+{
+    public int AcceptedCount => Entries.Count(entry => entry.IsAccepted);
+
+    public int RejectedCount => Entries.Count - AcceptedCount;
+}

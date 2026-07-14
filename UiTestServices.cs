@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.IO;
 using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
@@ -378,6 +379,51 @@ internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
         var now = DateTime.UtcNow;
         return Task.FromResult(new AudioLocationScanResult(
             request.RootKey, now, now, true, [], [], []));
+    }
+}
+
+internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTransformationInspector
+{
+    private readonly UiTestAudioLocationState state;
+
+    public UiTestAudioFolderTransformationInspector(UiTestAudioLocationState state)
+    {
+        this.state = state;
+    }
+
+    public async Task<IReadOnlyCollection<AudioFolderTransformationInspection>> InspectAsync(
+        IReadOnlyCollection<AudioFolderTransformationInspectionRequest> requests,
+        CancellationToken cancellationToken = default)
+    {
+        await Task.Yield();
+        var inspections = requests.Select(request =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var inventory = state.Current.AudioFileLocations
+                .Where(file => string.Equals(
+                        file.DiscLocation.RootKey,
+                        request.RootKey,
+                        StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        file.DiscLocation.RelativeFolderPath,
+                        request.SourceRelativePath,
+                        StringComparison.OrdinalIgnoreCase))
+                .Select(file => new AudioFolderInventoryEntry(
+                    file.RelativeFilePath,
+                    false,
+                    100,
+                    new DateTime(2026, 7, 14, 12, 0, 0, DateTimeKind.Utc)))
+                .ToArray();
+            return new AudioFolderTransformationInspection(
+                request.RootKey,
+                request.SourceRelativePath,
+                true,
+                true,
+                false,
+                [Path.GetFileName(request.SourceRelativePath)],
+                inventory);
+        }).ToArray();
+        return inspections;
     }
 }
 

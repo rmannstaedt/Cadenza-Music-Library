@@ -2,7 +2,7 @@
 
 MusicLibrary is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
 
-The current Neoclassical `folder tree` view also maintains a last-known SQL index of disc folders and their physical FLAC files. Physical files are associated with the uniquely identified disc only; they are never inferred to correspond to Music Library catalog tracks or compositions.
+The current Neoclassical `folder tree` view also maintains a last-known SQL index of disc folders and their physical FLAC files. Physical files are associated with the uniquely identified disc only; they are never inferred to correspond to Music Library catalog tracks or compositions. Selected recognized folders can be inspected in a read-only naming-conversion preview; the current implementation cannot rename or move anything.
 
 The project is being developed toward MVVM + Clean/Layered Architecture with clear separation between domain entities, application/use-case logic, infrastructure/persistence, presentation view models, and WPF composition.
 

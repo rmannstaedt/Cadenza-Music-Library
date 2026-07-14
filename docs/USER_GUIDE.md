@@ -192,6 +192,10 @@ If a storage location is available but currently has no `NEOCLASSICAL` folder, r
 
 Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
 
+To inspect a possible folder-name change, select one or more physical rows and choose `Convert selected to #dddd format...` or `Convert selected to leading dddd format...`. Several selected rows from the same disc folder become one preview entry. The preview shows the proposed source and target folder, every affected physical file, warnings, and any safety rejection.
+
+This is currently a read-only preview. Its only action is Close, and preparing or closing it does not rename, move, create, overwrite, or delete anything. Unknown, stale, ambiguous, unavailable, or already-target folders cannot be accepted for conversion.
+
 For a saved disc, the editor's read-only `File locations` section lists every retained disc-folder path. It deliberately does not show a physical filepath for the selected catalog track. The refresh icon scans that disc across configured roots; it does not edit the catalog fields or mark the editor dirty.
 
 ## Library Backups

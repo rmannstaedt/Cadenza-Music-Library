@@ -611,6 +611,31 @@ Related:
 * `docs/business-rules.md`
 * `docs/ui-behaviour.md`
 
+## Folder Name Transformation Must Pass A Read-Only Planning Gate
+
+Decision:
+
+Folder Tree first implements selected-folder inspection and a read-only conversion preview. Application policy generates a stable plan between leading `dddd[a] <title>` and trailing `<title> #dddd[a]`; Infrastructure only inspects Windows paths; Presentation only selects, reports, and displays the plan. No executor or mutation command exists until the preview model and manual behavior are separately accepted.
+
+Rationale:
+
+The audio library is authoritative, externally synchronized data. A folder rename must not be inferred from selected file rows, stale SQL, ambiguous tokens, changed descendants, collisions, reparse points, or unsafe Windows paths. Separating planning from execution makes every rejected condition visible and gives a later journaled executor an exact entry identity and inventory fingerprint to revalidate.
+
+Implications:
+
+* Selected rows are deduplicated by physical disc folder; all descendant physical files are displayed in the preview.
+* Known and unverified folders may be inspected. Unknown, conflict, stale, missing, ambiguous, excluded, unavailable, and already-target entries are not eligible for acceptance.
+* Parenthetical `<title> (dddd[a])` remains parse-only compatibility and can plan only toward trailing hash form.
+* The current preview has only Close and truthfully states that nothing changed. Stage 5 must add journaled execution as a separate Infrastructure capability and may not weaken Stage 4 validation.
+
+Related:
+
+* `Application/Filesystem/AudioFolderTransformationPlanner.cs`
+* `Infrastructure/Filesystem/WindowsAudioFolderTransformationInspector.cs`
+* `FolderTransformationPreviewWindow.xaml`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
+
 ## LastModified Is Stamped By Persistence
 
 Decision:

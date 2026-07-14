@@ -174,6 +174,57 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public async Task Conversion_command_aggregates_selected_rows_by_folder_and_requests_preview_only()
+    {
+        var fixture = CreateFixture();
+        var planningService = new FakeTransformationPlanningService();
+        var workspace = new FolderTreeWorkspaceViewModel(
+            fixture.Service,
+            fixture.Settings,
+            planningService);
+        AudioFolderTransformationPreviewViewModel? preview = null;
+        workspace.TransformationPreviewRequested += (_, eventArgs) => preview = eventArgs.Preview;
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
+        var row = pane.Rows.Single();
+        pane.SetSelectedRows([row, row with { PhysicalTrackIndex = 2, FilePath = "02 - Finale.flac" }]);
+
+        pane.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
+        pane.ConvertToLeadingCommand.CanExecute(null).Should().BeTrue();
+        pane.ConvertToLeadingCommand.Execute(null);
+        await WaitUntilAsync(() => preview is not null);
+
+        planningService.Selections.Should().ContainSingle().Which.Should().Be(
+            new AudioFolderTransformationSelection("NeoclassicalMusic", @"Composer\First #0100"));
+        planningService.Target.Should().Be(AudioFolderTransformationTarget.Leading);
+        preview!.Summary.Should().Contain("preview only; no folders will be changed");
+        pane.StatusText.Should().Contain("no folders changed");
+        fixture.Snapshot.Current.DiscLocations.Single().RelativeFolderPath
+            .Should().Be(@"Composer\First #0100");
+    }
+
+    [Fact]
+    public async Task Conversion_commands_are_disabled_for_unknown_stale_and_already_target_rows()
+    {
+        var fixture = CreateFixture();
+        var workspace = new FolderTreeWorkspaceViewModel(
+            fixture.Service,
+            fixture.Settings,
+            new FakeTransformationPlanningService());
+        await workspace.EnsurePreparedAsync();
+        var unknown = workspace.AllPanes.Single(pane => pane.IsUnknown);
+        unknown.SetSelectedRows(unknown.Rows);
+        var music = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
+        var row = music.Rows.Single();
+
+        unknown.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
+        music.SetSelectedRows([row with { Status = "stale", LocationStatus = AudioLocationStatus.Stale }]);
+        music.ConvertToLeadingCommand.CanExecute(null).Should().BeFalse();
+        music.SetSelectedRows([row]);
+        music.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
     public void Pane_row_replacement_publishes_one_collection_reset_for_a_large_catalog()
     {
         var pane = new FolderTreePaneViewModel(
@@ -447,6 +498,27 @@ public sealed class FolderTreePresentationTests
             AudioLocationScanResult result,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    }
+
+    private sealed class FakeTransformationPlanningService : IAudioFolderTransformationPlanningService
+    {
+        public IReadOnlyCollection<AudioFolderTransformationSelection> Selections { get; private set; } = [];
+        public AudioFolderTransformationTarget? Target { get; private set; }
+
+        public Task<AudioFolderTransformationPlan> CreatePlanAsync(
+            AudioLocationSnapshotState state,
+            IReadOnlyCollection<AudioFolderTransformationSelection> selections,
+            AudioFolderTransformationTarget target,
+            CancellationToken cancellationToken = default)
+        {
+            Selections = selections.ToArray();
+            Target = target;
+            return Task.FromResult(new AudioFolderTransformationPlan(
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                DateTime.UtcNow,
+                target,
+                []));
+        }
     }
 
     private sealed class FakeUserSettingsStore : IUserSettingsStore

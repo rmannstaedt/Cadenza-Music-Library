@@ -43,6 +43,41 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Folder_conversion_opens_a_read_only_preview_without_changing_the_source_inventory()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "MUSIC").Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        var convert = FindByAutomationId(window, "FolderTreeConvertToLeadingButton").AsButton();
+        WaitUntil(() => convert.IsEnabled);
+        convert.Invoke();
+
+        var desktop = automation.GetDesktop();
+        WaitUntil(() =>
+            AutomationIdExists(desktop, "FolderTransformationPreviewWindow")
+            || FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+                "Could not prepare transformation preview:",
+                StringComparison.Ordinal));
+        FindByAutomationId(window, "FolderTreeStatusText").Name
+            .Should().NotStartWith("Could not prepare transformation preview:");
+        var preview = WaitForAutomationId(desktop, "FolderTransformationPreviewWindow");
+        WaitForText(preview, "1 accepted, 0 rejected — preview only; no folders will be changed");
+        WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
+        WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\0005 Bela Bartok");
+        FindByAutomationId(preview, "CloseFolderTransformationPreviewButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "FolderTransformationPreviewWindow"));
+        WaitForText(rows, "Bela Bartok #0005");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+    }
+
+    [Fact]
     public void Editor_shows_disc_paths_from_the_shared_snapshot_without_a_physical_track_mapping()
     {
         using var app = LaunchApplication();

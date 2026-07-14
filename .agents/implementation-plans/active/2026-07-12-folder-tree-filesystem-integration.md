@@ -1,6 +1,6 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — Stage 3B complete; Stage 3A owner manual acceptance pending
+**Status:** Active — Stage 4 implemented; owner manual preview acceptance pending before Stage 5
 **Created:** 2026-07-12  
 **Last updated:** 2026-07-14
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
@@ -385,7 +385,7 @@ Application/Presentation seam:
 
 ## Transformation Contract
 
-Transform only the selected unique catalog-bearing directories. Selecting several tracks in one directory produces one proposed folder rename and a preview that shows every affected selected/unselected track beneath it.
+Transform only the selected unique catalog-bearing directories. Selecting several physical-file rows in one directory produces one proposed folder rename and a preview that shows every physical file beneath it, whether or not every row was selected.
 
 Forward:
 
@@ -416,7 +416,7 @@ Every preview entry must contain:
 - source and target paths;
 - parsed DiscIndex and suffix;
 - root role;
-- affected disc/track identities;
+- affected catalog-disc identity and physical-file paths;
 - source inventory fingerprint;
 - old/new component and longest-descendant path lengths;
 - warnings and rejection reasons.
@@ -677,20 +677,31 @@ Stage 3B result:
 
 ### 4. Implement Transformation Planning And Preview
 
-**Status:** Pending
+**Status:** Implemented 2026-07-14 — owner manual acceptance pending
 
 Deliverables:
 
 - Selected-row aggregation into unique directories.
 - Pure forward/reverse plan generation.
 - Collision, reparse-point, path-boundary, length, ambiguity, and changed-inventory rejection.
-- Preview dialog showing accepted/rejected entries and every affected track.
+- Preview dialog showing accepted/rejected entries and every affected physical file.
 - No mutation code reachable until the preview model and tests are accepted.
 
 Verification gate:
 
 - Synthetic fixtures cover forward, reverse, compatibility-forward, suffix preservation, no-op, collision, nested selections, repeated locations, multi-ID rejection, and very long descendant paths.
 - Code review confirms transformation planning is separate from execution.
+
+Stage 4 result:
+
+- Added pure Application planning for leading, trailing-hash, and parenthetical-compatibility input, including suffix preservation and stable plan/entry evidence.
+- Added read-only Windows inspection for sibling collisions, descendant inventory, file size/timestamp fingerprints, reparse points, and root containment. Synthetic and disposable-directory tests never access the live `F:` roots.
+- Folder Tree aggregates selected physical rows into unique disc folders and exposes both approved conversion directions only for eligible typed state. Mixed selections remain truthfully accepted/rejected by the plan.
+- Added a modal read-only preview containing source/target paths, suffix-aware Disc ID, root/catalog identity, stable entry ID, inventory fingerprint, path lengths, warnings/rejections, and every affected physical file. Its only action is Close.
+- No executor interface, `Directory.Move`, journal writer, confirm action, or filesystem mutation command exists or is registered.
+- Verification passed: solution build 0 warnings/errors; focused Stage 4 suite 29/29; complete non-UI suite 324/324; complete Phase 2 FlaUI suite 29/29; Phase 3 performance smoke suite 7/7. Code/UI review found no material remaining defect after typed-status command gating and complete preview evidence were added.
+
+**User action:** Manually preview one leading folder toward `#dddd[a]` and one trailing-hash folder toward leading format. Confirm repeated selected file rows produce one folder entry, every physical file is listed, rejected entries explain why, Close is the only action, and neither Folder Tree nor the on-disk folder changes. Stage 5 must not begin until this is explicitly accepted.
 
 ### 5. Implement Journaled Selected Transformations
 

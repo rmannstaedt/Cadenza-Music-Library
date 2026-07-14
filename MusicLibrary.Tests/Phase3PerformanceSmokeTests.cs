@@ -148,17 +148,23 @@ public sealed class Phase3PerformanceSmokeTests
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
 
         WaitForText(tabs, "Unknown").Click();
-        var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        WaitForText(unknownGrid, "20: Beethoven Symphonies");
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "8211 catalog discs",
+            "8209 catalog discs",
             StringComparison.Ordinal));
+        var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(unknownGrid, "10001: Scale disc 1");
         WaitForText(tabs, "MUSIC").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+            "3 last-known SQL rows",
+            StringComparison.Ordinal));
         WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac");
 
         var stopwatch = Stopwatch.StartNew();
         WaitForText(tabs, "Unknown").Click();
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "20: Beethoven Symphonies");
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+            "8209 catalog discs",
+            StringComparison.Ordinal));
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "10001: Scale disc 1");
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
