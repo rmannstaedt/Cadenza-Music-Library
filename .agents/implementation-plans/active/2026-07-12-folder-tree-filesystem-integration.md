@@ -1,13 +1,13 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — Stages 1-2 completed; Stage 3 implemented and awaiting manual acceptance
+**Status:** Active — Stage 3 disc-owned filesystem correction approved and in progress
 **Created:** 2026-07-12  
-**Last updated:** 2026-07-13  
+**Last updated:** 2026-07-14
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
 
 ## Goal
 
-Add a `Folder Tree` view inside the `Music: Neoclassical` navigation list as the first implementation slice. It reconciles the Neoclassical SQL catalog with three explicit workstation roots, persists known folder and FLAC locations in SQL, shows the known path for every disc and track, represents missing associations truthfully as `unknown`, and safely converts selected catalog-bearing folder names between the legacy and new conventions.
+Add a `Folder Tree` view inside the `Music: Neoclassical` navigation list as the first implementation slice. It reconciles catalog discs with three explicit workstation roots, persists recognized disc folders and every physical FLAC beneath them in SQL, represents unscanned catalog discs truthfully as `Unknown`, and safely converts selected catalog-bearing folder names between the legacy and new conventions. Physical CD/audio files belong only to their recognized disc; MusicLibrary catalog tracks are compositions/catalog entries and are never inferred to correspond to physical files.
 
 Approved new folder convention:
 
@@ -46,16 +46,19 @@ The feature must be usable while both formats exist indefinitely. It is not a on
 - `Folder Tree` is a new user-visible view key. Once shipped, treat its name as persisted UI state.
 - The first Folder Tree implementation belongs inside the `Music: Neoclassical` view list rather than as a top-level application navigation item.
 - The Neoclassical scan boundary is exactly `F:\CD-RIP\NEOCLASSICAL`, `F:\MUSIC\NEOCLASSICAL`, and `F:\MUSIC - LESS GOOD\NEOCLASSICAL`.
-- Disc and track filesystem locations are durable SQL data, including support for several locations per disc or track.
+- Disc-folder and physical audio-file observations are durable SQL data, including support for several folder occurrences per disc.
 - Paths are stored in separate normalized location tables rather than single path columns on `Disc` or `Track`.
-- More than one verified file for the same catalog track is always a `conflict`, even when precedence supplies the single path displayed in the Track Editor.
-- Preferred track-path precedence is an existing verified manual preference first, then `MUSIC`, `MUSIC - LESS GOOD`, and `CD-RIP`; equal-precedence ambiguity requires an explicit choice.
-- A filesystem observation displaced by a Disc ID change, track move, catalog deletion, or replacement is retained as `stale` rather than silently deleted.
-- Native incremental import treats an added or updated track as one complete record: its filepath observations are imported in the same transaction as its catalog fields. A skipped track's catalog fields and filepath observations both remain untouched.
+- Every FLAC beneath the nearest recognized disc folder, including FLAC files in subfolders, is associated with that disc-folder occurrence through the parsed unique DiscIndex.
+- Physical filename track numbers are ordering/display information only. They are never compared with `Track.TrackIndex`, titles, composers, tags, or other catalog-track data.
+- A filesystem observation displaced by a Disc ID change, catalog deletion, or replacement is retained as `stale` rather than silently deleted.
+- Native incremental import treats filesystem inventory as one complete disc-level value. If any added or updated catalog entry causes a disc to participate in the import, that disc's complete folder/file observation payload is applied once in the same transaction; unaffected discs remain untouched.
 - For backup versions that predate filepath support, the absent filepath payload is an explicit empty filepath state during both replacement and incremental import; it is not interpreted as “preserve local filepath data.”
 - Backup import writes catalog and filepath state to SQL only. It never scans, verifies, moves, renames, creates, overwrites, or deletes any audio folder or file.
-- The detached editor displays one resolved disc filepath and one relative track subpath together above the notes. It does not edit paths in the initial release.
+- The detached editor displays all known disc folder paths in a read-only disc-level section above the notes. It never displays or implies a physical-file path for the selected MusicLibrary catalog track.
+- The incorrect pre-release version 6 backup shape is disposable and unsupported. Corrected version 6 is the first disc-owned filesystem backup contract; versions 3-5 remain accepted with empty filesystem information.
+- The corrective migration resets only provisional filesystem observations and preserves the catalog, configured roots, and all on-disk audio files.
 - The existing 1.4.0 catalog editor, Disc ID editing, selection moves, and deletion behavior remain unchanged.
+- Ordinary startup displays the selected catalog view before loading filepath tables and building Folder Tree. If Folder Tree is the persisted startup view, its filepath snapshot and minimal catalog projection load first instead. In both cases Folder Tree preparation begins proactively and never waits for the user to select the view.
 
 ## Non-Goals
 
@@ -90,9 +93,9 @@ No change to `Disc` or `Track`. A filesystem observation is durable catalog-adja
 Own pure policies and use cases:
 
 - accepted folder-name formats and lossless token transformation;
-- reconciliation models keyed by `DiscIndex` and `TrackIndex`;
-- one-to-many location semantics for split discs and staging overlap;
-- `known`, `unknown`, `conflict`, `stale`, `ambiguous`, `excluded`, and `unavailable-root` status rules;
+- reconciliation models keyed by unique `DiscIndex` plus physical root/path identity;
+- one-to-many disc-location semantics for split discs and staging overlap;
+- `known`, `unknown`, `stale`, `missing`, `ambiguous`, `excluded`, and `unavailable-root` status rules;
 - scan-selected and transformation-plan use cases;
 - safety validation before a mutation is authorized.
 
@@ -105,7 +108,7 @@ Own external implementation details:
 - Windows directory and FLAC-file enumeration;
 - same-volume directory rename mechanics;
 - reparse-point, collision, component-length, and path-boundary checks;
-- EF Core persistence for storage roots, disc-folder locations, track-file locations, and operation journals;
+- EF Core persistence for storage roots, disc-folder locations, disc-owned audio-file observations, and operation journals;
 - migrations, SQL indexes/constraints, native-backup mapping, and post-operation verification.
 
 Do not place this work in `DiscRepository`; use a dedicated filesystem-location repository/service so catalog editing persistence and filesystem reconciliation remain separate responsibilities.
@@ -162,18 +165,16 @@ The absolute root path is intentionally captured in SQL. A path that is unavaila
 
 Allow many rows per disc and allow stale/unmatched observations with no current disc association. Enforce a case-insensitive unique root-plus-relative-path constraint so one physical directory cannot silently become two SQL locations.
 
-### `TrackFileLocations`
+### `AudioFileLocations`
 
 - internal primary key;
-- nullable `TrackId` foreign key to `Tracks.Id` so an observation can survive a track move, deletion, or catalog replacement as stale evidence;
-- observed numeric track index parsed from the filename;
 - required `DiscFileLocationId` foreign key;
+- optional physical track number parsed from the filename for display and ordering only;
 - normalized path relative to the disc folder, including any `disk N` subdirectory;
-- preferred flag for ordinary catalog/editor resolution;
 - last-seen and last-verified UTC timestamps;
 - verification/status information.
 
-Allow many rows per track so curated and staging copies remain visible, and allow stale/unmatched observations with no current track association. Enforce a case-insensitive unique disc-location-plus-relative-file-path constraint and at most one preferred non-stale location per track. A preferred `TrackFileLocation` selects both the editor's disc folder through `DiscFileLocationId` and its relative track subpath, keeping the displayed pair coherent. More than one verified location associated with one catalog track sets the track-level `conflict` condition regardless of which row is preferred.
+Every audio-file row belongs only to its `DiscFileLocation`; there is no `TrackId`, catalog `TrackIndex`, preferred-file flag, or catalog-track conflict state. Enforce a case-insensitive unique disc-location-plus-relative-file-path constraint. Several files under one disc folder and several folder occurrences for one catalog disc are normal.
 
 ### `AudioFolderOperations` And Entries
 
@@ -182,33 +183,36 @@ Persist transformation run identity, approved source/target paths, inventory fin
 Persistence rules:
 
 - SQL records are the durable path index used by Folder Tree; the filesystem remains the authority for whether a path currently exists.
-- `unknown` is normally derived from a catalog disc/track having no currently verified location, not represented by a fabricated path row.
-- `conflict` is derived when one catalog track has more than one verified file observation. All occurrences remain visible in Folder Tree and the Track Editor retains a conflict warning beside its preferred pair.
+- `Unknown` is derived once per catalog disc when that disc has no scanned/retained location in any configured root; it is not projected once per catalog track and is not represented by a fabricated path row.
 - `stale` preserves a prior filesystem observation whose catalog association or observed identity no longer matches current catalog truth; it is evidence to reconcile, not an active location candidate.
 - A missing/unmounted root is `unavailable-root`, not evidence that every stored location was deleted.
 - A successful selected scan upserts observations for the selected identities and must not erase unrelated locations.
 - A completed root scan may mark previously known locations missing only after that root was enumerated successfully.
-- Deleting a track or disc disassociates its observations and marks them stale; it does not erase the evidence merely because the catalog row disappeared.
-- Moving a track to another Disc ID through the 1.4.0 catalog workflow does not claim that its FLAC moved. Its prior observation remains stale, and the moved track is `unknown` until a scan or filesystem operation establishes a valid new association.
+- Deleting a catalog track does not change filesystem observations because no physical file is associated with that catalog track.
+- Deleting a disc disassociates its disc folders and files and marks the folder observations stale; it does not erase the evidence or touch disk.
+- Moving a catalog track to another Disc ID does not change filesystem observations for either disc.
 - Changing a DiscIndex must never rewrite a folder name implicitly. Observations carrying the prior token become stale until scanning or a separately previewed Folder Tree transformation reconciles them.
-- Full catalog replacement must import/remap locations by `DiscIndex` and `TrackIndex`, never by database primary keys from the source database.
+- Full catalog replacement must import/remap locations by `DiscIndex` and root/path identity, never by database primary keys from the source database.
 
 ### Session location snapshot
 
-Load the SQL storage roots and location rows once during application initialization into a shared, immutable/session-safe in-memory snapshot keyed by Disc/Track and location identity.
+Load the SQL storage roots and location rows once during application startup into a shared, immutable/session-safe in-memory snapshot keyed by disc and physical location identity.
 
-- Start the location snapshot load alongside the existing initial browser/catalog work rather than after the user opens an editor.
+- For an ordinary persisted catalog view, await and display that view's initial rows first, then start the location snapshot load and Folder Tree projection as observed background work.
+- For a persisted Folder Tree startup, load its location snapshot and minimal catalog projection first, then start the ordinary catalog preload.
+- Build Folder Tree proactively after the initial visible surface is ready. If the user selects it before preparation completes, show the existing preparation task and progress state rather than starting duplicate work or deferring preparation until selection.
 - Do not force the one-to-many location tables into the existing `Disc`/`Track` object graph or a row-producing join that duplicates catalog rows. A focused location query may populate the shared snapshot during the same startup phase.
-- `Folder Tree`, editor path display, and candidate selection read the same snapshot rather than maintaining separate caches.
+- `Folder Tree` and editor disc-location display read the same snapshot rather than maintaining separate caches.
 - Editor open must never initiate or await a new SQL query for locations.
-- A successful scan, preferred-location choice, transformation, catalog track move/delete, or catalog replacement updates SQL first and then atomically refreshes or invalidates the affected snapshot entries.
+- Project location rows with pre-indexed catalog/location lookups off the UI thread, then publish each pane through one bulk collection reset rather than row-by-row collection changes.
+- A successful scan, transformation, DiscIndex change/delete, or catalog replacement updates SQL first and then atomically refreshes or invalidates the affected snapshot entries.
 - Failed SQL writes leave the existing snapshot unchanged and must not display uncommitted location state.
 - Application shutdown discards the snapshot; SQL remains the durable source loaded at the next startup.
 - Loading the snapshot does not verify the filesystem or change last-seen/verification state.
 
-The native JSON format must be bumped and include storage roots and location rows keyed by `DiscIndex`/`TrackIndex`, never source-database primary keys. Replacement import restores filepath observations as last-known/unverified. Incremental import applies the complete filepath-observation set for every track selected by the existing `LastModified` planning rules in the same SQL transaction as that track's other imported fields. Imported observations are remapped/upserted by stable root/path and catalog identities; previously active observations omitted from the imported track become `stale` rather than being deleted. Tracks that the incremental planner skips are not changed in any respect, including filepath state.
+Corrected native JSON version 6 includes storage roots, disc-folder rows, and audio-file rows keyed by `DiscIndex` and stable root/path identity, never source-database primary keys. Replacement import restores filepath observations as last-known/unverified. Incremental import derives the set of affected DiscIndexes from catalog entries selected by the existing `LastModified` planning rules and applies each participating disc's complete filesystem payload once in the same SQL transaction. Imported observations are remapped/upserted by stable root/path and catalog-disc identity; previously active observations omitted from an affected disc become `stale` rather than being deleted. Discs that do not participate remain untouched.
 
-An incremental backup row never silently means “update catalog fields but leave filepath fields local.” For backup versions that predate filepath support, the missing payload is normalized to an explicit empty filepath set. When such a track is added it starts `unknown`; when such a track is updated, its formerly active observations become `stale` and it has no verified current location until the user explicitly refreshes it. Skipped tracks remain wholly untouched.
+For backup versions that predate filepath support, the missing payload is normalized to an explicit empty disc-level filesystem inventory for each participating disc. Existing active observations for those affected discs become `stale`; unaffected discs remain wholly untouched.
 
 Every replacement or incremental backup import is SQL-only. It may store imported path text, create or change SQL associations/statuses, and refresh the in-memory SQL snapshot after commit, but it must not call the filesystem enumeration, probing, rename, or mutation adapters. Imported current-format paths begin as last-known/unverified; legacy empty paths are easily corrected later through the explicit Folder Tree/editor refresh commands.
 
@@ -245,14 +249,12 @@ The implementation should express these as tested parsers, not a single permissi
 
 ### Track files
 
-Initial deterministic rule:
+Disc-owned inventory rule:
 
-- Under a recognized disc location, match `.flac` files whose base name begins with a two-or-more digit integer followed by a separator such as space-hyphen-space.
-- Compare that integer to `Track.TrackIndex` within the matched DiscIndex.
-- A unique match is known; no match is unknown; multiple matches are ambiguous.
-- For split discs, a track may be known in one segment while other tracks are known in another.
-- Do not guess by title similarity.
-- FLAC metadata/tag fallback is a later extension and requires separate fixtures and approval if filename matching proves insufficient.
+- Every `.flac` beneath the nearest recognized disc location belongs to that disc-folder occurrence, including files in structural subfolders such as `disk N`.
+- A leading integer may be parsed as the physical CD/file track number for display and ordering. Failure to parse a number does not exclude an otherwise valid FLAC observation.
+- Never compare a physical filename number with `Track.TrackIndex` and never infer a catalog-track association from title text, composer text, FLAC tags, ordering, or filename similarity.
+- The disc folder's parsed unique DiscIndex is the only catalog association for its physical files.
 
 ## Folder Tree Behavior
 
@@ -266,9 +268,10 @@ Recommended result layout:
 - Persist the selected root tab under the Folder Tree view state.
 - Selecting a tab reads the shared startup snapshot only; it does not scan or verify the corresponding root.
 - Keep root tabs visible when a drive/root is unavailable and show an explicit unavailable status rather than an indistinguishable empty grid.
+- Treat a missing configured genre directory as an empty successful category when its parent storage location is reachable; do not create it. Keep genuine storage/enumeration failures on their affected physical root pane rather than duplicating them into `Unknown`.
 - Optionally show lightweight row counts in tab headers after data is loaded, provided the accessible tab names remain stable.
 
-Confirmed fourth tab: `Unknown`. Catalog discs/tracks without a verified location cannot truthfully be placed under any physical root. This tab preserves the earlier requirement that unknown paths remain visible under the relevant genre while keeping all root tabs honest.
+Confirmed fourth tab: `Unknown`. A catalog disc with no scanned/retained location cannot truthfully be placed under any physical root. Unknown contains one disc-level entry per such Neoclassical disc, never one entry per catalog track.
 
 An `All roots` tab is a useful later enhancement for cross-root duplicate comparison, but it is not required for the first slice. A literal WPF TreeView with checkboxes is an alternative, but the reusable DataGrid pane remains the recommendation because scanning and transformations require reliable multi-selection, sorting, search, virtualization, and familiar keyboard behavior.
 
@@ -305,34 +308,30 @@ WPF/MVVM ownership:
 - Presentation owns `FolderTreeWorkspaceViewModel`, one `FolderTreePaneViewModel` per tab, docked/detached state, commands, and canonical tab order.
 - Use one reusable `FolderTreePane` UserControl for docked and detached content.
 - The WPF executable owns `DetachedFolderTreeWindow`, screen-coordinate conversion, window dragging, tab-strip hit testing, drop highlighting, focus restoration, and window lifecycle mechanics.
-- Keep scan, SQL, path parsing, transformation, preferred-location, and root meaning out of code-behind.
+- Keep scan, SQL, path parsing, transformation, and root meaning out of code-behind.
 - Prefer this focused host/coordinator over introducing a general-purpose docking dependency for four known tabs.
 
 Stable columns:
 
-- `Disc ID`
-- `Track`
-- `Title`
-- `Genre`
-- `Root`
-- `Folder path`
+- `CD track`
 - `File path`
-- `Format`
 - `Status`
+
+`Disc ID` is intentionally carried by the disc category heading, genre is carried by the selected genre view, and root/folder context is carried by pane scope and grouping; none is repeated as a row column. Naming format remains internal scan/transformation state because it is already evident from the visible relative folder group.
 
 Grouping and row rules:
 
-- Group first by catalog genre.
-- Group known rows by their relative folder location.
-- In this Neoclassical-only slice, place missing disc/track associations in the `Unknown` tab rather than fabricating membership in one of the three physical-root tabs.
+- Show the pane-wide filesystem scope once beneath the refresh toolbar as `Root: <root path>    Category: <genre folder>`; the `Unknown` pane truthfully displays `Root: unknown`.
+- Reuse the selected genre's `index` disc category projection for `<DiscIndex>: <DiscTitle>`, then add filesystem context: group physical observations by the folder path relative to the configured genre root. Composer/performer information may be shown only as disc summary metadata; physical files must not be nested under a composer/category in a way that implies a catalog-track association.
+- Apply the same disc and relative-folder grouping to known and stale physical observations. Preserve the absolute folder path in the row model for search, selection identity, scanning, and future commands, but do not repeat it on every file row.
+- In this Neoclassical-only slice, place catalog discs with no retained/scanned folder occurrence in the `Unknown` tab rather than fabricating membership in a physical-root tab.
 - Disc rows remain selectable even when unknown so `Refresh selected` has a target.
-- Track rows remain selectable independently.
+- Physical file rows remain selectable, but `Refresh selected` always refreshes their complete owning disc folder so renamed, added, removed, or moved sibling files are discovered truthfully.
 - Multiple known locations produce multiple location rows; do not hide staging or split-segment occurrences.
-- When one catalog track has several verified file occurrences, mark every occurrence as `conflict` in Folder Tree even though one preferred row supplies the ordinary editor display.
 - Retained observations that no longer agree with a current catalog association remain visible under their physical root with `stale` status; they do not become active candidates merely because the files still exist.
 - Ambiguous and unavailable-root states remain visible and distinguishable from unknown.
-- Search filters Disc ID, track index, title, root, path, format, and status without mutating scan state.
-- Selecting a row may feed its Disc/Track IDs into the existing editor, but Folder Tree commands operate on folder-location selections rather than editor permissions.
+- Search filters Disc ID, disc title/summary metadata, physical track number, root, path, and status without mutating scan state.
+- Selecting a row may feed its `DiscId` into the existing editor workflow, but never supplies or implies a catalog `TrackId` for a physical file.
 
 Commands:
 
@@ -346,47 +345,40 @@ Command availability must be truthful. Conversion is disabled for unknown, unava
 
 ## Editor File-Location Behavior
 
-Add one compact, full-width `File locations` section to the existing detached editor immediately above the notes. It contains two read-only scalar fields:
-
-- `Disc filepath`: the resolved absolute folder path for the disc location containing the currently displayed track.
-- `Track subpath`: the displayed track's file path relative to that disc folder, including a `disk N` directory when present.
+Add one compact, full-width `File locations` section to the existing detached editor immediately above the notes. It contains a read-only selectable list of all known absolute disc folder paths. Several roots, staging overlap, and split suffix folders are all shown rather than hidden behind a preferred scalar path.
 
 The section is informational and must not participate in save, validation, dirty-state, or unsaved-change prompts.
 
-Place one small icon-only refresh button beside the two filepath fields, with the tooltip and accessible name `Refresh filepaths`. This is a scan/reconcile command, not an editor for either text value.
+Place one small icon-only refresh button beside the filepath list, with the tooltip and accessible name `Refresh filepaths`. This is a scan/reconcile command, not an editor for the text value.
 
 Presentation rules:
 
-- Show exactly one resolved disc filepath and one track subpath in the editor; the Folder Tree is the inventory surface for alternate curated, secondary, staging, or split-disc occurrences.
-- Resolve the pair together so the track subpath is known to belong beneath the displayed disc filepath; never combine independently selected folder and file observations.
-- When the editor is opened from a Folder Tree occurrence, preserve that concrete location context.
-- When it is opened from an ordinary catalog view, read the preferred location pair and its last-known status from the shared startup snapshot. Preserve an existing verified manual preference; otherwise select by root precedence `MUSIC`, `MUSIC - LESS GOOD`, then `CD-RIP`. Equal-precedence ambiguity requires an explicit user choice. Never hide alternate rows from Folder Tree.
+- Resolve editor filesystem information solely by the displayed saved `Disc.Id`; the selected MusicLibrary catalog track is irrelevant to the lookup.
+- Show every retained disc folder occurrence with its root/path and status. Do not show a `Track subpath`, preferred physical file, track-file conflict warning, or chooser.
+- When the editor is opened from a Folder Tree row, the owning disc remains the editor identity, but the complete disc-level location list remains visible.
 - Editor open must never access the audio filesystem: no root enumeration, path probing, `Directory.Exists`, file metadata read, or automatic scan/verification.
-- Editor open must not issue a SQL location query; the filepath pair is resolved from the already-loaded in-memory snapshot.
+- Editor open must not issue a SQL location query; the disc-folder list is resolved from the already-loaded in-memory snapshot.
 - Opening, selecting, saving, or reopening an editor must not change location verification timestamps or persisted path status.
-- If no preferred SQL pair exists, show the literal value `unknown` in both fields rather than a blank or guessed path.
-- If a last-known pair is stale or its root is unavailable, retain the values but show a clear adjacent status such as `stale`, `missing`, or `unavailable root`.
-- If the displayed track has more than one verified occurrence, show a persistent conflict warning in the Track Editor while continuing to display the preferred coherent path pair.
-- New unsaved discs/tracks show `unknown` because they do not yet have persistent catalog identity or filesystem association.
-- Multi-track selection editing uses the editor's existing common-value convention: show the common resolved value only when it is identical for the selection; otherwise show `multiple` rather than listing paths.
+- If no SQL disc-folder observation exists, show the literal value `unknown` rather than a blank or guessed path.
+- If a last-known occurrence is stale, missing, or its root is unavailable, retain the path and show that status beside it.
+- New unsaved discs/tracks show `unknown` because the disc does not yet have persistent catalog identity or filesystem association.
+- Multi-track selection editing shows the union of disc locations when all selected rows belong to one disc; selections spanning several discs show `multiple`.
 - Use read-only selectable text with horizontal scrolling or a full-path tooltip so long paths can be inspected and copied. Do not make the values look editable or disabled.
-- Path lookup is an in-memory snapshot read and must use the editor's existing generation/version protection so rapid selection changes cannot apply the pair from a previously displayed track.
-- An open editor refreshes its pair after a successful Folder Tree scan or transformation affecting the displayed identity/location.
-- The refresh icon is the only editor action that initiates filesystem verification. The editor may otherwise continue showing a temporarily stale last-known pair until the user explicitly refreshes it or Folder Tree updates it.
-- `Refresh filepaths` invokes the same Application scan/reconciliation use case as Folder Tree for the currently displayed saved track; do not duplicate parsing or matching rules in the editor ViewModel.
-- If exactly one verified candidate pair is found, store it in SQL as the preferred location and refresh both fields together.
-- If several verified candidate pairs are found, persist every occurrence, mark the track as `conflict`, and select the displayed pair using an existing verified manual preference or the confirmed root precedence. If several candidates have equal precedence, show a small chooser containing each disc filepath plus track subpath so the user selects the preferred pair.
-- If no candidate is found, keep any last-known pair as stale/missing, report `not found`, and do not fabricate or clear evidence without an explicit persistence rule.
-- Disable the button for a new unsaved disc/track, a multi-track selection edit, or while an unsaved Disc ID change would make the scan identity ambiguous. The tooltip/status should explain that the record must be saved first where appropriate.
+- Path lookup is an in-memory snapshot read and must use the editor's existing generation/version protection so rapid selection changes cannot apply locations from a previously displayed disc.
+- An open editor refreshes its disc-location list after a successful Folder Tree scan or transformation affecting the displayed disc.
+- The refresh icon is the only editor action that initiates filesystem verification. The editor may otherwise continue showing temporarily stale last-known disc locations until the user explicitly refreshes them or Folder Tree updates them.
+- `Refresh filepaths` invokes the same Application disc-scan/reconciliation use case as Folder Tree for the currently displayed saved disc across configured roots; do not duplicate parsing rules in the editor ViewModel.
+- If no folder is found, keep any last-known occurrence as stale/missing, report `not found`, and do not fabricate or clear evidence without an explicit persistence rule.
+- Disable the button for a new unsaved disc, a multi-disc selection edit, or while an unsaved Disc ID change would make the scan identity ambiguous. The tooltip/status should explain that the record must be saved first where appropriate.
 - Running the command must not save, discard, or incorporate unsaved catalog field edits. Its only write is the independently committed SQL location reconciliation.
 - Use the normal busy/cancellation and error-reporting path so the editor remains truthful during a slow scan or unavailable root.
 
 Application/Presentation seam:
 
-- Add a focused Application snapshot/query contract returning one editor location-pair DTO for a Disc/Track and optional Folder Tree location context.
-- Infrastructure loads the normalized SQL location tables into the shared snapshot during startup; the editor-facing lookup returns the absolute disc folder, relative track subpath, persisted status, and stable location identity from memory as one coherent result.
-- `DiscEditorWorkspaceViewModel` owns loading and displaying the read-only pair; `DiscEditorModel` and `TrackEditorModel` remain editable catalog models and do not gain path properties.
-- `DiscEditorWorkspaceViewModel` exposes `RefreshFilepathsCommand` and candidate-choice presentation state, while the Application use case owns scanning, matching, and SQL reconciliation policy.
+- Add a focused Application snapshot/query contract returning the editor's disc-location collection for one or more `DiscId` values.
+- Infrastructure loads the normalized SQL location tables into the shared snapshot during startup; the editor-facing lookup returns absolute disc folders, persisted statuses, and stable location identities from memory.
+- `DiscEditorWorkspaceViewModel` owns loading and displaying the read-only disc-location collection; `DiscEditorModel` and `TrackEditorModel` remain editable catalog models and do not gain path properties.
+- `DiscEditorWorkspaceViewModel` exposes `RefreshFilepathsCommand`, while the Application use case owns disc scanning and SQL reconciliation policy.
 - `EditorWindow.xaml.cs` remains limited to WPF display/focus mechanics. No SQL or filesystem query belongs in code-behind.
 - Preserve the canonical disc path and location identity in the read model so a later explicit `Open in Explorer` command can target the disc folder without changing the persistence contract. Do not expose that command yet.
 
@@ -488,7 +480,7 @@ Verification completed:
 
 ### 2. Implement SQL Location Persistence, Neoclassical Roots, And Scan
 
-**Status:** Completed 2026-07-13
+**Status:** Historical implementation completed 2026-07-13; track-level association rejected 2026-07-14 and corrected by Stage 3A
 
 Deliverables:
 
@@ -531,13 +523,14 @@ Verification completed:
 
 ### 3. Add Folder Tree Navigation And Read-Only View
 
-**Status:** Implementation and automated verification complete — awaiting manual acceptance
+**Status:** Historical UI implementation complete; track-level projection/editor behavior rejected 2026-07-14 and corrected by Stage 3A
 
 Deliverables:
 
 - Stable `folder tree` navigation target inside `Music: Neoclassical`, recommended immediately after `index`; no other genre receives it in this stage.
 - Root tab state for `CD-RIP`, `MUSIC`, `LESS GOOD`, and confirmed `Unknown`.
 - One reusable Folder Tree pane/grid type with independent per-tab filtering, grouping, selection, search, scroll state, and column-width persistence.
+- The same disc category and composer/performer subcategory headings as the adjacent Neoclassical `index` view.
 - Double-click detach, multi-window comparison, drag-to-tab-strip reattach, explicit accessible Detach/Reattach commands, and close-to-reattach behavior.
 - A focused detached-window workspace coordinator; no general docking framework or duplicated per-root view implementation.
 - Known, `unknown`, ambiguous, excluded, and unavailable-root presentation.
@@ -557,6 +550,7 @@ Verification gate:
 - Closing the main application shuts down all detached Folder Tree windows cleanly; closing one detached pane reattaches it.
 - Keyboard/context-menu Detach and Reattach alternatives work without mouse dragging and expose stable accessibility names.
 - Existing navigation, typed jump, search, grid sorting/grouping, editor selection, and column layouts remain intact.
+- Folder Tree category/subcategory headings match Neoclassical `index` for the same catalog tracks, including composer-name formatting and performer fallback.
 - Editor path rows do not affect `HasUnsavedChanges`, validation, save payloads, keyboard shortcuts, or editor-close prompts.
 - Tests cover a single resolved pair, Folder Tree occurrence context, preferred catalog-view resolution, multi-location conflict warnings, precedence and equal-precedence choice, unknown, stale/unavailable, new unsaved rows, rapid selection changes, and multi-selection common/`multiple` display.
 - Tests prove editor open/selection/save never calls the filesystem scanner, path-probing adapter, or SQL location repository and never advances verification timestamps.
@@ -571,18 +565,78 @@ Implementation result:
 - Added EmEditor-style peer windows with tab-header double-click detach, explicit accessible Detach/Reattach commands, close-to-reattach, canonical tab ordering, duplicate-host guards, tab-strip drop highlighting, and screen-coordinate hit testing suitable for negative virtual coordinates and mixed-DPI WPF conversion.
 - Added safe Folder Tree row-to-editor routing with occurrence context. The editor now shows one read-only disc filepath and relative track subpath above notes, an explicit icon-only refresh action, conflict/status presentation, preferred/context resolution, and no filepath contribution to editable models, save payloads, validation, or dirty state.
 - Added equal-precedence preference selection and persistence, startup/test composition support, and SQL-snapshot notifications so editor refreshes immediately update all Folder Tree panes.
+- Corrected startup sequencing after the first integrated build exposed a 21-second launch regression: ordinary catalog startup now renders before filepath preparation, persisted Folder Tree startup reverses that priority, and Folder Tree still prepares proactively in observed background work.
+- Replaced eager constructor projection and row-by-row `ListCollectionView` churn with one indexed background projection and one bulk reset per pane. An editor already open while the snapshot finishes is refreshed from the same in-memory notification without querying on editor open.
+- Corrected the Neoclassical workspace boundary after manual testing exposed all 8,212 catalog tracks in `Unknown`: Unknown projection and root-refresh matching now use only Neoclassical catalog tracks. The current database contains 303 such tracks.
+- Enabled grouped row virtualization and recycling on the Folder Tree grid. Repeated tab display no longer realizes the complete grouped result set, and permanent per-tab visual caching remains deliberately unnecessary so detach/reattach stays simple.
+- Replaced the temporary genre-only Folder Tree grouping with the same shared Application-layer disc category and composer/performer subcategory projection used by Neoclassical `index`. The filepath snapshot now carries the catalog composer/performer inputs required for that projection without adding editor-time SQL reads.
+- Removed the now-redundant `Disc ID` and `Genre` row columns after manual review: Disc ID is visible in every disc category heading and Neoclassical is fixed by the selected view. The values remain in the row model for identity, filtering, and editor routing.
+- Moved the remaining repeated root/folder context into the view hierarchy: each pane now shows its root and genre folder once below the toolbar, and each disc groups occurrences by the folder path relative to that genre root before the composer/artist group. Removed the `Root` and `Folder path` columns while retaining their absolute values internally.
+- Increased the pane-wide root/category scope line from the inherited 12-unit WPF text size to 13 after manual accessibility review; broader user-configurable font scaling remains a separately scoped settings feature.
+- Removed the `Format` column after manual review showed it merely restated the visible folder-name syntax. The parsed naming format remains in the row/location model for validation and transformation safety.
+- Retained precise typed naming-format state internally, while replacing developer notation such as `dddd first` in presentation/search text with the approved concise labels `ID first` and `ID last`.
 
 Automated verification completed:
 
 - `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
 - Focused Folder Tree, WPF-mechanics, editor, and audio-location repository tests — passed, 48 tests.
-- Headless suite excluding both FlaUI collections, `Phase2WpfUiAutomationTests` and `Phase3PerformanceSmokeTests` — passed, 299 tests.
-- Both FlaUI collections, including new Neoclassical Folder Tree path-display and explicit detach/reattach scenarios — passed, 33 tests.
+- Headless suite excluding both FlaUI collections, `Phase2WpfUiAutomationTests` and `Phase3PerformanceSmokeTests` — passed, 302 tests after the startup correction.
+- Focused startup-order tests cover both ordinary-view-first and persisted-Folder-Tree-first startup. A deterministic 8,212-track projection test verifies a single collection reset and completes well inside its five-second regression guard; the focused Folder Tree suite completed in about 0.3 seconds.
+- Both FlaUI collections passed after the scope/virtualization correction: 34 tests in 2 minutes 13 seconds, including Neoclassical Folder Tree path display, explicit detach/reattach, startup responsiveness, editor open/save/close performance, navigation, keyboard behavior, and repeated display of a synthetic 8,211-row grouped Unknown pane.
+- The focused worst-case Folder Tree UI performance test passed in 2 seconds including launch/setup while retaining the three-second tab-action guard. The 8,212-track mixed-genre projection test emits exactly 303 Neoclassical Unknown rows, matching the current database genre count.
+- The first post-correction FlaUI run found one editor-open timing assertion at 3.280 seconds against its three-second guard. An isolated rerun reproduced 3.171 seconds and showed that the stopwatch included a full Windows desktop automation-tree traversal. The test now locates MusicLibrary's editor top-level window first and verifies `DiscTitleBox` within that window, retaining the same three-second limit; the focused test passed in one second and the complete 33-test rerun passed.
 - Focused automation initially exposed a real WPF `TabControl` crash when the selected pane was removed before selection changed. Detach now transitions selection first, supports the valid all-tabs-detached state, and the lifecycle plus complete desktop suite pass after the correction.
 - `git diff --check` reported no whitespace errors; no `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after verification.
 - The repository's previously documented “non-UI” filter excludes only `Phase2WpfUiAutomationTests` but still includes the FlaUI-based `Phase3PerformanceSmokeTests`; both collections must be excluded from future headless runs.
+- After the index-grouping refinement, the solution build again passed with 0 warnings/errors and the complete headless suite again passed all 302 tests. The stricter grouped FlaUI performance check is pending a fresh desktop-free confirmation.
+- After removing the shared pane's redundant columns, an isolated app build passed with 0 warnings/errors while the user's running app retained the normal output locks; the focused Folder Tree presentation/mechanics set passed 11/11 and the complete headless suite passed 302/302 from the separate test output. No running user process was stopped.
+- After adding pane scope and relative-folder grouping, the isolated app build passed with 0 warnings/errors, the focused Folder Tree presentation/mechanics set passed 11/11, and the complete headless suite passed 302/302. The updated FlaUI assertion for pane scope and relative grouping remains pending a desktop-free run.
+- The focused XAML mechanics test now fixes the root/category scope line at 13 units until the proposed global font-size setting replaces hard-coded semantic sizes.
+- After removing the visible format column, the isolated app build again passed with 0 warnings/errors and the focused Folder Tree XAML mechanics set passed 4/4.
+- After normalizing hidden presentation/search format labels to `ID first`/`ID last`, the isolated build passed with 0 warnings/errors and the combined Folder Tree presentation/mechanics set passed 11/11.
 
-**User action:** Manually accept selected scanning, double-click detach/drag reattach (including available monitor/DPI arrangements), editor filepath refresh, and clean shutdown. Stage 4 must not begin before that acceptance.
+**User action:** Historical acceptance gate superseded by Stage 3A. Stage 4 must not begin until the corrected disc-owned view passes automated and manual acceptance.
+
+### 3A. Correct Filesystem Ownership To Disc-Level Inventory
+
+**Status:** Automated verification complete; owner manual acceptance pending 2026-07-14
+
+Deliverables:
+
+- Replace `TrackFileLocations` with disc-owned `AudioFileLocations`; remove `TrackId`, preferred-file state, and track-level conflict derivation.
+- Add a corrective EF migration that clears only provisional filesystem observations, preserves the catalog and configured roots, and installs the corrected schema. No audio path is accessed or mutated.
+- Change scanning and selected refresh to operate on DiscIndexes. Every FLAC beneath the nearest recognized disc folder is retained whether or not its filename has a physical number.
+- Change the shared snapshot and backup version 6 payload to disc folders plus disc-owned audio files. Versions 3-5 remain accepted with explicit empty disc-level filesystem inventory; the disposable incorrect draft version 6 shape is unsupported.
+- Apply incremental filesystem payload once per participating disc in the same transaction as selected catalog changes; unaffected discs remain untouched and all import paths remain SQL-only.
+- Reproject root tabs as disc -> relative folder -> physical files, without composer/track association. Project `Unknown` once per Neoclassical catalog disc with no retained/scanned folder occurrence.
+- Make `Refresh selected` refresh complete owning discs even when a physical file row is selected; `Refresh current tab` remains a root scan.
+- Replace editor track-subpath/preference/conflict UI with a read-only list of all known disc folder paths and statuses, resolved from the startup snapshot by `DiscId`. Keep explicit disc refresh and no editor-open SQL/filesystem I/O.
+- Preserve the accepted startup sequencing, background preparation, bulk publication, virtualization, tab detach/reattach, search, pane scope, relative-folder grouping, hidden naming-format state, and filesystem-mutation boundary.
+
+Verification gate:
+
+- Migration integration proves catalog rows and seeded roots survive while provisional location observations are reset.
+- Repository/scanner tests prove physical files 01-13 for Disc 907 all associate with the disc, no file associates with a catalog `TrackId`, unnumbered FLAC files are retained, subfolders use the nearest recognized disc, and selected refresh is disc-scoped.
+- Backup tests prove corrected version 6 round-trip, versions 3-5 empty inventory semantics, disc-atomic incremental behavior, unaffected-disc preservation, and zero filesystem calls during import.
+- Presentation tests prove one Unknown row/group per disc, root rows grouped only by disc and relative folder, physical files remain distinct, selected refresh deduplicates DiscIndexes, and no composer/category implies file-to-work mapping.
+- Editor tests prove all disc locations display, split/root overlap is not a track conflict, no track subpath is shown, editor open remains snapshot-only, and refresh uses the saved disc identity.
+- Full build, headless suite, focused FlaUI, and complete desktop suite pass. No live audio path is mutated.
+
+Rollback point:
+
+- Revert Stage 3A source/migration changes. Because the corrective migration resets only reproducible filepath observations, rollback does not restore or require any audio-file operation.
+
+**User action:** No blocking user action. The product owner approved the persistence, backup, editor, refresh, and UI behavior changes and confirmed the desktop is free for FlaUI. Plan-runner may continue automatically through Stage 3A verification.
+
+Stage 3A result:
+
+- Replaced every catalog-track/file association with disc-owned `AudioFileLocations`; scanning retains all descendant FLAC files and optional filename numbers are display/order metadata only.
+- Added corrective migration `ReplaceTrackLocationsWithDiscAudioFiles`; integration testing proves catalog rows and configured roots survive while only provisional location observations are reset.
+- Corrected backup version 6, disc-atomic incremental import, versions 3-5 empty-inventory semantics, editor disc-folder display, Folder Tree physical projection, and explicit disc-scoped refresh.
+- Verification passed: solution build 0 warnings/errors, current complete non-UI suite 306/306, Phase 2 FlaUI 28/28, and current Phase 3 performance smoke 7/7. Regression coverage distinguishes an absent category folder beneath reachable storage from an unavailable root and keeps root failures out of `Unknown`. No live audio path was mutated by automated tests.
+- Code, architecture, and UI review found no material remaining defect. Durable rules, UI behavior, architecture, decisions, progress, handoff, installation, and user/project guidance were refreshed to the disc-owned model.
+
+**User action:** Manually accept scanning, tab detach/drag reattach across the available monitor/DPI arrangements, editor disc refresh, and clean shutdown before Stage 4 begins.
 
 ### 4. Implement Transformation Planning And Preview
 
@@ -651,7 +705,7 @@ After meaningful code changes:
 
 ```powershell
 dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Before any unfiltered or `Phase2WpfUiAutomationTests` run, warn the project owner and wait until the computer is free.
@@ -659,11 +713,11 @@ Before any unfiltered or `Phase2WpfUiAutomationTests` run, warn the project owne
 Testing layers:
 
 - pure parser/formatter and reconciliation unit tests;
-- EF Core migration, constraint, disassociation/stale-retention, backup-format, replacement, and recovery integration tests;
+- EF Core migration, disc-owned observation, disassociation/stale-retention, backup-format, replacement, and recovery integration tests;
 - disposable-directory Infrastructure integration tests;
 - Presentation view-model tests for navigation, state, command availability, progress, selection, and truthful statuses;
-- editor view-model tests for snapshot-backed location-pair loading, context/preference rules, generation protection, refresh, common-value display, and dirty-state isolation;
-- editor refresh-command tests and focused WPF automation for icon accessibility, candidate choice, progress, and focus preservation;
+- editor view-model tests for snapshot-backed disc-location collection loading, generation protection, refresh, multi-disc display, and dirty-state isolation;
+- editor refresh-command tests and focused WPF automation for icon accessibility, progress, and focus preservation;
 - a no-I/O-on-editor-open contract test using scanner/probe and SQL-location-repository fakes that fail immediately if invoked;
 - focused WPF automation for the new navigation/view, detachable-window lifecycle, explicit Detach/Reattach commands, and regression-sensitive grid behavior;
 - manual verification for tab-header double-click, whole-window drag/drop reattachment, drop highlighting, multi-monitor/DPI behavior, focus, and side-by-side comparison;
@@ -684,17 +738,17 @@ Post-completion user test: mandatory.
 ### Required actions
 
 1. Open `Neoclassical > folder tree` and verify the `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` tabs show startup-snapshot state without touching the filesystem.
-2. Confirm missing catalog entries appear only in `Unknown` and an unavailable root is labeled rather than shown as an unexplained empty result.
+2. Confirm every Folder Tree tab shows its root and `NEOCLASSICAL` category once beneath the toolbar, then groups physical rows by red `<DiscIndex>: <DiscTitle>` and relative folder path beneath the configured `NEOCLASSICAL` root. Confirm the only row columns are `CD track`, `File path`, and `Status`; no composer/performer group implies a file-to-work mapping; `Unknown` contains one entry per Neoclassical disc without a scanned/retained folder, switching away and back is immediate, and an unavailable root is labeled rather than shown as an unexplained empty result.
 3. Set independent search, sort, selection, and scroll positions in two tabs.
 4. Double-click one tab, confirm it becomes a peer window, and compare it beside a still-docked tab.
 5. Detach a second tab; confirm both windows remain independent and both reflect committed snapshot updates.
 6. Drag a detached window onto the highlighted main tab strip and release; confirm it reattaches once in canonical order with state preserved.
 7. Repeat reattachment through the explicit keyboard-accessible command, then close another detached pane and confirm close-to-reattach behavior.
 8. Exercise detach/reattach on every available monitor and DPI arrangement, including negative virtual-screen coordinates where present.
-9. Open an existing track editor and confirm filepath display is immediate, read-only, snapshot-backed, and causes no scan; then use the refresh icon and verify its explicit scan/result behavior.
+9. Open an existing track editor and confirm all known disc folder paths are displayed immediately, read-only, snapshot-backed, and cause no scan. Confirm there is no track subpath or track-file conflict claim; then use the refresh icon and verify its explicit disc-scan/result behavior.
 10. After read-only acceptance, execute the approved single-folder forward/reverse pilot, verify SQL and snapshot state, play representative audio, and inspect the FreeFileSync preview before propagation.
-11. In disposable source/target test databases, export a current native backup containing filepath observations, change one track's catalog fields and filepath set in the source, and incrementally import it into the target. Confirm the selected track's catalog and filepath state update together, an omitted former active observation becomes `stale`, and a skipped control track remains wholly unchanged.
-12. Incrementally import a version 5-or-older backup into a disposable database containing known filepath observations. Confirm an added/updated track receives an empty active filepath state and its former observations become `stale`, a skipped track remains unchanged, and an explicit later refresh can repopulate the path.
+11. In disposable source/target test databases, export a corrected version 6 backup containing disc-owned filepath observations, change one participating disc's catalog entry and filesystem inventory in the source, and incrementally import it into the target. Confirm the catalog change and complete disc inventory update together, an omitted former active observation becomes `stale`, and an unaffected control disc remains wholly unchanged.
+12. Incrementally import a version 5-or-older backup into a disposable database containing known filepath observations. Confirm a participating disc receives an empty active filesystem inventory and its former observations become `stale`, an unaffected disc remains unchanged, and an explicit later refresh can repopulate the inventory.
 13. Before and after both import tests, fingerprint the representative audio folders/files and confirm that backup import caused no filesystem enumeration side effects or on-disk content/name/timestamp changes.
 
 ### Expected safety behavior
@@ -702,8 +756,8 @@ Post-completion user test: mandatory.
 - Detach, window movement, reattach, tab selection, and editor open cause no filesystem or SQL-location I/O.
 - Invalid drops leave the pane detached and unchanged; no tab is duplicated or lost.
 - Closing MusicLibrary closes all detached pane windows without orphan processes or reattach flashes.
-- Ambiguous scans require a choice, unavailable roots remain truthful, and transformations remain previewed and journaled.
-- Incremental import never commits catalog-field changes without the same selected track's filepath-state changes; a failed combined update rolls back both.
+- Ambiguous folder identities remain visible, unavailable roots remain truthful, and transformations remain previewed and journaled.
+- Incremental import never commits participating catalog changes without the same disc's complete filepath-state changes; a failed combined update rolls back both.
 - Backup replacement and incremental import never probe or mutate the audio filesystem; only their SQL rows and post-commit in-memory snapshot may change.
 
 ### Cleanup
@@ -720,20 +774,21 @@ Current decisions:
 
 1. Confirmed: `folder tree` is a selectable leaf inside `Music: Neoclassical`; recommended placement is immediately after `index`.
 2. Confirmed direction: four tabs (`CD-RIP`, `MUSIC`, `LESS GOOD`, `Unknown`) use one reusable grouped multi-select pane type with independent per-tab state.
-3. Confirmed: storage roots and disc/track paths are persisted in normalized SQL location tables.
+3. Superseded 2026-07-14: storage roots, disc folders, and disc-owned physical audio-file observations are persisted in normalized SQL location tables. No physical file is associated with a MusicLibrary catalog track.
 4. Reverse transformation always targets the ordinary leading form `dddd[a] <title>`; the historical parenthetical musical form is read-only compatibility.
-5. Filename track-index matching is the only automatic track rule in the first release; title similarity and FLAC tag fallback do not guess.
+5. Superseded 2026-07-14: filename numbers are optional physical ordering/display data only. Every FLAC beneath the nearest recognized disc folder belongs to that disc, and no catalog-track matching or guessing occurs.
 6. Confirmed: double-click detaches any root tab into a peer window; dragging that window back to the tab strip reattaches it for EmEditor-style side-by-side comparison.
 7. Recommended implementation boundary: focused in-repository WPF host/coordinator, not a general-purpose docking dependency; detached layout is not persisted in the first release.
 
 Additional decisions:
 
 8. Confirmed: initial population is an explicit user action through `Refresh selected` or `Refresh current tab`. Never enumerate a root merely because Folder Tree, a tab, or an editor was opened. A cross-root `Refresh all` command is deferred until the per-tab workflow is accepted.
-9. Confirmed: several verified files for one catalog track are always shown as a `conflict` in Folder Tree and with a conflict warning in the Track Editor. Preserve an existing verified preference; otherwise prefer `MUSIC`, then `MUSIC - LESS GOOD`, then `CD-RIP`; equal-precedence ambiguity requires an explicit choice.
-10. Confirmed: when a Disc ID, track association, or catalog record changes, retain the prior filesystem observation as `stale` rather than silently delete it. Physical-root tabs show the stale evidence while `Unknown` remains the catalog-side list of discs/tracks lacking a resolved location.
-11. Confirmed with modification: full backup/replacement includes roots and location observations keyed by catalog identity and restores them as last-known/unverified. Incremental import updates a selected added/updated track's complete filepath state together with all its other fields in one transaction; skipped tracks remain wholly untouched.
-12. Confirmed: version 5 and older backups remain valid for replacement and incremental import. Because those formats do not support filepath information, an imported added/updated track supplies an explicit empty filepath set; previously active observations become `stale`, while skipped tracks remain untouched. The user may repopulate current locations through an explicit refresh after import.
+9. Superseded 2026-07-14: several physical files beneath one disc folder are ordinary disc inventory, never a catalog-track conflict. The editor lists all known disc folders and has no preferred physical file or track-file chooser.
+10. Confirmed with correction: when a Disc ID or disc catalog record changes, retain prior disc-folder/file observations as `stale` rather than silently delete them. Catalog-track moves/deletes do not affect disc-owned filesystem inventory. Physical-root tabs show stale evidence while `Unknown` is one entry per disc lacking any retained/scanned location.
+11. Confirmed with correction: full backup/replacement includes roots, disc-folder observations, and disc-owned audio files keyed by DiscIndex/root/path. Incremental import updates each participating disc's complete filepath state once in the transaction; unaffected discs remain wholly untouched.
+12. Confirmed with correction: versions 3-5 remain valid and supply explicit empty disc-level filesystem inventory for participating discs. Corrected version 6 is the first supported filepath shape; the single incorrect pre-release version 6 backup will be deleted and is not supported.
 13. Confirmed safety invariant: importing any backup affects SQL and the committed in-memory snapshot only. It never accesses or changes actual audio folders/files on disk.
+14. Confirmed: the corrective migration preserves the catalog and configured roots, resets only provisional filesystem observations, and requires explicit rescanning. Deleting the whole database is unnecessary.
 
 ## Completion Log
 
@@ -753,3 +808,13 @@ Additional decisions:
 - 2026-07-13: User modified and confirmed the native-backup contract: incremental import is not catalog-field selective. When a track is added or updated, its complete filepath observations are imported atomically with its other fields; a skipped track is untouched.
 - 2026-07-13: User confirmed legacy compatibility and the import safety boundary. Version 5 and older backups remain importable with filepath treated as an empty field, and every backup import is SQL-only with no access to or mutation of actual audio files.
 - 2026-07-13: Stage 1 completed. Added Application filesystem contracts, anchored lossless folder parsing/formatting, 28 focused fixtures/tests, and hard quarantine guards for the superseded migration utility. Full build and 273-test non-UI suite passed; no live audio path was changed.
+- 2026-07-13: Corrected the integrated startup regression. Ordinary views now display their catalog rows before filepath/Folder Tree background preparation; persisted Folder Tree startup loads its SQL snapshot and projection first. Folder Tree uses indexed background projection plus one bulk collection reset per pane. Build and all 302 non-UI tests pass; post-correction FlaUI and manual Visual Studio timing remain pending.
+- 2026-07-13: User confirmed the corrected startup is much better. Post-correction FlaUI verification passed all 33 tests. The editor-open performance check was also made more accurate by scoping automation discovery to MusicLibrary's editor window instead of traversing the entire Windows desktop, without changing its three-second threshold.
+- 2026-07-13: Manual tab testing exposed a second responsiveness defect: `Unknown` incorrectly contained the entire 8,212-track catalog and the grouped Folder Tree grid lacked virtualization. Scoped Unknown/root-refresh candidates to Neoclassical (303 current tracks), enabled grouped recycling virtualization, and added a worst-case 8,211-row repeated-tab FlaUI test. All 34 desktop tests pass; permanent tab-content caching is not needed.
+- 2026-07-13: During remaining manual acceptance, the user requested that Folder Tree use the same catalog organization as Neoclassical `index`. Extracted the index disc/composer grouping into a shared Application projection and applied it to every Folder Tree pane; build and all 302 headless tests pass, with the stricter grouped FlaUI performance rerun pending desktop availability.
+- 2026-07-13: Manual review of the index-style grouping made the `Disc ID` and `Genre` row columns redundant. Removed both from the reusable Folder Tree pane while retaining their underlying row data for behavior and search.
+- 2026-07-13: User refined the filesystem hierarchy after reviewing populated root tabs. Root plus genre folder are now pane-wide scope, while the path beneath that genre folder is a group between disc and composer/artist; the repeated `Root` and absolute `Folder path` columns were removed without changing persisted absolute path identity.
+- 2026-07-14: User requested one immediate readability adjustment and proposed a future additive base-font setting. Increased Folder Tree root/category scope text from inherited 12 to explicit 13; global semantic font tokens/settings require separate approval and implementation scope.
+- 2026-07-14: User removed the Folder Tree `Format` column from the accepted design because the relative folder group already communicates leading/trailing ID syntax more directly. Naming format remains internal state for later conversion logic.
+- 2026-07-14: User approved concise human-facing naming labels `ID first` and `ID last`, while leaving internal typed format naming to the implementation. Updated the hidden presentation/search text accordingly; typed parsing and transformation state remain unchanged.
+- 2026-07-14: Disc 0907 demonstrated that MusicLibrary catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.

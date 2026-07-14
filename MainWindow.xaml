@@ -481,6 +481,24 @@
                         </DataTemplate>
                     </TabControl.ContentTemplate>
                 </TabControl>
+                <Border Margin="8,6,8,4"
+                        Background="#F8FAFC"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        Visibility="{Binding FolderTree.IsPreparing, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                        <TextBlock HorizontalAlignment="Center"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="#334155"
+                                   Text="{Binding FolderTree.PreparationStatus}" />
+                        <ProgressBar Width="260"
+                                     Height="6"
+                                     Margin="0,14,0,0"
+                                     IsIndeterminate="True" />
+                    </StackPanel>
+                </Border>
             </Grid>
 
             <DockPanel Grid.Row="3"

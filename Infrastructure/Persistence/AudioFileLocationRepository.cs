@@ -36,24 +36,24 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
                 track.Id,
                 track.TrackIndex,
                 track.Title,
-                EnumDisplay.FromTrackGenre(track.Genre)))
+                EnumDisplay.FromTrackGenre(track.Genre),
+                track.Composer,
+                track.PerformedBy))
             .ToArrayAsync(cancellationToken);
         var discEntities = await dbContext.DiscFileLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
-        var trackEntities = await dbContext.TrackFileLocations
+        var fileEntities = await dbContext.AudioFileLocations
             .AsNoTracking()
             .Include(location => location.DiscFileLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
 
-        var discModelsById = discEntities.ToDictionary(
-            location => location.Id,
-            ToModel);
-        var trackModels = trackEntities
+        var discModelsById = discEntities.ToDictionary(location => location.Id, ToModel);
+        var fileModels = fileEntities
             .Select(location => ToModel(location, discModelsById[location.DiscFileLocationId]))
             .ToArray();
 
@@ -62,7 +62,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             roots.Select(ToModel).ToArray(),
             catalogTracks,
             discModelsById.Values.ToArray(),
-            trackModels);
+            fileModels);
     }
 
     public Task ReconcileScanAsync(
@@ -78,55 +78,6 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
         return DbContextRetryExecutor.ExecuteAsync(
             dbContextFactory,
             dbContext => ReconcileScanAttemptAsync(dbContext, request, result, cancellationToken),
-            cancellationToken);
-    }
-
-    public Task SetPreferredTrackLocationAsync(
-        int trackId,
-        string rootKey,
-        string discRelativeFolderPath,
-        string relativeFilePath,
-        CancellationToken cancellationToken = default)
-    {
-        return DbContextRetryExecutor.ExecuteAsync(
-            dbContextFactory,
-            async dbContext =>
-            {
-                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-                var locations = await dbContext.TrackFileLocations
-                    .Include(location => location.DiscFileLocation)
-                    .ThenInclude(location => location.AudioStorageRoot)
-                    .Where(location => location.TrackId == trackId)
-                    .ToArrayAsync(cancellationToken);
-                var selected = locations.SingleOrDefault(location =>
-                    string.Equals(
-                        location.DiscFileLocation.AudioStorageRoot.Key,
-                        rootKey,
-                        StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(
-                        location.DiscFileLocation.RelativeFolderPath,
-                        discRelativeFolderPath,
-                        StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(
-                        location.RelativeFilePath,
-                        relativeFilePath,
-                        StringComparison.OrdinalIgnoreCase));
-
-                if (selected is null || !IsVerifiedCandidate(selected.Status))
-                {
-                    throw new InvalidOperationException("The selected filepath is no longer a verified candidate.");
-                }
-
-                foreach (var location in locations)
-                {
-                    location.IsPreferred = false;
-                }
-
-                await dbContext.SaveChangesAsync(cancellationToken);
-                selected.IsPreferred = true;
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            },
             cancellationToken);
     }
 
@@ -152,7 +103,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
 
         var existingDiscLocations = await dbContext.DiscFileLocations
             .Where(location => location.AudioStorageRootId == root.Id)
-            .Include(location => location.TrackLocations)
+            .Include(location => location.AudioFiles)
             .ToArrayAsync(cancellationToken);
         var discIndexes = result.DiscLocations
             .Select(location => location.ObservedDiscIndex)
@@ -161,10 +112,6 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
         var catalogDiscs = await dbContext.Discs
             .Where(disc => discIndexes.Contains(disc.DiscIndex))
             .ToDictionaryAsync(disc => disc.DiscIndex, cancellationToken);
-        var catalogDiscIds = catalogDiscs.Values.Select(disc => disc.Id).ToArray();
-        var catalogTracks = await dbContext.Tracks
-            .Where(track => catalogDiscIds.Contains(track.DiscId))
-            .ToDictionaryAsync(track => (track.DiscId, track.TrackIndex), cancellationToken);
         var existingDiscByPathKey = existingDiscLocations.ToDictionary(
             location => location.RelativeFolderPathKey,
             StringComparer.OrdinalIgnoreCase);
@@ -200,8 +147,8 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             reconciledDiscs.Add(pathKey, entity);
         }
 
-        var observedTrackKeys = new HashSet<(DiscFileLocationEntity Disc, string PathKey)>();
-        foreach (var observation in result.TrackLocations)
+        var observedFileKeys = new HashSet<(DiscFileLocationEntity Disc, string PathKey)>();
+        foreach (var observation in result.AudioFileLocations)
         {
             var discPathKey = AudioPathKey.Create(observation.DiscLocation.RelativeFolderPath);
             if (!reconciledDiscs.TryGetValue(discPathKey, out var discLocation))
@@ -210,46 +157,33 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             }
 
             var pathKey = AudioPathKey.Create(observation.RelativeFilePath);
-            var entity = discLocation.TrackLocations.SingleOrDefault(
-                location => string.Equals(
-                    location.RelativeFilePathKey,
-                    pathKey,
-                    StringComparison.OrdinalIgnoreCase));
+            var entity = discLocation.AudioFiles.SingleOrDefault(location => string.Equals(
+                location.RelativeFilePathKey,
+                pathKey,
+                StringComparison.OrdinalIgnoreCase));
 
             if (entity is null)
             {
-                entity = new TrackFileLocationEntity
+                entity = new AudioFileLocationEntity
                 {
                     DiscFileLocation = discLocation,
                     RelativeFilePath = observation.RelativeFilePath,
                     RelativeFilePathKey = pathKey
                 };
-                dbContext.TrackFileLocations.Add(entity);
+                dbContext.AudioFileLocations.Add(entity);
             }
             else
             {
                 EnsureSamePath(entity.RelativeFilePath, observation.RelativeFilePath, pathKey);
             }
 
-            if (discLocation.DiscId.HasValue
-                && catalogTracks.TryGetValue(
-                    (discLocation.DiscId.Value, observation.ObservedTrackIndex),
-                    out var catalogTrack))
-            {
-                entity.TrackId = catalogTrack.Id;
-                entity.Status = observation.Status;
-            }
-            else
-            {
-                entity.TrackId = null;
-                entity.Status = AudioLocationStatus.Stale;
-            }
-
-            entity.ObservedTrackIndex = observation.ObservedTrackIndex;
+            entity.PhysicalTrackIndex = observation.PhysicalTrackIndex;
+            entity.Status = discLocation.DiscId.HasValue
+                ? observation.Status
+                : AudioLocationStatus.Stale;
             entity.LastSeenUtc = observation.LastSeenUtc;
             entity.LastVerifiedUtc = observation.LastVerifiedUtc;
-            entity.IsPreferred = false;
-            observedTrackKeys.Add((discLocation, pathKey));
+            observedFileKeys.Add((discLocation, pathKey));
         }
 
         MarkMissingLocations(
@@ -257,11 +191,9 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             result,
             existingDiscLocations,
             reconciledDiscs.Values,
-            observedTrackKeys);
+            observedFileKeys);
         root.LastSuccessfulScanUtc = result.CompletedAtUtc;
         root.LastFailedScanUtc = null;
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await RecalculateTrackConflictsAndPreferencesAsync(dbContext, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -271,16 +203,17 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
         AudioLocationScanResult result,
         IReadOnlyCollection<DiscFileLocationEntity> existingDiscLocations,
         IEnumerable<DiscFileLocationEntity> reconciledDiscLocations,
-        IReadOnlySet<(DiscFileLocationEntity Disc, string PathKey)> observedTrackKeys)
+        IReadOnlySet<(DiscFileLocationEntity Disc, string PathKey)> observedFileKeys)
     {
         var observedDiscs = reconciledDiscLocations.ToHashSet();
-        var selectedDiscIds = request.SelectedTracks.Select(track => track.DiscId).ToHashSet();
-        var selectedTrackIds = request.SelectedTracks.Select(track => track.TrackId).ToHashSet();
+        var selectedDiscIndexes = request.SelectedDiscs
+            .Select(disc => disc.DiscIndex)
+            .ToHashSet();
 
         foreach (var discLocation in existingDiscLocations)
         {
             var discWasInScope = request.Scope == AudioLocationScanScope.Root
-                || (discLocation.DiscId.HasValue && selectedDiscIds.Contains(discLocation.DiscId.Value));
+                || selectedDiscIndexes.Contains(discLocation.ObservedDiscIndex);
 
             if (discWasInScope && !observedDiscs.Contains(discLocation))
             {
@@ -288,110 +221,17 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
                 discLocation.LastVerifiedUtc = result.CompletedAtUtc;
             }
 
-            foreach (var trackLocation in discLocation.TrackLocations)
+            foreach (var fileLocation in discLocation.AudioFiles)
             {
-                var trackWasInScope = request.Scope == AudioLocationScanScope.Root
-                    || (trackLocation.TrackId.HasValue
-                        && selectedTrackIds.Contains(trackLocation.TrackId.Value));
-                var pathKey = (discLocation, trackLocation.RelativeFilePathKey);
-
-                if (trackWasInScope && !observedTrackKeys.Contains(pathKey))
+                var pathKey = (discLocation, fileLocation.RelativeFilePathKey);
+                if (discWasInScope && !observedFileKeys.Contains(pathKey))
                 {
-                    trackLocation.Status = AudioLocationStatus.Missing;
-                    trackLocation.IsPreferred = false;
-                    trackLocation.LastVerifiedUtc = result.CompletedAtUtc;
+                    fileLocation.Status = AudioLocationStatus.Missing;
+                    fileLocation.LastVerifiedUtc = result.CompletedAtUtc;
                 }
             }
         }
     }
-
-    internal static async Task RecalculateTrackConflictsAndPreferencesAsync(
-        MusicLibraryDbContext dbContext,
-        CancellationToken cancellationToken)
-    {
-        var locations = await dbContext.TrackFileLocations
-            .Include(location => location.DiscFileLocation)
-            .ThenInclude(location => location.AudioStorageRoot)
-            .Where(location => location.TrackId != null)
-            .ToArrayAsync(cancellationToken);
-        var retainedPreferredIds = locations
-            .Where(location =>
-                location.IsPreferred && location.Status == AudioLocationStatus.Conflict)
-            .Select(location => location.Id)
-            .ToHashSet();
-
-        // SQL Server can otherwise observe the new preferred row before the old
-        // row's update in the same batch and reject the transient duplicate.
-        if (locations.Any(location => location.IsPreferred))
-        {
-            foreach (var location in locations)
-            {
-                location.IsPreferred = false;
-            }
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-
-        foreach (var group in locations.GroupBy(location => location.TrackId!.Value))
-        {
-            var allTrackLocations = group.ToArray();
-            var verifiedCandidates = allTrackLocations
-                .Where(location => IsVerifiedCandidate(location.Status))
-                .ToArray();
-            var candidates = verifiedCandidates.Length > 0
-                ? verifiedCandidates
-                : allTrackLocations
-                    .Where(location => location.Status == AudioLocationStatus.Unverified)
-                    .ToArray();
-
-            foreach (var inactive in allTrackLocations.Except(candidates))
-            {
-                inactive.IsPreferred = false;
-            }
-
-            if (candidates.Length == 0)
-            {
-                continue;
-            }
-
-            // A preferred row that already participated in a conflict represents
-            // a retained user/precedence choice. A single-copy Known row was only
-            // preferred by default and must not outrank a newly discovered root.
-            var preferred = candidates.SingleOrDefault(location =>
-                retainedPreferredIds.Contains(location.Id));
-
-            if (verifiedCandidates.Length > 0)
-            {
-                foreach (var candidate in candidates)
-                {
-                    candidate.Status = candidates.Length > 1
-                        ? AudioLocationStatus.Conflict
-                        : AudioLocationStatus.Known;
-                }
-            }
-
-            if (preferred is not null)
-            {
-                preferred.IsPreferred = true;
-                continue;
-            }
-
-            var bestPriority = candidates.Min(
-                location => location.DiscFileLocation.AudioStorageRoot.PreferencePriority);
-            var bestCandidates = candidates
-                .Where(location =>
-                    location.DiscFileLocation.AudioStorageRoot.PreferencePriority == bestPriority)
-                .ToArray();
-
-            if (bestCandidates.Length == 1)
-            {
-                bestCandidates[0].IsPreferred = true;
-            }
-        }
-    }
-
-    private static bool IsVerifiedCandidate(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Known or AudioLocationStatus.Conflict;
 
     private static void EnsureSamePath(string persistedPath, string observedPath, string key)
     {
@@ -424,16 +264,14 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             entity.LastSeenUtc,
             entity.LastVerifiedUtc);
 
-    private static AudioTrackLocationObservation ToModel(
-        TrackFileLocationEntity entity,
+    private static AudioFileLocationObservation ToModel(
+        AudioFileLocationEntity entity,
         AudioDiscLocationObservation discLocation) =>
         new(
             discLocation,
             entity.RelativeFilePath,
-            entity.ObservedTrackIndex,
+            entity.PhysicalTrackIndex,
             entity.Status,
-            entity.TrackId,
-            entity.IsPreferred,
             entity.LastSeenUtc,
             entity.LastVerifiedUtc);
 }

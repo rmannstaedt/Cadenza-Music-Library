@@ -283,3 +283,15 @@ For this document, “editor window” means the separate window used to edit th
 - UI-32.2 Keyboard shortcuts are the first Quick Reference section.
 - UI-32.3 Quick Reference also summarizes browsing and search, editor use, new tracks and discs, multi-row editing, deletion, backups and data transfer, database selection, updates, and application information.
 - UI-32.4 Reopening Quick Reference activates the existing window instead of creating duplicates.
+
+## UI-33 — Folder Tree displays disc-owned physical inventory
+
+- UI-33.1 `folder tree` is a stable view inside `Music > Neoclassical`, immediately after `index`.
+- UI-33.2 The view has reusable `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes. Root panes show retained disc folders and their physical FLAC files; `Unknown` shows one entry per Neoclassical catalog disc with no retained scanned folder.
+- UI-33.3 Each root pane displays its root and category once above the grid. Rows are grouped first by the same `<DiscIndex>: <DiscTitle>` heading used by the genre index, then by folder path relative to the configured genre root.
+- UI-33.4 Physical-file rows display only the optional CD track number, relative file path, and truthful status. They do not imply a relationship to a catalog track or composition.
+- UI-33.5 Opening or switching Folder Tree panes reads the shared last-known SQL snapshot and performs no filesystem scan. `Refresh selected` and `Refresh tab` are the explicit scan actions and display progress, cancellation, completion, and issue state.
+- UI-33.6 Double-clicking a tab header detaches that pane into a peer window. Dragging it back over the main tab strip, closing the detached window, or invoking the accessible Reattach command restores the same pane and its view state without SQL or filesystem work.
+- UI-33.7 The detached catalog editor shows every retained absolute folder path for the displayed saved disc in one read-only `File locations` section above notes. It does not show a physical path for the selected catalog track.
+- UI-33.8 Editor open performs no filepath SQL query or filesystem verification. Its icon-only `Refresh filepaths` command explicitly scans the displayed saved disc across configured roots and refreshes the shared snapshot without affecting editable values, validation, dirty state, or save payloads.
+- UI-33.9 Scan issues appear only on the physical root pane to which they belong. `Unknown` remains a catalog-disc projection and does not duplicate root-specific failures. A missing genre folder beneath a reachable storage directory is displayed as an empty successfully scanned category, not an unavailable root.

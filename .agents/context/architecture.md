@@ -133,7 +133,19 @@ SQL Server is the persistence store.
 
 CSV import is seed/import input only.
 
-Native full-library backup uses versioned `.musiclibrary.json` files and contains catalog data only. Replacement import accepts native JSON and Lotus Notes-compatible CSV files. Incremental new/modified import is native JSON-only because it depends on `DiscIndex`, per-disc `TrackIndex`, and `LastModified`.
+Native full-library backup uses versioned `.musiclibrary.json` files. It contains catalog data and, from corrected format version 6, configured audio roots plus last-known disc-folder and physical-file observations. Replacement import accepts native JSON and Lotus Notes-compatible CSV files. Incremental new/modified import is native JSON-only because it depends on `DiscIndex`, per-disc `TrackIndex`, and `LastModified`.
+
+Audio filesystem integration is catalog-adjacent rather than part of the Domain aggregate:
+
+* Application owns storage-root, disc-scan, observation, status, and snapshot contracts under `Application/Filesystem/`.
+* Infrastructure owns read-only Windows enumeration, folder/file parsing details, normalized SQL persistence, EF migrations, and native-backup mapping.
+* `DiscFileLocations` associates a physical folder occurrence with a catalog disc through parsed unique `DiscIndex`; several occurrences per disc are normal.
+* `AudioFileLocations` belongs only to a `DiscFileLocation`. It has no catalog `TrackId`; an optional filename number is display/order metadata only.
+* Every FLAC beneath the nearest recognized disc folder, including subfolders, belongs to that disc occurrence. No title, composer, tag, position, or filename-similarity heuristic may infer a catalog-track association.
+* Windows enumeration treats a missing configured genre directory as a successful empty category only when its parent storage directory is reachable. It remains read-only and does not create the category directory; an unavailable parent or enumeration failure remains a root failure.
+* `AudioLocationSnapshot` supplies one immutable/session-safe last-known SQL snapshot to Folder Tree and the editor. Opening either surface performs no filesystem verification.
+* Presentation owns Folder Tree pane projection, explicit refresh commands, status/progress, search, selection, and detach state. Root-specific scan issues remain on their physical root pane and are not projected into `Unknown`. WPF code-behind owns only peer-window and drag/drop mechanics.
+* Backup import changes SQL only and never calls filesystem enumeration or mutation adapters.
 
 CSV source files are:
 
@@ -155,7 +167,9 @@ Important identity rules:
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
 * Full replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1` for CSV or to the greater of backup `NextDiscIndex` and imported maximum for native JSON.
 * `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on modified discs/tracks and on added discs/tracks when no timestamp was supplied. Native backup restore and incremental import preserve supplied timestamps.
-* Native backup format version 5 stores `Media` and file-audio metadata on discs. Version 4 stores `FiledUnder` on discs. Version 3 replacement import is still accepted and converts legacy track-level `FiledUnder` values to the disc.
+* Native backup format version 6 stores configured audio roots, disc-folder observations, and disc-owned physical-file observations. Version 5 stores `Media` and file-audio metadata on discs. Version 4 stores `FiledUnder` on discs. Version 3 replacement import is still accepted and converts legacy track-level `FiledUnder` values to the disc.
+* Corrected version 6 is the first supported filepath payload. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
+* Incremental version-6 import applies one complete filesystem inventory for each disc participating through an added or updated catalog track. Versions 3-5 supply an empty filesystem inventory for participating discs; unaffected discs remain untouched.
 * Native JSON and CSV replacement import honor explicit disc media values. Notes-based `download`/`FLAC` inference only applies when media is missing or blank, and infers `File` + `Lossless`.
 * The former `Classic` genre is normalized to `Classical` for new data. Import/editor/EF parsing accepts both spellings; no SQL in-place data migration is part of this rename.
 * The installer does not ship `appsettings.json`. Runtime database configuration is loaded only from `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json`. If no connection is configured, startup opens Database Setup before any database connection attempt; the LocalDB string is only a prefilled suggestion.
@@ -179,10 +193,10 @@ dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 Preferred complete non-UI test run after behaviour changes:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-Warn the project owner and wait until the computer is free before running `Phase2WpfUiAutomationTests` or an unfiltered command that includes them.
+Warn the project owner and wait until the computer is free before running `Phase2WpfUiAutomationTests`, `Phase3PerformanceSmokeTests`, or an unfiltered command that includes either FlaUI collection.
 
 If the running app locks output DLLs:
 

@@ -173,6 +173,27 @@ Choose a native JSON backup or CSV file to import the catalog. If you cancel, Mu
 
 After import, continue editing in Music Library. The SQL database is now the live catalog.
 
+## Folder Tree And Audio Filepaths
+
+The `folder tree` view is available under `Music > Neoclassical`, immediately after `index`. It has four panes:
+
+- `CD-RIP`
+- `MUSIC`
+- `LESS GOOD`
+- `Unknown`
+
+The three root panes show last-known disc folders and the physical FLAC files found beneath them. Entries are grouped by disc and then by the folder path below the pane's Neoclassical category folder. `Unknown` contains one entry for each Neoclassical catalog disc that has no retained scanned folder.
+
+Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
+
+Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed.
+
+If a storage location is available but currently has no `NEOCLASSICAL` folder, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
+
+Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
+
+For a saved disc, the editor's read-only `File locations` section lists every retained disc-folder path. It deliberately does not show a physical filepath for the selected catalog track. The refresh icon scans that disc across configured roots; it does not edit the catalog fields or mark the editor dirty.
+
 ## Library Backups
 
 Use the settings button at the bottom of the view selector pane:
@@ -181,7 +202,7 @@ Use the settings button at the bottom of the view selector pane:
 Settings > Export library backup...
 ```
 
-Music Library writes a native `.musiclibrary.json` backup containing catalog data only. The backup includes discs, tracks, and catalog numbering state. It does not include local UI settings such as window position, selected view, column widths, or search text.
+Music Library writes a native `.musiclibrary.json` backup containing the catalog and, in corrected format version 6, the last-known SQL filepath index. The backup includes discs, catalog tracks, catalog numbering state, configured audio roots, disc folders, and physical audio-file paths. It does not copy the FLAC files themselves or include local UI settings such as window position, selected view, column widths, or search text.
 
 To replace the library from a file, use:
 
@@ -189,7 +210,7 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; if a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes.
+This is a destructive SQL replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; corrected version 6 also restores filepath observations as unverified SQL data. If a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes. No import scans, moves, renames, creates, overwrites, or deletes audio files on disk.
 
 To import only newer data from a native backup, use:
 
@@ -197,7 +218,7 @@ To import only newer data from a native backup, use:
 Settings > Import new or modified library data...
 ```
 
-This option is not destructive. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import.
+This option is not a full catalog replacement. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import. When any catalog track on a disc participates, that disc's complete filepath inventory is updated once in the same SQL transaction; unaffected discs remain unchanged. The operation still never accesses the audio filesystem.
 
 ## Database Setup
 

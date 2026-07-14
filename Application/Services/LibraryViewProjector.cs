@@ -301,7 +301,12 @@ internal static class LibraryViewProjector
             LibraryViewMode.ByComposer => FormatComposerName(track.Composer),
             LibraryViewMode.ByComposerTitle => FormatComposerName(track.Composer),
             LibraryViewMode.ByInstrument => ExtractInstrumentCategory(FirstLine(track.PerformedBy)) ?? string.Empty,
-            _ => $"{disc.DiscIndex}: {disc.Title}"
+            _ => LibraryIndexGroupingProjector.Build(
+                disc.DiscIndex,
+                disc.Title,
+                track.Composer,
+                track.PerformedBy,
+                null).Category
         };
     }
 
@@ -317,7 +322,12 @@ internal static class LibraryViewProjector
             LibraryViewMode.ByComposer => FormatComposerName(row.Composer),
             LibraryViewMode.ByComposerTitle => FormatComposerName(row.Composer),
             LibraryViewMode.ByInstrument => ExtractInstrumentCategory(FirstLine(row.PerformedBy)) ?? string.Empty,
-            _ => $"{row.DiscIndex}: {row.DiscTitle}"
+            _ => LibraryIndexGroupingProjector.Build(
+                row.DiscIndex,
+                row.DiscTitle,
+                row.Composer,
+                row.PerformedBy,
+                null).Category
         };
     }
 
@@ -335,9 +345,12 @@ internal static class LibraryViewProjector
                 return null;
             }
 
-            return string.IsNullOrWhiteSpace(track.Composer)
-                ? track.PerformedBy
-                : FormatComposerSubcategory(track.Composer, genreFilter);
+            return LibraryIndexGroupingProjector.Build(
+                disc.DiscIndex,
+                disc.Title,
+                track.Composer,
+                track.PerformedBy,
+                genreFilter).Subcategory;
         }
 
         return viewName switch
@@ -361,9 +374,12 @@ internal static class LibraryViewProjector
                 return null;
             }
 
-            return string.IsNullOrWhiteSpace(row.Composer)
-                ? row.PerformedBy
-                : FormatComposerSubcategory(row.Composer, genreFilter);
+            return LibraryIndexGroupingProjector.Build(
+                row.DiscIndex,
+                row.DiscTitle,
+                row.Composer,
+                row.PerformedBy,
+                genreFilter).Subcategory;
         }
 
         return viewName switch
@@ -414,26 +430,8 @@ internal static class LibraryViewProjector
             && !normalizedValue.Equals("traditional", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string FormatComposerName(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return string.Empty;
-        }
-
-        var trimmedValue = value.Trim();
-
-        if (trimmedValue.Contains(',', StringComparison.Ordinal))
-        {
-            return trimmedValue;
-        }
-
-        var parts = trimmedValue.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-        return parts.Length < 2
-            ? trimmedValue
-            : $"{parts[^1]}, {string.Join(' ', parts.Take(parts.Length - 1))}";
-    }
+    private static string FormatComposerName(string? value) =>
+        LibraryIndexGroupingProjector.FormatComposerName(value);
 
     private static string FormatComposerSubcategory(string? value, string? genreFilter)
     {

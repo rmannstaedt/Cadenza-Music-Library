@@ -22,10 +22,8 @@ public sealed class Phase1DEditorViewModelTests
 
         await workspace.OpenEditTrackForCurrentSelectionAsync();
 
-        workspace.DiscFilePath.Should().Be(@"F:\MUSIC\NEOCLASSICAL\Selected Disc #0100");
-        workspace.TrackFileSubpath.Should().Be("01 - Track.flac");
+        workspace.DiscFilePaths.Should().Be(@"F:\MUSIC\NEOCLASSICAL\Selected Disc #0100");
         workspace.FileLocationStatus.Should().Be("known");
-        workspace.HasFilepathConflict.Should().BeFalse();
         workspace.HasUnsavedChanges.Should().BeFalse();
         workspace.RefreshFilepathsCommand.CanExecute(null).Should().BeTrue();
         audio.ScanService.ScanCount.Should().Be(0);
@@ -928,13 +926,11 @@ public sealed class Phase1DEditorViewModelTests
             10,
             DateTime.UtcNow,
             DateTime.UtcNow);
-        var trackLocation = new AudioTrackLocationObservation(
+        var audioFileLocation = new AudioFileLocationObservation(
             discLocation,
             "01 - Track.flac",
             1,
             AudioLocationStatus.Known,
-            1000,
-            true,
             DateTime.UtcNow,
             DateTime.UtcNow);
         var state = new AudioLocationSnapshotState(
@@ -942,16 +938,13 @@ public sealed class Phase1DEditorViewModelTests
             [root],
             [new AudioCatalogTrack(10, 100, "Selected Disc", 1000, 1, "Track Title", "Neoclassical")],
             [discLocation],
-            [trackLocation]);
+            [audioFileLocation]);
         var snapshot = new FakeAudioSnapshot(state);
         var scanService = new FakeAudioScanService();
-        var repository = new FakeAudioRepository(snapshot);
         return new AudioLocationFixture(
             new AudioLocationPresentationService(
                 snapshot,
-                scanService,
-                repository,
-                new FakeAudioPreferencePrompt()),
+                scanService),
             scanService);
     }
 
@@ -1296,39 +1289,6 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(new AudioLocationScanResult(
                 request.RootKey, now, now, true, [], [], []));
         }
-    }
-
-    private sealed class FakeAudioRepository : IAudioFileLocationRepository
-    {
-        private readonly IAudioLocationSnapshot snapshot;
-
-        public FakeAudioRepository(IAudioLocationSnapshot snapshot)
-        {
-            this.snapshot = snapshot;
-        }
-
-        public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(snapshot.Current);
-
-        public Task ReconcileScanAsync(
-            AudioLocationScanRequest request,
-            AudioLocationScanResult result,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task SetPreferredTrackLocationAsync(
-            int trackId,
-            string rootKey,
-            string discRelativeFolderPath,
-            string relativeFilePath,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    private sealed class FakeAudioPreferencePrompt : IAudioLocationPreferencePrompt
-    {
-        public Task<AudioTrackLocationObservation?> SelectPreferredAsync(
-            AudioCatalogTrack track,
-            IReadOnlyCollection<AudioTrackLocationObservation> candidates,
-            CancellationToken cancellationToken = default) => Task.FromResult<AudioTrackLocationObservation?>(null);
     }
 
     private sealed class FakeDiscRepository : IDiscRepository

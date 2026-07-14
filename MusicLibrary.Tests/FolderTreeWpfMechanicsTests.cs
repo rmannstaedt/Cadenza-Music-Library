@@ -30,11 +30,14 @@ public sealed class FolderTreeWpfMechanicsTests
             .ToArray();
 
         headers.Should().Equal(
-            "Disc ID", "Track", "Title", "Genre", "Root",
-            "Folder path", "File path", "Format", "Status");
+            "CD track", "File path", "Status");
         document.Descendants(Presentation + "Button")
             .Select(button => (string?)button.Attribute("Command"))
             .Should().Contain("{Binding RefreshSelectedCommand}", "{Binding RefreshCurrentTabCommand}");
+        document.Descendants(Presentation + "GroupStyle").Should().HaveCount(2);
+        var scopeText = FindByAutomationId(document, "FolderTreeScopeText");
+        ((string?)scopeText.Attribute("Text")).Should().Be("{Binding ScopeText}");
+        ((string?)scopeText.Attribute("FontSize")).Should().Be("13");
         File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
             .Should().NotContain("RefreshCurrentTabCommand.Execute");
     }
@@ -59,14 +62,11 @@ public sealed class FolderTreeWpfMechanicsTests
     public void Editor_filepath_fields_are_read_only_one_way_and_refresh_is_icon_only_accessible_action()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var discPath = FindByAutomationId(document, "DiscFilePathBox");
-        var trackPath = FindByAutomationId(document, "TrackFileSubpathBox");
+        var discPaths = FindByAutomationId(document, "DiscFilePathsBox");
         var refresh = FindByAutomationId(document, "RefreshFilepathsButton");
 
-        ((string?)discPath.Attribute("IsReadOnly")).Should().Be("True");
-        ((string?)trackPath.Attribute("IsReadOnly")).Should().Be("True");
-        ((string?)discPath.Attribute("Text")).Should().Contain("Mode=OneWay");
-        ((string?)trackPath.Attribute("Text")).Should().Contain("Mode=OneWay");
+        ((string?)discPaths.Attribute("IsReadOnly")).Should().Be("True");
+        ((string?)discPaths.Attribute("Text")).Should().Contain("Mode=OneWay");
         ((string?)refresh.Attribute("ToolTip")).Should().Be("Refresh filepaths");
         ((string?)refresh.Attribute("Content")).Should().NotContain("Refresh");
     }

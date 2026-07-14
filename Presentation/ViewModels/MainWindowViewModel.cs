@@ -148,9 +148,17 @@ public sealed class MainWindowViewModel : ObservableObject
         private set => SetProperty(ref errorMessage, value);
     }
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
-        return Browser.InitializeAsync();
+        if (IsFolderTreeActive)
+        {
+            await PrepareFolderTreeAsync();
+            await Browser.InitializeAsync();
+            return;
+        }
+
+        await Browser.InitializeAsync();
+        StartFolderTreePreparation();
     }
 
     public void SelectRows(IReadOnlyCollection<LibraryViewRow> rows)
@@ -180,19 +188,6 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return Editor.OpenEditTrackSelectionAsync(rows);
-    }
-
-    public Task OpenEditorForFolderTreeRowAsync(FolderTreeRowViewModel row)
-    {
-        var libraryRow = row.ToLibraryViewRow();
-        if (libraryRow is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        Editor.SelectRow(libraryRow);
-        Editor.SetAudioLocationContext(row.Location);
-        return Editor.OpenEditTrackForCurrentSelectionAsync();
     }
 
     public async Task GoToCurrentEditorDiscAsync()
@@ -273,7 +268,10 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             SelectRows(Array.Empty<LibraryViewRow>());
             await Browser.ReloadRowsAfterCatalogReplacementAsync();
-            FolderTree?.ReloadRows();
+            if (FolderTree is not null)
+            {
+                await FolderTree.ReloadRowsAsync();
+            }
             StatusMessage = "Library replaced from backup";
         }
     }
@@ -290,7 +288,10 @@ public sealed class MainWindowViewModel : ObservableObject
         if (result is not null)
         {
             await Browser.ReloadRowsAsync();
-            FolderTree?.ReloadRows();
+            if (FolderTree is not null)
+            {
+                await FolderTree.ReloadRowsAsync();
+            }
             StatusMessage = result.AppliedCount == 0
                 ? "No new or modified library data imported"
                 : "New or modified library data imported";
@@ -355,9 +356,35 @@ public sealed class MainWindowViewModel : ObservableObject
             ColumnLayout.SelectView(viewOption);
         }
 
-        FolderTree?.ReloadRows();
+        if (LibraryViewCatalog.IsFolderTreeView(viewOption))
+        {
+            StartFolderTreePreparation();
+        }
+
         OnPropertyChanged(nameof(IsFolderTreeActive));
         OnPropertyChanged(nameof(IsCatalogViewActive));
+    }
+
+    private void StartFolderTreePreparation()
+    {
+        _ = PrepareFolderTreeAsync();
+    }
+
+    private async Task PrepareFolderTreeAsync()
+    {
+        if (FolderTree is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await FolderTree.EnsurePreparedAsync();
+        }
+        catch (Exception exception)
+        {
+            SetErrorMessage($"Could not prepare Folder Tree: {exception.Message}");
+        }
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

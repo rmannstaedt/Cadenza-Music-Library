@@ -154,7 +154,7 @@ After installation and import, use:
 Settings > Export library backup...
 ```
 
-The backup file uses the `.musiclibrary.json` extension and contains catalog data only. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
+The backup file uses the `.musiclibrary.json` extension. It contains the catalog and, in corrected format version 6, the last-known SQL index of configured audio roots, disc folders, and physical audio files. It does not copy the FLAC files themselves or include local UI settings. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
 
 To replace the catalog from a native backup or Lotus Notes-compatible CSV file, use:
 
@@ -162,7 +162,7 @@ To replace the catalog from a native backup or Lotus Notes-compatible CSV file, 
 Settings > Replace library from file...
 ```
 
-This clears and replaces the SQL catalog. Native JSON files are validated before replacement; CSV files use the legacy CSV parser and replacement rules. Keep a separate backup if you might need the current catalog again.
+This clears and replaces the SQL catalog. Native JSON files are validated before replacement and may restore supported filepath observations as unverified SQL data; CSV files use the legacy CSV parser and replacement rules. Import never scans or changes audio files on disk. Keep a separate backup if you might need the current catalog again.
 
 ## Reconfiguring The Database
 

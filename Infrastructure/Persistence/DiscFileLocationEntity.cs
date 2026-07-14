@@ -31,5 +31,5 @@ public sealed class DiscFileLocationEntity
 
     public DateTime? LastVerifiedUtc { get; set; }
 
-    public ICollection<TrackFileLocationEntity> TrackLocations { get; } = [];
+    public ICollection<AudioFileLocationEntity> AudioFiles { get; } = [];
 }

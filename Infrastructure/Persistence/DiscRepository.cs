@@ -263,10 +263,6 @@ public sealed class DiscRepository : IDiscRepository
             {
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-                await MarkTrackLocationsStaleAsync(
-                    dbContext,
-                    distinctTrackIds,
-                    cancellationToken);
                 await MarkDiscLocationsStaleAsync(
                     dbContext,
                     distinctDiscIds,
@@ -600,10 +596,6 @@ public sealed class DiscRepository : IDiscRepository
                     }
                 }
 
-                await MarkTrackLocationsStaleAsync(
-                    dbContext,
-                    movedTrackIdsBySourceDiscId.Values.SelectMany(ids => ids),
-                    cancellationToken);
                 await MarkDiscLocationsStaleAsync(
                     dbContext,
                     changedDiscIndexIds,
@@ -808,28 +800,6 @@ public sealed class DiscRepository : IDiscRepository
         }
     }
 
-    private static async Task MarkTrackLocationsStaleAsync(
-        MusicLibraryDbContext dbContext,
-        IEnumerable<int> trackIds,
-        CancellationToken cancellationToken)
-    {
-        var ids = trackIds.Distinct().ToArray();
-        if (ids.Length == 0)
-        {
-            return;
-        }
-
-        var locations = await dbContext.TrackFileLocations
-            .Where(location => location.TrackId.HasValue && ids.Contains(location.TrackId.Value))
-            .ToArrayAsync(cancellationToken);
-
-        foreach (var location in locations)
-        {
-            location.Status = AudioLocationStatus.Stale;
-            location.IsPreferred = false;
-        }
-    }
-
     private static async Task MarkDiscLocationsStaleAsync(
         MusicLibraryDbContext dbContext,
         IEnumerable<int> discIds,
@@ -842,21 +812,17 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         var discLocations = await dbContext.DiscFileLocations
+            .Include(location => location.AudioFiles)
             .Where(location => location.DiscId.HasValue && ids.Contains(location.DiscId.Value))
-            .ToArrayAsync(cancellationToken);
-        var trackLocations = await dbContext.TrackFileLocations
-            .Where(location => location.Track != null && ids.Contains(location.Track.DiscId))
             .ToArrayAsync(cancellationToken);
 
         foreach (var location in discLocations)
         {
             location.Status = AudioLocationStatus.Stale;
-        }
-
-        foreach (var location in trackLocations)
-        {
-            location.Status = AudioLocationStatus.Stale;
-            location.IsPreferred = false;
+            foreach (var audioFile in location.AudioFiles)
+            {
+                audioFile.Status = AudioLocationStatus.Stale;
+            }
         }
     }
 

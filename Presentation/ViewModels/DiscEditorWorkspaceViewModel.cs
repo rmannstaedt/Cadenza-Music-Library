@@ -50,11 +50,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private bool isDiscEditingEnabled = true;
     private bool isDiscIndexEditingEnabled;
     private bool isEditorOpen;
-    private string discFilePath = "unknown";
-    private string trackFileSubpath = "unknown";
+    private string discFilePaths = "unknown";
     private string fileLocationStatus = "unknown";
-    private bool hasFilepathConflict;
-    private AudioTrackLocationObservation? audioLocationContext;
 
     public DiscEditorWorkspaceViewModel(
         IMusicLibraryEditingService editingService,
@@ -114,6 +111,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         RefreshFilepathsCommand = new AsyncRelayCommand(
             RefreshFilepathsAsync,
             () => canRunCommand() && CanRefreshFilepaths);
+
+        if (audioLocations is not null)
+        {
+            audioLocations.LocationsChanged += HandleAudioLocationsChanged;
+        }
     }
 
     public IReadOnlyCollection<string> DiscQualities { get; }
@@ -184,28 +186,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public AsyncRelayCommand RefreshFilepathsCommand { get; }
 
-    public string DiscFilePath
+    public string DiscFilePaths
     {
-        get => discFilePath;
-        private set => SetProperty(ref discFilePath, value);
-    }
-
-    public string TrackFileSubpath
-    {
-        get => trackFileSubpath;
-        private set => SetProperty(ref trackFileSubpath, value);
+        get => discFilePaths;
+        private set => SetProperty(ref discFilePaths, value);
     }
 
     public string FileLocationStatus
     {
         get => fileLocationStatus;
         private set => SetProperty(ref fileLocationStatus, value);
-    }
-
-    public bool HasFilepathConflict
-    {
-        get => hasFilepathConflict;
-        private set => SetProperty(ref hasFilepathConflict, value);
     }
 
     public DiscEditViewModel? SelectedDisc
@@ -460,7 +450,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool CanRefreshFilepaths => IsEditorOpen
         && audioLocations is not null
-        && GetDisplayedTrackIds().Count > 0
+        && GetDisplayedDiscIds().Count == 1
         && baselineDisc is not null
         && SelectedDisc?.DiscIndexText == DiscIndexToText(baselineDisc.DiscIndex);
 
@@ -490,15 +480,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public void SelectRow(LibraryViewRow? row)
     {
         selectedRow = row;
-        audioLocationContext = null;
         singleTrackLoadVersion++;
         StartNewTrackCommand.RaiseCanExecuteChanged();
         EditSelectionCommand.RaiseCanExecuteChanged();
-    }
-
-    public void SetAudioLocationContext(AudioTrackLocationObservation? location)
-    {
-        audioLocationContext = location;
     }
 
     public void CloseEditor()
@@ -514,8 +498,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         baselineTrack = null;
         selectedTrackIds = Array.Empty<int>();
         selectedDiscIds = Array.Empty<int>();
-        audioLocationContext = null;
-        ApplyAudioLocationDisplay(AudioLocationDisplayPair.Unknown());
+        ApplyAudioLocationDisplay(AudioDiscLocationDisplay.Unknown());
     }
 
     public void RefreshCommands()
@@ -756,11 +739,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        var trackIds = GetDisplayedTrackIds();
-        var tracks = audioLocations.Current.CatalogTracks
-            .Where(track => trackIds.Contains(track.TrackId))
+        var discIds = GetDisplayedDiscIds();
+        var discs = audioLocations.Current.CatalogTracks
+            .Where(track => discIds.Contains(track.DiscId))
+            .DistinctBy(track => track.DiscId)
+            .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
             .ToArray();
-        if (tracks.Length == 0)
+        if (discs.Length == 0)
         {
             return;
         }
@@ -769,14 +754,23 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         {
             setStatusMessage("Refreshing filepaths…");
             var result = await audioLocations.RefreshAsync(
-                tracks,
+                discs,
                 rootKeys: null,
                 AudioLocationScanScope.Selected);
-            audioLocationContext = null;
             UpdateAudioLocationDisplay();
             setStatusMessage(
-                $"Filepath refresh complete: {result.TrackLocationsFound} matches, {result.IssueCount} issues");
+                $"Filepath refresh complete: {result.AudioFilesFound} audio files, {result.IssueCount} issues");
         });
+    }
+
+    private IReadOnlyCollection<int> GetDisplayedDiscIds()
+    {
+        if (editorMode == EditorMode.EditSelection)
+        {
+            return selectedDiscIds.Where(discId => discId > 0).Distinct().ToArray();
+        }
+
+        return SelectedDisc?.Id > 0 ? [SelectedDisc.Id] : [];
     }
 
     private IReadOnlyCollection<int> GetDisplayedTrackIds()
@@ -791,17 +785,23 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private void UpdateAudioLocationDisplay()
     {
-        var pair = audioLocations?.ResolveDisplayPair(GetDisplayedTrackIds(), audioLocationContext)
-            ?? AudioLocationDisplayPair.Unknown();
-        ApplyAudioLocationDisplay(pair);
+        var display = audioLocations?.ResolveDiscLocations(GetDisplayedDiscIds())
+            ?? AudioDiscLocationDisplay.Unknown();
+        ApplyAudioLocationDisplay(display);
     }
 
-    private void ApplyAudioLocationDisplay(AudioLocationDisplayPair pair)
+    private void ApplyAudioLocationDisplay(AudioDiscLocationDisplay display)
     {
-        DiscFilePath = pair.DiscFilePath;
-        TrackFileSubpath = pair.TrackSubpath;
-        FileLocationStatus = pair.Status;
-        HasFilepathConflict = pair.HasConflict;
+        DiscFilePaths = display.DiscFilePaths;
+        FileLocationStatus = display.Status;
+    }
+
+    private void HandleAudioLocationsChanged(object? sender, EventArgs e)
+    {
+        if (IsEditorOpen)
+        {
+            UpdateAudioLocationDisplay();
+        }
     }
 
     private static DiscEditViewModel CreateSelectionDisc(IReadOnlyCollection<DiscEditViewModel> discs)

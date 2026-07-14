@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using FluentAssertions;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
@@ -16,6 +17,49 @@ namespace MusicLibrary.Tests;
 
 public sealed class Phase1BProjectionSearchTests
 {
+    [Fact]
+    public async Task Ordinary_startup_loads_catalog_before_background_folder_tree_data()
+    {
+        var queryService = new FakeQueryService([Row(1, 1, "Track", "Composer")]);
+        var snapshot = new StartupAudioSnapshot(() => queryService.StreamRowsCallCount > 0);
+        var viewModel = new MainWindowViewModel(
+            queryService,
+            new FakeEditingService(new DiscEditorModel()),
+            new FakeUserSettingsStore(),
+            audioLocations: CreateAudioPresentationService(snapshot));
+
+        await viewModel.InitializeAsync();
+        await WaitUntilAsync(() => snapshot.RefreshCount == 1);
+
+        snapshot.PriorityConditionWasTrue.Should().BeTrue();
+        viewModel.Browser.LibraryRows.Should().ContainSingle();
+        viewModel.FolderTree!.IsPrepared.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Folder_tree_startup_loads_filepath_snapshot_before_catalog_preload()
+    {
+        var queryService = new FakeQueryService([Row(1, 1, "Track", "Composer")]);
+        var snapshot = new StartupAudioSnapshot(() => queryService.PreloadCatalogCallCount == 0);
+        var settings = new FakeUserSettingsStore(new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music: Neoclassical", "folder tree", "Neoclassical")
+        });
+        var viewModel = new MainWindowViewModel(
+            queryService,
+            new FakeEditingService(new DiscEditorModel()),
+            settings,
+            audioLocations: CreateAudioPresentationService(snapshot));
+
+        await viewModel.InitializeAsync();
+
+        snapshot.RefreshCount.Should().Be(1);
+        snapshot.PriorityConditionWasTrue.Should().BeTrue();
+        queryService.StreamRowsCallCount.Should().Be(0);
+        queryService.PreloadCatalogCallCount.Should().Be(1);
+        viewModel.FolderTree!.IsPrepared.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Projection_includes_only_rows_matching_view_and_filters()
     {
@@ -982,6 +1026,12 @@ public sealed class Phase1BProjectionSearchTests
         return new[] { bach, blueAlbum };
     }
 
+    private static AudioLocationPresentationService CreateAudioPresentationService(
+        StartupAudioSnapshot snapshot) =>
+        new(
+            snapshot,
+            new StartupAudioScanService());
+
     private static IReadOnlyCollection<Disc> CreateNeoclassicalCatalog()
     {
         var disc = new Disc
@@ -1284,6 +1334,8 @@ public sealed class Phase1BProjectionSearchTests
 
         public int PreviewRowsCallCount { get; private set; }
 
+        public int PreloadCatalogCallCount { get; private set; }
+
         public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
         {
             rowsBySearch[searchText] = rows.ToArray();
@@ -1359,6 +1411,7 @@ public sealed class Phase1BProjectionSearchTests
 
         public Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
         {
+            PreloadCatalogCallCount++;
             return Task.CompletedTask;
         }
 
@@ -1487,8 +1540,65 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    private sealed class StartupAudioSnapshot : IAudioLocationSnapshot
+    {
+        private readonly Func<bool> priorityCondition;
+
+        public StartupAudioSnapshot(Func<bool> priorityCondition)
+        {
+            this.priorityCondition = priorityCondition;
+            Current = new AudioLocationSnapshotState(
+                DateTime.UtcNow,
+                [
+                    new AudioStorageRoot(
+                        "NeoclassicalMusic",
+                        "MUSIC",
+                        @"F:\MUSIC\NEOCLASSICAL",
+                        AudioStorageRootRole.Curated,
+                        0)
+                ],
+                [],
+                [],
+                []);
+        }
+
+        public AudioLocationSnapshotState Current { get; }
+        public int RefreshCount { get; private set; }
+        public bool PriorityConditionWasTrue { get; private set; }
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            RefreshCount++;
+            PriorityConditionWasTrue = priorityCondition();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StartupAudioScanService : IAudioLocationScanService
+    {
+        public Task<AudioLocationScanResult> ScanAsync(
+            AudioLocationScanRequest request,
+            CancellationToken cancellationToken = default,
+            IProgress<AudioLocationScanProgress>? progress = null) =>
+            Task.FromResult(new AudioLocationScanResult(
+                request.RootKey,
+                DateTime.UtcNow,
+                DateTime.UtcNow,
+                true,
+                [],
+                [],
+                []));
+    }
+
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
+        private readonly StoredUiState? state;
+
+        public FakeUserSettingsStore(StoredUiState? state = null)
+        {
+            this.state = state;
+        }
+
         public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
         {
             return new Dictionary<string, Dictionary<string, DataGridLength>>();
@@ -1500,7 +1610,7 @@ public sealed class Phase1BProjectionSearchTests
 
         public StoredUiState? LoadUiState()
         {
-            return null;
+            return state;
         }
 
         public void SaveUiState(StoredUiState state)

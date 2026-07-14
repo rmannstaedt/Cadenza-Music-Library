@@ -24,7 +24,7 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<DiscFileLocationEntity> DiscFileLocations => Set<DiscFileLocationEntity>();
 
-    public DbSet<TrackFileLocationEntity> TrackFileLocations => Set<TrackFileLocationEntity>();
+    public DbSet<AudioFileLocationEntity> AudioFileLocations => Set<AudioFileLocationEntity>();
 
     public bool PreserveSuppliedLastModified { get; set; }
 

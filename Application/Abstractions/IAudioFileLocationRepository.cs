@@ -15,11 +15,4 @@ public interface IAudioFileLocationRepository
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
         CancellationToken cancellationToken = default);
-
-    Task SetPreferredTrackLocationAsync(
-        int trackId,
-        string rootKey,
-        string discRelativeFolderPath,
-        string relativeFilePath,
-        CancellationToken cancellationToken = default);
 }

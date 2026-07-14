@@ -58,11 +58,11 @@ public sealed class WindowsAudioFilesystemReaderTests
             result.RootEnumerationSucceeded.Should().BeTrue();
             result.DiscLocations.Select(location => location.ObservedDiscIndex)
                 .Should().BeEquivalentTo([106, 207]);
-            result.TrackLocations.Should().ContainSingle(location =>
-                location.ObservedTrackIndex == 1
+            result.AudioFileLocations.Should().ContainSingle(location =>
+                location.PhysicalTrackIndex == 1
                 && location.DiscLocation.ObservedDiscIndex == 106);
-            result.TrackLocations.Should().ContainSingle(location =>
-                location.ObservedTrackIndex == 2
+            result.AudioFileLocations.Should().ContainSingle(location =>
+                location.PhysicalTrackIndex == 2
                 && location.DiscLocation.ObservedDiscIndex == 207);
             (await File.ReadAllTextAsync(leadingTrack, cancellationToken)).Should().Be("leading");
             (await File.ReadAllTextAsync(nestedTrack, cancellationToken)).Should().Be("nested");
@@ -74,7 +74,7 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 
     [Fact]
-    public async Task Selected_scan_returns_only_requested_track_identity()
+    public async Task Selected_scan_returns_every_audio_file_belonging_to_requested_disc()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var rootPath = CreateTemporaryDirectory();
@@ -92,11 +92,11 @@ public sealed class WindowsAudioFilesystemReaderTests
                 new AudioLocationScanRequest(
                     "test",
                     AudioLocationScanScope.Selected,
-                    [new AudioCatalogTrackIdentity(7, 42, 8, 2)]),
+                    [new AudioCatalogDiscIdentity(7, 42)]),
                 cancellationToken);
 
-            result.TrackLocations.Should().ContainSingle()
-                .Which.ObservedTrackIndex.Should().Be(2);
+            result.AudioFileLocations.Select(location => location.PhysicalTrackIndex)
+                .Should().BeEquivalentTo([1, 2]);
         }
         finally
         {
@@ -105,7 +105,7 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 
     [Fact]
-    public async Task Duplicate_track_indexes_are_reported_as_ambiguous()
+    public async Task Duplicate_physical_track_indexes_are_retained_as_distinct_disc_files()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var rootPath = CreateTemporaryDirectory();
@@ -123,9 +123,11 @@ public sealed class WindowsAudioFilesystemReaderTests
                 new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []),
                 cancellationToken);
 
-            result.TrackLocations.Should().OnlyContain(
-                location => location.Status == AudioLocationStatus.Ambiguous);
-            result.Issues.Should().ContainSingle(issue => issue.Code == "ambiguous-track-index");
+            result.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location =>
+                    location.PhysicalTrackIndex == 1
+                    && location.Status == AudioLocationStatus.Known);
+            result.Issues.Should().BeEmpty();
         }
         finally
         {
@@ -134,10 +136,67 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 
     [Fact]
-    public async Task Missing_root_is_reported_without_throwing()
+    public async Task Unnumbered_flac_is_retained_as_part_of_the_disc_inventory()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var rootPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-Missing-{Guid.NewGuid():N}");
+        var rootPath = CreateTemporaryDirectory();
+
+        try
+        {
+            var disc = Directory.CreateDirectory(Path.Combine(rootPath, "0012 Unnumbered track"));
+            await File.WriteAllTextAsync(
+                Path.Combine(disc.FullName, "Prelude.flac"), "audio", cancellationToken);
+
+            var result = await CreateReader().ScanAsync(
+                CreateRoot(rootPath),
+                new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []),
+                cancellationToken);
+
+            var location = result.AudioFileLocations.Should().ContainSingle().Which;
+            location.PhysicalTrackIndex.Should().BeNull();
+            location.RelativeFilePath.Should().Be("Prelude.flac");
+            location.Status.Should().Be(AudioLocationStatus.Known);
+        }
+        finally
+        {
+            Directory.Delete(rootPath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_category_directory_under_available_storage_is_an_empty_success()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var storagePath = CreateTemporaryDirectory();
+        var rootPath = Path.Combine(storagePath, "NEOCLASSICAL");
+
+        try
+        {
+            var result = await CreateReader().ScanAsync(
+                CreateRoot(rootPath),
+                new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []),
+                cancellationToken);
+
+            result.RootEnumerationSucceeded.Should().BeTrue();
+            result.DiscLocations.Should().BeEmpty();
+            result.AudioFileLocations.Should().BeEmpty();
+            result.Issues.Should().BeEmpty();
+            Directory.Exists(rootPath).Should().BeFalse("scanning remains read-only");
+        }
+        finally
+        {
+            Directory.Delete(storagePath, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_storage_location_is_reported_without_throwing()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var missingStoragePath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-Missing-{Guid.NewGuid():N}");
+        var rootPath = Path.Combine(missingStoragePath, "NEOCLASSICAL");
 
         var result = await CreateReader().ScanAsync(
             CreateRoot(rootPath),
@@ -147,6 +206,7 @@ public sealed class WindowsAudioFilesystemReaderTests
         result.RootEnumerationSucceeded.Should().BeFalse();
         result.Issues.Should().ContainSingle(issue =>
             issue.Status == AudioLocationStatus.UnavailableRoot);
+        Directory.Exists(missingStoragePath).Should().BeFalse("scanning remains read-only");
     }
 
     private static WindowsAudioFilesystemReader CreateReader() =>
@@ -271,12 +331,6 @@ public sealed class AudioLocationSnapshotTests
             return Task.CompletedTask;
         }
 
-        public Task SetPreferredTrackLocationAsync(
-            int trackId,
-            string rootKey,
-            string discRelativeFolderPath,
-            string relativeFilePath,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeAudioFilesystemReader : IAudioFilesystemReader

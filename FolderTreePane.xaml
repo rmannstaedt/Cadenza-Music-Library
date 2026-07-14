@@ -19,6 +19,10 @@
                 BorderBrush="#CBD5E1"
                 BorderThickness="0,0,0,1">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -48,6 +52,7 @@
                 <TextBlock Grid.Column="3"
                            Margin="8,0"
                            VerticalAlignment="Center"
+                           AutomationProperties.AutomationId="FolderTreeStatusText"
                            Foreground="#475569"
                            Text="{Binding StatusText}"
                            TextTrimming="CharacterEllipsis" />
@@ -57,6 +62,16 @@
                          AutomationProperties.Name="Search Folder Tree"
                          ToolTip="Filter this tab"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Grid.Row="1"
+                           Grid.ColumnSpan="5"
+                           Margin="0,5,0,0"
+                           AutomationProperties.AutomationId="FolderTreeScopeText"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="#334155"
+                           Text="{Binding ScopeText}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding ScopeText}" />
             </Grid>
         </Border>
 
@@ -69,15 +84,19 @@
                   IsReadOnly="True"
                   SelectionMode="Extended"
                   SelectionUnit="FullRow"
+                  EnableRowVirtualization="True"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
                   CanUserReorderColumns="False"
                   EnableColumnVirtualization="False"
+                  VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling"
+                  VirtualizingPanel.ScrollUnit="Pixel"
                   GridLinesVisibility="None"
                   HeadersVisibility="Column"
                   RowHeaderWidth="0"
-                  SelectionChanged="OnSelectionChanged"
-                  MouseDoubleClick="OnMouseDoubleClick">
+                  SelectionChanged="OnSelectionChanged">
             <DataGrid.ContextMenu>
                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                     <MenuItem Header="Detach"
@@ -119,16 +138,48 @@
                         </Style>
                     </GroupStyle.ContainerStyle>
                 </GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Margin="14,0,0,2"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="#334155"
+                                       Text="{Binding Name}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Name}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Name}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="GroupItem">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="GroupItem">
+                                        <StackPanel>
+                                            <ContentPresenter />
+                                            <ItemsPresenter />
+                                        </StackPanel>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Disc ID" Binding="{Binding DiscIndexText}" SortMemberPath="DiscIndex" Width="72" MinWidth="40" />
-                <DataGridTextColumn Header="Track" Binding="{Binding TrackIndex}" Width="58" MinWidth="40" />
-                <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="220" MinWidth="40" />
-                <DataGridTextColumn Header="Genre" Binding="{Binding Genre}" Width="110" MinWidth="40" />
-                <DataGridTextColumn Header="Root" Binding="{Binding Root}" Width="92" MinWidth="40" />
-                <DataGridTextColumn Header="Folder path" Binding="{Binding FolderPath}" Width="320" MinWidth="40" />
+                <DataGridTextColumn Header="CD track" Binding="{Binding PhysicalTrackIndex}" Width="72" MinWidth="40" />
                 <DataGridTextColumn Header="File path" Binding="{Binding FilePath}" Width="280" MinWidth="40" />
-                <DataGridTextColumn Header="Format" Binding="{Binding Format}" Width="82" MinWidth="40" />
                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105" MinWidth="40" />
             </DataGrid.Columns>
         </DataGrid>

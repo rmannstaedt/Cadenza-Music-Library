@@ -13,7 +13,7 @@ internal static class AudioFileLocationModelConfiguration
     {
         ConfigureRoots(modelBuilder);
         ConfigureDiscLocations(modelBuilder);
-        ConfigureTrackLocations(modelBuilder);
+        ConfigureAudioFileLocations(modelBuilder);
     }
 
     private static void ConfigureRoots(ModelBuilder modelBuilder)
@@ -118,12 +118,11 @@ internal static class AudioFileLocationModelConfiguration
             .OnDelete(DeleteBehavior.Restrict);
     }
 
-    private static void ConfigureTrackLocations(ModelBuilder modelBuilder)
+    private static void ConfigureAudioFileLocations(ModelBuilder modelBuilder)
     {
-        var builder = modelBuilder.Entity<TrackFileLocationEntity>();
-        builder.ToTable("TrackFileLocations");
+        var builder = modelBuilder.Entity<AudioFileLocationEntity>();
+        builder.ToTable("AudioFileLocations");
         builder.HasKey(location => location.Id);
-        builder.Property(location => location.ObservedTrackIndex).IsRequired();
         builder.Property(location => location.RelativeFilePath)
             .UseCollation(MusicLibraryDbContext.CaseInsensitiveCollation)
             .IsRequired();
@@ -132,7 +131,6 @@ internal static class AudioFileLocationModelConfiguration
             .HasMaxLength(64)
             .IsFixedLength()
             .IsRequired();
-        builder.Property(location => location.IsPreferred).IsRequired();
         builder.Property(location => location.Status)
             .HasConversion<string>()
             .HasMaxLength(32)
@@ -143,16 +141,8 @@ internal static class AudioFileLocationModelConfiguration
                 location.RelativeFilePathKey
             })
             .IsUnique();
-        builder.HasIndex(location => location.TrackId);
-        builder.HasIndex(location => new { location.TrackId, location.IsPreferred })
-            .IsUnique()
-            .HasFilter("[TrackId] IS NOT NULL AND [IsPreferred] = 1");
-        builder.HasOne(location => location.Track)
-            .WithMany()
-            .HasForeignKey(location => location.TrackId)
-            .OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(location => location.DiscFileLocation)
-            .WithMany(discLocation => discLocation.TrackLocations)
+            .WithMany(discLocation => discLocation.AudioFiles)
             .HasForeignKey(location => location.DiscFileLocationId)
             .OnDelete(DeleteBehavior.Cascade);
     }

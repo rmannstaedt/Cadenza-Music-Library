@@ -51,6 +51,14 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
 
         if (!Directory.Exists(rootPath))
         {
+            var parentPath = Path.GetDirectoryName(rootPath);
+            if (!string.IsNullOrWhiteSpace(parentPath) && Directory.Exists(parentPath))
+            {
+                // A genre directory may legitimately be absent when that storage location
+                // currently contains no music in the configured category.
+                return Completed(root.Key, startedAtUtc, true, [], [], issues);
+            }
+
             issues.Add(new AudioLocationScanIssue(
                 "unavailable-root",
                 rootPath,
@@ -71,11 +79,8 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
 
         try
         {
-            var selectedDiscIndexes = request.SelectedTracks
-                .Select(track => track.DiscIndex)
-                .ToHashSet();
-            var selectedTrackKeys = request.SelectedTracks
-                .Select(track => (track.DiscIndex, track.TrackIndex))
+            var selectedDiscIndexes = request.SelectedDiscs
+                .Select(disc => disc.DiscIndex)
                 .ToHashSet();
             var candidates = new Dictionary<string, CandidateDisc>(StringComparer.OrdinalIgnoreCase);
 
@@ -130,50 +135,47 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                 progress?.Report(new AudioLocationScanProgress(
                     directoryPath,
                     candidates.Count,
-                    TrackLocationsFound: 0));
+                    AudioFilesFound: 0));
             }
 
-            var trackLocations = new List<AudioTrackLocationObservation>();
+            var audioFileLocations = new List<AudioFileLocationObservation>();
             foreach (var filePath in Directory.EnumerateFiles(rootPath, "*.flac", RecursiveEnumeration))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (IsIncomingPath(filePath)
-                    || !trackFileNameParser.TryParseTrackIndex(Path.GetFileName(filePath), out var trackIndex))
+                if (IsIncomingPath(filePath))
                 {
                     continue;
                 }
 
                 var candidate = FindNearestCandidate(filePath, rootPath, candidates);
-                if (candidate is null
-                    || (request.Scope == AudioLocationScanScope.Selected
-                        && !selectedTrackKeys.Contains((candidate.Observation.ObservedDiscIndex, trackIndex))))
+                if (candidate is null)
                 {
                     continue;
                 }
 
-                trackLocations.Add(new AudioTrackLocationObservation(
+                var hasPhysicalTrackIndex = trackFileNameParser.TryParseTrackIndex(
+                    Path.GetFileName(filePath),
+                    out var physicalTrackIndex);
+                audioFileLocations.Add(new AudioFileLocationObservation(
                     candidate.Observation,
                     NormalizeRelativePath(Path.GetRelativePath(candidate.FullPath, filePath)),
-                    trackIndex,
+                    hasPhysicalTrackIndex ? physicalTrackIndex : null,
                     AudioLocationStatus.Known,
-                    CatalogTrackId: null,
-                    IsPreferred: false,
                     LastSeenUtc: startedAtUtc,
                     LastVerifiedUtc: startedAtUtc));
                 progress?.Report(new AudioLocationScanProgress(
                     filePath,
                     candidates.Count,
-                    trackLocations.Count));
+                    audioFileLocations.Count));
             }
 
-            MarkAmbiguousTrackMatches(trackLocations, issues);
             return Completed(
                 root.Key,
                 startedAtUtc,
                 true,
                 candidates.Values.Select(candidate => candidate.Observation).ToArray(),
-                trackLocations,
+                audioFileLocations,
                 issues);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -208,36 +210,6 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         return null;
     }
 
-    private static void MarkAmbiguousTrackMatches(
-        IList<AudioTrackLocationObservation> locations,
-        ICollection<AudioLocationScanIssue> issues)
-    {
-        var ambiguousGroups = locations
-            .Select((location, index) => (location, index))
-            .GroupBy(item => new
-            {
-                item.location.DiscLocation.RootKey,
-                item.location.DiscLocation.RelativeFolderPath,
-                item.location.ObservedTrackIndex
-            })
-            .Where(group => group.Count() > 1)
-            .ToArray();
-
-        foreach (var group in ambiguousGroups)
-        {
-            foreach (var item in group)
-            {
-                locations[item.index] = item.location with { Status = AudioLocationStatus.Ambiguous };
-            }
-
-            issues.Add(new AudioLocationScanIssue(
-                "ambiguous-track-index",
-                group.Key.RelativeFolderPath,
-                AudioLocationStatus.Ambiguous,
-                $"Several FLAC files begin with track index {group.Key.ObservedTrackIndex}."));
-        }
-    }
-
     private static bool ContainsMusicalAndPlaysComponent(string path)
     {
         return path.Split(
@@ -270,7 +242,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         DateTime startedAtUtc,
         bool succeeded,
         IReadOnlyCollection<AudioDiscLocationObservation> discLocations,
-        IReadOnlyCollection<AudioTrackLocationObservation> trackLocations,
+        IReadOnlyCollection<AudioFileLocationObservation> audioFileLocations,
         IReadOnlyCollection<AudioLocationScanIssue> issues) =>
         new(
             rootKey,
@@ -278,7 +250,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
             DateTime.UtcNow,
             succeeded,
             discLocations,
-            trackLocations,
+            audioFileLocations,
             issues);
 
     private sealed record CandidateDisc(

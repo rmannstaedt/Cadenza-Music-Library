@@ -553,7 +553,7 @@ Related:
 
 Decision:
 
-Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, disc-level `FiledUnder`, media/file-audio metadata, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
+Music Library exports complete library backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data and, from corrected format version 6, configured audio roots plus last-known disc-folder and physical-file observations. It does not copy the audio files themselves or include window position, selected view, column widths, search text, or other local UI settings.
 
 Rationale:
 
@@ -568,6 +568,9 @@ Implications:
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
 * JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
 * Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+* Corrected format version 6 is the first supported filepath payload and associates physical files only with their recognized disc folder. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
+* Incremental import applies the complete filepath inventory once for every disc participating through an added or updated catalog track; unaffected discs remain untouched. Versions 3-5 contribute an explicit empty inventory for participating discs.
+* Replacement and incremental import are SQL-only. They never enumerate, verify, move, rename, create, overwrite, or delete audio files on disk.
 
 Related:
 
@@ -575,6 +578,37 @@ Related:
 * `Application/Models/MusicLibraryBackupDocument.cs`
 * `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
 * `docs/business-rules.md`
+
+## Physical Audio Inventory Is Disc-Owned
+
+Decision:
+
+Music Library associates recognized audio folders with a catalog disc through the folder's unique `DiscIndex`. Every descendant FLAC under the nearest recognized disc folder belongs only to that disc-folder occurrence. Physical files never store or infer a relationship to a catalog `Track`, because catalog tracks represent works/compositions and one work may span several physical files.
+
+Rationale:
+
+Disc 0907 demonstrates the mismatch directly: seven catalog entries describe seven works/composers, while the ripped disc has thirteen FLAC files and Krol's single catalog work spans five of them. Filename number, ordering, title, composer text, tags, or similarity cannot provide a reliable general mapping.
+
+Implications:
+
+* SQL uses normalized storage-root, `DiscFileLocations`, and `AudioFileLocations` tables. `AudioFileLocations` has no `TrackId` or preferred-file flag.
+* An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
+* Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
+* `Folder Tree` root panes group physical files by catalog disc and relative folder. `Unknown` contains one Neoclassical catalog disc per unscanned identity, not one row per catalog track.
+* A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by MusicLibrary. An unreachable parent or enumeration failure remains an unavailable-root result.
+* Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, which remains exclusively a catalog-disc projection.
+* The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
+* Explicit refresh is disc-scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and performs no scan.
+* The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
+
+Related:
+
+* `Application/Filesystem/AudioFilesystemModels.cs`
+* `Infrastructure/Persistence/AudioFileLocationRepository.cs`
+* `Infrastructure/Filesystem/WindowsAudioFilesystemReader.cs`
+* `Presentation/ViewModels/FolderTreeWorkspaceViewModel.cs`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
 
 ## LastModified Is Stamped By Persistence
 

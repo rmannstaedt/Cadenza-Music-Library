@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary;
@@ -56,15 +55,6 @@ public partial class FolderTreePane : UserControl
         ViewModel?.SetSelectedRows(RowsGrid.SelectedItems.Cast<FolderTreeRowViewModel>());
     }
 
-    private void OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item
-            is FolderTreeRowViewModel row)
-        {
-            ViewModel?.RequestOpenRow(row);
-        }
-    }
-
     private void OnColumnResizeCompleted(object sender, DragCompletedEventArgs e)
     {
         if (ViewModel is not { } viewModel)
@@ -99,19 +89,4 @@ public partial class FolderTreePane : UserControl
         return null;
     }
 
-    private static T? FindAncestor<T>(DependencyObject? source)
-        where T : DependencyObject
-    {
-        while (source is not null)
-        {
-            if (source is T match)
-            {
-                return match;
-            }
-
-            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
-        }
-
-        return null;
-    }
 }

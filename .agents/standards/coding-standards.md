@@ -124,10 +124,10 @@ dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\ /nodeReuse:
 Run the complete non-UI suite with node reuse and shared compilation disabled so the test run does not interfere with the desktop or leave `.NET Host` or Roslyn compiler server processes behind:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-Before running `Phase2WpfUiAutomationTests` or an unfiltered command that includes them, warn the project owner and wait for confirmation that the computer is free. FlaUI sends real keyboard and mouse input, so concurrent desktop use can make otherwise-correct UI tests fail.
+Before running `Phase2WpfUiAutomationTests`, `Phase3PerformanceSmokeTests`, or an unfiltered command that includes either collection, warn the project owner and wait for confirmation that the computer is free. FlaUI sends real keyboard and mouse input, so concurrent desktop use can make otherwise-correct UI tests fail.
 
 For documentation-only changes:
 

@@ -11,7 +11,7 @@ public sealed record MusicLibraryBackupDocument(
     IReadOnlyCollection<MusicLibraryBackupDisc> Discs,
     IReadOnlyCollection<MusicLibraryBackupStorageRoot>? AudioStorageRoots = null,
     IReadOnlyCollection<MusicLibraryBackupDiscLocation>? DiscFileLocations = null,
-    IReadOnlyCollection<MusicLibraryBackupTrackLocation>? TrackFileLocations = null);
+    IReadOnlyCollection<MusicLibraryBackupAudioFileLocation>? AudioFileLocations = null);
 
 public sealed record MusicLibraryBackupDisc(
     int DiscIndex,
@@ -62,14 +62,11 @@ public sealed record MusicLibraryBackupDiscLocation(
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);
 
-public sealed record MusicLibraryBackupTrackLocation(
-    int? CatalogDiscIndex,
-    int? CatalogTrackIndex,
-    int ObservedTrackIndex,
+public sealed record MusicLibraryBackupAudioFileLocation(
+    int? PhysicalTrackIndex,
     string RootKey,
     string DiscRelativeFolderPath,
     string RelativeFilePath,
-    bool IsPreferred,
     string Status,
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);

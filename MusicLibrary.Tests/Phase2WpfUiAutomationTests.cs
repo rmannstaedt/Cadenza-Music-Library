@@ -12,7 +12,7 @@ namespace MusicLibrary.Tests;
 public sealed class Phase2WpfUiAutomationTests
 {
     [Fact]
-    public void Neoclassical_folder_tree_opens_known_track_in_editor_with_snapshot_paths()
+    public void Neoclassical_folder_tree_shows_disc_owned_physical_inventory_without_opening_an_editor()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -25,15 +25,32 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(tabs, "MUSIC").Click();
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown");
+        WaitForAutomationId(window, "FolderTreeScopeText").Name
+            .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        WaitForText(rows, "Concerto for Orchestra").DoubleClick();
+        WaitForText(rows, "Bela Bartok #0005");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
+
+        var desktop = automation.GetDesktop();
+        Thread.Sleep(250);
+        AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
+            "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
+    }
+
+    [Fact]
+    public void Editor_shows_disc_paths_from_the_shared_snapshot_without_a_physical_track_mapping()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
 
         var desktop = automation.GetDesktop();
         WaitForWindowTitle(desktop, "Edit Music");
-        WaitForAutomationId(desktop, "DiscFilePathBox").AsTextBox().Text
+        WaitForAutomationId(desktop, "DiscFilePathsBox").AsTextBox().Text
             .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
-        WaitForAutomationId(desktop, "TrackFileSubpathBox").AsTextBox().Text
-            .Should().Be("01 - Concerto for Orchestra.flac");
+        AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
     }
 

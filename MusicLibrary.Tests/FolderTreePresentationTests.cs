@@ -21,17 +21,36 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public void Workspace_projects_root_and_unknown_rows_without_scanning_and_preserves_pane_on_detach()
+    public async Task Workspace_prepares_in_background_without_scanning_and_preserves_pane_on_detach()
     {
         var fixture = CreateFixture();
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
 
+        workspace.AllPanes.Should().BeEmpty();
+        fixture.Snapshot.RefreshCount.Should().Be(0);
+
+        await workspace.EnsurePreparedAsync();
+
         workspace.AllPanes.Select(pane => pane.Header)
             .Should().Equal("CD-RIP", "MUSIC", "LESS GOOD", "Unknown");
+        workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
+            .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
+        workspace.AllPanes.Single(pane => pane.IsUnknown).ScopeText
+            .Should().Be("Root: unknown    Category: NEOCLASSICAL");
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
-            .Should().ContainSingle(row => row.TrackId == 1001 && row.Status == "known");
+            .Should().ContainSingle(row => row.DiscId == 10 && row.Status == "known")
+            .Which.Should().Match<FolderTreeRowViewModel>(row =>
+                row.Category == "100: First disc"
+                && row.FolderCategory == @"Composer\First #0100"
+                && row.PhysicalTrackIndex == 1
+                && row.FilePath == "01 - First.flac");
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
-            .Should().ContainSingle(row => row.TrackId == 1002 && row.Status == "unknown");
+            .Should().ContainSingle(row => row.DiscId == 20 && row.Status == "unknown")
+            .Which.Should().Match<FolderTreeRowViewModel>(row =>
+                row.Category == "200: Unknown disc"
+                && row.FolderCategory == "unknown"
+                && row.PhysicalTrackIndex == null);
+        fixture.Snapshot.RefreshCount.Should().Be(1);
         fixture.ScanService.ScanCount.Should().Be(0);
 
         var musicPane = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
@@ -54,21 +73,16 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public void Display_resolution_uses_preferred_pair_but_preserves_occurrence_context_and_conflict_warning()
+    public void Display_resolution_lists_every_known_disc_folder_without_treating_multiple_occurrences_as_a_conflict()
     {
-        var fixture = CreateFixture(includeConflict: true);
-        var locations = fixture.Snapshot.Current.TrackLocations
-            .Where(location => location.CatalogTrackId == 1001)
-            .ToArray();
+        var fixture = CreateFixture(includeMultipleOccurrence: true);
 
-        var preferred = fixture.Service.ResolveDisplayPair([1001]);
-        var occurrence = fixture.Service.ResolveDisplayPair([1001], locations.Single(location => !location.IsPreferred));
+        var display = fixture.Service.ResolveDiscLocations([10]);
 
-        preferred.DiscFilePath.Should().Be(@"F:\MUSIC\NEOCLASSICAL\First #0100");
-        preferred.TrackSubpath.Should().Be("01 - First.flac");
-        preferred.HasConflict.Should().BeTrue();
-        occurrence.DiscFilePath.Should().Be(@"F:\CD-RIP\NEOCLASSICAL\0100 First");
-        occurrence.HasConflict.Should().BeTrue();
+        display.DiscFilePaths.Split(Environment.NewLine).Should().Equal(
+            @"F:\MUSIC\NEOCLASSICAL\Composer\First #0100",
+            @"F:\CD-RIP\NEOCLASSICAL\0100 First");
+        display.Status.Should().Be("known");
         fixture.ScanService.ScanCount.Should().Be(0);
     }
 
@@ -77,6 +91,7 @@ public sealed class FolderTreePresentationTests
     {
         var fixture = CreateFixture();
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
         var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
 
         fixture.ScanService.ScanCount.Should().Be(0);
@@ -84,9 +99,52 @@ public sealed class FolderTreePresentationTests
         await WaitUntilAsync(() => !pane.IsRefreshing);
 
         fixture.ScanService.ScanCount.Should().Be(1);
-        fixture.ScanService.Requests.Should().ContainSingle(request =>
-            request.RootKey == "NeoclassicalMusic"
-            && request.Scope == AudioLocationScanScope.Root);
+        var request = fixture.ScanService.Requests.Should().ContainSingle(request =>
+                request.RootKey == "NeoclassicalMusic"
+                && request.Scope == AudioLocationScanScope.Root)
+            .Which;
+        request.SelectedDiscs.Select(disc => disc.DiscId)
+            .Should().BeEquivalentTo([10, 20]);
+    }
+
+    [Fact]
+    public async Task Unknown_refresh_keeps_root_specific_issues_on_their_root_panes()
+    {
+        var fixture = CreateFixture();
+        fixture.ScanService.ResultFactory = request =>
+        {
+            var now = DateTime.UtcNow;
+            var issues = request.RootKey == "NeoclassicalMusicLessGood"
+                ? new[]
+                {
+                    new AudioLocationScanIssue(
+                        "unavailable-root",
+                        @"F:\MUSIC - LESS GOOD\NEOCLASSICAL",
+                        AudioLocationStatus.UnavailableRoot,
+                        "The configured audio storage root is unavailable.")
+                }
+                : [];
+            return new AudioLocationScanResult(
+                request.RootKey,
+                now,
+                now,
+                issues.Length == 0,
+                [],
+                [],
+                issues);
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+        var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
+
+        unknownPane.RefreshCurrentTabCommand.Execute(null);
+        await WaitUntilAsync(() => !unknownPane.IsRefreshing);
+
+        workspace.AllPanes.Single(pane => pane.Header == "LESS GOOD").Rows
+            .Should().ContainSingle(row => row.Category == "Scan issues");
+        unknownPane.Rows.Should().NotContain(row => row.Category == "Scan issues");
+        unknownPane.StatusText.Should().Be(
+            "Refresh complete: 0 audio files; 1 issue in root tabs");
     }
 
     [Fact]
@@ -94,17 +152,18 @@ public sealed class FolderTreePresentationTests
     {
         var fixture = CreateFixture();
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
-        var original = fixture.Snapshot.Current.TrackLocations.Single();
+        await workspace.EnsurePreparedAsync();
+        var original = fixture.Snapshot.Current.AudioFileLocations.Single();
         fixture.Snapshot.Current = fixture.Snapshot.Current with
         {
-            TrackLocations =
+            AudioFileLocations =
             [
                 original with { RelativeFilePath = "01 - Renamed.flac" }
             ]
         };
 
         await fixture.Service.RefreshAsync(
-            fixture.Snapshot.Current.CatalogTracks.Where(track => track.TrackId == 1001).ToArray(),
+            [new AudioCatalogDiscIdentity(10, 100)],
             ["NeoclassicalMusic"],
             AudioLocationScanScope.Selected,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -113,7 +172,81 @@ public sealed class FolderTreePresentationTests
             .Should().ContainSingle(row => row.FilePath == "01 - Renamed.flac");
     }
 
-    private static Fixture CreateFixture(bool includeConflict = false)
+    [Fact]
+    public void Pane_row_replacement_publishes_one_collection_reset_for_a_large_catalog()
+    {
+        var pane = new FolderTreePaneViewModel(
+            "Unknown",
+            "Unknown",
+            "Unknown",
+            null,
+            (_, _) => Task.CompletedTask,
+            _ => { },
+            _ => { },
+            (_, _, _) => { });
+        var notifications = new List<System.Collections.Specialized.NotifyCollectionChangedEventArgs>();
+        pane.Rows.CollectionChanged += (_, eventArgs) => notifications.Add(eventArgs);
+        var rows = Enumerable.Range(1, 8212)
+            .Select(index => new FolderTreeRowViewModel(
+                index,
+                index,
+                1,
+                $"Disc {index}",
+                $"Summary {index}",
+                "Unknown",
+                "unknown",
+                "unknown",
+                "unknown",
+                null,
+                $"{index}: Disc {index}",
+                "unknown"))
+            .ToArray();
+
+        pane.SetRows(rows);
+
+        pane.Rows.Should().HaveCount(8212);
+        pane.RowsView.GroupDescriptions
+            .Cast<System.Windows.Data.PropertyGroupDescription>()
+            .Select(description => description.PropertyName)
+            .Should().Equal(
+                nameof(FolderTreeRowViewModel.Category),
+                nameof(FolderTreeRowViewModel.FolderCategory));
+        notifications.Should().ContainSingle(eventArgs =>
+            eventArgs.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset);
+    }
+
+    [Fact]
+    public async Task Background_projection_scopes_the_real_catalog_scale_without_startup_sized_delay()
+    {
+        var fixture = CreateFixture();
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            CatalogTracks = Enumerable.Range(1, 8212)
+                .Select(index => new AudioCatalogTrack(
+                    index,
+                    index,
+                    $"Disc {index}",
+                    index,
+                    1,
+                    $"Track {index}",
+                    index <= 303 ? "Neoclassical" : "Classical"))
+                .ToArray(),
+            DiscLocations = [],
+            AudioFileLocations = []
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        await workspace.EnsurePreparedAsync();
+
+        stopwatch.Stop();
+        workspace.AllPanes.Single(pane => pane.IsUnknown).Rows.Should().HaveCount(303);
+        stopwatch.Elapsed.Should().BeLessThan(
+            TimeSpan.FromSeconds(5),
+            "Folder Tree projection is background work and must not repeat the former 18-second row-by-row cost");
+    }
+
+    private static Fixture CreateFixture(bool includeMultipleOccurrence = false)
     {
         var roots = new[]
         {
@@ -123,37 +256,36 @@ public sealed class FolderTreePresentationTests
         };
         var catalogTracks = new[]
         {
-            new AudioCatalogTrack(10, 100, "First disc", 1001, 1, "First track", "Neoclassical"),
-            new AudioCatalogTrack(20, 200, "Unknown disc", 1002, 1, "Unknown track", "Neoclassical")
+            new AudioCatalogTrack(10, 100, "First disc", 1001, 1, "First track", "Neoclassical", "First Composer"),
+            new AudioCatalogTrack(20, 200, "Unknown disc", 1002, 1, "Unknown track", "Neoclassical", "Unknown Composer"),
+            new AudioCatalogTrack(30, 300, "Out-of-scope disc", 1003, 1, "Classical track", "Classical")
         };
         var musicDisc = new AudioDiscLocationObservation(
-            "NeoclassicalMusic", "First #0100", 100, null,
+            "NeoclassicalMusic", @"Composer\First #0100", 100, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 10,
             DateTime.UtcNow, DateTime.UtcNow);
-        var trackLocations = new List<AudioTrackLocationObservation>
+        var audioFileLocations = new List<AudioFileLocationObservation>
         {
             new(
                 musicDisc,
                 "01 - First.flac",
                 1,
-                includeConflict ? AudioLocationStatus.Conflict : AudioLocationStatus.Known,
-                1001,
-                true,
+                AudioLocationStatus.Known,
                 DateTime.UtcNow,
                 DateTime.UtcNow)
         };
         var discLocations = new List<AudioDiscLocationObservation> { musicDisc };
 
-        if (includeConflict)
+        if (includeMultipleOccurrence)
         {
             var stagingDisc = new AudioDiscLocationObservation(
                 "NeoclassicalCdRip", "0100 First", 100, null,
                 AudioFolderNamingFormat.Leading, AudioLocationStatus.Known, 10,
                 DateTime.UtcNow, DateTime.UtcNow);
             discLocations.Add(stagingDisc);
-            trackLocations.Add(new AudioTrackLocationObservation(
-                stagingDisc, "01 - First.flac", 1, AudioLocationStatus.Conflict,
-                1001, false, DateTime.UtcNow, DateTime.UtcNow));
+            audioFileLocations.Add(new AudioFileLocationObservation(
+                stagingDisc, "01 - First.flac", 1, AudioLocationStatus.Known,
+                DateTime.UtcNow, DateTime.UtcNow));
         }
 
         var state = new AudioLocationSnapshotState(
@@ -161,15 +293,12 @@ public sealed class FolderTreePresentationTests
             roots,
             catalogTracks,
             discLocations,
-            trackLocations);
+            audioFileLocations);
         var snapshot = new FakeSnapshot(state);
         var scanService = new FakeScanService();
-        var repository = new FakeRepository(snapshot);
         var service = new AudioLocationPresentationService(
             snapshot,
-            scanService,
-            repository,
-            new FakePreferencePrompt());
+            scanService);
         return new Fixture(service, snapshot, scanService, new FakeUserSettingsStore());
     }
 
@@ -196,13 +325,20 @@ public sealed class FolderTreePresentationTests
         }
 
         public AudioLocationSnapshotState Current { get; set; }
-        public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public int RefreshCount { get; private set; }
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            RefreshCount++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeScanService : IAudioLocationScanService
     {
         public int ScanCount { get; private set; }
         public List<AudioLocationScanRequest> Requests { get; } = [];
+        public Func<AudioLocationScanRequest, AudioLocationScanResult>? ResultFactory { get; set; }
 
         public Task<AudioLocationScanResult> ScanAsync(
             AudioLocationScanRequest request,
@@ -211,6 +347,11 @@ public sealed class FolderTreePresentationTests
         {
             ScanCount++;
             Requests.Add(request);
+            if (ResultFactory is not null)
+            {
+                return Task.FromResult(ResultFactory(request));
+            }
+
             var now = DateTime.UtcNow;
             return Task.FromResult(new AudioLocationScanResult(
                 request.RootKey, now, now, true, [], [], []));
@@ -234,20 +375,6 @@ public sealed class FolderTreePresentationTests
             AudioLocationScanResult result,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public Task SetPreferredTrackLocationAsync(
-            int trackId,
-            string rootKey,
-            string discRelativeFolderPath,
-            string relativeFilePath,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    private sealed class FakePreferencePrompt : IAudioLocationPreferencePrompt
-    {
-        public Task<AudioTrackLocationObservation?> SelectPreferredAsync(
-            AudioCatalogTrack track,
-            IReadOnlyCollection<AudioTrackLocationObservation> candidates,
-            CancellationToken cancellationToken = default) => Task.FromResult<AudioTrackLocationObservation?>(null);
     }
 
     private sealed class FakeUserSettingsStore : IUserSettingsStore

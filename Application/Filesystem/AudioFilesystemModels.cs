@@ -88,11 +88,9 @@ public sealed record AudioFolderIdentityParseResult(
         new(AudioFolderIdentityParseStatus.Ambiguous, null, candidates, reason);
 }
 
-public sealed record AudioCatalogTrackIdentity(
+public sealed record AudioCatalogDiscIdentity(
     int DiscId,
-    int DiscIndex,
-    int TrackId,
-    int TrackIndex);
+    int DiscIndex);
 
 public sealed record AudioCatalogTrack(
     int DiscId,
@@ -101,7 +99,9 @@ public sealed record AudioCatalogTrack(
     int TrackId,
     int TrackIndex,
     string Title,
-    string Genre);
+    string Genre,
+    string? Composer = null,
+    string? PerformedBy = null);
 
 public sealed record AudioDiscLocationObservation(
     string RootKey,
@@ -114,20 +114,18 @@ public sealed record AudioDiscLocationObservation(
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);
 
-public sealed record AudioTrackLocationObservation(
+public sealed record AudioFileLocationObservation(
     AudioDiscLocationObservation DiscLocation,
     string RelativeFilePath,
-    int ObservedTrackIndex,
+    int? PhysicalTrackIndex,
     AudioLocationStatus Status,
-    int? CatalogTrackId,
-    bool IsPreferred,
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);
 
 public sealed record AudioLocationScanRequest(
     string RootKey,
     AudioLocationScanScope Scope,
-    IReadOnlyCollection<AudioCatalogTrackIdentity> SelectedTracks);
+    IReadOnlyCollection<AudioCatalogDiscIdentity> SelectedDiscs);
 
 public sealed record AudioLocationScanIssue(
     string Code,
@@ -138,7 +136,7 @@ public sealed record AudioLocationScanIssue(
 public sealed record AudioLocationScanProgress(
     string CurrentPath,
     int DiscLocationsFound,
-    int TrackLocationsFound);
+    int AudioFilesFound);
 
 public sealed record AudioLocationScanResult(
     string RootKey,
@@ -146,7 +144,7 @@ public sealed record AudioLocationScanResult(
     DateTime CompletedAtUtc,
     bool RootEnumerationSucceeded,
     IReadOnlyCollection<AudioDiscLocationObservation> DiscLocations,
-    IReadOnlyCollection<AudioTrackLocationObservation> TrackLocations,
+    IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations,
     IReadOnlyCollection<AudioLocationScanIssue> Issues);
 
 public sealed record AudioLocationSnapshotState(
@@ -154,7 +152,7 @@ public sealed record AudioLocationSnapshotState(
     IReadOnlyCollection<AudioStorageRoot> Roots,
     IReadOnlyCollection<AudioCatalogTrack> CatalogTracks,
     IReadOnlyCollection<AudioDiscLocationObservation> DiscLocations,
-    IReadOnlyCollection<AudioTrackLocationObservation> TrackLocations)
+    IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations)
 {
     public static AudioLocationSnapshotState Empty { get; } =
         new(DateTime.MinValue, [], [], [], []);

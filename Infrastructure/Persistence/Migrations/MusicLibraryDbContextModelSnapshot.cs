@@ -181,6 +181,51 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.ToTable("Tracks", (string)null);
                 });
 
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFileLocationEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("DiscFileLocationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("LastSeenUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastVerifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("PhysicalTrackIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RelativeFilePath")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("RelativeFilePathKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscFileLocationId", "RelativeFilePathKey")
+                        .IsUnique();
+
+                    b.ToTable("AudioFileLocations", (string)null);
+                });
+
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -342,63 +387,6 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.ToTable("DiscFileLocations", (string)null);
                 });
 
-            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.TrackFileLocationEntity", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("DiscFileLocationId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("IsPreferred")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("LastSeenUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("LastVerifiedUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("ObservedTrackIndex")
-                        .HasColumnType("int");
-
-                    b.Property<string>("RelativeFilePath")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .UseCollation("Latin1_General_100_CI_AS");
-
-                    b.Property<string>("RelativeFilePathKey")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nchar(64)")
-                        .IsFixedLength()
-                        .UseCollation("Latin1_General_100_CI_AS");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<int?>("TrackId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TrackId");
-
-                    b.HasIndex("DiscFileLocationId", "RelativeFilePathKey")
-                        .IsUnique();
-
-                    b.HasIndex("TrackId", "IsPreferred")
-                        .IsUnique()
-                        .HasFilter("[TrackId] IS NOT NULL AND [IsPreferred] = 1");
-
-                    b.ToTable("TrackFileLocations", (string)null);
-                });
-
             modelBuilder.Entity("MusicLibrary.Domain.Entities.Track", b =>
                 {
                     b.HasOne("MusicLibrary.Domain.Entities.Disc", "Disc")
@@ -408,6 +396,17 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Disc");
+                });
+
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFileLocationEntity", b =>
+                {
+                    b.HasOne("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", "DiscFileLocation")
+                        .WithMany("AudioFiles")
+                        .HasForeignKey("DiscFileLocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiscFileLocation");
                 });
 
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", b =>
@@ -428,24 +427,6 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.Navigation("Disc");
                 });
 
-            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.TrackFileLocationEntity", b =>
-                {
-                    b.HasOne("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", "DiscFileLocation")
-                        .WithMany("TrackLocations")
-                        .HasForeignKey("DiscFileLocationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("MusicLibrary.Domain.Entities.Track", "Track")
-                        .WithMany()
-                        .HasForeignKey("TrackId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("DiscFileLocation");
-
-                    b.Navigation("Track");
-                });
-
             modelBuilder.Entity("MusicLibrary.Domain.Entities.Disc", b =>
                 {
                     b.Navigation("Tracks");
@@ -458,7 +439,7 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFileLocationEntity", b =>
                 {
-                    b.Navigation("TrackLocations");
+                    b.Navigation("AudioFiles");
                 });
 #pragma warning restore 612, 618
         }

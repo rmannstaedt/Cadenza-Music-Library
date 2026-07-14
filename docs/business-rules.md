@@ -64,10 +64,10 @@ This document describes stable application rules that should remain true even if
 - BR-10.3 File-audio metadata such as format, sample rate, bit depth, codec, and bit rate applies only when the disc media type is `File`.
 - BR-10.4 Selection edits may update disc-level metadata, but those updates are part of the same atomic save described in BR-08.
 
-## BR-11 — Native backup is the preferred complete catalog interchange format
+## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data only, not local UI settings.
-- BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, and catalog numbering state.
+- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data and, from corrected format version 6, the last-known disc-folder and physical-audio-file index. They do not contain local UI settings.
+- BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
 - BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
 - BR-11.5 Backup export completes a staged file before replacing the chosen destination, so a failed final write does not truncate an existing backup.
@@ -83,3 +83,14 @@ This document describes stable application rules that should remain true even if
 
 - BR-13.1 The user-facing and newly written genre name is `Classical`.
 - BR-13.2 Import, editor input, and EF materialization accept legacy `Classic` values and normalize them to `Classical`.
+
+## BR-14 — Physical audio files belong to discs, not catalog tracks
+
+- BR-14.1 A recognized audio folder is associated with a catalog disc only through its unique user-visible `DiscIndex`.
+- BR-14.2 Every FLAC file beneath the nearest recognized disc folder, including files in subfolders, belongs to that disc-folder occurrence.
+- BR-14.3 A physical filename number is optional display and ordering information only. It must never be matched to catalog `TrackIndex`, title, composer, performer, tags, or filename similarity.
+- BR-14.4 Several physical files may represent one catalog work, and one catalog disc may have several retained folder occurrences. Neither condition is a catalog-track conflict.
+- BR-14.5 Filepath observations are last-known SQL data. Only an explicit refresh enumerates the filesystem; opening Folder Tree or an editor does not verify paths.
+- BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
+- BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
+- BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.

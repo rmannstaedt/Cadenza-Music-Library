@@ -10,6 +10,7 @@ namespace MusicLibrary.Tests;
 public sealed class MusicLibraryMigrationTests
 {
     private const string PreCatalogStateMigration = "20260515105643_RemoveArtistField";
+    private const string RejectedTrackLocationMigration = "20260713105335_AddAudioFileLocations";
 
     [Fact]
     public async Task Representative_pre_catalog_state_database_migrates_to_current_schema()
@@ -84,6 +85,76 @@ public sealed class MusicLibraryMigrationTests
         {
             await using var cleanupContext = new MusicLibraryDbContext(options);
             await cleanupContext.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Corrective_disc_inventory_migration_preserves_catalog_and_roots_but_clears_rejected_observations()
+    {
+        var databaseName = $"MusicLibraryLocationCorrection_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<MusicLibraryDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
+            .Options;
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await using var dbContext = new MusicLibraryDbContext(options);
+            await dbContext.Database.EnsureDeletedAsync(cancellationToken);
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(RejectedTrackLocationMigration, cancellationToken);
+
+            var disc = new MusicLibrary.Domain.Entities.Disc
+            {
+                DiscIndex = 907,
+                Title = "Canti Seriosi",
+                Label = "Classcd",
+                Quality = DiscQuality.Good
+            };
+            disc.Tracks.Add(new MusicLibrary.Domain.Entities.Track
+            {
+                TrackIndex = 1,
+                Genre = TrackGenre.Neoclassical,
+                Composer = "Krol",
+                Title = "Missa Muta"
+            });
+            dbContext.Discs.Add(disc);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO [DiscFileLocations]
+                    ([DiscId], [ObservedDiscIndex], [AudioStorageRootId], [RelativeFolderPath],
+                     [RelativeFolderPathKey], [SegmentSuffix], [NamingFormat], [Status],
+                     [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    ({disc.Id}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'A', 64), NULL,
+                     N'Leading', N'Known', SYSUTCDATETIME(), SYSUTCDATETIME());
+
+                DECLARE @LocationId bigint = CAST(SCOPE_IDENTITY() AS bigint);
+                INSERT INTO [TrackFileLocations]
+                    ([TrackId], [DiscFileLocationId], [ObservedTrackIndex], [RelativeFilePath],
+                     [RelativeFilePathKey], [IsPreferred], [Status], [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    ({disc.Tracks.Single().Id}, @LocationId, 6, N'06 - Krol - Missa Muta - 1.flac',
+                     REPLICATE(N'B', 64), 1, N'Known', SYSUTCDATETIME(), SYSUTCDATETIME());
+                """,
+                cancellationToken);
+
+            await dbContext.Database.MigrateAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
+
+            (await dbContext.Discs.SingleAsync(cancellationToken)).DiscIndex.Should().Be(907);
+            (await dbContext.Tracks.SingleAsync(cancellationToken)).Title.Should().Be("Missa Muta");
+            (await dbContext.AudioStorageRoots.CountAsync(cancellationToken)).Should().Be(3);
+            (await dbContext.DiscFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await dbContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+        }
+        finally
+        {
+            await using var cleanupContext = new MusicLibraryDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync(cancellationToken);
         }
     }
 }

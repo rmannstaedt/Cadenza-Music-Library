@@ -305,21 +305,36 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             new AudioStorageRoot("NeoclassicalMusic", "MUSIC", @"F:\MUSIC\NEOCLASSICAL", AudioStorageRootRole.Curated, 0),
             new AudioStorageRoot("NeoclassicalMusicLessGood", "LESS GOOD", @"F:\MUSIC - LESS GOOD\NEOCLASSICAL", AudioStorageRootRole.Secondary, 1)
         };
-        var catalogTracks = new[]
+        var catalogTracks = new List<AudioCatalogTrack>
         {
-            new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical"),
-            new AudioCatalogTrack(20, 20, "Beethoven Symphonies", 2001, 1, "Symphony No. 5", "Neoclassical"),
-            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical")
+            new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical", "Bela Bartok"),
+            new AudioCatalogTrack(20, 20, "Beethoven Symphonies", 2001, 1, "Symphony No. 5", "Neoclassical", "Ludwig Beethoven"),
+            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical", "Ludwig Beethoven")
         };
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_LARGE_FOLDER_TREE"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            catalogTracks.AddRange(Enumerable.Range(1, 8209).Select(index => new AudioCatalogTrack(
+                10_000 + index,
+                10_000 + index,
+                $"Scale disc {index}",
+                100_000 + index,
+                1,
+                $"Scale track {index}",
+                "Neoclassical",
+                "Scale Composer")));
+        }
         var discLocation = new AudioDiscLocationObservation(
             "NeoclassicalMusic", "Bela Bartok #0005", 5, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
             DateTime.UtcNow, DateTime.UtcNow);
-        var trackLocation = new AudioTrackLocationObservation(
+        var audioFileLocation = new AudioFileLocationObservation(
             discLocation, "01 - Concerto for Orchestra.flac", 1,
-            AudioLocationStatus.Known, 501, true, DateTime.UtcNow, DateTime.UtcNow);
+            AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow);
         Current = new AudioLocationSnapshotState(
-            DateTime.UtcNow, roots, catalogTracks, [discLocation], [trackLocation]);
+            DateTime.UtcNow, roots, catalogTracks.ToArray(), [discLocation], [audioFileLocation]);
     }
 
     public AudioLocationSnapshotState Current { get; }
@@ -329,12 +344,6 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
     public Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
-        CancellationToken cancellationToken = default) => Task.CompletedTask;
-    public Task SetPreferredTrackLocationAsync(
-        int trackId,
-        string rootKey,
-        string discRelativeFolderPath,
-        string relativeFilePath,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
@@ -349,15 +358,6 @@ internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
         return Task.FromResult(new AudioLocationScanResult(
             request.RootKey, now, now, true, [], [], []));
     }
-}
-
-internal sealed class UiTestAudioLocationPreferencePrompt : IAudioLocationPreferencePrompt
-{
-    public Task<AudioTrackLocationObservation?> SelectPreferredAsync(
-        AudioCatalogTrack track,
-        IReadOnlyCollection<AudioTrackLocationObservation> candidates,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<AudioTrackLocationObservation?>(candidates.FirstOrDefault());
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

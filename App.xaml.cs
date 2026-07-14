@@ -51,7 +51,6 @@ namespace MusicLibrary
                         services.AddSingleton<IAudioFileLocationRepository>(provider =>
                             provider.GetRequiredService<UiTestAudioLocationState>());
                         services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
-                        services.AddSingleton<IAudioLocationPreferencePrompt, UiTestAudioLocationPreferencePrompt>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
@@ -87,7 +86,6 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
                     services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
                     services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
-                    services.AddSingleton<IAudioLocationPreferencePrompt, WpfAudioLocationPreferencePrompt>();
                     services.AddSingleton<AudioLocationPresentationService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();

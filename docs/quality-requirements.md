@@ -15,3 +15,10 @@ This document describes quality and performance requirements for user-visible be
 - QR-02.2 Transaction-oriented persistence tests should use an isolated temporary database, not the live music catalog.
 - QR-02.3 Explicit retry tests should cover uncertain successful commits with fresh EF contexts where replay could duplicate or misreport catalog data.
 - QR-02.4 At least one isolated integration test should migrate representative data from an older schema through the current EF migration chain.
+
+## QR-03 — Filesystem views remain responsive and non-destructive by default
+
+- QR-03.1 Opening Folder Tree, switching its panes, and opening an editor must use the shared last-known SQL snapshot and must not enumerate or probe the audio filesystem.
+- QR-03.2 Folder Tree projection and publication must run outside blocking UI work and publish pane rows in bulk. Grouped row virtualization must remain enabled for real catalog scale.
+- QR-03.3 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
+- QR-03.4 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.

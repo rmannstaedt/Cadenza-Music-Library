@@ -46,7 +46,7 @@ internal static class MusicLibraryBackupValidator
 
         if (document.AudioStorageRoots is null
             || document.DiscFileLocations is null
-            || document.TrackFileLocations is null)
+            || document.AudioFileLocations is null)
         {
             throw new InvalidDataException(
                 "The current backup format requires audio storage roots and filepath collections.");
@@ -72,9 +72,6 @@ internal static class MusicLibraryBackupValidator
         }
 
         var discIndexes = document.Discs.Select(disc => disc.DiscIndex).ToHashSet();
-        var trackKeys = document.Discs
-            .SelectMany(disc => disc.Tracks.Select(track => (disc.DiscIndex, track.TrackIndex)))
-            .ToHashSet();
         var discLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var location in document.DiscFileLocations)
@@ -97,37 +94,23 @@ internal static class MusicLibraryBackupValidator
             ValidateEnum<AudioLocationStatus>(location.Status, "disc filepath status");
         }
 
-        var trackLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var preferredTrackKeys = new HashSet<(int DiscIndex, int TrackIndex)>();
-        foreach (var location in document.TrackFileLocations)
+        var audioFileLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var location in document.AudioFileLocations)
         {
-            ValidateRelativePath(location.DiscRelativeFolderPath, "track disc folder path");
-            ValidateRelativePath(location.RelativeFilePath, "track filepath");
-            var hasCompleteCatalogIdentity = location.CatalogDiscIndex.HasValue
-                == location.CatalogTrackIndex.HasValue;
-            var catalogIdentityExists = !location.CatalogDiscIndex.HasValue
-                || trackKeys.Contains((
-                    location.CatalogDiscIndex.Value,
-                    location.CatalogTrackIndex!.Value));
+            ValidateRelativePath(location.DiscRelativeFolderPath, "audio-file disc folder path");
+            ValidateRelativePath(location.RelativeFilePath, "audio filepath");
             var discLocationKey = LocationKey(location.RootKey, location.DiscRelativeFolderPath);
-            var trackLocationKey = LocationKey(discLocationKey, location.RelativeFilePath);
+            var audioFileLocationKey = LocationKey(discLocationKey, location.RelativeFilePath);
 
             if (!rootsByKey.ContainsKey(location.RootKey)
                 || !discLocationKeys.Contains(discLocationKey)
-                || location.ObservedTrackIndex < 1
-                || !hasCompleteCatalogIdentity
-                || !catalogIdentityExists
-                || (location.IsPreferred
-                    && (!location.CatalogDiscIndex.HasValue
-                        || !preferredTrackKeys.Add((
-                            location.CatalogDiscIndex.Value,
-                            location.CatalogTrackIndex!.Value))))
-                || !trackLocationKeys.Add(trackLocationKey))
+                || location.PhysicalTrackIndex is < 1
+                || !audioFileLocationKeys.Add(audioFileLocationKey))
             {
-                throw new InvalidDataException("The backup contains an invalid or duplicate track filepath.");
+                throw new InvalidDataException("The backup contains an invalid or duplicate audio filepath.");
             }
 
-            ValidateEnum<AudioLocationStatus>(location.Status, "track filepath status");
+            ValidateEnum<AudioLocationStatus>(location.Status, "audio filepath status");
         }
     }
 
