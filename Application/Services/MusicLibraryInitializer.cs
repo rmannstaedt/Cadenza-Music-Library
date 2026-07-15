@@ -10,6 +10,7 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
     private readonly IDiscRepository discRepository;
     private readonly IMusicLibraryBackupService backupService;
     private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
+    private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
     private readonly MusicLibraryImportOptions importOptions;
 
     public MusicLibraryInitializer(
@@ -17,18 +18,25 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
         IDiscRepository discRepository,
         IMusicLibraryBackupService backupService,
         IStartupImportFilePathProvider startupImportFilePathProvider,
-        IOptions<MusicLibraryImportOptions> importOptions)
+        IOptions<MusicLibraryImportOptions> importOptions,
+        IAudioFolderTransformationExecutionService? transformationExecutionService = null)
     {
         this.databaseMigrator = databaseMigrator;
         this.discRepository = discRepository;
         this.backupService = backupService;
         this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
+        this.transformationExecutionService = transformationExecutionService;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
+
+        if (transformationExecutionService is not null)
+        {
+            await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
+        }
 
         await InitializeCatalogAsync(cancellationToken);
     }

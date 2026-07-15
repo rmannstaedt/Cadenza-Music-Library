@@ -1,8 +1,8 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — Stage 4 implemented; owner manual preview acceptance pending before Stage 5
+**Status:** Active — Stage 5 completed; Stage 6 live pilot requires explicit approval
 **Created:** 2026-07-12  
-**Last updated:** 2026-07-14
+**Last updated:** 2026-07-15
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
 
 ## Goal
@@ -159,7 +159,7 @@ The absolute root path is intentionally captured in SQL. A path that is unavaila
 - required `AudioStorageRootId` foreign key;
 - normalized relative folder path;
 - optional lowercase segment suffix;
-- observed naming format (`Leading`, `TrailingHash`, or `LegacyParenthetical`);
+- observed naming format (`Leading` or `TrailingHash`);
 - last-seen and last-verified UTC timestamps;
 - verification/status information sufficient to distinguish known, stale, and missing.
 
@@ -225,7 +225,6 @@ Recognize only anchored leaf-folder tokens:
 ```text
 New:             ^<non-empty title> #dddd[a]$
 Legacy leading:  ^dddd[a] <non-empty title>$
-Legacy musical:  ^<non-empty title> (dddd[a])$   read compatibility only
 ```
 
 The implementation should express these as tested parsers, not a single permissive regular expression. Exact details:
@@ -234,7 +233,7 @@ The implementation should express these as tested parsers, not a single permissi
 - The numeric value must match an existing positive `Disc.DiscIndex` before association.
 - The optional segment is one lowercase ASCII letter in the initial release.
 - New and leading formats are valid under every configured processed root.
-- The parenthetical form is accepted only for compatibility with already-processed `MUSICAL & PLAYS` locations; it is never a transformation target.
+- Parenthetical numbers are descriptive title text and are never a supported Disc ID form.
 - If a name exposes multiple conflicting recognized tokens, mark it ambiguous and do not transform it.
 - An unrecognized directory is not automatically an error; only catalog association candidates and relevant selected results need reporting.
 
@@ -449,7 +448,7 @@ During and after mutation:
 Deliverables:
 
 - Application models for roots, parsed identities, locations, statuses, scan requests/results, and transformation plans.
-- Pure format parser/formatter supporting new, leading, and read-only parenthetical compatibility forms.
+- Pure format parser/formatter supporting trailing-hash and leading forms.
 - Representative test fixtures from `F:\tree.txt` and safe synthetic files, including Unicode, quoted numbers, suffixes, nested folders, staging overlap, unknown IDs, ambiguity, long paths, and multi-ID containers.
 - Explicit SQL schema, relationship, migration, and backup-version behavior.
 - Quarantine or retire the superseded script's Apply path so it cannot apply ` -dddd[a]`; preserve reusable tests/logic as reference.
@@ -463,8 +462,8 @@ Verification gate:
 Implementation result:
 
 - Added persistence-independent Application contracts under `Application/Filesystem/` for roots, identities, observations, statuses, scan requests/results, and transformation plans.
-- Added an anchored parser for leading, trailing-hash, and explicitly enabled legacy-parenthetical folder identities plus a formatter that writes only the approved leading or trailing-hash forms.
-- Added 28 focused fixtures/tests covering real `F:\tree.txt` names, Unicode, quoted numbers, suffixes, structural folders, legacy compatibility, zero/invalid tokens, multiple-token ambiguity, staging/curated overlap, and long descriptive names.
+- Added an anchored parser and formatter for the approved leading and trailing-hash identities. The provisional parenthetical compatibility branch was removed on 2026-07-15 after the owner confirmed those folders had all been renamed.
+- Added focused fixtures/tests covering real `F:\tree.txt` names, Unicode, quoted and parenthetical title numbers, suffixes, structural folders, zero/invalid tokens, multiple-token ambiguity, staging/curated overlap, and long descriptive names.
 - Kept the SQL schema, relationships, migration behavior, and backup-version rules explicit in this plan for Stage 2 implementation; no EF or Domain type was introduced in Stage 1.
 - Quarantined the superseded PowerShell utility: `Apply` and `Rollback` fail immediately with the abandoned-convention warning, while the historical fixture logic remains as reference evidence.
 
@@ -600,7 +599,7 @@ Automated verification completed:
 
 ### 3A. Correct Filesystem Ownership To Disc-Level Inventory
 
-**Status:** Automated verification complete; owner manual acceptance pending 2026-07-14
+**Status:** Completed and owner-accepted 2026-07-14
 
 Deliverables:
 
@@ -677,7 +676,7 @@ Stage 3B result:
 
 ### 4. Implement Transformation Planning And Preview
 
-**Status:** Implemented 2026-07-14 — owner manual acceptance pending
+**Status:** Completed and owner-accepted 2026-07-15
 
 Deliverables:
 
@@ -694,18 +693,18 @@ Verification gate:
 
 Stage 4 result:
 
-- Added pure Application planning for leading, trailing-hash, and parenthetical-compatibility input, including suffix preservation and stable plan/entry evidence.
+- Added pure Application planning for leading and trailing-hash input, including suffix preservation and stable plan/entry evidence.
 - Added read-only Windows inspection for sibling collisions, descendant inventory, file size/timestamp fingerprints, reparse points, and root containment. Synthetic and disposable-directory tests never access the live `F:` roots.
 - Folder Tree aggregates selected physical rows into unique disc folders and exposes both approved conversion directions only for eligible typed state. Mixed selections remain truthfully accepted/rejected by the plan.
 - Added a modal read-only preview containing source/target paths, suffix-aware Disc ID, root/catalog identity, stable entry ID, inventory fingerprint, path lengths, warnings/rejections, and every affected physical file. Its only action is Close.
 - No executor interface, `Directory.Move`, journal writer, confirm action, or filesystem mutation command exists or is registered.
 - Verification passed: solution build 0 warnings/errors; focused Stage 4 suite 29/29; complete non-UI suite 324/324; complete Phase 2 FlaUI suite 29/29; Phase 3 performance smoke suite 7/7. Code/UI review found no material remaining defect after typed-status command gating and complete preview evidence were added.
 
-**User action:** Manually preview one leading folder toward `#dddd[a]` and one trailing-hash folder toward leading format. Confirm repeated selected file rows produce one folder entry, every physical file is listed, rejected entries explain why, Close is the only action, and neither Folder Tree nor the on-disk folder changes. Stage 5 must not begin until this is explicitly accepted.
+**User action:** Completed 2026-07-15. The owner manually accepted the read-only conversion preview and explicitly authorized Stage 5 implementation.
 
 ### 5. Implement Journaled Selected Transformations
 
-**Status:** Pending
+**Status:** Completed 2026-07-15
 
 Deliverables:
 
@@ -714,10 +713,29 @@ Deliverables:
 - Preflight revalidation, verified post-state, SQL-location reconciliation, crash recovery, and partial-failure reporting.
 - Explicit reverse operation generated from verified journal state.
 
+Confirmed Stage 5 safety behavior:
+
+- The preview requires explicit per-entry approval and a separate final confirmation before execution.
+- The complete approved set is revalidated before the first rename. Entries then execute in deterministic order and the batch stops immediately after the first failure; later entries remain journaled as not started.
+- Recovery inspects durable journal state plus the actual source/target inventory. It may finalize a rename that verifiably completed before interruption, but it never automatically starts or repeats a filesystem rename.
+- Reverse planning uses only verified completed journal entries, swaps their approved source/target identities, and passes through the same preview, explicit approval, confirmation, preflight, journaling, and post-verification path.
+
 Verification gate:
 
 - Disposable-filesystem tests cover success, interruption, stale preview, open-handle failure, collision introduced after preview, partial batch, retry, and reverse.
 - No test writes to `F:`.
+
+Stage 5 result:
+
+- Added explicit unchecked per-entry approval plus a final WPF warning confirmation. Cancellation changes nothing; an unexpected command failure remains visible in the preview and blocks unsafe immediate retry.
+- Added serialized Application execution with whole-batch replanning, stable-evidence comparison, deterministic fail-fast ordering, verified target state, incomplete-journal blocking, startup recovery without rename replay, and separately approved reverse planning from completed journals.
+- Added the same-parent Windows mutation adapter and durable `AudioFolderOperations`/`AudioFolderOperationEntries` SQL journal. Verified completion transactionally updates `DiscFolderLocations` and their physical files; operation journals are local runtime evidence and are not part of library backup import/export.
+- Added migration `AddAudioFolderOperationJournals` and isolated SQL coverage for journal round-trip, recovered completion, transactional path/status reconciliation, and migration-chain creation.
+- Disposable-root coverage passes for success, changed preview, introduced collision, actual open handle, partial failure, fresh retry, move-then-interrupt, recovery without replay, incomplete-operation blocking, and reverse. No automated test accesses the live `F:` roots.
+- Structured code, architecture, and UI review found and corrected async-command exception escape and concurrent/incomplete-operation execution gaps. Documentation-refresh aligned formal rules, UI behavior, quality requirements, architecture, decisions, progress, and handoff.
+- Verification passed: solution build 0 warnings/errors; complete non-UI suite 336/336 after removing the obsolete parenthetical fixtures; the most recent Phase 2 FlaUI suite remains 29/29 and Phase 3 performance smoke suite 7/7; `git diff --check` clean apart from existing line-ending notices.
+
+**User action required:** Stage 6 remains blocked. Do not scan/rename the live pilot folder or touch any `F:` audio path until the owner explicitly selects the pilot and confirms FreeFileSync/tools are ready.
 
 ### 6. Run A Small Live Pilot
 
@@ -823,7 +841,7 @@ Current decisions:
 1. Confirmed: `folder tree` is a selectable leaf inside `Music: Neoclassical`; recommended placement is immediately after `index`.
 2. Confirmed direction: four tabs (`CD-RIP`, `MUSIC`, `LESS GOOD`, `Unknown`) use one reusable grouped multi-select pane type with independent per-tab state.
 3. Superseded 2026-07-14: storage roots, disc folders, and disc-owned physical audio-file observations are persisted in normalized SQL location tables. No physical file is associated with a MusicLibrary catalog track.
-4. Reverse transformation always targets the ordinary leading form `dddd[a] <title>`; the historical parenthetical musical form is read-only compatibility.
+4. Reverse transformation always targets the ordinary leading form `dddd[a] <title>`; only leading and trailing-hash identity forms are supported.
 5. Superseded 2026-07-14: filename numbers are optional physical ordering/display data only. Every FLAC beneath the nearest recognized disc folder belongs to that disc, and no catalog-track matching or guessing occurs.
 6. Confirmed: double-click detaches any root tab into a peer window; dragging that window back to the tab strip reattaches it for EmEditor-style side-by-side comparison.
 7. Recommended implementation boundary: focused in-repository WPF host/coordinator, not a general-purpose docking dependency; detached layout is not persisted in the first release.

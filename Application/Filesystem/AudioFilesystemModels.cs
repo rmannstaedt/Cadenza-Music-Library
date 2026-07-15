@@ -23,8 +23,7 @@ public enum AudioLocationStatus
 public enum AudioFolderNamingFormat
 {
     Leading,
-    TrailingHash,
-    LegacyParenthetical
+    TrailingHash
 }
 
 public enum AudioFolderIdentityParseStatus
@@ -45,6 +44,24 @@ public enum AudioFolderTransformationTarget
 {
     TrailingHash,
     Leading
+}
+
+public enum AudioFolderOperationState
+{
+    Prepared,
+    Running,
+    Completed,
+    Failed,
+    Interrupted
+}
+
+public enum AudioFolderOperationEntryState
+{
+    Pending,
+    Started,
+    Completed,
+    Failed,
+    NotStarted
 }
 
 public sealed record AudioStorageRoot(
@@ -212,9 +229,57 @@ public sealed record AudioFolderTransformationPlan(
     Guid PlanId,
     DateTime CreatedAtUtc,
     AudioFolderTransformationTarget Target,
-    IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries)
+    IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries,
+    Guid? ReverseOfOperationId = null)
 {
     public int AcceptedCount => Entries.Count(entry => entry.IsAccepted);
 
     public int RejectedCount => Entries.Count - AcceptedCount;
+}
+
+public sealed record AudioFolderOperationJournalEntry(
+    string EntryId,
+    int Sequence,
+    string RootKey,
+    int? CatalogDiscId,
+    int ObservedDiscIndex,
+    string SourceRelativePath,
+    string TargetRelativePath,
+    string SourcePath,
+    string TargetPath,
+    AudioFolderNamingFormat TargetNamingFormat,
+    string InventoryFingerprint,
+    IReadOnlyCollection<string> PhysicalFilePaths,
+    AudioFolderOperationEntryState State,
+    DateTime? StartedAtUtc = null,
+    DateTime? CompletedAtUtc = null,
+    string? Error = null,
+    bool Recovered = false);
+
+public sealed record AudioFolderOperationJournal(
+    Guid OperationId,
+    Guid PlanId,
+    Guid? ReverseOfOperationId,
+    AudioFolderTransformationTarget Target,
+    AudioFolderOperationState State,
+    DateTime CreatedAtUtc,
+    DateTime? StartedAtUtc,
+    DateTime? CompletedAtUtc,
+    string? Error,
+    IReadOnlyCollection<AudioFolderOperationJournalEntry> Entries);
+
+public sealed record AudioFolderTransformationExecutionEntryResult(
+    string EntryId,
+    AudioFolderOperationEntryState State,
+    string Message);
+
+public sealed record AudioFolderTransformationExecutionResult(
+    Guid OperationId,
+    AudioFolderOperationState State,
+    IReadOnlyCollection<AudioFolderTransformationExecutionEntryResult> Entries,
+    string Summary)
+{
+    public bool CanReverse => State == AudioFolderOperationState.Completed
+        && Entries.Count > 0
+        && Entries.All(entry => entry.State == AudioFolderOperationEntryState.Completed);
 }

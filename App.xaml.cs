@@ -56,11 +56,13 @@ namespace MusicLibrary
                         services.AddSingleton<AudioFolderTransformationPlanner>();
                         services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
                         services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
+                        services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
+                        services.AddSingleton<IFolderTransformationConfirmationPrompt, UiTestFolderTransformationConfirmationPrompt>();
                         services.AddSingleton<MainWindowViewModel>();
                         services.AddSingleton<MainWindow>();
                         return;
@@ -94,6 +96,9 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
                     services.AddSingleton<IAudioFolderTransformationInspector, WindowsAudioFolderTransformationInspector>();
                     services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
+                    services.AddSingleton<IAudioFolderMutationAdapter, WindowsAudioFolderMutationAdapter>();
+                    services.AddSingleton<IAudioFolderOperationRepository, AudioFolderOperationRepository>();
+                    services.AddSingleton<IAudioFolderTransformationExecutionService, AudioFolderTransformationExecutionService>();
                     services.AddSingleton<AudioLocationPresentationService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
@@ -104,6 +109,7 @@ namespace MusicLibrary
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
+                    services.AddSingleton<IFolderTransformationConfirmationPrompt, WpfFolderTransformationConfirmationPrompt>();
                     services.AddSingleton<IApplicationSettingsActions, WpfApplicationSettingsActions>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();

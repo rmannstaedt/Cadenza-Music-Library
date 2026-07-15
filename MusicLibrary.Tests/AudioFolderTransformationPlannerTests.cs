@@ -13,9 +13,8 @@ public sealed class AudioFolderTransformationPlannerTests
     [Theory]
     [InlineData("0006 Album", AudioFolderTransformationTarget.TrailingHash, "Album #0006")]
     [InlineData("Album #0006", AudioFolderTransformationTarget.Leading, "0006 Album")]
-    [InlineData("Album (0006)", AudioFolderTransformationTarget.TrailingHash, "Album #0006")]
     [InlineData("0006a Album", AudioFolderTransformationTarget.TrailingHash, "Album #0006a")]
-    public void Creates_forward_reverse_compatibility_and_suffix_plans(
+    public void Creates_forward_reverse_and_suffix_plans(
         string sourceFolder,
         AudioFolderTransformationTarget target,
         string expectedTargetFolder)
@@ -232,11 +231,9 @@ public sealed class AudioFolderTransformationPlannerTests
     }
 
     private static AudioFolderNamingFormat NamingFormat(string sourceFolder) =>
-        sourceFolder.Contains(" (", StringComparison.Ordinal)
-            ? AudioFolderNamingFormat.LegacyParenthetical
-            : sourceFolder.StartsWith("0006", StringComparison.Ordinal)
-                ? AudioFolderNamingFormat.Leading
-                : AudioFolderNamingFormat.TrailingHash;
+        sourceFolder.StartsWith("0006", StringComparison.Ordinal)
+            ? AudioFolderNamingFormat.Leading
+            : AudioFolderNamingFormat.TrailingHash;
 
     private sealed record Fixture(
         AudioStorageRoot Root,

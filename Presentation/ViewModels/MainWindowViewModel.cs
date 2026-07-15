@@ -29,7 +29,9 @@ public sealed class MainWindowViewModel : ObservableObject
         LibraryRowsLoader? rowsLoader = null,
         IApplicationSettingsActions? applicationSettingsActions = null,
         AudioLocationPresentationService? audioLocations = null,
-        IAudioFolderTransformationPlanningService? audioFolderTransformationPlanningService = null)
+        IAudioFolderTransformationPlanningService? audioFolderTransformationPlanningService = null,
+        IAudioFolderTransformationExecutionService? audioFolderTransformationExecutionService = null,
+        IFolderTransformationConfirmationPrompt? folderTransformationConfirmationPrompt = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
@@ -49,7 +51,9 @@ public sealed class MainWindowViewModel : ObservableObject
             : new FolderTreeWorkspaceViewModel(
                 audioLocations,
                 userSettingsStore,
-                audioFolderTransformationPlanningService);
+                audioFolderTransformationPlanningService,
+                audioFolderTransformationExecutionService,
+                folderTransformationConfirmationPrompt);
         Editor = new DiscEditorWorkspaceViewModel(
             editingService,
             RunBusyAsync,

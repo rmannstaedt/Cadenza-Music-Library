@@ -27,5 +27,12 @@ This document describes quality and performance requirements for user-visible be
 
 - QR-04.1 Transformation policy is pure Application logic; Windows enumeration is an Infrastructure inspection adapter, and the WPF preview contains no execution responsibility.
 - QR-04.2 Planning must reject ambiguity, collisions, reparse points, boundary escape, changed FLAC inventory, nested selections, invalid components, and over-limit paths rather than guessing or partially approving them.
-- QR-04.3 Preview entries carry a stable identity and complete inventory fingerprint so a later journaled executor can revalidate the exact approved state before mutation.
+- QR-04.3 Preview entries carry a stable identity and complete inventory fingerprint so the journaled executor can revalidate the exact approved state before mutation.
 - QR-04.4 Automated planning and preview tests use synthetic state or disposable temporary directories and must never rename or write beneath the configured live audio roots.
+
+## QR-05 — Folder transformation execution remains recoverable and truthful
+
+- QR-05.1 Application policy owns preflight, deterministic ordering, fail-fast state transitions, verification, recovery, and reverse eligibility. Infrastructure owns only Windows mutation and journal/location persistence; Presentation never calls `Directory.Move`.
+- QR-05.2 The operation journal is durable before the first mutation, and SQL location reconciliation occurs transactionally only after verified target state.
+- QR-05.3 Recovery must not guess, start pending work, or replay a rename. Ambiguous, missing, changed, or dual source/target state is recorded as failure for manual attention.
+- QR-05.4 Disposable-filesystem coverage must include success, stale preview, target collision, open-handle failure, partial fail-fast execution, interruption, retry, recovery without replay, and reverse. SQL integration coverage must use an isolated temporary database.

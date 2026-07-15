@@ -174,7 +174,7 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public async Task Conversion_command_aggregates_selected_rows_by_folder_and_requests_preview_only()
+    public async Task Conversion_command_aggregates_selected_rows_by_folder_and_requests_explicit_approval_preview()
     {
         var fixture = CreateFixture();
         var planningService = new FakeTransformationPlanningService();
@@ -197,10 +197,59 @@ public sealed class FolderTreePresentationTests
         planningService.Selections.Should().ContainSingle().Which.Should().Be(
             new AudioFolderTransformationSelection("NeoclassicalMusic", @"Composer\First #0100"));
         planningService.Target.Should().Be(AudioFolderTransformationTarget.Leading);
-        preview!.Summary.Should().Contain("preview only; no folders will be changed");
+        preview!.Summary.Should().Contain("check each accepted folder you explicitly approve");
         pane.StatusText.Should().Contain("no folders changed");
         fixture.Snapshot.Current.DiscLocations.Single().RelativeFolderPath
             .Should().Be(@"Composer\First #0100");
+    }
+
+    [Fact]
+    public async Task Final_confirmation_cancellation_prevents_folder_execution()
+    {
+        var fixture = CreateFixture();
+        var entry = new AudioFolderTransformationPlanEntry(
+            "approved-entry",
+            "NeoclassicalMusic",
+            AudioStorageRootRole.Curated,
+            @"Composer\First #0100",
+            @"Composer\0100 First",
+            @"F:\MUSIC\NEOCLASSICAL\Composer\First #0100",
+            @"F:\MUSIC\NEOCLASSICAL\Composer\0100 First",
+            new AudioFolderIdentity(100, "First", null, AudioFolderNamingFormat.TrailingHash),
+            10,
+            100,
+            ["01 - First.flac"],
+            "fingerprint",
+            11,
+            10,
+            70,
+            69,
+            [],
+            []);
+        var planningService = new FakeTransformationPlanningService { Entries = [entry] };
+        var executionService = new FakeTransformationExecutionService();
+        var confirmationPrompt = new FakeConfirmationPrompt(false);
+        var workspace = new FolderTreeWorkspaceViewModel(
+            fixture.Service,
+            fixture.Settings,
+            planningService,
+            executionService,
+            confirmationPrompt);
+        AudioFolderTransformationPreviewViewModel? preview = null;
+        workspace.TransformationPreviewRequested += (_, eventArgs) => preview = eventArgs.Preview;
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
+        pane.SetSelectedRows([pane.Rows.Single()]);
+        pane.ConvertToLeadingCommand.Execute(null);
+        await WaitUntilAsync(() => preview is not null);
+        preview!.Entries.Single().IsApproved = true;
+
+        preview.ApplyCommand.Execute(null);
+        await WaitUntilAsync(() => pane.StatusText.Contains("cancelled", StringComparison.OrdinalIgnoreCase));
+
+        confirmationPrompt.Calls.Should().Be(1);
+        executionService.ExecuteCalls.Should().Be(0);
+        pane.StatusText.Should().Be("Folder rename cancelled; no folders changed");
     }
 
     [Fact]
@@ -504,6 +553,7 @@ public sealed class FolderTreePresentationTests
     {
         public IReadOnlyCollection<AudioFolderTransformationSelection> Selections { get; private set; } = [];
         public AudioFolderTransformationTarget? Target { get; private set; }
+        public IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries { get; init; } = [];
 
         public Task<AudioFolderTransformationPlan> CreatePlanAsync(
             AudioLocationSnapshotState state,
@@ -517,7 +567,50 @@ public sealed class FolderTreePresentationTests
                 Guid.Parse("22222222-2222-2222-2222-222222222222"),
                 DateTime.UtcNow,
                 target,
-                []));
+                Entries));
+        }
+    }
+
+    private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
+    {
+        public int ExecuteCalls { get; private set; }
+
+        public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
+            AudioFolderTransformationPlan plan,
+            IReadOnlyCollection<string> approvedEntryIds,
+            CancellationToken cancellationToken = default)
+        {
+            ExecuteCalls++;
+            throw new InvalidOperationException("Execution was not expected.");
+        }
+
+        public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
+            Guid operationId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+    }
+
+    private sealed class FakeConfirmationPrompt : IFolderTransformationConfirmationPrompt
+    {
+        private readonly bool result;
+
+        public FakeConfirmationPrompt(bool result)
+        {
+            this.result = result;
+        }
+
+        public int Calls { get; private set; }
+
+        public Task<bool> ConfirmAsync(
+            AudioFolderTransformationPlan plan,
+            IReadOnlyCollection<string> approvedEntryIds)
+        {
+            Calls++;
+            return Task.FromResult(result);
         }
     }
 

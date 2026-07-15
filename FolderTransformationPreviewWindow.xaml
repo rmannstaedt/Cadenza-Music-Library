@@ -42,7 +42,7 @@
                   ItemsSource="{Binding Entries}"
                   SelectedItem="{Binding SelectedEntry}"
                   AutoGenerateColumns="False"
-                  IsReadOnly="True"
+                  IsReadOnly="False"
                   SelectionMode="Single"
                   SelectionUnit="FullRow"
                   CanUserAddRows="False"
@@ -51,12 +51,24 @@
                   HeadersVisibility="Column"
                   RowHeaderWidth="0">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" />
-                <DataGridTextColumn Header="Disc ID" Binding="{Binding DiscIdentity}" Width="75" />
-                <DataGridTextColumn Header="Root" Binding="{Binding RootRole}" Width="90" />
-                <DataGridTextColumn Header="Source folder" Binding="{Binding SourcePath}" Width="*" MinWidth="220" />
-                <DataGridTextColumn Header="Target folder" Binding="{Binding TargetPath}" Width="*" MinWidth="220" />
-                <DataGridTextColumn Header="Files" Binding="{Binding PhysicalFilePaths.Count}" Width="65" />
+                <DataGridTemplateColumn Header="Apply" Width="58">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.AutomationId="ApproveFolderTransformationEntryCheckBox"
+                                      AutomationProperties.Name="Approve this folder rename"
+                                      IsChecked="{Binding IsApproved, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding CanApprove}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" IsReadOnly="True" />
+                <DataGridTextColumn Header="Disc ID" Binding="{Binding DiscIdentity}" Width="75" IsReadOnly="True" />
+                <DataGridTextColumn Header="Root" Binding="{Binding RootRole}" Width="90" IsReadOnly="True" />
+                <DataGridTextColumn Header="Source folder" Binding="{Binding SourcePath}" Width="*" MinWidth="220" IsReadOnly="True" />
+                <DataGridTextColumn Header="Target folder" Binding="{Binding TargetPath}" Width="*" MinWidth="220" IsReadOnly="True" />
+                <DataGridTextColumn Header="Files" Binding="{Binding PhysicalFilePaths.Count}" Width="65" IsReadOnly="True" />
             </DataGrid.Columns>
         </DataGrid>
 
@@ -104,6 +116,11 @@
                                AutomationProperties.AutomationId="FolderTransformationPreviewEntryId"
                                Text="{Binding EntryId, StringFormat='Preview entry {0}'}" />
                     <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding PathLengths}" />
+                    <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="Execution result" />
+                    <TextBlock Margin="0,3,0,0"
+                               TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="FolderTransformationPreviewExecutionStatus"
+                               Text="{Binding ExecutionStatus}" />
                     <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="Inventory fingerprint" />
                     <TextBox Margin="0,3,0,0"
                              IsReadOnly="True"
@@ -130,7 +147,23 @@
                 <TextBlock Margin="0,0,16,0"
                            VerticalAlignment="Center"
                            Foreground="#475569"
-                           Text="This window cannot rename or move anything." />
+                           Text="Only explicitly checked accepted entries can be renamed; execution stops at the first failure." />
+                <Button MinWidth="112"
+                        Height="30"
+                        Margin="0,0,8,0"
+                        Padding="10,0"
+                        AutomationProperties.AutomationId="PreviewReverseFolderTransformationButton"
+                        AutomationProperties.Name="Preview reverse folder transformation"
+                        Command="{Binding PreviewReverseCommand}"
+                        Content="Preview reverse..." />
+                <Button MinWidth="122"
+                        Height="30"
+                        Margin="0,0,8,0"
+                        Padding="10,0"
+                        AutomationProperties.AutomationId="ApplyFolderTransformationButton"
+                        AutomationProperties.Name="Rename checked folders"
+                        Command="{Binding ApplyCommand}"
+                        Content="Rename checked..." />
                 <Button Width="92"
                         Height="30"
                         AutomationProperties.AutomationId="CloseFolderTransformationPreviewButton"

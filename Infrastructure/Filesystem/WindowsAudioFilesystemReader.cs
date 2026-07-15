@@ -96,9 +96,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                     continue;
                 }
 
-                var parseResult = folderNameParser.Parse(
-                    Path.GetFileName(directoryPath),
-                    allowLegacyParenthetical: ContainsMusicalAndPlaysComponent(directoryPath));
+                var parseResult = folderNameParser.Parse(Path.GetFileName(directoryPath));
 
                 if (parseResult.Status == AudioFolderIdentityParseStatus.Ambiguous)
                 {
@@ -208,14 +206,6 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         }
 
         return null;
-    }
-
-    private static bool ContainsMusicalAndPlaysComponent(string path)
-    {
-        return path.Split(
-                [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-                StringSplitOptions.RemoveEmptyEntries)
-            .Contains("MUSICAL & PLAYS", StringComparer.OrdinalIgnoreCase);
     }
 
     private static bool IsIncomingPath(string path) =>

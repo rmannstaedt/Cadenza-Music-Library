@@ -3,8 +3,7 @@ using System.Globalization;
 namespace MusicLibrary.Application.Filesystem;
 
 /// <summary>
-/// Formats only the approved writable folder-name forms. The historical
-/// parenthetical form is intentionally parse-only.
+/// Formats the two approved folder-name forms.
 /// </summary>
 public sealed class AudioFolderNameFormatter
 {

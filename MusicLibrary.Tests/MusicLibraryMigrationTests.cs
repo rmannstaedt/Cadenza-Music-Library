@@ -12,6 +12,7 @@ public sealed class MusicLibraryMigrationTests
     private const string PreCatalogStateMigration = "20260515105643_RemoveArtistField";
     private const string RejectedTrackLocationMigration = "20260713105335_AddAudioFileLocations";
     private const string CorrectedDiscInventoryMigration = "20260713232851_ReplaceTrackLocationsWithDiscAudioFiles";
+    private const string AudioFolderOperationJournalMigration = "20260715131435_AddAudioFolderOperationJournals";
 
     [Fact]
     public async Task Representative_pre_catalog_state_database_migrates_to_current_schema()
@@ -65,6 +66,12 @@ public sealed class MusicLibraryMigrationTests
                 .AsNoTracking()
                 .OrderBy(root => root.PreferencePriority)
                 .ToArrayAsync(TestContext.Current.CancellationToken);
+            var operationTableCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE [name] = N'AudioFolderOperations'")
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var operationEntryTableCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE [name] = N'AudioFolderOperationEntries'")
+                .SingleAsync(TestContext.Current.CancellationToken);
 
             disc.DiscIndex.Should().Be(321);
             disc.FiledUnder.Should().Be("Filed First");
@@ -80,6 +87,8 @@ public sealed class MusicLibraryMigrationTests
                 "NeoclassicalMusic",
                 "NeoclassicalMusicLessGood",
                 "NeoclassicalCdRip");
+            operationTableCount.Should().Be(1);
+            operationEntryTableCount.Should().Be(1);
             pendingMigrations.Should().BeEmpty();
         }
         finally
@@ -245,6 +254,61 @@ public sealed class MusicLibraryMigrationTests
                 .SingleAsync(cancellationToken);
             restoredFolderCount.Should().Be(1);
             restoredFileCount.Should().Be(1);
+        }
+        finally
+        {
+            await using var cleanupContext = new MusicLibraryDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Removing_parenthetical_format_discards_only_its_reproducible_location_inventory()
+    {
+        var databaseName = $"MusicLibraryRemoveParenthetical_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<MusicLibraryDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
+            .Options;
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await using var dbContext = new MusicLibraryDbContext(options);
+            await dbContext.Database.EnsureDeletedAsync(cancellationToken);
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(AudioFolderOperationJournalMigration, cancellationToken);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO [DiscFolderLocations]
+                    ([DiscId], [ObservedDiscIndex], [AudioStorageRootId], [RelativeFolderPath],
+                     [RelativeFolderPathKey], [SegmentSuffix], [NamingFormat], [Status],
+                     [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    (NULL, 1796, 2, N'Den Sidste Slæderejse (1796)', REPLICATE(N'E', 64), NULL,
+                     N'LegacyParenthetical', N'Stale', SYSUTCDATETIME(), NULL),
+                    (NULL, 106, 2, N'Album #0106', REPLICATE(N'F', 64), NULL,
+                     N'TrailingHash', N'Known', SYSUTCDATETIME(), SYSUTCDATETIME());
+
+                DECLARE @LegacyId bigint = (
+                    SELECT [Id] FROM [DiscFolderLocations]
+                    WHERE [NamingFormat] = N'LegacyParenthetical');
+                INSERT INTO [AudioFileLocations]
+                    ([DiscFolderLocationId], [PhysicalTrackIndex], [RelativeFilePath],
+                     [RelativeFilePathKey], [Status], [LastSeenUtc], [LastVerifiedUtc])
+                VALUES
+                    (@LegacyId, 1, N'01 Legacy.flac', REPLICATE(N'1', 64),
+                     N'Stale', SYSUTCDATETIME(), NULL);
+                """,
+                cancellationToken);
+
+            await dbContext.Database.MigrateAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
+
+            var remaining = await dbContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            remaining.RelativeFolderPath.Should().Be("Album #0106");
+            remaining.NamingFormat.Should().Be(MusicLibrary.Application.Filesystem.AudioFolderNamingFormat.TrailingHash);
+            (await dbContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
         }
         finally
         {

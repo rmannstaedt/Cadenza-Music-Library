@@ -625,13 +625,36 @@ Implications:
 
 * Selected rows are deduplicated by physical disc folder; all descendant physical files are displayed in the preview.
 * Known and unverified folders may be inspected. Unknown, conflict, stale, missing, ambiguous, excluded, unavailable, and already-target entries are not eligible for acceptance.
-* Parenthetical `<title> (dddd[a])` remains parse-only compatibility and can plan only toward trailing hash form.
-* The current preview has only Close and truthfully states that nothing changed. Stage 5 must add journaled execution as a separate Infrastructure capability and may not weaken Stage 4 validation.
+* Only leading `dddd[a] <title>` and trailing `<title> #dddd[a]` are recognized. Parenthetical numbers are ordinary title text and never folder identity.
+* Stage 4's accepted preview had only Close and truthfully stated that nothing changed. Stage 5 adds journaled execution without weakening that planning gate; merely preparing or closing a preview remains read-only.
 
 Related:
 
 * `Application/Filesystem/AudioFolderTransformationPlanner.cs`
 * `Infrastructure/Filesystem/WindowsAudioFolderTransformationInspector.cs`
+* `FolderTransformationPreviewWindow.xaml`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
+
+## Folder Name Transformation Execution Is Serialized, Journaled, And Recovery Never Replays A Rename
+
+Decision:
+
+Applying a conversion requires explicit checkboxes for accepted entries plus a final warning confirmation. Application revalidates the entire checked set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
+
+Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately approved plan derived only from a fully verified completed journal and targets the ordinary leading form.
+
+The former parenthetical compatibility parser and enum value were removed after the owner confirmed all such folders had already been renamed. A data-only migration removes any remaining reproducible SQL location observations carrying that obsolete format; it never accesses or changes the audio filesystem.
+
+Rationale:
+
+The filesystem is authoritative and may be changed by other tools, while SQL is last-known state. Preflight cannot make a multi-folder rename atomic, so the durable journal must truthfully distinguish completed, failed, interrupted, and not-started entries and must never turn uncertainty into automatic replay.
+
+Related:
+
+* `Application/Services/AudioFolderTransformationExecutionService.cs`
+* `Infrastructure/Filesystem/WindowsAudioFolderMutationAdapter.cs`
+* `Infrastructure/Persistence/AudioFolderOperationRepository.cs`
 * `FolderTransformationPreviewWindow.xaml`
 * `docs/business-rules.md`
 * `docs/ui-behaviour.md`

@@ -226,6 +226,145 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.ToTable("AudioFileLocations", (string)null);
                 });
 
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFolderOperationEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReverseOfOperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("ReverseOfOperationId");
+
+                    b.HasIndex("State");
+
+                    b.ToTable("AudioFolderOperations", (string)null);
+                });
+
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFolderOperationEntryEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AudioFolderOperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("CatalogDiscId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EntryId")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nchar(24)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("InventoryFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("ObservedDiscIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PhysicalFilePathsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("Recovered")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RootKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourcePath")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("SourceRelativePath")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TargetNamingFormat")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TargetPath")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("TargetRelativePath")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AudioFolderOperationId", "EntryId")
+                        .IsUnique();
+
+                    b.ToTable("AudioFolderOperationEntries", (string)null);
+                });
+
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -409,6 +548,17 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                     b.Navigation("DiscFolderLocation");
                 });
 
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFolderOperationEntryEntity", b =>
+                {
+                    b.HasOne("MusicLibrary.Infrastructure.Persistence.AudioFolderOperationEntity", "AudioFolderOperation")
+                        .WithMany("Entries")
+                        .HasForeignKey("AudioFolderOperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AudioFolderOperation");
+                });
+
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.DiscFolderLocationEntity", b =>
                 {
                     b.HasOne("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", "AudioStorageRoot")
@@ -430,6 +580,11 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MusicLibrary.Domain.Entities.Disc", b =>
                 {
                     b.Navigation("Tracks");
+                });
+
+            modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioFolderOperationEntity", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("MusicLibrary.Infrastructure.Persistence.AudioStorageRootEntity", b =>

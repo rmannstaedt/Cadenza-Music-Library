@@ -427,6 +427,42 @@ internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTra
     }
 }
 
+internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
+{
+    public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
+        AudioFolderTransformationPlan plan,
+        IReadOnlyCollection<string> approvedEntryIds,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = approvedEntryIds.Select(entryId => new AudioFolderTransformationExecutionEntryResult(
+            entryId,
+            AudioFolderOperationEntryState.Completed,
+            "Completed and verified in UI test mode.")).ToArray();
+        return Task.FromResult(new AudioFolderTransformationExecutionResult(
+            Guid.NewGuid(),
+            AudioFolderOperationState.Completed,
+            entries,
+            $"UI test operation completed: {entries.Length} folders"));
+    }
+
+    public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("UI test reverse preview requires a supplied test plan.");
+
+    public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+}
+
+internal sealed class UiTestFolderTransformationConfirmationPrompt : IFolderTransformationConfirmationPrompt
+{
+    public Task<bool> ConfirmAsync(
+        AudioFolderTransformationPlan plan,
+        IReadOnlyCollection<string> approvedEntryIds) =>
+        Task.FromResult(false);
+}
+
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore
 {
     private StoredUiState? uiState;

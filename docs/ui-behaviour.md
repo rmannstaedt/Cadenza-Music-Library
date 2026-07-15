@@ -296,11 +296,19 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.8 Editor open performs no filepath SQL query or filesystem verification. Its icon-only `Refresh filepaths` command explicitly scans the displayed saved disc across configured roots and refreshes the shared snapshot without affecting editable values, validation, dirty state, or save payloads.
 - UI-33.9 Scan issues appear only on the physical root pane to which they belong. `Unknown` remains a catalog-disc projection and does not duplicate root-specific failures. A missing genre folder beneath a reachable storage directory is displayed as an empty successfully scanned category, not an unavailable root.
 
-## UI-34 — Folder naming conversion begins with a read-only preview
+## UI-34 — Folder naming conversion begins with a read-only planning preview
 
 - UI-34.1 Each physical Folder Tree pane provides `Convert selected to #dddd format...` and `Convert selected to leading dddd format...`. `Unknown` cannot plan transformations.
 - UI-34.2 A conversion command is available only when at least one selected recognized folder has `known` or `unverified` typed state and does not already use the target format. Ineligible selected folders remain explicit rejected entries if they are included in a mixed preview.
 - UI-34.3 Several selected physical-file rows beneath the same folder produce one preview entry. The preview lists every physical file beneath that folder, not only the rows selected in the grid.
 - UI-34.4 The modal preview displays accepted/rejected state, suffix-aware Disc ID, storage-root role, source and target folders, stable preview entry ID, catalog association, warnings/rejections, inventory fingerprint, old/new component and longest-path lengths, and affected physical files.
-- UI-34.5 The preview has only a Close action and states that no folders will be changed. It exposes no confirm, execute, rename, or move action.
+- UI-34.5 Preparing a preview performs no mutation. Accepted entries begin unchecked, rejected entries cannot be checked, and execution remains disabled until at least one accepted folder is explicitly approved.
 - UI-34.6 Planning enumerates only after an explicit conversion-preview command, runs away from blocking UI work, and leaves the last-known SQL snapshot and on-disk inventory unchanged.
+
+## UI-35 — Checked folder transformations require confirmation and report durable outcomes
+
+- UI-35.1 `Rename checked...` opens a final warning confirmation that states the checked count, direction, fail-fast behavior, durable journal, and the need to pause synchronizers and close tools holding folders open. Cancel leaves the preview available and changes nothing.
+- UI-35.2 While execution is active, approval and transformation commands are disabled. Each attempted entry displays its durable completed, failed, started, or not-started result, and the pane status reflects the operation summary.
+- UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Music Library so startup recovery can inspect any in-progress journal.
+- UI-35.4 `Preview reverse...` becomes available only after every checked entry completed and verified. The reverse is a new preview whose entries again begin unchecked and require the same final confirmation.
+- UI-35.5 Closing a preview never performs recovery or reversal. Startup recovery inspects incomplete journals before catalog initialization and never repeats a filesystem rename.

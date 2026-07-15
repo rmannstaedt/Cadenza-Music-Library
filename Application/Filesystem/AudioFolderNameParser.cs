@@ -4,8 +4,7 @@ using System.Text.RegularExpressions;
 namespace MusicLibrary.Application.Filesystem;
 
 /// <summary>
-/// Parses only the anchored catalog tokens approved for audio-folder identity.
-/// Root policy decides whether the historical parenthetical form is eligible.
+/// Parses only the two anchored catalog tokens approved for audio-folder identity.
 /// </summary>
 public sealed class AudioFolderNameParser
 {
@@ -17,17 +16,11 @@ public sealed class AudioFolderNameParser
         "^(?<title>.+) #(?<discIndex>[0-9]{4})(?<segment>[a-z]?)$",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
 
-    private static readonly Regex LegacyParentheticalPattern = new(
-        "^(?<title>.+) \\((?<discIndex>[0-9]{4})(?<segment>[a-z]?)\\)$",
-        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
-
     private static readonly Regex EmbeddedHashTokenPattern = new(
         " #[0-9]{4}[a-z]?(?: |$)",
         RegexOptions.CultureInvariant);
 
-    public AudioFolderIdentityParseResult Parse(
-        string? folderName,
-        bool allowLegacyParenthetical = false)
+    public AudioFolderIdentityParseResult Parse(string? folderName)
     {
         if (string.IsNullOrEmpty(folderName)
             || folderName.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) >= 0)
@@ -38,14 +31,6 @@ public sealed class AudioFolderNameParser
         var matches = new List<PatternMatch>();
         AddMatch(matches, LeadingPattern.Match(folderName), AudioFolderNamingFormat.Leading);
         AddMatch(matches, TrailingHashPattern.Match(folderName), AudioFolderNamingFormat.TrailingHash);
-
-        if (allowLegacyParenthetical)
-        {
-            AddMatch(
-                matches,
-                LegacyParentheticalPattern.Match(folderName),
-                AudioFolderNamingFormat.LegacyParenthetical);
-        }
 
         if (matches.Count == 0)
         {

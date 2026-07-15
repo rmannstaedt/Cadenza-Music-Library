@@ -26,6 +26,10 @@ public sealed class MusicLibraryDbContext : DbContext
 
     public DbSet<AudioFileLocationEntity> AudioFileLocations => Set<AudioFileLocationEntity>();
 
+    public DbSet<AudioFolderOperationEntity> AudioFolderOperations => Set<AudioFolderOperationEntity>();
+
+    public DbSet<AudioFolderOperationEntryEntity> AudioFolderOperationEntries => Set<AudioFolderOperationEntryEntity>();
+
     public bool PreserveSuppliedLastModified { get; set; }
 
     public override int SaveChanges()
@@ -146,6 +150,7 @@ public sealed class MusicLibraryDbContext : DbContext
         catalogStateBuilder.Property(catalogState => catalogState.NextDiscIndex).IsRequired();
 
         AudioFileLocationModelConfiguration.Configure(modelBuilder);
+        AudioFolderOperationModelConfiguration.Configure(modelBuilder);
 
         base.OnModelCreating(modelBuilder);
     }

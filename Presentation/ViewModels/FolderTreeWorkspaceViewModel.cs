@@ -13,6 +13,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private const string CatalogGenre = "Neoclassical";
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
+    private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
+    private readonly IFolderTransformationConfirmationPrompt? transformationConfirmationPrompt;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly object preparationLock = new();
@@ -27,11 +29,15 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public FolderTreeWorkspaceViewModel(
         AudioLocationPresentationService locations,
         IUserSettingsStore userSettingsStore,
-        IAudioFolderTransformationPlanningService? transformationPlanningService = null)
+        IAudioFolderTransformationPlanningService? transformationPlanningService = null,
+        IAudioFolderTransformationExecutionService? transformationExecutionService = null,
+        IFolderTransformationConfirmationPrompt? transformationConfirmationPrompt = null)
     {
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
         this.transformationPlanningService = transformationPlanningService;
+        this.transformationExecutionService = transformationExecutionService;
+        this.transformationConfirmationPrompt = transformationConfirmationPrompt;
         uiSynchronizationContext = SynchronizationContext.Current;
         DockedPanes = [];
         locations.LocationsChanged += HandleLocationsChanged;
@@ -543,7 +549,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 locations.Current,
                 selections,
                 target);
-            var preview = new AudioFolderTransformationPreviewViewModel(plan);
+            var preview = CreateTransformationPreview(pane, plan);
             pane.StatusText = $"Preview ready: {plan.AcceptedCount} accepted, {plan.RejectedCount} rejected; no folders changed";
             TransformationPreviewRequested?.Invoke(
                 this,
@@ -552,6 +558,74 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         catch (Exception exception)
         {
             pane.StatusText = $"Could not prepare transformation preview: {exception.Message}";
+        }
+        finally
+        {
+            pane.IsPlanningTransformation = false;
+        }
+    }
+
+    private AudioFolderTransformationPreviewViewModel CreateTransformationPreview(
+        FolderTreePaneViewModel pane,
+        AudioFolderTransformationPlan plan) =>
+        new(
+            plan,
+            approvedEntryIds => ExecuteTransformationAsync(pane, plan, approvedEntryIds),
+            operationId => CreateReversePreviewAsync(pane, operationId));
+
+    private async Task<AudioFolderTransformationExecutionResult?> ExecuteTransformationAsync(
+        FolderTreePaneViewModel pane,
+        AudioFolderTransformationPlan plan,
+        IReadOnlyCollection<string> approvedEntryIds)
+    {
+        if (transformationExecutionService is null || transformationConfirmationPrompt is null)
+        {
+            pane.StatusText = "Folder transformation execution is unavailable";
+            return null;
+        }
+
+        if (!await transformationConfirmationPrompt.ConfirmAsync(plan, approvedEntryIds))
+        {
+            pane.StatusText = "Folder rename cancelled; no folders changed";
+            return null;
+        }
+
+        pane.IsPlanningTransformation = true;
+        pane.StatusText = $"Revalidating and renaming {approvedEntryIds.Count} checked folder{(approvedEntryIds.Count == 1 ? string.Empty : "s")}…";
+        try
+        {
+            var result = await transformationExecutionService.ExecuteAsync(plan, approvedEntryIds);
+            await locations.LoadSnapshotAsync();
+            pane.StatusText = result.Summary;
+            return result;
+        }
+        catch (Exception exception)
+        {
+            pane.StatusText = $"Folder rename stopped: {exception.Message}";
+            throw;
+        }
+        finally
+        {
+            pane.IsPlanningTransformation = false;
+        }
+    }
+
+    private async Task<AudioFolderTransformationPreviewViewModel> CreateReversePreviewAsync(
+        FolderTreePaneViewModel pane,
+        Guid operationId)
+    {
+        if (transformationExecutionService is null)
+        {
+            throw new InvalidOperationException("Folder transformation execution is unavailable.");
+        }
+
+        pane.IsPlanningTransformation = true;
+        pane.StatusText = "Inspecting verified journal state for reverse preview…";
+        try
+        {
+            var reversePlan = await transformationExecutionService.CreateReversePlanAsync(operationId);
+            pane.StatusText = $"Reverse preview ready: {reversePlan.AcceptedCount} accepted, {reversePlan.RejectedCount} rejected";
+            return CreateTransformationPreview(pane, reversePlan);
         }
         finally
         {

@@ -43,7 +43,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Folder_conversion_opens_a_read_only_preview_without_changing_the_source_inventory()
+    public void Folder_conversion_requires_explicit_approval_and_cancel_keeps_source_inventory_unchanged()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -67,9 +67,19 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "FolderTreeStatusText").Name
             .Should().NotStartWith("Could not prepare transformation preview:");
         var preview = WaitForAutomationId(desktop, "FolderTransformationPreviewWindow");
-        WaitForText(preview, "1 accepted, 0 rejected — preview only; no folders will be changed");
+        WaitForText(preview, "1 accepted, 0 rejected — check each accepted folder you explicitly approve");
         WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
         WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\0005 Bela Bartok");
+        var apply = FindByAutomationId(preview, "ApplyFolderTransformationButton").AsButton();
+        apply.IsEnabled.Should().BeFalse();
+        FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
+            .IsEnabled.Should().BeFalse();
+        FindByAutomationId(preview, "ApproveFolderTransformationEntryCheckBox").Click();
+        WaitUntil(() => apply.IsEnabled);
+        apply.Invoke();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.Contains(
+            "cancelled",
+            StringComparison.OrdinalIgnoreCase));
         FindByAutomationId(preview, "CloseFolderTransformationPreviewButton").AsButton().Invoke();
 
         WaitUntil(() => !AutomationIdExists(desktop, "FolderTransformationPreviewWindow"));

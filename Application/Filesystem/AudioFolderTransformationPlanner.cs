@@ -79,7 +79,7 @@ public sealed class AudioFolderTransformationPlanner
         var inspection = inspectionCandidates?.Length == 1 ? inspectionCandidates[0] : null;
         var sourceRelativePath = NormalizeRelativePath(selection.SourceRelativePath);
         var sourceName = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourceRelativePath));
-        var parseResult = parser.Parse(sourceName, allowLegacyParenthetical: true);
+        var parseResult = parser.Parse(sourceName);
         var identity = parseResult.Identity;
         var targetName = sourceName;
 
@@ -226,7 +226,7 @@ public sealed class AudioFolderTransformationPlanner
             location?.CatalogDiscId,
             location?.ObservedDiscIndex ?? identity?.DiscIndex ?? 0,
             physicalFilePaths,
-            CreateInventoryFingerprint(inventory),
+            AudioFolderInventoryFingerprint.Create(inventory),
             sourceName.Length,
             targetName.Length,
             longestSourcePathLength,
@@ -310,22 +310,6 @@ public sealed class AudioFolderTransformationPlanner
         }
 
         return longest;
-    }
-
-    private static string CreateInventoryFingerprint(IReadOnlyCollection<AudioFolderInventoryEntry> inventory)
-    {
-        var text = string.Join(
-            "\n",
-            inventory
-                .OrderBy(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(entry => entry.IsDirectory)
-                .Select(entry => string.Join(
-                    "|",
-                    entry.IsDirectory ? "D" : "F",
-                    NormalizeRelativePath(entry.RelativePath).ToUpperInvariant(),
-                    entry.Length?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-                    entry.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
     private static string CreateEntryId(string rootKey, string relativePath)

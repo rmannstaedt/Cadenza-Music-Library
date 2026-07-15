@@ -12,13 +12,12 @@ public sealed class AudioFolderNameParserTests
     [MemberData(nameof(RecognizedFolderNames))]
     public void Parse_recognizes_anchored_real_world_fixtures(
         string folderName,
-        bool allowLegacyParenthetical,
         int expectedDiscIndex,
         char? expectedSegment,
         string expectedTitle,
         AudioFolderNamingFormat expectedFormat)
     {
-        var result = parser.Parse(folderName, allowLegacyParenthetical);
+        var result = parser.Parse(folderName);
 
         result.Status.Should().Be(AudioFolderIdentityParseStatus.Parsed);
         result.Identity.Should().Be(new AudioFolderIdentity(
@@ -33,6 +32,7 @@ public sealed class AudioFolderNameParserTests
     [InlineData("box 1")]
     [InlineData("'1492' Conquest of Paradise - Vangelis")]
     [InlineData("Symphony No. 4 (1601)")]
+    [InlineData("Den Sidste Slæderejse - Knud Møller (1796)")]
     [InlineData("Album #106")]
     [InlineData("Album #0106A")]
     [InlineData("0106")]
@@ -41,16 +41,6 @@ public sealed class AudioFolderNameParserTests
     public void Parse_does_not_guess_unrecognized_or_structural_names(string folderName)
     {
         parser.Parse(folderName).Status.Should().Be(AudioFolderIdentityParseStatus.Unrecognized);
-    }
-
-    [Fact]
-    public void Parse_treats_parenthetical_form_as_explicit_read_compatibility_only()
-    {
-        const string folderName = "Den Sidste Slæderejse - Knud Møller (1796)";
-
-        parser.Parse(folderName).Status.Should().Be(AudioFolderIdentityParseStatus.Unrecognized);
-        parser.Parse(folderName, allowLegacyParenthetical: true).Status
-            .Should().Be(AudioFolderIdentityParseStatus.Parsed);
     }
 
     [Theory]
@@ -65,15 +55,12 @@ public sealed class AudioFolderNameParserTests
     }
 
     [Theory]
-    [InlineData("0106 Album #0107", false)]
-    [InlineData("0106 Album #0106", false)]
-    [InlineData("0106 Album (0107)", true)]
-    [InlineData("Bach #0106 + Mozart #0107", false)]
-    public void Parse_marks_multiple_exposed_identity_tokens_ambiguous(
-        string folderName,
-        bool allowLegacyParenthetical)
+    [InlineData("0106 Album #0107")]
+    [InlineData("0106 Album #0106")]
+    [InlineData("Bach #0106 + Mozart #0107")]
+    public void Parse_marks_multiple_exposed_identity_tokens_ambiguous(string folderName)
     {
-        var result = parser.Parse(folderName, allowLegacyParenthetical);
+        var result = parser.Parse(folderName);
 
         result.Status.Should().Be(AudioFolderIdentityParseStatus.Ambiguous);
         result.Identity.Should().BeNull();
@@ -90,17 +77,6 @@ public sealed class AudioFolderNameParserTests
         var reparsed = parser.Parse(trailing).Identity!;
         formatter.Format(reparsed, AudioFolderTransformationTarget.Leading)
             .Should().Be("1777a Dvořák – Smyčcový kvartet");
-    }
-
-    [Fact]
-    public void Formatter_converts_legacy_parenthetical_without_rewriting_quoted_title_numbers()
-    {
-        var parsed = parser.Parse(
-            "'1492' Conquest of Paradise - Vangelis (0734)",
-            allowLegacyParenthetical: true).Identity!;
-
-        formatter.Format(parsed, AudioFolderTransformationTarget.TrailingHash)
-            .Should().Be("'1492' Conquest of Paradise - Vangelis #0734");
     }
 
     [Fact]
@@ -165,7 +141,6 @@ public sealed class AudioFolderNameParserTests
 
     public static TheoryData<
         string,
-        bool,
         int,
         char?,
         string,
@@ -174,7 +149,6 @@ public sealed class AudioFolderNameParserTests
         {
             {
                 "1547 Gulda spielt Beethoven - Die Klaviersonaten - Die Klavierkonzerte",
-                false,
                 1547,
                 null,
                 "Gulda spielt Beethoven - Die Klaviersonaten - Die Klavierkonzerte",
@@ -182,7 +156,6 @@ public sealed class AudioFolderNameParserTests
             },
             {
                 "1777c Chamber Orchestra of Europe - Harnoncourt - Beethoven",
-                false,
                 1777,
                 'c',
                 "Chamber Orchestra of Europe - Harnoncourt - Beethoven",
@@ -190,7 +163,6 @@ public sealed class AudioFolderNameParserTests
             },
             {
                 "Royal Philharmonic Chamber Ensemble- Dvořák- String Quartet No. 12 [+borodin string quartet 2] #0106",
-                false,
                 106,
                 null,
                 "Royal Philharmonic Chamber Ensemble- Dvořák- String Quartet No. 12 [+borodin string quartet 2]",
@@ -198,19 +170,10 @@ public sealed class AudioFolderNameParserTests
             },
             {
                 "'1492' Conquest of Paradise - Vangelis #0734",
-                false,
                 734,
                 null,
                 "'1492' Conquest of Paradise - Vangelis",
                 AudioFolderNamingFormat.TrailingHash
-            },
-            {
-                "Den Sidste Slæderejse - Knud Møller (1796)",
-                true,
-                1796,
-                null,
-                "Den Sidste Slæderejse - Knud Møller",
-                AudioFolderNamingFormat.LegacyParenthetical
             }
         };
 }
