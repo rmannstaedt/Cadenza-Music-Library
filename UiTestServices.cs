@@ -455,14 +455,6 @@ internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFo
         Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
 }
 
-internal sealed class UiTestFolderTransformationConfirmationPrompt : IFolderTransformationConfirmationPrompt
-{
-    public Task<bool> ConfirmAsync(
-        AudioFolderTransformationPlan plan,
-        IReadOnlyCollection<string> approvedEntryIds) =>
-        Task.FromResult(false);
-}
-
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore
 {
     private StoredUiState? uiState;

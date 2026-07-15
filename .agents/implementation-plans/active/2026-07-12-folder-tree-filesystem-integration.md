@@ -178,7 +178,7 @@ Every audio-file row belongs only to its `DiscFolderLocation`; there is no `Trac
 
 ### `AudioFolderOperations` And Entries
 
-Persist transformation run identity, approved source/target paths, inventory fingerprint, state transitions, errors, and verification outcome. This is required because a filesystem rename and a SQL transaction cannot be one atomic transaction.
+Persist transformation run identity, planned source/target paths, inventory fingerprint, state transitions, errors, and verification outcome. This is required because a filesystem rename and a SQL transaction cannot be one atomic transaction.
 
 Persistence rules:
 
@@ -683,7 +683,7 @@ Deliverables:
 - Selected-row aggregation into unique directories.
 - Pure forward/reverse plan generation.
 - Collision, reparse-point, path-boundary, length, ambiguity, and changed-inventory rejection.
-- Preview dialog showing accepted/rejected entries and every affected physical file.
+- Preview dialog showing ready/blocked entries, blocked reasons, and every affected physical file.
 - No mutation code reachable until the preview model and tests are accepted.
 
 Verification gate:
@@ -695,7 +695,7 @@ Stage 4 result:
 
 - Added pure Application planning for leading and trailing-hash input, including suffix preservation and stable plan/entry evidence.
 - Added read-only Windows inspection for sibling collisions, descendant inventory, file size/timestamp fingerprints, reparse points, and root containment. Synthetic and disposable-directory tests never access the live `F:` roots.
-- Folder Tree aggregates selected physical rows into unique disc folders and exposes both approved conversion directions only for eligible typed state. Mixed selections remain truthfully accepted/rejected by the plan.
+- Folder Tree aggregates selected physical rows into unique disc folders and exposes both conversion directions only for eligible typed state. Mixed selections remain truthfully ready/blocked by the plan, with blocked reasons visible.
 - Added a modal read-only preview containing source/target paths, suffix-aware Disc ID, root/catalog identity, stable entry ID, inventory fingerprint, path lengths, warnings/rejections, and every affected physical file. Its only action is Close.
 - No executor interface, `Directory.Move`, journal writer, confirm action, or filesystem mutation command exists or is registered.
 - Verification passed: solution build 0 warnings/errors; focused Stage 4 suite 29/29; complete non-UI suite 324/324; complete Phase 2 FlaUI suite 29/29; Phase 3 performance smoke suite 7/7. Code/UI review found no material remaining defect after typed-status command gating and complete preview evidence were added.
@@ -708,17 +708,17 @@ Stage 4 result:
 
 Deliverables:
 
-- Infrastructure directory rename executor with explicit approved entry IDs.
+- Infrastructure directory rename executor with explicit ready entry IDs.
 - Unique per-run operation and entry journal in SQL.
 - Preflight revalidation, verified post-state, SQL-location reconciliation, crash recovery, and partial-failure reporting.
 - Explicit reverse operation generated from verified journal state.
 
 Confirmed Stage 5 safety behavior:
 
-- The preview requires explicit per-entry approval and a separate final confirmation before execution.
-- The complete approved set is revalidated before the first rename. Entries then execute in deterministic order and the batch stops immediately after the first failure; later entries remain journaled as not started.
+- The ready/blocked preview defines the batch; these are system-validation outcomes, every blocked entry shows its reason, and `Perform rename` submits every ready entry directly without an additional confirmation dialog.
+- The complete ready set is revalidated before the first rename. Entries then execute in deterministic order and the batch stops immediately after the first failure; later entries remain journaled as not started.
 - Recovery inspects durable journal state plus the actual source/target inventory. It may finalize a rename that verifiably completed before interruption, but it never automatically starts or repeats a filesystem rename.
-- Reverse planning uses only verified completed journal entries, swaps their approved source/target identities, and passes through the same preview, explicit approval, confirmation, preflight, journaling, and post-verification path.
+- Reverse planning uses only verified completed journal entries, swaps their verified source/target identities, and passes through the same preview review, explicit execution, preflight, journaling, and post-verification path.
 
 Verification gate:
 
@@ -727,19 +727,19 @@ Verification gate:
 
 Stage 5 result:
 
-- Added explicit unchecked per-entry approval plus a final WPF warning confirmation. Cancellation changes nothing; an unexpected command failure remains visible in the preview and blocks unsafe immediate retry.
-- Added serialized Application execution with whole-batch replanning, stable-evidence comparison, deterministic fail-fast ordering, verified target state, incomplete-journal blocking, startup recovery without rename replay, and separately approved reverse planning from completed journals.
+- Added ready/blocked preview review with a labeled reason for blocked entries. Stage 6 testing removed the redundant per-entry checkbox and second confirmation dialog, corrected the former accepted/rejected wording, and moved the full execution guidance into the centered preview footer: `Perform rename` now submits every ready entry directly while blocked entries remain excluded. The unselected multi-folder state hides the per-folder detail form behind neutral guidance; selecting a ready folder explicitly reports passed planning checks and not-yet-performed execution, while a blocked folder shows its reason. An unexpected command failure remains visible in the preview and blocks unsafe immediate retry.
+- Added serialized Application execution with whole-batch replanning, stable-evidence comparison, deterministic fail-fast ordering, verified target state, incomplete-journal blocking, startup recovery without rename replay, and separately reviewed reverse planning from completed journals.
 - Added the same-parent Windows mutation adapter and durable `AudioFolderOperations`/`AudioFolderOperationEntries` SQL journal. Verified completion transactionally updates `DiscFolderLocations` and their physical files; operation journals are local runtime evidence and are not part of library backup import/export.
 - Added migration `AddAudioFolderOperationJournals` and isolated SQL coverage for journal round-trip, recovered completion, transactional path/status reconciliation, and migration-chain creation.
 - Disposable-root coverage passes for success, changed preview, introduced collision, actual open handle, partial failure, fresh retry, move-then-interrupt, recovery without replay, incomplete-operation blocking, and reverse. No automated test accesses the live `F:` roots.
 - Structured code, architecture, and UI review found and corrected async-command exception escape and concurrent/incomplete-operation execution gaps. Documentation-refresh aligned formal rules, UI behavior, quality requirements, architecture, decisions, progress, and handoff.
-- Verification passed: isolated application build 0 warnings/errors; complete non-UI suite 337/337 after the parenthetical cleanup and corrected `Unknown` completion status; the most recent Phase 2 FlaUI suite remains 29/29 and Phase 3 performance smoke suite 7/7; `git diff --check` clean apart from existing line-ending notices.
+- Verification passed: isolated application build 0 warnings/errors; complete non-UI suite 338/338 after the parenthetical cleanup, corrected `Unknown` completion status, simplified preview execution flow, and grouped affected-file projection; the most recent Phase 2 FlaUI suite remains 29/29 and Phase 3 performance smoke suite 7/7; `git diff --check` clean apart from existing line-ending notices.
 
-**User action required:** Stage 6 remains blocked. Do not scan/rename the live pilot folder or touch any `F:` audio path until the owner explicitly selects the pilot and confirms FreeFileSync/tools are ready.
+**User action required:** Stage 6 owner-controlled live testing is in progress after one successful forward rename. Codex must not scan, rename, or otherwise touch any live `F:` audio path unless the owner explicitly requests that operation and confirms FreeFileSync/tools are ready.
 
 ### 6. Run A Small Live Pilot
 
-**Status:** Pending — explicit user approval required
+**Status:** In progress — owner-controlled manual testing; first forward rename succeeded
 
 Pilot order:
 
@@ -812,10 +812,11 @@ Post-completion user test: mandatory.
 7. Repeat reattachment through the explicit keyboard-accessible command, then close another detached pane and confirm close-to-reattach behavior.
 8. Exercise detach/reattach on every available monitor and DPI arrangement, including negative virtual-screen coordinates where present.
 9. Open an existing track editor and confirm all known disc folder paths are displayed immediately, read-only, snapshot-backed, and cause no scan. Confirm there is no track subpath or track-file conflict claim; then use the refresh icon and verify its explicit disc-scan/result behavior.
-10. After read-only acceptance, execute the approved single-folder forward/reverse pilot, verify SQL and snapshot state, play representative audio, and inspect the FreeFileSync preview before propagation.
-11. In disposable source/target test databases, export a corrected version 6 backup containing disc-owned filepath observations, change one participating disc's catalog entry and filesystem inventory in the source, and incrementally import it into the target. Confirm the catalog change and complete disc inventory update together, an omitted former active observation becomes `stale`, and an unaffected control disc remains wholly unchanged.
-12. Incrementally import a version 5-or-older backup into a disposable database containing known filepath observations. Confirm a participating disc receives an empty active filesystem inventory and its former observations become `stale`, an unaffected disc remains unchanged, and an explicit later refresh can repopulate the inventory.
-13. Before and after both import tests, fingerprint the representative audio folders/files and confirm that backup import caused no filesystem enumeration side effects or on-disk content/name/timestamp changes.
+10. Prepare a multi-folder conversion preview. Confirm it initially shows every affected file grouped beneath the correct Disc ID/source folder and only neutral selection guidance—no empty blocked, warning, execution, or fingerprint headings. Select one ready folder and confirm only its evidence remains with `Ready to rename`, passed planning checks, `Warnings: none`, and `Not yet performed`; select a blocked folder if available and confirm its actual reason is shown; click the selected folder again and confirm the neutral complete grouped list returns.
+11. After read-only acceptance, execute the approved single-folder forward/reverse pilot, verify SQL and snapshot state, play representative audio, and inspect the FreeFileSync preview before propagation.
+12. In disposable source/target test databases, export a corrected version 6 backup containing disc-owned filepath observations, change one participating disc's catalog entry and filesystem inventory in the source, and incrementally import it into the target. Confirm the catalog change and complete disc inventory update together, an omitted former active observation becomes `stale`, and an unaffected control disc remains wholly unchanged.
+13. Incrementally import a version 5-or-older backup into a disposable database containing known filepath observations. Confirm a participating disc receives an empty active filesystem inventory and its former observations become `stale`, an unaffected disc remains unchanged, and an explicit later refresh can repopulate the inventory.
+14. Before and after both import tests, fingerprint the representative audio folders/files and confirm that backup import caused no filesystem enumeration side effects or on-disk content/name/timestamp changes.
 
 ### Expected safety behavior
 
@@ -885,5 +886,8 @@ Additional decisions:
 - 2026-07-14: User approved concise human-facing naming labels `ID first` and `ID last`, while leaving internal typed format naming to the implementation. Updated the hidden presentation/search text accordingly; typed parsing and transformation state remain unchanged.
 - 2026-07-14: Disc 0907 demonstrated that MusicLibrary catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.
 - 2026-07-15: Stage 6 manual testing exposed that `Unknown` showed the aggregate physical-file scan count even when its catalog projection was empty. Corrected the completion status to report remaining unknown catalog discs; focused Folder Tree tests and the complete 337-test non-UI suite pass.
+- 2026-07-15: Stage 6 manual testing found the second per-entry `Apply` checkbox and subsequent confirmation dialog unnecessarily cumbersome after the source folders had already been selected and reviewed. Removed both friction points and their unused confirmation service; corrected the misleading accepted/rejected terminology to system-determined ready/blocked with an explicit `Blocked because` explanation; `Perform rename` submits every ready entry directly while blocked entries remain excluded; and the full revalidation, fail-fast, collision, journal/reversal, and FreeFileSync guidance is centered in the preview footer. The lock-safe complete non-UI suite passes 337/337 and the isolated build has zero warnings/errors; updated FlaUI/manual visual acceptance remains pending.
+- 2026-07-15: The first live rename succeeded. Multi-folder review then exposed that the affected-file pane showed only the implicit first folder without identifying that scope. The preview now starts unselected with a comprehensive file list grouped by Disc ID/source folder, filters to a clicked folder, and restores all groups when that selected row is clicked again. The lock-safe complete non-UI suite passes 338/338 and the isolated build has zero warnings/errors; updated FlaUI/manual visual acceptance remains pending.
+- 2026-07-15: The new all-folder view exposed empty per-folder labels that looked like blocking warnings and a prior execution outcome. The preview now hides the complete per-folder detail form while nothing is selected and shows neutral guidance instead. Selecting a ready folder reports `Ready to rename`, passed planning checks, `Warnings: none`, and `Not yet performed`; selecting a blocked folder shows its actual reason. Focused preview/presentation coverage passes 17/17, the lock-safe complete non-UI suite passes 338/338, and the isolated build has zero warnings/errors; manual visual and updated FlaUI acceptance remain pending.
 - 2026-07-14: User approved the clearer `DiscFolderLocations` persistence terminology. Stage 3B renames the current table, entity, audio-file foreign key, indexes, and constraints without recreating tables or losing observations; historical migrations and the corrected version-6 JSON property remain compatible with their established names.
 - 2026-07-14: Stage 3B completed. The rename-only migration passed forward/rollback data-preservation coverage, the isolated build passed with zero warnings/errors, and the complete non-UI suite passed 308/308.

@@ -62,7 +62,6 @@ namespace MusicLibrary
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
-                        services.AddSingleton<IFolderTransformationConfirmationPrompt, UiTestFolderTransformationConfirmationPrompt>();
                         services.AddSingleton<MainWindowViewModel>();
                         services.AddSingleton<MainWindow>();
                         return;
@@ -109,7 +108,6 @@ namespace MusicLibrary
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
-                    services.AddSingleton<IFolderTransformationConfirmationPrompt, WpfFolderTransformationConfirmationPrompt>();
                     services.AddSingleton<IApplicationSettingsActions, WpfApplicationSettingsActions>();
                     services.AddSingleton<MainWindowViewModel>();
                     services.AddSingleton<MainWindow>();

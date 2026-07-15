@@ -623,8 +623,8 @@ The audio library is authoritative, externally synchronized data. A folder renam
 
 Implications:
 
-* Selected rows are deduplicated by physical disc folder; all descendant physical files are displayed in the preview.
-* Known and unverified folders may be inspected. Unknown, conflict, stale, missing, ambiguous, excluded, unavailable, and already-target entries are not eligible for acceptance.
+* Selected rows are deduplicated by physical disc folder. The preview begins with no folder selected and displays all descendant physical files grouped beneath their Disc ID/source folder. In this all-folder state, the per-folder detail form is hidden and replaced by neutral selection guidance; it must not show empty warning, blocked, execution, or fingerprint labels. Selecting a folder filters the evidence to that folder and reveals explicit ready/blocked planning state; clicking the selected folder again clears the selection and restores the complete grouped inventory.
+* Known and unverified folders may be ready. Unknown, conflict, stale, missing, ambiguous, excluded, unavailable, and already-target entries are blocked with an explicit explanation.
 * Only leading `dddd[a] <title>` and trailing `<title> #dddd[a]` are recognized. Parenthetical numbers are ordinary title text and never folder identity.
 * Stage 4's accepted preview had only Close and truthfully stated that nothing changed. Stage 5 adds journaled execution without weakening that planning gate; merely preparing or closing a preview remains read-only.
 
@@ -640,9 +640,9 @@ Related:
 
 Decision:
 
-Applying a conversion requires explicit checkboxes for accepted entries plus a final warning confirmation. Application revalidates the entire checked set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
+The Folder Tree selection and ready/blocked preview define the batch. Ready and blocked are system-validation outcomes, not user acceptance choices, and every blocked entry displays its reason. The preview footer explains revalidation, fail-fast behavior, collision protection, journaling/reversal, and the need to pause FreeFileSync and close programs using the folders. `Perform rename` is the single explicit execution action: it submits every ready entry directly and excludes blocked entries. No redundant per-entry checkbox or second confirmation dialog is required. Application revalidates the entire ready set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
 
-Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately approved plan derived only from a fully verified completed journal and targets the ordinary leading form.
+Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately reviewed preview derived only from a fully verified completed journal and targets the ordinary leading form.
 
 The former parenthetical compatibility parser and enum value were removed after the owner confirmed all such folders had already been renamed. A data-only migration removes any remaining reproducible SQL location observations carrying that obsolete format; it never accesses or changes the audio filesystem.
 

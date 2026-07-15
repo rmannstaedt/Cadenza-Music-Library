@@ -27,7 +27,7 @@ This document describes quality and performance requirements for user-visible be
 
 - QR-04.1 Transformation policy is pure Application logic; Windows enumeration is an Infrastructure inspection adapter, and the WPF preview contains no execution responsibility.
 - QR-04.2 Planning must reject ambiguity, collisions, reparse points, boundary escape, changed FLAC inventory, nested selections, invalid components, and over-limit paths rather than guessing or partially approving them.
-- QR-04.3 Preview entries carry a stable identity and complete inventory fingerprint so the journaled executor can revalidate the exact approved state before mutation.
+- QR-04.3 Preview entries carry a stable identity and complete inventory fingerprint so the journaled executor can revalidate the exact ready state before mutation.
 - QR-04.4 Automated planning and preview tests use synthetic state or disposable temporary directories and must never rename or write beneath the configured live audio roots.
 
 ## QR-05 — Folder transformation execution remains recoverable and truthful

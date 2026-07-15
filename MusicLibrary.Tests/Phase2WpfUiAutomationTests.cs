@@ -43,7 +43,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Folder_conversion_requires_explicit_approval_and_cancel_keeps_source_inventory_unchanged()
+    public void Folder_conversion_executes_from_the_review_preview_without_a_second_confirmation()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -67,19 +67,27 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "FolderTreeStatusText").Name
             .Should().NotStartWith("Could not prepare transformation preview:");
         var preview = WaitForAutomationId(desktop, "FolderTransformationPreviewWindow");
-        WaitForText(preview, "1 accepted, 0 rejected — check each accepted folder you explicitly approve");
-        WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
+        WaitForText(preview, "1 ready, 0 blocked");
+        WaitForText(preview, "Affected physical files — all folders (1)");
+        WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
+        var previewEntries = FindByAutomationId(preview, "FolderTransformationPreviewEntriesGrid");
+        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(preview, "Affected physical files — Disc ID 0005 (1)");
+        WaitForText(preview, "Ready to rename");
+        WaitForText(preview, "All planning checks passed.");
+        WaitForText(preview, "Not yet performed");
+        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(preview, "Affected physical files — all folders (1)");
+        WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
         WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\0005 Bela Bartok");
-        var apply = FindByAutomationId(preview, "ApplyFolderTransformationButton").AsButton();
-        apply.IsEnabled.Should().BeFalse();
+        var perform = FindByAutomationId(preview, "PerformFolderTransformationButton").AsButton();
+        perform.IsEnabled.Should().BeTrue();
         FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
             .IsEnabled.Should().BeFalse();
-        FindByAutomationId(preview, "ApproveFolderTransformationEntryCheckBox").Click();
-        WaitUntil(() => apply.IsEnabled);
-        apply.Invoke();
-        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.Contains(
-            "cancelled",
-            StringComparison.OrdinalIgnoreCase));
+        perform.Invoke();
+        WaitForText(preview, "UI test operation completed: 1 folders");
+        FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
+            .IsEnabled.Should().BeTrue();
         FindByAutomationId(preview, "CloseFolderTransformationPreviewButton").AsButton().Invoke();
 
         WaitUntil(() => !AutomationIdExists(desktop, "FolderTransformationPreviewWindow"));

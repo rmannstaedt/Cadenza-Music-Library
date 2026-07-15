@@ -14,7 +14,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
-    private readonly IFolderTransformationConfirmationPrompt? transformationConfirmationPrompt;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly object preparationLock = new();
@@ -30,14 +29,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         AudioLocationPresentationService locations,
         IUserSettingsStore userSettingsStore,
         IAudioFolderTransformationPlanningService? transformationPlanningService = null,
-        IAudioFolderTransformationExecutionService? transformationExecutionService = null,
-        IFolderTransformationConfirmationPrompt? transformationConfirmationPrompt = null)
+        IAudioFolderTransformationExecutionService? transformationExecutionService = null)
     {
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
         this.transformationPlanningService = transformationPlanningService;
         this.transformationExecutionService = transformationExecutionService;
-        this.transformationConfirmationPrompt = transformationConfirmationPrompt;
         uiSynchronizationContext = SynchronizationContext.Current;
         DockedPanes = [];
         locations.LocationsChanged += HandleLocationsChanged;
@@ -554,7 +551,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 selections,
                 target);
             var preview = CreateTransformationPreview(pane, plan);
-            pane.StatusText = $"Preview ready: {plan.AcceptedCount} accepted, {plan.RejectedCount} rejected; no folders changed";
+            pane.StatusText = $"Preview ready: {plan.AcceptedCount} ready, {plan.RejectedCount} blocked; no folders changed";
             TransformationPreviewRequested?.Invoke(
                 this,
                 new AudioFolderTransformationPreviewRequestedEventArgs(preview));
@@ -574,31 +571,25 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         AudioFolderTransformationPlan plan) =>
         new(
             plan,
-            approvedEntryIds => ExecuteTransformationAsync(pane, plan, approvedEntryIds),
+            readyEntryIds => ExecuteTransformationAsync(pane, plan, readyEntryIds),
             operationId => CreateReversePreviewAsync(pane, operationId));
 
     private async Task<AudioFolderTransformationExecutionResult?> ExecuteTransformationAsync(
         FolderTreePaneViewModel pane,
         AudioFolderTransformationPlan plan,
-        IReadOnlyCollection<string> approvedEntryIds)
+        IReadOnlyCollection<string> readyEntryIds)
     {
-        if (transformationExecutionService is null || transformationConfirmationPrompt is null)
+        if (transformationExecutionService is null)
         {
             pane.StatusText = "Folder transformation execution is unavailable";
             return null;
         }
 
-        if (!await transformationConfirmationPrompt.ConfirmAsync(plan, approvedEntryIds))
-        {
-            pane.StatusText = "Folder rename cancelled; no folders changed";
-            return null;
-        }
-
         pane.IsPlanningTransformation = true;
-        pane.StatusText = $"Revalidating and renaming {approvedEntryIds.Count} checked folder{(approvedEntryIds.Count == 1 ? string.Empty : "s")}…";
+        pane.StatusText = $"Revalidating and renaming {readyEntryIds.Count} folder{(readyEntryIds.Count == 1 ? string.Empty : "s")}…";
         try
         {
-            var result = await transformationExecutionService.ExecuteAsync(plan, approvedEntryIds);
+            var result = await transformationExecutionService.ExecuteAsync(plan, readyEntryIds);
             await locations.LoadSnapshotAsync();
             pane.StatusText = result.Summary;
             return result;
@@ -628,7 +619,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         try
         {
             var reversePlan = await transformationExecutionService.CreateReversePlanAsync(operationId);
-            pane.StatusText = $"Reverse preview ready: {reversePlan.AcceptedCount} accepted, {reversePlan.RejectedCount} rejected";
+            pane.StatusText = $"Reverse preview ready: {reversePlan.AcceptedCount} ready, {reversePlan.RejectedCount} blocked";
             return CreateTransformationPreview(pane, reversePlan);
         }
         finally

@@ -7,30 +7,62 @@ namespace MusicLibrary.Tests;
 public sealed class AudioFolderTransformationPreviewViewModelTests
 {
     [Fact]
-    public void Accepted_entries_start_unchecked_and_rejected_entries_cannot_be_approved()
+    public void Perform_rename_is_available_when_the_preview_contains_a_ready_entry()
     {
-        var accepted = CreateEntry("accepted");
-        var rejected = CreateEntry("rejected", "Target exists.");
+        var ready = CreateEntry("ready");
+        var blocked = CreateEntry("blocked", "Target exists.");
         var viewModel = new AudioFolderTransformationPreviewViewModel(
-            CreatePlan(accepted, rejected),
+            CreatePlan(ready, blocked),
             _ => Task.FromResult<AudioFolderTransformationExecutionResult?>(null));
 
-        viewModel.Entries.Should().OnlyContain(entry => !entry.IsApproved);
-        viewModel.ApplyCommand.CanExecute(null).Should().BeFalse();
+        var readyEntry = viewModel.Entries.Single(entry => entry.EntryId == "ready");
+        readyEntry.IsReady.Should().BeTrue();
+        readyEntry.Status.Should().Be("Ready");
+        var blockedEntry = viewModel.Entries.Single(entry => entry.EntryId == "blocked");
+        blockedEntry.IsReady.Should().BeFalse();
+        blockedEntry.Status.Should().Be("Blocked");
+        blockedEntry.RejectionReasons.Should().Be("Target exists.");
+        blockedEntry.SafetyResultHeading.Should().Be("Blocked because");
+        blockedEntry.SafetyResultDetail.Should().Be("Target exists.");
+        viewModel.PerformRenameCommand.CanExecute(null).Should().BeTrue();
 
-        var acceptedViewModel = viewModel.Entries.Single(entry => entry.EntryId == "accepted");
-        acceptedViewModel.IsApproved = true;
-        acceptedViewModel.IsApproved.Should().BeTrue();
-        viewModel.ApplyCommand.CanExecute(null).Should().BeTrue();
-
-        var rejectedViewModel = viewModel.Entries.Single(entry => entry.EntryId == "rejected");
-        rejectedViewModel.IsApproved = true;
-        rejectedViewModel.IsApproved.Should().BeFalse();
-        rejectedViewModel.CanApprove.Should().BeFalse();
+        var blockedOnly = new AudioFolderTransformationPreviewViewModel(
+            CreatePlan(blocked),
+            _ => Task.FromResult<AudioFolderTransformationExecutionResult?>(null));
+        blockedOnly.PerformRenameCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Execution_receives_only_checked_ids_locks_approval_and_enables_reverse_preview()
+    public void Affected_files_show_every_folder_by_default_and_filter_with_folder_selection()
+    {
+        var first = CreateEntryWithFiles("first", "01 First.flac", "cover.jpg");
+        var second = CreateEntryWithFiles("second", "01 Second.flac");
+        var viewModel = new AudioFolderTransformationPreviewViewModel(CreatePlan(first, second));
+
+        viewModel.SelectedEntry.Should().BeNull();
+        viewModel.AffectedFilesHeading.Should().Be("Affected physical files — all folders (3)");
+        viewModel.AffectedFileGroups.Should().HaveCount(2);
+        viewModel.AffectedFileGroups.SelectMany(group => group.FilePaths)
+            .Should().Equal("01 First.flac", "cover.jpg", "01 Second.flac");
+        viewModel.AffectedFileGroups.First().FolderLabel
+            .Should().Contain("Disc ID 0106").And.Contain(@"C:\Audio\0106 first");
+
+        viewModel.SelectedEntry = viewModel.Entries.Single(entry => entry.EntryId == "second");
+
+        viewModel.SelectedEntry.SafetyResultHeading.Should().Be("Ready to rename");
+        viewModel.SelectedEntry.SafetyResultDetail.Should().Be("All planning checks passed.");
+        viewModel.SelectedEntry.Warnings.Should().Be("none");
+        viewModel.SelectedEntry.ExecutionStatus.Should().Be("Not yet performed");
+        viewModel.AffectedFilesHeading.Should().Be("Affected physical files — Disc ID 0106 (1)");
+        viewModel.AffectedFileGroups.Should().ContainSingle()
+            .Which.FilePaths.Should().Equal("01 Second.flac");
+
+        viewModel.SelectedEntry = null;
+        viewModel.AffectedFileGroups.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Execution_receives_every_ready_id_and_enables_reverse_preview()
     {
         IReadOnlyCollection<string>? approvedIds = null;
         var operationId = Guid.NewGuid();
@@ -43,25 +75,28 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
                 return Task.FromResult<AudioFolderTransformationExecutionResult?>(new(
                     operationId,
                     AudioFolderOperationState.Completed,
-                    [new AudioFolderTransformationExecutionEntryResult(
-                        "second",
-                        AudioFolderOperationEntryState.Completed,
-                        "Completed and verified.")],
+                    [
+                        new AudioFolderTransformationExecutionEntryResult(
+                            "first",
+                            AudioFolderOperationEntryState.Completed,
+                            "Completed and verified."),
+                        new AudioFolderTransformationExecutionEntryResult(
+                            "second",
+                            AudioFolderOperationEntryState.Completed,
+                            "Completed and verified.")
+                    ],
                     "completed"));
             },
             id => Task.FromResult(reversePlan.ReverseOfOperationId == id
                 ? throw new InvalidOperationException()
                 : new AudioFolderTransformationPreviewViewModel(reversePlan)));
-        viewModel.Entries.Single(entry => entry.EntryId == "second").IsApproved = true;
-
-        viewModel.ApplyCommand.Execute(null);
+        viewModel.PerformRenameCommand.Execute(null);
         await WaitUntilAsync(() => viewModel.Summary == "completed");
 
-        approvedIds.Should().Equal("second");
-        viewModel.Entries.Should().OnlyContain(entry => !entry.CanApprove);
+        approvedIds.Should().Equal("first", "second");
         viewModel.Entries.Single(entry => entry.EntryId == "second").ExecutionStatus
             .Should().Contain("Completed and verified");
-        viewModel.ApplyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.PerformRenameCommand.CanExecute(null).Should().BeFalse();
         viewModel.PreviewReverseCommand.CanExecute(null).Should().BeTrue();
 
         AudioFolderTransformationPreviewViewModel? requested = null;
@@ -77,15 +112,11 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
         var viewModel = new AudioFolderTransformationPreviewViewModel(
             CreatePlan(CreateEntry("first")),
             _ => throw new IOException("Database outcome is uncertain."));
-        var entry = viewModel.Entries.Single();
-        entry.IsApproved = true;
-
-        viewModel.ApplyCommand.Execute(null);
+        viewModel.PerformRenameCommand.Execute(null);
         await WaitUntilAsync(() => viewModel.Summary.Contains("Restart Music Library", StringComparison.Ordinal));
 
         viewModel.Summary.Should().Contain("Database outcome is uncertain");
-        entry.CanApprove.Should().BeFalse();
-        viewModel.ApplyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.PerformRenameCommand.CanExecute(null).Should().BeFalse();
     }
 
     private static AudioFolderTransformationPlan CreatePlan(
@@ -95,6 +126,17 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
     private static AudioFolderTransformationPlanEntry CreateEntry(
         string entryId,
         params string[] rejectionReasons) =>
+        CreateEntry(entryId, ["01 Track.flac"], rejectionReasons);
+
+    private static AudioFolderTransformationPlanEntry CreateEntryWithFiles(
+        string entryId,
+        params string[] physicalFilePaths) =>
+        CreateEntry(entryId, physicalFilePaths, []);
+
+    private static AudioFolderTransformationPlanEntry CreateEntry(
+        string entryId,
+        IReadOnlyCollection<string> physicalFilePaths,
+        IReadOnlyCollection<string> rejectionReasons) =>
         new(
             entryId,
             "TestRoot",
@@ -106,7 +148,7 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
             new AudioFolderIdentity(106, entryId, null, AudioFolderNamingFormat.Leading),
             10,
             106,
-            ["01 Track.flac"],
+            physicalFilePaths,
             "fingerprint",
             13,
             13,

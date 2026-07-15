@@ -39,10 +39,12 @@
                   Margin="12"
                   AutomationProperties.AutomationId="FolderTransformationPreviewEntriesGrid"
                   AutomationProperties.Name="Planned folder transformations"
+                  AutomationProperties.HelpText="Select a folder to filter its details and files. Click the selected folder again to show all folders."
+                  PreviewMouseLeftButtonDown="OnEntriesGridPreviewMouseLeftButtonDown"
                   ItemsSource="{Binding Entries}"
                   SelectedItem="{Binding SelectedEntry}"
                   AutoGenerateColumns="False"
-                  IsReadOnly="False"
+                  IsReadOnly="True"
                   SelectionMode="Single"
                   SelectionUnit="FullRow"
                   CanUserAddRows="False"
@@ -51,18 +53,6 @@
                   HeadersVisibility="Column"
                   RowHeaderWidth="0">
             <DataGrid.Columns>
-                <DataGridTemplateColumn Header="Apply" Width="58">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <CheckBox HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      AutomationProperties.AutomationId="ApproveFolderTransformationEntryCheckBox"
-                                      AutomationProperties.Name="Approve this folder rename"
-                                      IsChecked="{Binding IsApproved, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      IsEnabled="{Binding CanApprove}" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" IsReadOnly="True" />
                 <DataGridTextColumn Header="Disc ID" Binding="{Binding DiscIdentity}" Width="75" IsReadOnly="True" />
                 <DataGridTextColumn Header="Root" Binding="{Binding RootRole}" Width="90" IsReadOnly="True" />
@@ -90,51 +80,112 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Grid.Column="0"
-                           Margin="0,0,12,8"
-                           FontWeight="SemiBold"
-                           Text="Safety result" />
+                <Grid Grid.Row="0"
+                      Grid.RowSpan="4"
+                      Grid.Column="0"
+                      Margin="0,0,12,0">
+                    <TextBlock VerticalAlignment="Top"
+                               Foreground="#475569"
+                               TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="FolderTransformationPreviewNoSelectionGuidance"
+                               Text="All affected files are shown. Select a folder above to inspect its planning checks and execution details.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <StackPanel AutomationProperties.AutomationId="FolderTransformationPreviewSelectedFolderDetails">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock FontWeight="SemiBold"
+                                   Text="{Binding SafetyResultHeading}" />
+                        <TextBlock Margin="0,3,0,0"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="FolderTransformationPreviewSafetyDetail"
+                                   Text="{Binding SafetyResultDetail}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   FontWeight="SemiBold"
+                                   Text="Warnings" />
+                        <TextBlock Margin="0,3,0,0"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="FolderTransformationPreviewWarnings"
+                                   Text="{Binding Warnings}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding CatalogIdentity}" />
+                        <TextBlock Margin="0,4,0,0"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="FolderTransformationPreviewEntryId"
+                                   Text="{Binding EntryId, StringFormat='Preview entry {0}'}" />
+                        <TextBlock Margin="0,4,0,0"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding PathLengths}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   FontWeight="SemiBold"
+                                   Text="Execution status" />
+                        <TextBlock Margin="0,3,0,0"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="FolderTransformationPreviewExecutionStatus"
+                                   Text="{Binding ExecutionStatus}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   FontWeight="SemiBold"
+                                   Text="Inventory fingerprint" />
+                        <TextBox Margin="0,3,0,0"
+                                 IsReadOnly="True"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 TextWrapping="Wrap"
+                                 AutomationProperties.AutomationId="FolderTransformationPreviewFingerprint"
+                                 Text="{Binding InventoryFingerprint, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
                 <TextBlock Grid.Row="0" Grid.Column="1"
                            Margin="0,0,0,8"
                            FontWeight="SemiBold"
-                           Text="Affected physical files" />
+                           Text="{Binding DataContext.AffectedFilesHeading, RelativeSource={RelativeSource AncestorType=Window}}" />
 
-                <TextBlock Grid.Row="1" Grid.Column="0"
-                           Margin="0,0,12,8"
-                           TextWrapping="Wrap"
-                           AutomationProperties.AutomationId="FolderTransformationPreviewRejections"
-                           Text="{Binding RejectionReasons}" />
-                <TextBlock Grid.Row="2" Grid.Column="0"
-                           Margin="0,0,12,8"
-                           TextWrapping="Wrap"
-                           AutomationProperties.AutomationId="FolderTransformationPreviewWarnings"
-                           Text="{Binding Warnings}" />
-                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,12,0">
-                    <TextBlock TextWrapping="Wrap" Text="{Binding CatalogIdentity}" />
-                    <TextBlock Margin="0,4,0,0"
-                               TextWrapping="Wrap"
-                               AutomationProperties.AutomationId="FolderTransformationPreviewEntryId"
-                               Text="{Binding EntryId, StringFormat='Preview entry {0}'}" />
-                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding PathLengths}" />
-                    <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="Execution result" />
-                    <TextBlock Margin="0,3,0,0"
-                               TextWrapping="Wrap"
-                               AutomationProperties.AutomationId="FolderTransformationPreviewExecutionStatus"
-                               Text="{Binding ExecutionStatus}" />
-                    <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="Inventory fingerprint" />
-                    <TextBox Margin="0,3,0,0"
-                             IsReadOnly="True"
-                             BorderThickness="0"
-                             Background="Transparent"
-                             TextWrapping="Wrap"
-                             AutomationProperties.AutomationId="FolderTransformationPreviewFingerprint"
-                             Text="{Binding InventoryFingerprint, Mode=OneWay}" />
-                </StackPanel>
-
-                <ListBox Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
-                         AutomationProperties.AutomationId="FolderTransformationPreviewPhysicalFiles"
-                         AutomationProperties.Name="Affected physical files"
-                         ItemsSource="{Binding PhysicalFilePaths}" />
+                <ScrollViewer Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Auto">
+                    <ItemsControl AutomationProperties.AutomationId="FolderTransformationPreviewPhysicalFiles"
+                                  AutomationProperties.Name="Affected physical files grouped by source folder"
+                                  ItemsSource="{Binding DataContext.AffectedFileGroups, RelativeSource={RelativeSource AncestorType=Window}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding FolderLabel}" />
+                                    <ItemsControl Margin="12,3,0,0" ItemsSource="{Binding FilePaths}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Margin="0,1"
+                                                           TextWrapping="NoWrap"
+                                                           ToolTip="{Binding}"
+                                                           Text="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </Grid>
         </Border>
 
@@ -143,35 +194,51 @@
                 Background="White"
                 BorderBrush="#CBD5E1"
                 BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <TextBlock Margin="0,0,16,0"
-                           VerticalAlignment="Center"
-                           Foreground="#475569"
-                           Text="Only explicitly checked accepted entries can be renamed; execution stops at the first failure." />
-                <Button MinWidth="112"
-                        Height="30"
-                        Margin="0,0,8,0"
-                        Padding="10,0"
-                        AutomationProperties.AutomationId="PreviewReverseFolderTransformationButton"
-                        AutomationProperties.Name="Preview reverse folder transformation"
-                        Command="{Binding PreviewReverseCommand}"
-                        Content="Preview reverse..." />
-                <Button MinWidth="122"
-                        Height="30"
-                        Margin="0,0,8,0"
-                        Padding="10,0"
-                        AutomationProperties.AutomationId="ApplyFolderTransformationButton"
-                        AutomationProperties.Name="Rename checked folders"
-                        Command="{Binding ApplyCommand}"
-                        Content="Rename checked..." />
-                <Button Width="92"
-                        Height="30"
-                        AutomationProperties.AutomationId="CloseFolderTransformationPreviewButton"
-                        AutomationProperties.Name="Close folder transformation preview"
-                        IsCancel="True"
-                        Click="OnCloseClick"
-                        Content="Close" />
-            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0"
+                            Grid.Column="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <TextBlock Foreground="#475569"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Text="Review the folders carefully. Perform rename revalidates every ready folder, renames them one at a time, never overwrites a target, and stops at the first failure. Blocked folders are not changed." />
+                    <TextBlock Margin="0,3,0,0"
+                               Foreground="#475569"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Text="A recovery/reversal journal is written. Pause FreeFileSync and close programs using these folders before continuing." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button MinWidth="112"
+                            Height="30"
+                            Margin="0,0,8,0"
+                            Padding="10,0"
+                            AutomationProperties.AutomationId="PreviewReverseFolderTransformationButton"
+                            AutomationProperties.Name="Preview reverse folder transformation"
+                            Command="{Binding PreviewReverseCommand}"
+                            Content="Preview reverse..." />
+                    <Button MinWidth="122"
+                            Height="30"
+                            Margin="0,0,8,0"
+                            Padding="10,0"
+                            AutomationProperties.AutomationId="PerformFolderTransformationButton"
+                            AutomationProperties.Name="Perform folder rename"
+                            Command="{Binding PerformRenameCommand}"
+                            Content="Perform rename" />
+                    <Button Width="92"
+                            Height="30"
+                            AutomationProperties.AutomationId="CloseFolderTransformationPreviewButton"
+                            AutomationProperties.Name="Close folder transformation preview"
+                            IsCancel="True"
+                            Click="OnCloseClick"
+                            Content="Close" />
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

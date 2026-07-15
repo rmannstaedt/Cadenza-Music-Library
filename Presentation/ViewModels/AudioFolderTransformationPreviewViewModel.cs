@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Presentation.Commands;
 
@@ -9,6 +8,7 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
     private readonly Func<IReadOnlyCollection<string>, Task<AudioFolderTransformationExecutionResult?>>? executeAsync;
     private readonly Func<Guid, Task<AudioFolderTransformationPreviewViewModel>>? createReversePreviewAsync;
     private AudioFolderTransformationPreviewEntryViewModel? selectedEntry;
+    private IReadOnlyCollection<AudioFolderTransformationAffectedFileGroupViewModel> affectedFileGroups = [];
     private AudioFolderTransformationExecutionResult? executionResult;
     private string summary;
     private bool isExecuting;
@@ -25,17 +25,15 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
         Entries = plan.Entries
             .Select(entry => new AudioFolderTransformationPreviewEntryViewModel(entry))
             .ToArray();
-        foreach (var entry in Entries)
-        {
-            entry.PropertyChanged += OnEntryPropertyChanged;
-        }
-
-        selectedEntry = Entries.FirstOrDefault();
         Title = plan.Target == AudioFolderTransformationTarget.TrailingHash
             ? "Preview conversion to #dddd format"
             : "Preview conversion to leading dddd format";
-        summary = $"{plan.AcceptedCount} accepted, {plan.RejectedCount} rejected — check each accepted folder you explicitly approve";
-        ApplyCommand = new AsyncRelayCommand(ApplyAsync, CanApply, HandleExecutionFailure);
+        summary = $"{plan.AcceptedCount} ready, {plan.RejectedCount} blocked";
+        RefreshAffectedFiles();
+        PerformRenameCommand = new AsyncRelayCommand(
+            PerformRenameAsync,
+            CanPerformRename,
+            HandleExecutionFailure);
         PreviewReverseCommand = new AsyncRelayCommand(
             PreviewReverseAsync,
             CanPreviewReverse,
@@ -56,7 +54,7 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
 
     public IReadOnlyCollection<AudioFolderTransformationPreviewEntryViewModel> Entries { get; }
 
-    public AsyncRelayCommand ApplyCommand { get; }
+    public AsyncRelayCommand PerformRenameCommand { get; }
 
     public AsyncRelayCommand PreviewReverseCommand { get; }
 
@@ -75,27 +73,51 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
     public AudioFolderTransformationPreviewEntryViewModel? SelectedEntry
     {
         get => selectedEntry;
-        set => SetProperty(ref selectedEntry, value);
+        set
+        {
+            if (SetProperty(ref selectedEntry, value))
+            {
+                RefreshAffectedFiles();
+                OnPropertyChanged(nameof(AffectedFilesHeading));
+            }
+        }
     }
 
-    private bool CanApply() => executeAsync is not null
+    public IReadOnlyCollection<AudioFolderTransformationAffectedFileGroupViewModel> AffectedFileGroups
+    {
+        get => affectedFileGroups;
+        private set => SetProperty(ref affectedFileGroups, value);
+    }
+
+    public string AffectedFilesHeading
+    {
+        get
+        {
+            var count = AffectedFileGroups.Sum(group => group.FilePaths.Count);
+            return SelectedEntry is null
+                ? $"Affected physical files — all folders ({count})"
+                : $"Affected physical files — Disc ID {SelectedEntry.DiscIdentity} ({count})";
+        }
+    }
+
+    private bool CanPerformRename() => executeAsync is not null
         && !IsExecuting
         && !executionBlocked
         && executionResult is null
-        && Entries.Any(entry => entry.IsApproved);
+        && Entries.Any(entry => entry.IsReady);
 
-    private async Task ApplyAsync()
+    private async Task PerformRenameAsync()
     {
         if (executeAsync is null)
         {
             return;
         }
 
-        var approvedIds = Entries
-            .Where(entry => entry.IsApproved)
+        var readyIds = Entries
+            .Where(entry => entry.IsReady)
             .Select(entry => entry.EntryId)
             .ToArray();
-        if (approvedIds.Length == 0)
+        if (readyIds.Length == 0)
         {
             return;
         }
@@ -103,7 +125,7 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
         IsExecuting = true;
         try
         {
-            var result = await executeAsync(approvedIds);
+            var result = await executeAsync(readyIds);
             if (result is null)
             {
                 return;
@@ -118,7 +140,6 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
                     entry.SetExecutionResult(entryResult);
                 }
 
-                entry.LockApproval();
             }
 
             Summary = result.Summary;
@@ -155,22 +176,9 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
         }
     }
 
-    private void OnEntryPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(AudioFolderTransformationPreviewEntryViewModel.IsApproved))
-        {
-            ApplyCommand.RaiseCanExecuteChanged();
-        }
-    }
-
     private void HandleExecutionFailure(Exception exception)
     {
         executionBlocked = true;
-        foreach (var entry in Entries)
-        {
-            entry.LockApproval();
-        }
-
         Summary = $"Folder rename stopped: {exception.Message} Restart Music Library to recover any journaled in-progress operation before trying another rename.";
         RefreshCommands();
     }
@@ -183,21 +191,35 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
 
     private void RefreshCommands()
     {
-        ApplyCommand.RaiseCanExecuteChanged();
+        PerformRenameCommand.RaiseCanExecuteChanged();
         PreviewReverseCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RefreshAffectedFiles()
+    {
+        IEnumerable<AudioFolderTransformationPreviewEntryViewModel> entries = SelectedEntry is null
+            ? Entries
+            : [SelectedEntry];
+        AffectedFileGroups = entries
+            .Select(entry => new AudioFolderTransformationAffectedFileGroupViewModel(
+                $"Disc ID {entry.DiscIdentity}: {entry.SourcePath}",
+                entry.PhysicalFilePaths))
+            .ToArray();
     }
 }
 
+public sealed record AudioFolderTransformationAffectedFileGroupViewModel(
+    string FolderLabel,
+    IReadOnlyCollection<string> FilePaths);
+
 public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableObject
 {
-    private bool isApproved;
-    private bool approvalLocked;
-    private string executionStatus = "Not executed";
+    private string executionStatus = "Not yet performed";
 
     public AudioFolderTransformationPreviewEntryViewModel(AudioFolderTransformationPlanEntry entry)
     {
         Entry = entry;
-        Status = entry.IsAccepted ? "Accepted" : "Rejected";
+        Status = entry.IsAccepted ? "Ready" : "Blocked";
         DiscIdentity = entry.ObservedDiscIndex > 0
             ? entry.ObservedDiscIndex.ToString("D4") + entry.Identity?.SegmentSuffix
             : string.Empty;
@@ -212,19 +234,7 @@ public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableO
 
     public string Status { get; }
 
-    public bool CanApprove => Entry.IsAccepted && !approvalLocked;
-
-    public bool IsApproved
-    {
-        get => isApproved;
-        set
-        {
-            if (CanApprove)
-            {
-                SetProperty(ref isApproved, value);
-            }
-        }
-    }
+    public bool IsReady => Entry.IsAccepted;
 
     public string ExecutionStatus
     {
@@ -252,6 +262,12 @@ public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableO
 
     public string RejectionReasons { get; }
 
+    public string SafetyResultHeading => IsReady ? "Ready to rename" : "Blocked because";
+
+    public string SafetyResultDetail => IsReady
+        ? "All planning checks passed."
+        : RejectionReasons;
+
     public string PathLengths { get; }
 
     public string InventoryFingerprint => Entry.InventoryFingerprint;
@@ -259,17 +275,6 @@ public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableO
     public void SetExecutionResult(AudioFolderTransformationExecutionEntryResult result)
     {
         ExecutionStatus = $"{result.State}: {result.Message}";
-    }
-
-    public void LockApproval()
-    {
-        if (approvalLocked)
-        {
-            return;
-        }
-
-        approvalLocked = true;
-        OnPropertyChanged(nameof(CanApprove));
     }
 }
 

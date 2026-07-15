@@ -100,15 +100,15 @@ This document describes stable application rules that should remain true even if
 - BR-15.1 A Folder Tree naming-conversion selection is aggregated into unique disc folders. Selecting several physical-file rows beneath one folder produces one plan entry.
 - BR-15.2 Conversion changes only the anchored Disc ID token between leading `dddd[a] <title>` and trailing `<title> #dddd[a]`. Parenthetical numbers are title text and are never a supported Disc ID form.
 - BR-15.3 Planning reads the selected folders and rejects ambiguous identity, ineligible SQL state, changed FLAC inventory, target collision, reparse points, nested selected folders, root-boundary escape, invalid Windows components, and paths beyond the Windows extended-length limit.
-- BR-15.4 A preview identifies accepted and rejected entries, source and target paths, affected physical files, inventory fingerprint, and path-length effects. Preview creation never renames, moves, creates, overwrites, or deletes a folder or file.
-- BR-15.5 Preview creation is read-only. Applying a preview is a separate explicitly approved operation governed by BR-16.
+- BR-15.4 A preview identifies ready and blocked entries, explains why each blocked entry cannot proceed, and shows source and target paths, inventory fingerprint, path-length effects, and every affected physical file grouped by source folder. Preview creation never renames, moves, creates, overwrites, or deletes a folder or file.
+- BR-15.5 Preview creation is read-only. Choosing `Perform rename` from the reviewed preview is the explicit execution action governed by BR-16.
 
 ## BR-16 — Audio folder name conversion is journaled, verified, and fail-fast
 
-- BR-16.1 Every accepted preview entry starts unchecked. Only accepted entries explicitly checked by the user may reach the final confirmation and executor.
-- BR-16.2 Before the first rename, the complete checked set is replanned from the current SQL snapshot and filesystem state. Any changed identity, inventory, collision, path, or eligibility rejects the batch before mutation.
+- BR-16.1 `Perform rename` submits every ready preview entry directly to the executor. Blocked entries can never enter the execution set, and no additional confirmation dialog is shown.
+- BR-16.2 Before the first rename, the complete ready set is replanned from the current SQL snapshot and filesystem state. Any changed identity, inventory, collision, path, or eligibility blocks the batch before mutation.
 - BR-16.3 Renames execute one at a time in deterministic order, never overwrite or merge a target, and stop immediately after the first failure. Later entries remain durably recorded as not started.
 - BR-16.4 SQL records a unique operation and per-entry journal before mutation. A disc-folder location and its physical-file status are reconciled to the target only after the target inventory is verified.
 - BR-16.5 Recovery may finalize a journaled started entry only when the source is absent, the target is present, and its inventory fingerprint matches. Recovery never starts or repeats a directory rename.
-- BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same approval, confirmation, revalidation, journaling, and post-verification gates.
+- BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same preview review, explicit execution, revalidation, journaling, and post-verification gates.
 - BR-16.7 Folder execution and recovery are serialized. An incomplete operation blocks another rename until recovery has inspected it.

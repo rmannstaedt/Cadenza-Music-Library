@@ -64,29 +64,62 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Transformation_preview_requires_explicit_checkbox_and_exposes_journaled_execution_actions()
+    public void Transformation_preview_exposes_centered_guidance_and_journaled_execution_actions()
     {
         var document = XDocument.Load(FindRepositoryFile("FolderTransformationPreviewWindow.xaml"));
         var buttons = document.Descendants(Presentation + "Button").ToArray();
 
         FindByAutomationId(document, "FolderTransformationPreviewEntriesGrid")
-            .Attribute("IsReadOnly")!.Value.Should().Be("False");
-        FindByAutomationId(document, "ApproveFolderTransformationEntryCheckBox")
-            .Attribute("IsChecked")!.Value.Should().Contain("IsApproved").And.Contain("Mode=TwoWay");
+            .Attribute("IsReadOnly")!.Value.Should().Be("True");
+        FindByAutomationId(document, "FolderTransformationPreviewEntriesGrid")
+            .Attribute("PreviewMouseLeftButtonDown")!.Value.Should().Be("OnEntriesGridPreviewMouseLeftButtonDown");
+        FindByAutomationId(document, "FolderTransformationPreviewEntriesGrid")
+            .Attribute("AutomationProperties.HelpText")!.Value.Should().Contain("Click the selected folder again");
+        document.Descendants(Presentation + "CheckBox").Should().BeEmpty();
+        document.Descendants(Presentation + "DataGridTemplateColumn")
+            .Should().NotContain(column => (string?)column.Attribute("Header") == "Apply");
         document.Descendants(Presentation + "DataGridTextColumn")
             .Should().OnlyContain(column => (string?)column.Attribute("IsReadOnly") == "True");
+        var guidance = document.Descendants(Presentation + "TextBlock")
+            .Single(element => element.Attribute("Text")?.Value.StartsWith(
+                "Review the folders carefully",
+                StringComparison.Ordinal) == true);
+        guidance.Parent!.Attribute("HorizontalAlignment")!.Value.Should().Be("Center");
+        guidance.Attribute("Text")!.Value.Should().Contain("never overwrites a target");
+        document.Descendants(Presentation + "TextBlock")
+            .Should().ContainSingle(element =>
+                element.Attribute("Text") != null
+                && element.Attribute("Text")!.Value.Contains("Pause FreeFileSync", StringComparison.Ordinal));
+        var noSelectionGuidance = FindByAutomationId(
+            document,
+            "FolderTransformationPreviewNoSelectionGuidance");
+        noSelectionGuidance.Attribute("Text")!.Value.Should().Contain("All affected files are shown");
+        FindByAutomationId(document, "FolderTransformationPreviewSelectedFolderDetails")
+            .Descendants(Presentation + "DataTrigger")
+            .Should().ContainSingle(trigger => (string?)trigger.Attribute("Value") == "{x:Null}");
+        document.Descendants(Presentation + "TextBlock")
+            .Should().ContainSingle(element =>
+                (string?)element.Attribute("Text") == "{Binding SafetyResultHeading}");
+        FindByAutomationId(document, "FolderTransformationPreviewSafetyDetail")
+            .Attribute("Text")!.Value.Should().Be("{Binding SafetyResultDetail}");
+        document.Descendants(Presentation + "TextBlock")
+            .Should().ContainSingle(element => (string?)element.Attribute("Text") == "Execution status");
         FindByAutomationId(document, "FolderTransformationPreviewPhysicalFiles")
-            .Should().NotBeNull();
+            .Attribute("ItemsSource")!.Value.Should().Contain("AffectedFileGroups");
         FindByAutomationId(document, "FolderTransformationPreviewEntryId")
             .Should().NotBeNull();
-        FindByAutomationId(document, "ApplyFolderTransformationButton")
-            .Attribute("Command")!.Value.Should().Be("{Binding ApplyCommand}");
+        var perform = FindByAutomationId(document, "PerformFolderTransformationButton");
+        perform.Attribute("Command")!.Value.Should().Be("{Binding PerformRenameCommand}");
+        perform.Attribute("Content")!.Value.Should().Be("Perform rename");
         FindByAutomationId(document, "PreviewReverseFolderTransformationButton")
             .Attribute("Command")!.Value.Should().Be("{Binding PreviewReverseCommand}");
         FindByAutomationId(document, "CloseFolderTransformationPreviewButton")
             .Attribute("Content")!.Value.Should().Be("Close");
-        File.ReadAllText(FindRepositoryFile("FolderTransformationPreviewWindow.xaml.cs"))
-            .Should().NotContain("Move(").And.NotContain("Directory.Move");
+        var previewWindowSource = File.ReadAllText(FindRepositoryFile("FolderTransformationPreviewWindow.xaml.cs"));
+        previewWindowSource.Should().Contain("viewModel.SelectedEntry = null")
+            .And.Contain("FindVisualAncestor<DataGridRow>")
+            .And.NotContain("Move(")
+            .And.NotContain("Directory.Move");
         File.ReadAllText(FindRepositoryFile(Path.Combine(
                 "Presentation", "ViewModels", "AudioFolderTransformationPreviewViewModel.cs")))
             .Should().NotContain("Move(").And.NotContain("Directory.Move");
