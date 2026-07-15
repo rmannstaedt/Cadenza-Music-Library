@@ -1,6 +1,6 @@
 # Folder Tree Filesystem Integration
 
-**Status:** Active — Stage 5 completed; Stage 6 live pilot requires explicit approval
+**Status:** Completed 2026-07-15
 **Created:** 2026-07-12  
 **Last updated:** 2026-07-15
 **Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
@@ -733,13 +733,13 @@ Stage 5 result:
 - Added migration `AddAudioFolderOperationJournals` and isolated SQL coverage for journal round-trip, recovered completion, transactional path/status reconciliation, and migration-chain creation.
 - Disposable-root coverage passes for success, changed preview, introduced collision, actual open handle, partial failure, fresh retry, move-then-interrupt, recovery without replay, incomplete-operation blocking, and reverse. No automated test accesses the live `F:` roots.
 - Structured code, architecture, and UI review found and corrected async-command exception escape and concurrent/incomplete-operation execution gaps. Documentation-refresh aligned formal rules, UI behavior, quality requirements, architecture, decisions, progress, and handoff.
-- Verification passed: isolated application build 0 warnings/errors; complete non-UI suite 338/338 after the parenthetical cleanup, corrected `Unknown` completion status, simplified preview execution flow, and grouped affected-file projection; the most recent Phase 2 FlaUI suite remains 29/29 and Phase 3 performance smoke suite 7/7; `git diff --check` clean apart from existing line-ending notices.
+- Verification passed: isolated application build 0 warnings/errors; complete non-UI suite 338/338 after the parenthetical cleanup, corrected `Unknown` completion status, simplified preview execution flow, and grouped affected-file projection; complete Phase 2 FlaUI suite 29/29 and Phase 3 performance smoke suite 7/7; `git diff --check` clean apart from existing line-ending notices.
 
-**User action required:** Stage 6 owner-controlled live testing is in progress after one successful forward rename. Codex must not scan, rename, or otherwise touch any live `F:` audio path unless the owner explicitly requests that operation and confirms FreeFileSync/tools are ready.
+**No blocking user action:** The owner completed and accepted the live round trip, representative playback, and FreeFileSync verification.
 
 ### 6. Run A Small Live Pilot
 
-**Status:** In progress — owner-controlled manual testing; first forward rename succeeded
+**Status:** Completed 2026-07-15
 
 Pilot order:
 
@@ -753,9 +753,17 @@ Pilot order:
 
 Stop on any ambiguity, unexpected sync plan, path failure, content mismatch, or index inconsistency.
 
+Stage 6 result:
+
+- The owner completed the forward conversion, journal-derived reverse, and forward conversion again on the live pilot.
+- Representative audio playback was confirmed after the round trip.
+- FreeFileSync behavior was reviewed and accepted.
+- The owner reported that the completed workflow works well; no path, content, Disc ID, or synchronization inconsistency remained.
+- The updated Phase 2 FlaUI collection passed 29/29 after one transient editor-focus miss passed immediately in isolation and the full collection then passed cleanly. Phase 3 performance smoke passed 7/7.
+
 ### 7. Complete Documentation And Broader Acceptance
 
-**Status:** Pending
+**Status:** Completed 2026-07-15
 
 Deliverables:
 
@@ -764,6 +772,13 @@ Deliverables:
 - Explain that old and new formats may coexist indefinitely and that all transformations are selected, previewed, and journaled.
 - Explain FreeFileSync remains an external manually previewed step.
 - Archive this plan only after automated verification and explicit user acceptance.
+
+Stage 7 result:
+
+- Formal rules, UI behavior, quality requirements, architecture, durable decisions, project/user guidance, progress, and handoff describe the implemented disc-owned filesystem model and journaled transformation workflow.
+- Stale Stage 6 approval blockers were removed after explicit owner acceptance of the live round trip, playback, and FreeFileSync verification.
+- Final verification is clean: isolated build 0 warnings/errors; complete non-UI suite 338/338; Phase 2 FlaUI 29/29; Phase 3 performance smoke 7/7; `git diff --check` has no whitespace errors.
+- The plan has been moved from `active` to `completed`.
 
 ## Verification Strategy
 
@@ -886,8 +901,9 @@ Additional decisions:
 - 2026-07-14: User approved concise human-facing naming labels `ID first` and `ID last`, while leaving internal typed format naming to the implementation. Updated the hidden presentation/search text accordingly; typed parsing and transformation state remain unchanged.
 - 2026-07-14: Disc 0907 demonstrated that MusicLibrary catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.
 - 2026-07-15: Stage 6 manual testing exposed that `Unknown` showed the aggregate physical-file scan count even when its catalog projection was empty. Corrected the completion status to report remaining unknown catalog discs; focused Folder Tree tests and the complete 337-test non-UI suite pass.
-- 2026-07-15: Stage 6 manual testing found the second per-entry `Apply` checkbox and subsequent confirmation dialog unnecessarily cumbersome after the source folders had already been selected and reviewed. Removed both friction points and their unused confirmation service; corrected the misleading accepted/rejected terminology to system-determined ready/blocked with an explicit `Blocked because` explanation; `Perform rename` submits every ready entry directly while blocked entries remain excluded; and the full revalidation, fail-fast, collision, journal/reversal, and FreeFileSync guidance is centered in the preview footer. The lock-safe complete non-UI suite passes 337/337 and the isolated build has zero warnings/errors; updated FlaUI/manual visual acceptance remains pending.
+- 2026-07-15: Stage 6 manual testing found the second per-entry `Apply` checkbox and subsequent confirmation dialog unnecessarily cumbersome after the source folders had already been selected and reviewed. Removed both friction points and their unused confirmation service; corrected the misleading accepted/rejected terminology to system-determined ready/blocked with an explicit `Blocked because` explanation; `Perform rename` submits every ready entry directly while blocked entries remain excluded; and the full revalidation, fail-fast, collision, journal/reversal, and FreeFileSync guidance is centered in the preview footer. At that checkpoint the lock-safe complete non-UI suite passed 337/337 and the isolated build had zero warnings/errors; updated FlaUI and manual visual acceptance had not yet run.
 - 2026-07-15: The first live rename succeeded. Multi-folder review then exposed that the affected-file pane showed only the implicit first folder without identifying that scope. The preview now starts unselected with a comprehensive file list grouped by Disc ID/source folder, filters to a clicked folder, and restores all groups when that selected row is clicked again. The lock-safe complete non-UI suite passes 338/338 and the isolated build has zero warnings/errors; updated FlaUI/manual visual acceptance remains pending.
-- 2026-07-15: The new all-folder view exposed empty per-folder labels that looked like blocking warnings and a prior execution outcome. The preview now hides the complete per-folder detail form while nothing is selected and shows neutral guidance instead. Selecting a ready folder reports `Ready to rename`, passed planning checks, `Warnings: none`, and `Not yet performed`; selecting a blocked folder shows its actual reason. Focused preview/presentation coverage passes 17/17, the lock-safe complete non-UI suite passes 338/338, and the isolated build has zero warnings/errors; manual visual and updated FlaUI acceptance remain pending.
+- 2026-07-15: The new all-folder view exposed empty per-folder labels that looked like blocking warnings and a prior execution outcome. The preview now hides the complete per-folder detail form while nothing is selected and shows neutral guidance instead. Selecting a ready folder reports `Ready to rename`, passed planning checks, `Warnings: none`, and `Not yet performed`; selecting a blocked folder shows its actual reason. At that checkpoint focused preview/presentation coverage passed 17/17, the lock-safe complete non-UI suite passed 338/338, and the isolated build had zero warnings/errors; final manual visual and FlaUI acceptance had not yet run.
+- 2026-07-15: The owner accepted the complete live pilot after forward, reverse, and forward conversion, representative playback, and FreeFileSync verification. The updated Phase 2 FlaUI collection passes 29/29 and Phase 3 performance smoke passes 7/7. Stage 7 documentation reconciliation is complete and the plan is archived as completed.
 - 2026-07-14: User approved the clearer `DiscFolderLocations` persistence terminology. Stage 3B renames the current table, entity, audio-file foreign key, indexes, and constraints without recreating tables or losing observations; historical migrations and the corrected version-6 JSON property remain compatible with their established names.
 - 2026-07-14: Stage 3B completed. The rename-only migration passed forward/rollback data-preservation coverage, the isolated build passed with zero warnings/errors, and the complete non-UI suite passed 308/308.

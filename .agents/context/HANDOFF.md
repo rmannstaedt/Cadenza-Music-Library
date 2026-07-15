@@ -6,15 +6,15 @@ This file should stay short. It is for restart context that is not already captu
 
 ## Current State
 
-* Active plan: `.agents/implementation-plans/active/2026-07-12-folder-tree-filesystem-integration.md`; Stages 3A/3B and Stage 4 are accepted. Stage 5 journaled execution is implemented. Stop before Stage 6 until the owner explicitly approves the live one-folder pilot.
+* The Folder Tree filesystem integration plan is completed and archived at `.agents/implementation-plans/completed/2026-07-12-folder-tree-filesystem-integration.md`. Its ordered follow-up plan is active at `.agents/implementation-plans/active/2026-07-15-music-filesystem-and-accessibility-follow-up.md`. The owner accepted the live forward/reverse/forward pilot, representative playback, and FreeFileSync verification on 2026-07-15.
 * The durable architecture and ownership map live in `.agents/context/architecture.md`.
 * Durable decisions live in `.agents/context/decisions.md`.
 * Stable behaviour requirements live in `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md`.
 * The completed post-1.0 plans have been folded into durable docs and removed.
 * User-deleted legacy screenshot assets are intentionally gone.
-* Version 1.4.0 is implemented, manually accepted for Disc ID moves and empty-source cleanup, and packaged as `artifacts/installer/MusicLibrarySetup-1.4.0.exe`.
+* Current source and installer metadata version is 2.0.0. The last already-built installer remains `artifacts/installer/MusicLibrarySetup-1.4.0.exe` until packaging is run again; the installer source now emits `MusicLibrarySetup-2.0.0.exe`.
 * Quick Reference is a modeless single-instance WPF window; keyboard shortcuts are its first section.
-* Version 1.4.0 requires `Edit disc ID` before Disc index can be changed and routes saved tracks through the atomic selection move. That transaction deletes source discs left without tracks while preserving partial-move sources. The permission remains independent from `Edit disc`; direct delete-disc is absent, while deleting all remaining tracks still removes the empty disc after confirmation.
+* The Disc ID workflow introduced in 1.4.0 remains the 2.0.0 behavior: `Edit disc ID` is required before Disc index can be changed, saved tracks move through the atomic selection batch, empty source discs are deleted, partial-move sources are preserved, and deleting all remaining tracks still removes the empty disc after confirmation.
 * The approved audio-folder convention is now `<title> #dddd[a]`, with four zero-padded digits and an optional lowercase segment suffix. Legacy leading `dddd[a] <title>` names and new names may coexist indefinitely.
 * Folder Tree and SQL use a disc-owned physical inventory. A recognized folder associates through unique `DiscIndex`; every descendant FLAC belongs only to that disc occurrence and never stores or infers a catalog `TrackId`.
 * An optional leading filename number is display/order metadata only. Unnumbered files, duplicate physical numbers, several files for one catalog work, split suffix folders, staging overlap, and several folder occurrences per disc are normal rather than conflict states.
@@ -39,7 +39,7 @@ This file should stay short. It is for restart context that is not already captu
 * All Stage 5 automated filesystem tests use disposable temporary roots; no test reads, writes, or renames beneath the live `F:` audio roots.
 * The owner confirmed the former parenthetical identity form no longer exists. Its parser branch, enum value, Musical & Plays root exception, formatter/planner compatibility path, and tests were removed. Migration `RemoveLegacyParentheticalAudioFolderLocations` deletes only obsolete reproducible SQL location observations and never touches disk.
 * Stage 6 manual testing corrected the `Unknown` completion message: it now reports remaining unknown catalog discs rather than the aggregate already-associated physical-file scan count.
-* Verification on 2026-07-15 is clean: isolated application build 0 warnings/errors; non-UI 338/338. The most recent Phase 2 FlaUI run remains 29/29 and Phase 3 performance run 7/7. Code/architecture/UI review corrections are included and `git diff --check` has no whitespace errors.
+* Verification on 2026-07-15 is clean: isolated application build 0 warnings/errors; non-UI 338/338; Phase 2 FlaUI 29/29; Phase 3 performance 7/7. Code/architecture/UI review corrections are included and `git diff --check` has no whitespace errors.
 * `F:\MUSIC`, `F:\MUSIC - LESS GOOD`, and processed `F:\CD-RIP` are in scope; `F:\CD-RIP\-incoming-` is always excluded. Multiple locations per DiscIndex are valid for staging overlap and split discs.
 * The superseded `.agents/implementation-plans/superseded/2026-07-11-audio-folder-naming-migration.md` and its manifest target the abandoned ` -dddd[a]` convention. They have not been applied and must not be used for mutation.
 
