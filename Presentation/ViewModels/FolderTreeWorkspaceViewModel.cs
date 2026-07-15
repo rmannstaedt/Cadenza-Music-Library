@@ -494,7 +494,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         FolderTreePaneViewModel pane,
         AudioLocationRefreshOutcome outcome)
     {
-        var status = $"Refresh complete: {outcome.AudioFilesFound} audio files";
+        var status = pane.IsUnknown
+            ? pane.Rows.Count == 1
+                ? "1 catalog disc remains unknown"
+                : $"{pane.Rows.Count} catalog discs remain unknown"
+            : $"Refresh complete: {outcome.AudioFilesFound} audio files";
         if (outcome.IssueCount == 0)
         {
             return status;

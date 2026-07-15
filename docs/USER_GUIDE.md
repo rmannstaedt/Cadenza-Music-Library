@@ -186,7 +186,7 @@ The three root panes show last-known disc folders and the physical FLAC files fo
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 
-Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed.
+Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed. After an `Unknown` refresh, its completion status reports how many catalog discs remain unknown rather than the number of already-associated audio files scanned across the physical roots.
 
 If a storage location is available but currently has no `NEOCLASSICAL` folder, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
 

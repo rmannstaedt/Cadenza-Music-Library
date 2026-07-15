@@ -145,7 +145,58 @@ public sealed class FolderTreePresentationTests
             .Should().ContainSingle(row => row.Category == "Scan issues");
         unknownPane.Rows.Should().NotContain(row => row.Category == "Scan issues");
         unknownPane.StatusText.Should().Be(
-            "Refresh complete: 0 audio files; 1 issue in root tabs");
+            "1 catalog disc remains unknown; 1 issue in root tabs");
+    }
+
+    [Fact]
+    public async Task Unknown_refresh_reports_remaining_catalog_discs_instead_of_scanned_audio_files()
+    {
+        var fixture = CreateFixture();
+        var now = DateTime.UtcNow;
+        var discoveredDisc = new AudioDiscLocationObservation(
+            "NeoclassicalCdRip",
+            "0200 Unknown disc",
+            200,
+            null,
+            AudioFolderNamingFormat.Leading,
+            AudioLocationStatus.Known,
+            20,
+            now,
+            now);
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            DiscLocations = fixture.Snapshot.Current.DiscLocations
+                .Append(discoveredDisc)
+                .ToArray()
+        };
+        fixture.ScanService.ResultFactory = request =>
+        {
+            var scannedDisc = discoveredDisc with { RootKey = request.RootKey };
+            var scannedFile = new AudioFileLocationObservation(
+                scannedDisc,
+                "01 - Scanned.flac",
+                1,
+                AudioLocationStatus.Known,
+                now,
+                now);
+            return new AudioLocationScanResult(
+                request.RootKey,
+                now,
+                now,
+                true,
+                [scannedDisc],
+                [scannedFile],
+                []);
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+        var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
+
+        unknownPane.RefreshCurrentTabCommand.Execute(null);
+        await WaitUntilAsync(() => !unknownPane.IsRefreshing);
+
+        unknownPane.Rows.Should().BeEmpty();
+        unknownPane.StatusText.Should().Be("0 catalog discs remain unknown");
     }
 
     [Fact]
