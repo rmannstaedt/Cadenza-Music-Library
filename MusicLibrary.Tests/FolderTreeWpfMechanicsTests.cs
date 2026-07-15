@@ -48,6 +48,17 @@ public sealed class FolderTreeWpfMechanicsTests
         var scopeText = FindByAutomationId(document, "FolderTreeScopeText");
         ((string?)scopeText.Attribute("Text")).Should().Be("{Binding ScopeText}");
         ((string?)scopeText.Attribute("FontSize")).Should().Be("13");
+        var searchLabel = FindByAutomationId(document, "FolderTreeSearchLabel");
+        var searchBox = FindByAutomationId(document, "FolderTreeSearchBox");
+        var trailingConversion = FindByAutomationId(document, "FolderTreeConvertToTrailingHashButton");
+        var leadingConversion = FindByAutomationId(document, "FolderTreeConvertToLeadingButton");
+        ((string?)searchLabel.Attribute("Content")).Should().Be("Search");
+        ((string?)searchLabel.Attribute("Target")).Should().Be("{Binding ElementName=FolderTreeSearchBox}");
+        GridRow(searchBox).Should().Be(0);
+        GridRow(trailingConversion).Should().Be(0);
+        GridRow(leadingConversion).Should().Be(0);
+        GridColumn(searchBox).Should().BeLessThan(GridColumn(trailingConversion));
+        GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
         File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
             .Should().NotContain("RefreshCurrentTabCommand.Execute");
     }
@@ -107,6 +118,12 @@ public sealed class FolderTreeWpfMechanicsTests
             element.Attributes().Any(attribute =>
                 attribute.Name.LocalName == automation.LocalName && attribute.Value == automationId));
     }
+
+    private static int GridRow(XElement element) =>
+        int.TryParse((string?)element.Attribute("Grid.Row"), out var row) ? row : 0;
+
+    private static int GridColumn(XElement element) =>
+        int.TryParse((string?)element.Attribute("Grid.Column"), out var column) ? column : 0;
 
     private static string FindRepositoryFile(string relativePath)
     {
