@@ -112,3 +112,17 @@ This document describes stable application rules that should remain true even if
 - BR-16.5 Recovery may finalize a journaled started entry only when the source is absent, the target is present, and its inventory fingerprint matches. Recovery never starts or repeats a directory rename.
 - BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same preview review, explicit execution, revalidation, journaling, and post-verification gates.
 - BR-16.7 Folder execution and recovery are serialized. An incomplete operation blocks another rename until recovery has inspected it.
+
+## BR-17 — External audio actions are explicit and physical-file scoped
+
+- BR-17.1 Opening Explorer or Resonic requires an explicit user command; opening a view/editor or changing selection never starts an external process.
+- BR-17.2 Explorer may open one retained disc folder or select one retained physical file after command-time existence validation.
+- BR-17.3 Resonic playback accepts exactly one retained physical FLAC and a separately configured executable. Music Library never infers a physical file from a catalog track and does not claim ownership of player lifetime or playback state.
+
+## BR-18 — Managed notes are previewed disc-folder artifacts
+
+- BR-18.1 The managed filename is `MusicLibrary Notes.md`. A versioned marker identifies content Music Library may replace; a same-named file without that marker is never overwritten.
+- BR-18.2 Generated content contains disc notes and ordered catalog-entry notes, and must state that catalog entries are not mappings to individual physical files.
+- BR-18.3 Preparing a notes preview performs no write. `Write notes` is the explicit action and immediately revalidates the folder and prior-file evidence before same-directory atomic create or replacement.
+- BR-18.4 A multi-folder write stops after the first failure and reports completed, failed, and not-started targets truthfully.
+- BR-18.5 Managed notes are not audio-file observations, do not affect FLAC counts or rename fingerprints, are not written by import/scan/catalog save/startup/close, and are not included in native library backup data.

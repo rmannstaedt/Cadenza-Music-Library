@@ -20,6 +20,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly IDeleteConfirmationPrompt deleteConfirmationPrompt;
     private readonly Func<Task>? goToDiscAsync;
     private readonly AudioLocationPresentationService? audioLocations;
+    private readonly IPathRevealService? pathRevealService;
     private LibraryViewRow? selectedRow;
     private DiscEditViewModel? selectedDisc;
     private TrackEditViewModel? selectedTrack;
@@ -52,6 +53,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private bool isEditorOpen;
     private string discFilePaths = "unknown";
     private string fileLocationStatus = "unknown";
+    private IReadOnlyCollection<DiscFileLocationViewModel> discFileLocations = [];
 
     public DiscEditorWorkspaceViewModel(
         IMusicLibraryEditingService editingService,
@@ -63,7 +65,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null,
         Func<Task>? goToDiscAsync = null,
-        AudioLocationPresentationService? audioLocations = null)
+        AudioLocationPresentationService? audioLocations = null,
+        IPathRevealService? pathRevealService = null)
     {
         this.editingService = editingService;
         this.runBusyAsync = runBusyAsync;
@@ -75,6 +78,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         this.deleteConfirmationPrompt = deleteConfirmationPrompt ?? new DefaultDeleteConfirmationPrompt();
         this.goToDiscAsync = goToDiscAsync;
         this.audioLocations = audioLocations;
+        this.pathRevealService = pathRevealService;
 
         DiscQualities = new[] { string.Empty }
             .Concat(Enum.GetNames<DiscQuality>().Where(name => name != nameof(DiscQuality.Unknown)))
@@ -763,6 +767,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         });
     }
 
+    public IReadOnlyCollection<DiscFileLocationViewModel> DiscFileLocations
+    {
+        get => discFileLocations;
+        private set => SetProperty(ref discFileLocations, value);
+    }
+
     private IReadOnlyCollection<int> GetDisplayedDiscIds()
     {
         if (editorMode == EditorMode.EditSelection)
@@ -794,6 +804,16 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         DiscFilePaths = display.DiscFilePaths;
         FileLocationStatus = display.Status;
+        DiscFileLocations = display.Locations
+            .Select(location => new DiscFileLocationViewModel(
+                location,
+                pathRevealService,
+                result =>
+                {
+                    FileLocationStatus = result.Message;
+                    setStatusMessage(result.Message);
+                }))
+            .ToArray();
     }
 
     private void HandleAudioLocationsChanged(object? sender, EventArgs e)

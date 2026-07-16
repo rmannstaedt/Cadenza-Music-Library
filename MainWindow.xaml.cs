@@ -30,6 +30,7 @@ namespace MusicLibrary
         {
             this.viewModel = viewModel;
             this.userSettingsStore = userSettingsStore;
+            TypographyResources.Apply(System.Windows.Application.Current.Resources, viewModel.TextSize.Offset);
             DataContext = viewModel;
             InitializeComponent();
             libraryRowsGridViewManager = new LibraryRowsGridViewManager(
@@ -43,11 +44,13 @@ namespace MusicLibrary
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
-            if (viewModel.FolderTree is not null)
+            viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
+            foreach (var workspace in viewModel.FolderTreeWorkspaces)
             {
-                viewModel.FolderTree.DetachRequested += OnFolderTreeDetachRequested;
-                viewModel.FolderTree.ReattachRequested += OnFolderTreeReattachRequested;
-                viewModel.FolderTree.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
+                workspace.DetachRequested += OnFolderTreeDetachRequested;
+                workspace.ReattachRequested += OnFolderTreeReattachRequested;
+                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
             }
             RestoreWindowBounds();
             Loaded += OnLoaded;
@@ -87,13 +90,15 @@ namespace MusicLibrary
             }
 
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
+            viewModel.TextSize.PropertyChanged -= OnTextSizePropertyChanged;
             isShuttingDown = true;
             CloseDetachedFolderTreeWindows();
-            if (viewModel.FolderTree is not null)
+            foreach (var workspace in viewModel.FolderTreeWorkspaces)
             {
-                viewModel.FolderTree.DetachRequested -= OnFolderTreeDetachRequested;
-                viewModel.FolderTree.ReattachRequested -= OnFolderTreeReattachRequested;
-                viewModel.FolderTree.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
+                workspace.DetachRequested -= OnFolderTreeDetachRequested;
+                workspace.ReattachRequested -= OnFolderTreeReattachRequested;
+                workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
@@ -106,21 +111,40 @@ namespace MusicLibrary
             CloseEditorWindowFromViewModel();
         }
 
+        private void OnTextSizePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(TextSizeSettingsViewModel.Offset))
+            {
+                TypographyResources.Apply(System.Windows.Application.Current.Resources, viewModel.TextSize.Offset);
+            }
+        }
+
         private void OnFolderTreeTabPreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (FindAncestor<TabItem>(e.OriginalSource as DependencyObject)?.DataContext
-                is FolderTreePaneViewModel pane)
+                is FolderTreePaneViewModel pane
+                && viewModel.FolderTree is not null)
             {
-                DetachFolderTreePane(pane);
+                DetachFolderTreePane(viewModel.FolderTree, pane);
                 e.Handled = true;
             }
         }
 
-        private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane) =>
-            DetachFolderTreePane(pane);
+        private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (sender is FolderTreeWorkspaceViewModel workspace)
+            {
+                DetachFolderTreePane(workspace, pane);
+            }
+        }
 
-        private void OnFolderTreeReattachRequested(object? sender, FolderTreePaneViewModel pane) =>
-            ReattachFolderTreePane(pane);
+        private void OnFolderTreeReattachRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (sender is FolderTreeWorkspaceViewModel workspace)
+            {
+                ReattachFolderTreePane(workspace, pane);
+            }
+        }
 
         private void OnFolderTransformationPreviewRequested(
             object? sender,
@@ -133,32 +157,42 @@ namespace MusicLibrary
             previewWindow.ShowDialog();
         }
 
-        private void DetachFolderTreePane(FolderTreePaneViewModel pane)
+        private void OnManagedNotesPreviewRequested(
+            object? sender,
+            ManagedNotesPreviewRequestedEventArgs e)
         {
-            if (viewModel.FolderTree is null || detachedFolderTreeWindows.ContainsKey(pane))
+            var previewWindow = new ManagedNotesPreviewWindow(e.Preview)
+            {
+                Owner = this
+            };
+            previewWindow.ShowDialog();
+        }
+
+        private void DetachFolderTreePane(
+            FolderTreeWorkspaceViewModel workspace,
+            FolderTreePaneViewModel pane)
+        {
+            if (detachedFolderTreeWindows.ContainsKey(pane))
             {
                 return;
             }
 
-            viewModel.FolderTree.Detach(pane);
+            workspace.Detach(pane);
             var window = new DetachedFolderTreeWindow(
                 pane,
                 IsPointerOverFolderTreeTabStrip,
                 SetFolderTreeDropHighlight);
-            window.ReattachRequested += (_, _) => ReattachFolderTreePane(pane);
+            window.ReattachRequested += (_, _) => ReattachFolderTreePane(workspace, pane);
             detachedFolderTreeWindows.Add(pane, window);
             window.Show();
             window.Activate();
         }
 
-        private void ReattachFolderTreePane(FolderTreePaneViewModel pane)
+        private void ReattachFolderTreePane(
+            FolderTreeWorkspaceViewModel workspace,
+            FolderTreePaneViewModel pane)
         {
-            if (viewModel.FolderTree is null)
-            {
-                return;
-            }
-
-            viewModel.FolderTree.Reattach(pane);
+            workspace.Reattach(pane);
             if (detachedFolderTreeWindows.Remove(pane, out var window))
             {
                 window.CloseFromCoordinator();

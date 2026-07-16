@@ -1,8 +1,8 @@
 # Music Filesystem And Accessibility Follow-Up
 
-**Status:** Active — implementation not started  
+**Status:** Active — automated implementation complete; awaiting owner live acceptance
 **Created:** 2026-07-15  
-**Last updated:** 2026-07-15  
+**Last updated:** 2026-07-16
 **Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
 
 ## Goal
@@ -215,7 +215,7 @@ Confirm output filename, format, included catalog fields, and replacement policy
 
 ### 0. Characterize Baseline And Close Blocking Decisions
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -232,11 +232,29 @@ Verification gate:
 - Mapping and configuration decisions are recorded in this plan's completion log and, when durable, `.agents/context/decisions.md`.
 - Baseline evidence is sufficient to set non-regression thresholds for Stages 1 and 2.
 
-**User action:** Approve the exact genre-folder mapping and the unresolved UI/external-tool/note contract decisions. The plan-runner must pause rather than guess.
+Implementation result:
+
+- The owner explicitly delegated all open decisions for this unattended run and asked the runner to use sound judgment rather than pause.
+- Adopted the exact fixed genre-folder components: `BAROQUE`, `CHRISTMAS`, `CLASSICAL`, `CLASSICAL COMPILATIONS`, `ETHNIC`, `FOLK`, `GREGORIAN`, `HEAVY METAL`, `JAZZ & NEO`, `MODERN`, `MODERN COMPILATIONS`, `MUSICAL & PLAYS`, `NEOCLASSICAL`, `NEW AGE`, `RUSSIAN`, `SINGER-SONGWRITER`, `SOUNDS & OTHER`, and `TECHNO`.
+- Every genre is configured beneath all three storage parents. The supplied static `F:\tree.txt` confirms many category directories are intentionally absent under `CD-RIP` and `MUSIC - LESS GOOD`; the existing successful-empty rule is therefore mandatory and no directory is created.
+- Retained normalized per-genre root rows, stable Neoclassical keys/IDs, and corrected backup version 6. The existing importer upserts supplied roots without deleting canonical rows, so an older corrected version-6 backup cannot remove new default roots.
+- Chose lazy per-genre projection/workspace state over eager WPF publication. Workspaces may be constructed cheaply but only prepare on selection/background need and share one snapshot.
+- Chose live text scaling with range `-2` through `+4`, default/reset `0`; ordinary button text and accommodating layout scale, icon/symbol glyphs do not.
+- Chose one-row Explorer actions: select physical FLAC, otherwise open the selected disc folder; editor locations open their folder.
+- Chose explicit per-user Resonic executable selection, physical-file playback first, and disc-folder invocation only when the player accepts a directory argument. No catalog-track playback claim is permitted.
+- Chose `MusicLibrary Notes.md`, UTF-8, versioned managed marker, complete preview, explicit selected occurrences, staged atomic replacement, and collision/change revalidation.
+
+Verification completed:
+
+- Current 2.0.0 baseline remained green before implementation: build 0 warnings/errors; complete non-UI suite 338/338; packaging tests 2/2.
+- Baseline architecture/source inspection confirmed the plan's Neoclassical hard-coding, current UI-state shape, process-launch boundary, backup-root upsert semantics, and distributed literal font sizes.
+- No live audio directory was scanned or mutated; only the owner-supplied static tree listing was read for category names.
+
+**No blocking user action.** Continue automatically to Stage 1.
 
 ### 1. Generalize Folder Tree To Every Genre
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -266,11 +284,40 @@ Review gate:
 - Run `code-review` for migration/import behavior, async projection generation, cancellation, and persisted-state compatibility.
 - Run `ui-review` for navigation consistency, truthful empty/unavailable states, detach/reattach, and first-use latency.
 
-**User action:** Manually inspect Folder Tree in representative classical and modern genres and approve Stage 1 before text-scaling work begins.
+Implementation result:
+
+- Added `AudioGenreStorageCatalog`, the explicit typed mapping for all eighteen stable category/genre keys, exact physical folder components, and three root definitions per genre.
+- Added migration `AddAllGenreAudioStorageRoots`, which preserves existing Neoclassical IDs 1-3 and inserts 51 additional canonical roots. The corrected version-6 importer already upserts supplied roots without deleting canonical rows.
+- Added `folder tree` immediately after `index` in every classical-shaped and modern-shaped genre navigation list without renaming existing keys.
+- Generalized `FolderTreeWorkspaceViewModel` to an injected genre scope. Root panes, catalog filtering, Unknown, refresh candidates, scope text, grouping, and conversion planning are isolated to that scope.
+- Main-window composition now creates cheap per-genre workspaces sharing the single session snapshot and prepares only the current/background-relevant workspace. Detached panes retain their originating workspace when another genre is selected.
+- Added genre-qualified selected-tab and column-width persistence with transparent fallback/write-through for legacy Neoclassical settings.
+- UI-test state now exposes all canonical roots and a Modern catalog fixture.
+
+Tests added/updated:
+
+- Explicit 18-scope/54-root uniqueness and special-name mapping coverage.
+- Modern workspace root/catalog/Unknown isolation coverage.
+- All-genre navigation coverage and migration expectations.
+- FlaUI coverage for the Modern Folder Tree root tabs and genre-specific Unknown projection.
+
+Verification completed:
+
+- Focused Folder Tree/navigation/migration suite: 39/39 passed.
+- Complete non-UI suite: 340/340 passed.
+- Phase 2 FlaUI: 30/30 passed.
+- Solution build: 0 warnings/errors.
+- No automated test accessed a live audio root; the UI test uses injected snapshot data.
+
+Deviation:
+
+- Workspaces are constructed eagerly as small state coordinators but projections/panes remain lazy. This is simpler than a separate registry service while preserving the planned no-eager-WPF-publication and shared-snapshot behavior.
+
+**No blocking user action.** The owner delegated manual approval until the completed-plan review. Continue automatically to Stage 2.
 
 ### 2. Add Application-Wide Additive Text Scaling
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -296,11 +343,38 @@ Review gate:
 - Run `ui-review` for readability, clipping, keyboard access, screen-reader names, and layout stability.
 - Run `code-review` for settings compatibility and resource application.
 
-**User action:** Approve the offset range, button behavior, and representative layouts before Explorer work begins.
+Implementation result:
+
+- Added a persisted `TextSizeOffset` to the existing per-user `ui-state.json` contract. Legacy/missing values default to `0`; values are clamped to the approved `-2` through `+4` range.
+- Added Settings > `Text size (current)` with Decrease, Reset, and Increase commands. Changes apply immediately and reset explicitly to the existing default hierarchy.
+- Replaced scalable literals with dynamic semantic resources for small, body, emphasis, large, heading, and title text across the main window, editor, Folder Tree, detached panes, Quick Reference, database setup, performer selection, and transformation preview.
+- Kept Segoe MDL2/Segoe UI Symbol glyph sizes fixed, including Settings, navigation separator, go-to-disc, and filepath refresh icons.
+- Removed or relaxed fixed text-control heights so buttons and toolbars grow with their contents. The main catalog grid retains a deterministic but dynamically offset row-height resource so keyboard page navigation remains stable at default size and rows grow with text.
+- Text-size changes request ordinary WPF dynamic-resource layout only; they do not rebuild columns or overwrite persisted column widths.
+
+Tests added/updated:
+
+- Offset clamping, command boundaries, reset, persistence, and preservation of neighboring UI state.
+- JSON round-trip coverage for the new field.
+- XAML mechanics coverage for all semantic resources, Settings commands, root-window inheritance, and fixed glyph sizes.
+- FlaUI coverage for live increase and reset through the real Settings menu.
+
+Verification completed:
+
+- Focused settings/resource/mechanics suite: 40/40 passed.
+- Complete non-UI suite: 343/343 passed.
+- Phase 2 FlaUI: 31/31 passed.
+- Solution build: 0 warnings/errors.
+
+Deviation:
+
+- The catalog row height is a separate dynamic layout resource (`20 + offset`) rather than fully automatic. This preserves the established Page Up/Page Down selection contract while still accommodating larger text.
+
+**No blocking user action.** The owner delegated representative-layout approval until the completed-plan review. Continue automatically to Stage 3.
 
 ### 3. Open Retained Locations In Explorer
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -326,11 +400,37 @@ Review gate:
 - Run `code-review` for argument safety, status truthfulness, and exception containment.
 - Run `ui-review` for discoverability and multi-location clarity.
 
-**User action:** Manually reveal one folder, one FLAC, one stale/missing path, and one editor location on disposable or approved data.
+Implementation result:
+
+- Added typed Application contracts and result models for revealing a folder or selecting a physical file, plus a reusable structured external-process launcher boundary.
+- Added the Windows Explorer adapter. It validates the selected target only after explicit invocation, passes arguments through `ProcessStartInfo.ArgumentList`, selects physical FLAC files with `/select,`, and opens disc folders directly.
+- Eligibility is centralized and truthful: `known`, `unverified`, and `stale` retained occurrences can be explicitly checked; unknown, missing, conflict, ambiguous, excluded, and unavailable-root rows are disabled.
+- Folder Tree now offers an `Explorer` toolbar button and context command for exactly one selected retained row. A physical-file row selects that FLAC; a disc-only row opens its folder.
+- The editor now renders each retained disc-folder occurrence as its own read-only row with its own `Explorer` button. It does not imply any catalog-track/file association.
+- Failures and successes are reported in the originating Folder Tree/editor surface without clearing last-known SQL paths or changing selection.
+- UI-test composition uses a fake path reveal service; no automated UI test opens Explorer or probes live audio roots.
+
+Tests added/updated:
+
+- Application eligibility coverage for every location status.
+- Disposable-path adapter coverage for spaces, apostrophes, ampersands, Unicode, folder/file modes, structured arguments, and missing targets without launch.
+- Exact-one Folder Tree command and per-editor-occurrence command coverage, including proof that selection alone does not invoke or probe.
+- XAML mechanics coverage for accessible toolbar, context, and per-location commands.
+- FlaUI coverage for Folder Tree physical-file reveal and editor folder reveal through the fake launcher.
+
+Verification completed:
+
+- Focused path-reveal/WPF mechanics suite: 51/51 passed.
+- Complete non-UI suite: 356/356 passed.
+- Phase 2 FlaUI: 32/32 passed.
+- Solution build: 0 warnings/errors.
+- A runtime-only read-only TextBox binding defect was found by FlaUI, diagnosed from the Windows .NET event entry, corrected to explicit one-way binding, and the complete suite was rerun green.
+
+**Deferred manual acceptance:** reveal one real folder, FLAC, stale/missing path, and editor occurrence when the owner returns. This does not block the independently testable remaining stages.
 
 ### 4. Invoke Resonic Player
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -357,11 +457,36 @@ Review gate:
 - Run `code-review` for process safety and no catalog-track/file association drift.
 - Run `ui-review` for command naming and unavailable-state explanation.
 
-**User action:** Confirm the actual installed Resonic beta executable and manually accept physical-file playback plus any verified disc-folder behavior.
+Implementation result:
+
+- Added a per-user Resonic executable path to `ui-state.json`, deliberately outside native library backup/import data.
+- Added Settings > `Resonic Player`, with a current configured/not-configured label, an executable picker, and an explicit clear action.
+- Added a separate Application player contract and Infrastructure `ResonicPlayerService`, reusing the structured process-launch adapter. Executable and physical FLAC are passed as separate `ArgumentList` entries.
+- Folder Tree now offers `Play`/`Play in Resonic` only for exactly one eligible physical-file row and only after a player is configured. Selection, startup, scanning, editor open, and catalog-track selection never launch it.
+- Missing executable, missing physical file, and process-start failure produce truthful surface status without crashing or changing SQL.
+- Disc-folder invocation was not implemented: no trustworthy unattended evidence established that the installed beta accepts directory targets. The editor therefore has no play button and no catalog-track/file claim.
+- UI-test composition uses a fake picker and fake external player; automated UI verification never starts Resonic.
+
+Tests added/updated:
+
+- Disposable executable/file launch tests for Unicode, spaces, apostrophes, ampersands, one structured target argument, missing configuration, and missing targets.
+- Per-user settings picker/persistence/clear coverage that preserves neighboring UI state.
+- Folder Tree exact-one physical-file eligibility and explicit no-disc-folder coverage.
+- XAML mechanics coverage for Settings and Folder Tree commands and absence of a catalog-track editor play action.
+- FlaUI configuration-to-enabled-playback coverage through fake picker/player services.
+
+Verification completed:
+
+- Focused Resonic/settings/WPF mechanics suite: 48/48 passed.
+- Complete non-UI suite: 361/361 passed.
+- Phase 2 FlaUI: 33/33 passed.
+- Solution build: 0 warnings/errors.
+
+**Deferred manual acceptance:** choose the real beta executable and play an approved physical FLAC when the owner returns. Directory playback remains an explicit documented limitation, not a blocker for physical-file playback or Stage 5.
 
 ### 5. Write Managed Disc And Catalog-Track Notes Beside Audio
 
-**Status:** Pending
+**Status:** Completed 2026-07-16
 
 Deliverables:
 
@@ -390,11 +515,38 @@ Review gate:
 - Run `code-review` for overwrite safety, encoding, atomicity, revalidation, and partial failure.
 - Run `ui-review` for preview comprehension and explicit mutation intent.
 
-**User action:** Review generated content, then explicitly authorize a single-folder live pilot before any multi-folder live write.
+Implementation result:
+
+- Added a versioned `MusicLibrary Notes.md` contract with a stable managed marker and deterministic UTF-8-without-BOM Markdown renderer.
+- Generated documents contain disc identity and notes plus catalog entries in `TrackIndex` order, and explicitly state that catalog entries are not mappings to individual physical audio files.
+- Added an Application planner that deduplicates selected disc-folder occurrences and classifies every inspected target as create, replace, or blocked from current evidence.
+- Added a complete preview window showing target path, full generated content, blocked reasons, and one explicit `Write notes` action; previewing never mutates the filesystem.
+- Added a Windows file-store adapter that stages in the destination directory, immediately revalidates preview evidence, atomically creates or replaces, never overwrites an unmanaged filename collision, and cleans up staging files best-effort.
+- Batch execution stops at the first failed atomic write and reports written, failed, and not-started entries truthfully.
+- Managed notes and their staging files are excluded from audio inventory fingerprints and therefore do not affect FLAC counts, SQL path snapshots, or folder-rename eligibility.
+- The Folder Tree toolbar and context menu expose notes only for unambiguous selected retained disc-folder occurrences. Startup, scan, import, catalog save, rename, and close never write notes.
+- UI-test composition uses an in-memory managed-notes service; automated UI verification never writes to live audio roots.
+
+Tests added/updated:
+
+- Renderer coverage for deterministic ordering, Markdown, Unicode, stable marker, and the explicit no-file-mapping statement.
+- Planner coverage for duplicate selections, create/replace classification, and unmanaged collisions.
+- Disposable-path writer coverage for UTF-8 atomic create/replace, unmanaged collision preservation, changed-after-preview preservation, staging cleanup, and partial batch truth.
+- Folder inventory fingerprint coverage proving managed notes and staging files do not affect rename safety evidence.
+- XAML mechanics and FlaUI coverage for the complete read-only preview and explicit test-only write/result flow.
+
+Verification completed:
+
+- Focused managed-notes/WPF mechanics suite: 12/12 passed.
+- Complete non-UI suite: 368/368 passed.
+- Targeted managed-notes FlaUI: 1/1 passed.
+- Solution build: 0 warnings/errors.
+
+**Deferred manual acceptance:** review one generated real document and explicitly authorize/write a single-folder live pilot when the owner returns. No automated test touched `F:`.
 
 ### 6. Cross-Feature Verification, Documentation, And Release Readiness
 
-**Status:** Pending
+**Status:** Automated work completed 2026-07-16 — awaiting owner live acceptance
 
 Deliverables:
 
@@ -414,6 +566,27 @@ dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifie
 ```
 
 FlaUI/performance commands must be selected from the current test project and run only after the owner confirms the computer is free.
+
+Review result:
+
+- `architecture-review`: no dependency-direction or ownership drift found. Application owns filesystem/process policy contracts, Infrastructure owns Windows/EF details, Presentation owns selection and status, and the executable remains limited to composition plus WPF mechanics.
+- `code-review`: corrected managed-notes preview exception containment; changed existing-file evidence inspection from whole-file buffering to streamed marker/hash inspection; added create-new staging, missing-folder, cancellation, empty-notes, and extended-length-path coverage.
+- `ui-review`: no critical/high state-truthfulness issue found. Commands remain explicit and selection-scoped; the managed-notes surface distinguishes preview, ready/blocked planning, execution, failure, and not-started states without implicit writes.
+- `documentation-refresh`: reconciled README, project/user/installation guides, business rules, UI behavior, quality requirements, architecture, decisions, progress, and handoff with the implemented 2.0.0 behavior.
+
+Verification completed:
+
+- Solution build: 0 warnings/errors.
+- Complete non-UI suite: 371/371 passed.
+- Complete Phase 2 FlaUI: 34/34 passed.
+- Phase 3 performance smoke: 7/7 passed.
+- No MusicLibrary, `dotnet`, or `VBCSCompiler` process remained after desktop verification.
+- Version metadata is 2.0.0 in `Directory.Build.props` and `installer/MusicLibrary.iss`; update/install documentation uses `v2.0.0` and `MusicLibrarySetup-2.0.0.exe`.
+- Installer was not built because release packaging was not explicitly included in this handoff.
+
+Remaining gate:
+
+- The plan stays active until the owner completes the mandatory real-environment checks below, especially Explorer, the actual Resonic beta, and one reviewed single-folder managed-notes write. No automated test touched live `F:` audio paths.
 
 Post-completion user test: mandatory.
 
@@ -449,3 +622,4 @@ Post-completion user test: mandatory.
 
 - 2026-07-15: Plan created after the owner identified five deferred items that were not part of the completed Neoclassical pilot. The owner approved their order: all-genre Folder Tree, additive text scaling, Explorer, Resonic, then managed note files.
 - 2026-07-15: Version source and installer metadata were bumped from 1.4.0 to 2.0.0 separately from this future implementation scope.
+- 2026-07-16: All five implementation stages, structured reviews, documentation refresh, solution build, 371 non-UI tests, 34 FlaUI tests, and 7 performance smoke tests completed. The plan remains active only for owner live acceptance; installer packaging was not requested.

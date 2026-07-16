@@ -83,10 +83,14 @@ public sealed class MusicLibraryMigrationTests
                 .Should().Equal(1, 2);
             disc.Tracks.Should().OnlyContain(track => track.LastModified != default);
             catalogState.NextDiscIndex.Should().Be(322);
-            audioRoots.Select(root => root.Key).Should().Equal(
+            audioRoots.Should().HaveCount(54);
+            audioRoots.Select(root => root.Key).Should().Contain(
                 "NeoclassicalMusic",
                 "NeoclassicalMusicLessGood",
-                "NeoclassicalCdRip");
+                "NeoclassicalCdRip",
+                "BaroqueMusic",
+                "MusicalPlaysMusic",
+                "TechnoMusicLessGood");
             operationTableCount.Should().Be(1);
             operationEntryTableCount.Should().Be(1);
             pendingMigrations.Should().BeEmpty();
@@ -157,7 +161,7 @@ public sealed class MusicLibraryMigrationTests
 
             (await dbContext.Discs.SingleAsync(cancellationToken)).DiscIndex.Should().Be(907);
             (await dbContext.Tracks.SingleAsync(cancellationToken)).Title.Should().Be("Missa Muta");
-            (await dbContext.AudioStorageRoots.CountAsync(cancellationToken)).Should().Be(3);
+            (await dbContext.AudioStorageRoots.CountAsync(cancellationToken)).Should().Be(54);
             (await dbContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(0);
             (await dbContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
         }

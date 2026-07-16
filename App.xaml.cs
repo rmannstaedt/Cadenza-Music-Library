@@ -57,6 +57,10 @@ namespace MusicLibrary
                         services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
                         services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
                         services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
+                        services.AddSingleton<IPathRevealService, UiTestPathRevealService>();
+                        services.AddSingleton<IExternalAudioPlayerService, UiTestExternalAudioPlayerService>();
+                        services.AddSingleton<IResonicPlayerPathPicker, UiTestResonicPlayerPathPicker>();
+                        services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
@@ -98,6 +102,13 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioFolderMutationAdapter, WindowsAudioFolderMutationAdapter>();
                     services.AddSingleton<IAudioFolderOperationRepository, AudioFolderOperationRepository>();
                     services.AddSingleton<IAudioFolderTransformationExecutionService, AudioFolderTransformationExecutionService>();
+                    services.AddSingleton<IExternalProcessLauncher, WindowsExternalProcessLauncher>();
+                    services.AddSingleton<IPathRevealService, WindowsPathRevealService>();
+                    services.AddSingleton<IExternalAudioPlayerService, ResonicPlayerService>();
+                    services.AddSingleton<IResonicPlayerPathPicker, WpfResonicPlayerPathPicker>();
+                    services.AddSingleton<ManagedNotesDocumentRenderer>();
+                    services.AddSingleton<IManagedNotesFileStore, WindowsManagedNotesFileStore>();
+                    services.AddSingleton<IManagedNotesService, ManagedNotesService>();
                     services.AddSingleton<AudioLocationPresentationService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
@@ -127,6 +138,16 @@ namespace MusicLibrary
                 try
                 {
                     await currentHost.StartAsync();
+
+                    var textSizeState = currentHost.Services
+                        .GetRequiredService<IUserSettingsStore>()
+                        .LoadUiState();
+                    TypographyResources.Apply(
+                        Resources,
+                        Math.Clamp(
+                            textSizeState?.TextSizeOffset ?? 0,
+                            TextSizeSettingsViewModel.MinimumOffset,
+                            TextSizeSettingsViewModel.MaximumOffset));
 
                     using var scope = currentHost.Services.CreateScope();
 

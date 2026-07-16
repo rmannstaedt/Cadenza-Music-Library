@@ -7,6 +7,7 @@
         Height="430"
         MinWidth="520"
         MinHeight="390"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize">
     <Grid Margin="18">
@@ -19,7 +20,7 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="Database Setup"
-                       FontSize="18"
+                       FontSize="{DynamicResource TextSize.Heading}"
                        FontWeight="SemiBold" />
             <TextBlock Text="Choose the SQL Server database Music Library should use."
                        Margin="0,4,0,0" />

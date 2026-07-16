@@ -286,8 +286,8 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-33 — Folder Tree displays disc-owned physical inventory
 
-- UI-33.1 `folder tree` is a stable view inside `Music > Neoclassical`, immediately after `index`.
-- UI-33.2 The view has reusable `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes. Root panes show retained disc folders and their physical FLAC files; `Unknown` shows one entry per Neoclassical catalog disc with no retained scanned folder.
+- UI-33.1 `folder tree` is a stable view immediately after `index` inside every music genre.
+- UI-33.2 Every genre uses reusable `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes. Root panes show retained disc folders and their physical FLAC files; `Unknown` shows one entry per catalog disc in that genre with no retained scanned folder.
 - UI-33.3 Each root pane displays its root and category once above the grid. Rows are grouped first by the same `<DiscIndex>: <DiscTitle>` heading used by the genre index, then by folder path relative to the configured genre root. Disc categories remain sorted by numeric `DiscIndex`, and folder groups remain ordered within each disc even when the user sorts a visible row column.
 - UI-33.4 Physical-file rows display only the optional CD track number, relative file path, and truthful status. They do not imply a relationship to a catalog track or composition.
 - UI-33.5 Opening or switching Folder Tree panes reads the shared last-known SQL snapshot and performs no filesystem scan. `Refresh selected` and `Refresh tab` are the explicit scan actions and display progress, cancellation, completion, and issue state.
@@ -313,3 +313,23 @@ For this document, “editor window” means the separate window used to edit th
 - UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Music Library so startup recovery can inspect any in-progress journal.
 - UI-35.4 `Preview reverse...` becomes available only after every submitted entry completed and verified. The reverse is a new preview that requires the same review and explicit `Perform rename` action.
 - UI-35.5 Closing a preview never performs recovery or reversal. Startup recovery inspects incomplete journals before catalog initialization and never repeats a filesystem rename.
+
+## UI-36 — Text size is a persistent application setting
+
+- UI-36.1 Settings provides decrease, reset, and increase commands for one additive application text offset from `-2` through `+4`.
+- UI-36.2 The setting updates open application windows immediately and persists locally across restart. Relative semantic size differences remain intact.
+- UI-36.3 Button labels scale with application text. Fixed icon glyphs retain their designed sizes.
+
+## UI-37 — Retained paths support explicit Explorer and Resonic actions
+
+- UI-37.1 Folder Tree exposes Explorer for exactly one eligible retained folder or physical file; the editor exposes Explorer separately for every retained disc-folder occurrence.
+- UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
+- UI-37.3 Settings stores a local Resonic executable path. Folder Tree enables Play only for exactly one eligible physical FLAC when the player is configured.
+- UI-37.4 Music Library does not expose catalog-track or disc-folder playback and does not launch Explorer or Resonic on open, scan, selection, or double-click.
+
+## UI-38 — Managed notes require complete preview and explicit write
+
+- UI-38.1 Folder Tree `Notes...` aggregates selected physical rows into unique eligible disc-folder targets and opens a preview without writing.
+- UI-38.2 The preview displays create/replace/blocked status, full target path, complete generated document, blocked reason, and not-yet-performed/execution result state.
+- UI-38.3 `Write notes` submits every ready target, never a blocked target, and remains unavailable after an execution attempt in that preview.
+- UI-38.4 Summary and per-target state distinguish written, failed, and not-started outcomes; unmanaged filename collisions are explained and never overwritten.

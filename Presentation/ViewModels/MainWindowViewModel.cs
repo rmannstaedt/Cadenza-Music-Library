@@ -1,4 +1,5 @@
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Commands;
 using MusicLibrary.Presentation.Services;
@@ -18,6 +19,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isRestoringSelection;
     private bool isSelectingEditorDiscForNavigation;
     private bool isSelectingSavedEditorRow;
+    private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
+    private FolderTreeWorkspaceViewModel? folderTree;
 
     public MainWindowViewModel(
         IMusicLibraryQueryService queryService,
@@ -30,10 +33,16 @@ public sealed class MainWindowViewModel : ObservableObject
         IApplicationSettingsActions? applicationSettingsActions = null,
         AudioLocationPresentationService? audioLocations = null,
         IAudioFolderTransformationPlanningService? audioFolderTransformationPlanningService = null,
-        IAudioFolderTransformationExecutionService? audioFolderTransformationExecutionService = null)
+        IAudioFolderTransformationExecutionService? audioFolderTransformationExecutionService = null,
+        IPathRevealService? pathRevealService = null,
+        IExternalAudioPlayerService? externalAudioPlayerService = null,
+        IResonicPlayerPathPicker? resonicPlayerPathPicker = null,
+        IManagedNotesService? managedNotesService = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
+        TextSize = new TextSizeSettingsViewModel(userSettingsStore);
+        ResonicPlayer = new ResonicPlayerSettingsViewModel(userSettingsStore, resonicPlayerPathPicker);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
             uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
@@ -45,13 +54,22 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             SetErrorMessage);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
-        FolderTree = audioLocations is null
-            ? null
-            : new FolderTreeWorkspaceViewModel(
-                audioLocations,
-                userSettingsStore,
-                audioFolderTransformationPlanningService,
-                audioFolderTransformationExecutionService);
+        folderTreeWorkspaces = audioLocations is null
+            ? new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase)
+            : AudioGenreStorageCatalog.Scopes.ToDictionary(
+                scope => scope.GenreFilter,
+                scope => new FolderTreeWorkspaceViewModel(
+                    audioLocations,
+                    userSettingsStore,
+                    audioFolderTransformationPlanningService,
+                    audioFolderTransformationExecutionService,
+                    scope.GenreFilter,
+                    pathRevealService,
+                    externalAudioPlayerService,
+                    ResonicPlayer,
+                    managedNotesService),
+                StringComparer.OrdinalIgnoreCase);
+        folderTree = ResolveFolderTreeWorkspace(Browser.SelectedView);
         Editor = new DiscEditorWorkspaceViewModel(
             editingService,
             RunBusyAsync,
@@ -62,7 +80,8 @@ public sealed class MainWindowViewModel : ObservableObject
             deleteConfirmationPrompt,
             Browser.ReloadRowsAfterDeleteAsync,
             GoToCurrentEditorDiscAsync,
-            audioLocations);
+            audioLocations,
+            pathRevealService);
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
@@ -95,9 +114,20 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public LibraryBrowserViewModel Browser { get; }
 
+    public TextSizeSettingsViewModel TextSize { get; }
+
+    public ResonicPlayerSettingsViewModel ResonicPlayer { get; }
+
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
 
-    public FolderTreeWorkspaceViewModel? FolderTree { get; }
+    public FolderTreeWorkspaceViewModel? FolderTree
+    {
+        get => folderTree;
+        private set => SetProperty(ref folderTree, value);
+    }
+
+    public IReadOnlyCollection<FolderTreeWorkspaceViewModel> FolderTreeWorkspaces =>
+        folderTreeWorkspaces.Values;
 
     public bool IsFolderTreeActive => Browser.IsFolderTreeView && FolderTree is not null;
 
@@ -357,12 +387,13 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption viewOption)
     {
+        FolderTree = ResolveFolderTreeWorkspace(viewOption);
         if (!LibraryViewCatalog.IsFolderTreeView(viewOption))
         {
             ColumnLayout.SelectView(viewOption);
         }
 
-        if (LibraryViewCatalog.IsFolderTreeView(viewOption))
+        if (viewOption.GenreFilter is not null)
         {
             StartFolderTreePreparation();
         }
@@ -391,6 +422,17 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             SetErrorMessage($"Could not prepare Folder Tree: {exception.Message}");
         }
+    }
+
+    private FolderTreeWorkspaceViewModel? ResolveFolderTreeWorkspace(LibraryViewOption viewOption)
+    {
+        if (viewOption.GenreFilter is not null
+            && folderTreeWorkspaces.TryGetValue(viewOption.GenreFilter, out var workspace))
+        {
+            return workspace;
+        }
+
+        return folderTreeWorkspaces.GetValueOrDefault("Neoclassical");
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

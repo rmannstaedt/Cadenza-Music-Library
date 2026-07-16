@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Presentation.ViewModels;
@@ -113,8 +114,8 @@ public static class LibraryViewCatalog
     }
 
     public static bool IsFolderTreeView(LibraryViewOption viewOption) =>
-        viewOption.CategoryName == "Music: Neoclassical"
-        && viewOption.Name == "folder tree";
+        viewOption.Name == "folder tree"
+        && AudioGenreStorageCatalog.TryGetByCategoryName(viewOption.CategoryName, out _);
 
     public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
     {
@@ -139,10 +140,7 @@ public static class LibraryViewCatalog
             ("index", LibraryViewMode.AllDiscs),
         };
 
-        if (categoryName == "Music: Neoclassical")
-        {
-            views.Add(("folder tree", LibraryViewMode.AllDiscs));
-        }
+        views.Add(("folder tree", LibraryViewMode.AllDiscs));
 
         views.AddRange(new[]
         {
@@ -166,6 +164,7 @@ public static class LibraryViewCatalog
         AddViewOptions(options, categoryName, genreFilter, new[]
         {
             ("index", LibraryViewMode.AllDiscs),
+            ("folder tree", LibraryViewMode.AllDiscs),
             ("performed by", LibraryViewMode.ByPerformer)
         });
     }
@@ -208,10 +207,7 @@ public static class LibraryViewCatalog
             "index",
         };
 
-        if (categoryName == "Music: Neoclassical")
-        {
-            viewNames.Add("folder tree");
-        }
+        viewNames.Add("folder tree");
 
         viewNames.AddRange(new[]
         {
@@ -234,7 +230,7 @@ public static class LibraryViewCatalog
         string? genreFilter = null,
         bool isExpanded = false)
     {
-        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "performed by" });
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "folder tree", "performed by" });
     }
 
     private static void AddSeparator(ICollection<LibraryNavigationItem> rootItems)

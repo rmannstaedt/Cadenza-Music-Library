@@ -15,6 +15,10 @@ public interface IUserSettingsStore
 
 public sealed class StoredUiState
 {
+    public int? TextSizeOffset { get; set; }
+
+    public string? ResonicPlayerExecutablePath { get; set; }
+
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }
@@ -24,6 +28,10 @@ public sealed class StoredUiState
     public string? FolderTreeSelectedTabKey { get; set; }
 
     public Dictionary<string, Dictionary<string, double>>? FolderTreeColumnWidths { get; set; }
+
+    public Dictionary<string, string>? FolderTreeSelectedTabKeys { get; set; }
+
+    public Dictionary<string, Dictionary<string, Dictionary<string, double>>>? FolderTreeColumnWidthsByGenre { get; set; }
 }
 
 public sealed record StoredSelectedView(string CategoryName, string Name, string? GenreFilter);

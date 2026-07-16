@@ -36,6 +36,9 @@ public sealed class FolderTreeWpfMechanicsTests
             .Should().Contain(
                 "{Binding RefreshSelectedCommand}",
                 "{Binding RefreshCurrentTabCommand}",
+                "{Binding RevealInExplorerCommand}",
+                "{Binding PlayInResonicCommand}",
+                "{Binding PreviewManagedNotesCommand}",
                 "{Binding ConvertToTrailingHashCommand}",
                 "{Binding ConvertToLeadingCommand}");
         document.Descendants(Presentation + "GroupStyle").Should().HaveCount(2);
@@ -47,20 +50,36 @@ public sealed class FolderTreeWpfMechanicsTests
             .Should().OnlyContain(column => !string.IsNullOrWhiteSpace((string?)column.Attribute("SortMemberPath")));
         var scopeText = FindByAutomationId(document, "FolderTreeScopeText");
         ((string?)scopeText.Attribute("Text")).Should().Be("{Binding ScopeText}");
-        ((string?)scopeText.Attribute("FontSize")).Should().Be("13");
+        ((string?)scopeText.Attribute("FontSize")).Should().Be("{DynamicResource TextSize.Emphasis}");
         var searchLabel = FindByAutomationId(document, "FolderTreeSearchLabel");
         var searchBox = FindByAutomationId(document, "FolderTreeSearchBox");
         var trailingConversion = FindByAutomationId(document, "FolderTreeConvertToTrailingHashButton");
         var leadingConversion = FindByAutomationId(document, "FolderTreeConvertToLeadingButton");
+        var reveal = FindByAutomationId(document, "FolderTreeRevealInExplorerButton");
         ((string?)searchLabel.Attribute("Content")).Should().Be("Search");
         ((string?)searchLabel.Attribute("Target")).Should().Be("{Binding ElementName=FolderTreeSearchBox}");
-        GridRow(searchBox).Should().Be(0);
-        GridRow(trailingConversion).Should().Be(0);
-        GridRow(leadingConversion).Should().Be(0);
+        GridRow(searchBox).Should().Be(1);
+        GridRow(trailingConversion).Should().Be(1);
+        GridRow(leadingConversion).Should().Be(1);
+        GridRow(reveal).Should().Be(0);
         GridColumn(searchBox).Should().BeLessThan(GridColumn(trailingConversion));
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
         File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
             .Should().NotContain("RefreshCurrentTabCommand.Execute");
+    }
+
+    [Fact]
+    public void Managed_notes_preview_shows_complete_read_only_content_and_one_explicit_write_action()
+    {
+        var document = XDocument.Load(FindRepositoryFile("ManagedNotesPreviewWindow.xaml"));
+        var content = FindByAutomationId(document, "ManagedNotesPreviewContent");
+        var write = FindByAutomationId(document, "PerformManagedNotesWriteButton");
+
+        ((string?)content.Attribute("IsReadOnly")).Should().Be("True");
+        ((string?)content.Attribute("Text")).Should().Contain("SelectedContent");
+        ((string?)write.Attribute("Command")).Should().Be("{Binding PerformWriteCommand}");
+        document.Descendants(Presentation + "CheckBox").Should().BeEmpty();
+        document.ToString().Should().Contain("unmanaged filename collisions are never overwritten");
     }
 
     [Fact]
@@ -142,16 +161,21 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Editor_filepath_fields_are_read_only_one_way_and_refresh_is_icon_only_accessible_action()
+    public void Editor_filepath_fields_are_read_only_and_each_retained_folder_has_an_accessible_explorer_action()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var discPaths = FindByAutomationId(document, "DiscFilePathsBox");
         var refresh = FindByAutomationId(document, "RefreshFilepathsButton");
+        var locationPath = FindByAutomationId(document, "DiscFileLocationPathBox");
+        var reveal = FindByAutomationId(document, "RevealDiscLocationInExplorerButton");
 
         ((string?)discPaths.Attribute("IsReadOnly")).Should().Be("True");
         ((string?)discPaths.Attribute("Text")).Should().Contain("Mode=OneWay");
         ((string?)refresh.Attribute("ToolTip")).Should().Be("Refresh filepaths");
         ((string?)refresh.Attribute("Content")).Should().NotContain("Refresh");
+        ((string?)locationPath.Attribute("IsReadOnly")).Should().Be("True");
+        ((string?)reveal.Attribute("Command")).Should().Be("{Binding RevealInExplorerCommand}");
+        ((string?)reveal.Attribute("AutomationProperties.Name")).Should().Contain("ExplorerAutomationName");
     }
 
     private static XElement FindByAutomationId(XDocument document, string automationId)

@@ -8,6 +8,7 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
         Height="676"
         Width="1120"
+        FontSize="{DynamicResource TextSize.Body}"
         Background="#F3F4F6"
         PreviewKeyDown="OnEditorPreviewKeyDown">
     <Window.Resources>
@@ -22,12 +23,12 @@
             <Setter Property="BorderBrush" Value="#0878AA" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
         </Style>
         <Style x:Key="InlineSecondaryButton" TargetType="Button">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MaxWidth" Value="112" />
-            <Setter Property="Height" Value="19" />
+            <Setter Property="MinHeight" Value="19" />
             <Setter Property="Padding" Value="5,0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -35,10 +36,10 @@
             <Setter Property="BorderBrush" Value="#CBD5E1" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#111827" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Small}" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -47,7 +48,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="5,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                     <Setter Property="BorderBrush" Value="#DC2626" />
@@ -177,7 +178,7 @@
             <Setter Property="Padding" Value="4,2" />
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
@@ -194,7 +195,7 @@
         </Style>
         <Style x:Key="EditorStatusText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsEditorStatusWarning}" Value="True">
@@ -222,7 +223,7 @@
     <DockPanel>
         <Grid DockPanel.Dock="Top"
               Background="Black"
-              Height="34">
+              MinHeight="34">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -323,7 +324,7 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="24" />
+                            <RowDefinition Height="Auto" MinHeight="24" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
@@ -346,7 +347,7 @@
                                    Visibility="{Binding IsDiscIndexVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="1"
                                    Grid.Column="1"
-                                   FontSize="13"
+                                   FontSize="{DynamicResource TextSize.Emphasis}"
                                    Margin="0,4,0,0"
                                    VerticalAlignment="Center"
                                    Text="{Binding SelectedDisc.DiscIndex}"
@@ -825,20 +826,68 @@
                                     Command="{Binding RefreshFilepathsCommand}"
                                     Content="&#xE72C;" />
                             <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc filepaths" />
-                            <TextBox Grid.Row="1"
-                                     Grid.Column="1"
-                                     Grid.ColumnSpan="2"
-                                     AutomationProperties.AutomationId="DiscFilePathsBox"
-                                     Style="{StaticResource FieldBox}"
-                                     Margin="0,3,0,2"
-                                     MinHeight="44"
-                                     AcceptsReturn="True"
-                                     TextWrapping="NoWrap"
-                                     VerticalScrollBarVisibility="Auto"
-                                     HorizontalScrollBarVisibility="Auto"
-                                     IsReadOnly="True"
-                                     IsTabStop="False"
-                                     Text="{Binding DiscFilePaths, Mode=OneWay}" />
+                            <Grid Grid.Row="1"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  Margin="0,3,0,2">
+                                <TextBox AutomationProperties.AutomationId="DiscFilePathsBox"
+                                         MinHeight="44"
+                                         AcceptsReturn="True"
+                                         TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         IsReadOnly="True"
+                                         IsTabStop="False"
+                                         Text="{Binding DiscFilePaths, Mode=OneWay}">
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox" BasedOn="{StaticResource FieldBox}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DiscFileLocations.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                </TextBox>
+                                <ItemsControl ItemsSource="{Binding DiscFileLocations}">
+                                    <ItemsControl.Style>
+                                        <Style TargetType="ItemsControl">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DiscFileLocations.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ItemsControl.Style>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0"
+                                                         AutomationProperties.AutomationId="DiscFileLocationPathBox"
+                                                         AutomationProperties.Name="{Binding Path, StringFormat=Disc folder: {0}}"
+                                                         Style="{StaticResource FieldBox}"
+                                                         IsReadOnly="True"
+                                                         IsTabStop="False"
+                                                         Text="{Binding Path, Mode=OneWay}" />
+                                                <Button Grid.Column="1"
+                                                        Margin="6,0,0,0"
+                                                        Padding="8,3"
+                                                        AutomationProperties.AutomationId="RevealDiscLocationInExplorerButton"
+                                                        AutomationProperties.Name="{Binding ExplorerAutomationName}"
+                                                        ToolTip="Show this disc folder in Explorer"
+                                                        Command="{Binding RevealInExplorerCommand}"
+                                                        Content="Explorer" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
                             <StackPanel Grid.Row="0"
                                         Grid.Column="1"
                                         Margin="100,0,8,0"

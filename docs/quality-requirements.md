@@ -20,6 +20,13 @@ This document describes quality and performance requirements for user-visible be
 
 - QR-03.1 Opening Folder Tree, switching its panes, and opening an editor must use the shared last-known SQL snapshot and must not enumerate or probe the audio filesystem.
 - QR-03.2 Folder Tree projection and publication must run outside blocking UI work and publish pane rows in bulk. Grouped row virtualization must remain enabled for real catalog scale.
+- QR-03.3 Preparing all genre workspaces must not delay ordinary startup. Only the selected genre workspace is proactively prepared, and prepared workspaces alone react to shared snapshot changes.
+
+## QR-04 — Explicit filesystem and process actions fail safely
+
+- QR-04.1 Automated Explorer, Resonic, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
+- QR-04.2 Managed-notes inspection must stream existing content for marker/hash evidence rather than buffering an unbounded file, and writes must use same-directory staging plus immediate evidence revalidation.
+- QR-04.3 Process arguments must be passed structurally rather than concatenated into a shell command.
 - QR-03.3 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
 - QR-03.4 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.
 

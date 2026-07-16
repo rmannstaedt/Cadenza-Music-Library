@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Windows.Data;
+using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Presentation.Commands;
 
@@ -10,6 +12,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 {
     private readonly Func<FolderTreePaneViewModel, bool, Task> refreshAsync;
     private readonly Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task> previewTransformationAsync;
+    private readonly IPathRevealService? pathRevealService;
+    private readonly IExternalAudioPlayerService? externalAudioPlayerService;
+    private readonly ResonicPlayerSettingsViewModel? resonicPlayerSettings;
+    private readonly Func<FolderTreePaneViewModel, Task> previewManagedNotesAsync;
+    private readonly bool canPreviewManagedNotes;
     private readonly bool canPreviewTransformations;
     private readonly Action<FolderTreePaneViewModel> requestDetach;
     private readonly Action<FolderTreePaneViewModel> requestReattach;
@@ -35,7 +42,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         Action<FolderTreePaneViewModel> requestReattach,
         Action<FolderTreePaneViewModel, string, double> saveColumnWidth,
         string scopeText = "",
-        Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task>? previewTransformationAsync = null)
+        Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task>? previewTransformationAsync = null,
+        IPathRevealService? pathRevealService = null,
+        IExternalAudioPlayerService? externalAudioPlayerService = null,
+        ResonicPlayerSettingsViewModel? resonicPlayerSettings = null,
+        Func<FolderTreePaneViewModel, Task>? previewManagedNotesAsync = null)
     {
         Key = key;
         Header = header;
@@ -46,6 +57,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         this.previewTransformationAsync = previewTransformationAsync
             ?? ((_, _) => Task.CompletedTask);
         canPreviewTransformations = previewTransformationAsync is not null;
+        this.pathRevealService = pathRevealService;
+        this.externalAudioPlayerService = externalAudioPlayerService;
+        this.resonicPlayerSettings = resonicPlayerSettings;
+        this.previewManagedNotesAsync = previewManagedNotesAsync ?? (_ => Task.CompletedTask);
+        canPreviewManagedNotes = previewManagedNotesAsync is not null;
         this.requestDetach = requestDetach;
         this.requestReattach = requestReattach;
         this.saveColumnWidth = saveColumnWidth;
@@ -79,6 +95,19 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ReattachCommand = new AsyncRelayCommand(
             RequestReattachAsync,
             () => IsDetached);
+        RevealInExplorerCommand = new AsyncRelayCommand(
+            RevealInExplorerAsync,
+            CanRevealInExplorer);
+        PlayInResonicCommand = new AsyncRelayCommand(
+            PlayInResonicAsync,
+            CanPlayInResonic);
+        if (this.resonicPlayerSettings is not null)
+        {
+            this.resonicPlayerSettings.PropertyChanged += (_, _) => PlayInResonicCommand.RaiseCanExecuteChanged();
+        }
+        PreviewManagedNotesCommand = new AsyncRelayCommand(
+            () => this.previewManagedNotesAsync(this),
+            CanPreviewManagedNotes);
     }
 
     public string Key { get; }
@@ -96,6 +125,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand ConvertToLeadingCommand { get; }
     public AsyncRelayCommand DetachCommand { get; }
     public AsyncRelayCommand ReattachCommand { get; }
+    public AsyncRelayCommand RevealInExplorerCommand { get; }
+    public AsyncRelayCommand PlayInResonicCommand { get; }
+    public AsyncRelayCommand PreviewManagedNotesCommand { get; }
     public Dictionary<string, double> ColumnWidths { get; } = new(StringComparer.Ordinal);
     public IReadOnlyCollection<AudioLocationScanIssue> LastScanIssues { get; private set; } = [];
 
@@ -281,6 +313,91 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
+    private async Task RevealInExplorerAsync()
+    {
+        var target = ResolveRevealTarget();
+        if (target is null || pathRevealService is null)
+        {
+            StatusText = "Select exactly one retained folder or physical file first";
+            return;
+        }
+
+        try
+        {
+            var result = await pathRevealService.RevealAsync(target);
+            StatusText = result.Message;
+        }
+        catch (Exception exception)
+        {
+            StatusText = $"Explorer could not be opened: {exception.Message}";
+        }
+    }
+
+    private bool CanRevealInExplorer() => !IsBusy && pathRevealService is not null && ResolveRevealTarget() is not null;
+
+    private PathRevealTarget? ResolveRevealTarget()
+    {
+        if (SelectedRows.Count != 1)
+        {
+            return null;
+        }
+
+        var row = SelectedRows.Single();
+        return PathRevealEligibility.Create(
+            row.FolderPath,
+            row.Location?.RelativeFilePath,
+            row.Location is not null,
+            row.Location?.Status ?? row.LocationStatus);
+    }
+
+    private async Task PlayInResonicAsync()
+    {
+        var filePath = ResolvePlaybackFilePath();
+        if (filePath is null || externalAudioPlayerService is null || resonicPlayerSettings is null)
+        {
+            StatusText = "Select exactly one retained physical file and configure Resonic Player first";
+            return;
+        }
+
+        try
+        {
+            var result = await externalAudioPlayerService.PlayFileAsync(
+                resonicPlayerSettings.ExecutablePath,
+                filePath);
+            StatusText = result.Message;
+        }
+        catch (Exception exception)
+        {
+            StatusText = $"Resonic Player could not be started: {exception.Message}";
+        }
+    }
+
+    private bool CanPlayInResonic() =>
+        !IsBusy
+        && externalAudioPlayerService is not null
+        && resonicPlayerSettings?.IsConfigured == true
+        && ResolvePlaybackFilePath() is not null;
+
+    private string? ResolvePlaybackFilePath()
+    {
+        if (SelectedRows.Count != 1)
+        {
+            return null;
+        }
+
+        var row = SelectedRows.Single();
+        return row.Location is not null && PathRevealEligibility.CanReveal(row.Location.Status)
+            ? Path.Combine(row.FolderPath, row.Location.RelativeFilePath)
+            : null;
+    }
+
+    private bool CanPreviewManagedNotes() =>
+        !IsBusy
+        && canPreviewManagedNotes
+        && SelectedRows.Any(row => row.DiscId.HasValue
+            && row.DiscId.Value > 0
+            && PathRevealEligibility.CanReveal(row.Location?.Status ?? row.LocationStatus));
+
     private void RefreshCommands()
     {
         RefreshSelectedCommand.RaiseCanExecuteChanged();
@@ -290,6 +407,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ConvertToLeadingCommand.RaiseCanExecuteChanged();
         DetachCommand.RaiseCanExecuteChanged();
         ReattachCommand.RaiseCanExecuteChanged();
+        RevealInExplorerCommand.RaiseCanExecuteChanged();
+        PlayInResonicCommand.RaiseCanExecuteChanged();
+        PreviewManagedNotesCommand.RaiseCanExecuteChanged();
     }
 
     private bool CanTransform(AudioFolderTransformationTarget target)

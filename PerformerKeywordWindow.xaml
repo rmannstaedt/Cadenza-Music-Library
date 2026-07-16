@@ -7,6 +7,7 @@
         Width="540"
         MinHeight="360"
         MinWidth="420"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         Background="#F3F4F6">
     <Grid Margin="8">

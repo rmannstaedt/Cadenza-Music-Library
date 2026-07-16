@@ -595,7 +595,7 @@ Implications:
 * Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
-* `Folder Tree` root panes group physical files by catalog disc and relative folder. `Unknown` contains one Neoclassical catalog disc per unscanned identity, not one row per catalog track.
+* `Folder Tree` root panes group physical files by catalog disc and relative folder. Each genre's `Unknown` contains one catalog disc from that genre per unscanned identity, not one row per catalog track.
 * A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by MusicLibrary. An unreachable parent or enumeration failure remains an unavailable-root result.
 * Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, which remains exclusively a catalog-disc projection.
 * The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
@@ -849,3 +849,33 @@ Related:
 * `README.md`
 * `AGENTS.md`
 * `.agents/standards/coding-standards.md`
+
+## Folder Tree Uses One Workspace Per Canonical Genre
+
+Decision:
+
+Every canonical music genre exposes `folder tree` after `index`, backed by its own reusable four-pane workspace and three seeded storage roots. The selected pane and column widths are persisted per genre; legacy Neoclassical settings remain readable.
+
+Rationale:
+
+The disc-owned filesystem model is genre-independent. Reusing one scope catalog and one workspace implementation avoids divergent behavior while preserving each genre's independent browsing state and keeping ordinary startup responsive.
+
+## Text Size Is A Semantic Additive Offset
+
+Decision:
+
+Local UI settings persist one integer text-size offset from `-2` through `+4`. WPF applies it to semantic text resources (`Small` through `Title`) and the library row-height resource. Button labels scale; fixed icon glyphs do not.
+
+Rationale:
+
+An additive offset preserves meaningful relative differences between existing text roles and gives the owner a predictable increase/decrease control without treating WPF device-independent units as literal pixels.
+
+## External Actions And Managed Notes Remain Explicit Folder-Side Workflows
+
+Decision:
+
+Explorer and Resonic launch only from explicit commands on retained physical targets. Resonic accepts one FLAC, never a catalog track or inferred disc directory. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
+
+Rationale:
+
+SQL paths are last-known observations and catalog tracks are works rather than physical-file identities. Keeping Application policy separate from Windows adapters preserves those boundaries and prevents implicit I/O, unsafe overwrite, or a false catalog-track/file association.

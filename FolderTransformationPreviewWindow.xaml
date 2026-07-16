@@ -9,6 +9,7 @@
         Height="760"
         MinWidth="820"
         MinHeight="560"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Background="#F8FAFC">
@@ -24,7 +25,7 @@
                 Padding="16,12"
                 Background="#111827">
             <StackPanel>
-                <TextBlock FontSize="18"
+                <TextBlock FontSize="{DynamicResource TextSize.Heading}"
                            FontWeight="SemiBold"
                            Foreground="White"
                            Text="{Binding Title}" />
@@ -215,7 +216,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button MinWidth="112"
-                            Height="30"
+                            MinHeight="30"
                             Margin="0,0,8,0"
                             Padding="10,0"
                             AutomationProperties.AutomationId="PreviewReverseFolderTransformationButton"
@@ -223,7 +224,7 @@
                             Command="{Binding PreviewReverseCommand}"
                             Content="Preview reverse..." />
                     <Button MinWidth="122"
-                            Height="30"
+                            MinHeight="30"
                             Margin="0,0,8,0"
                             Padding="10,0"
                             AutomationProperties.AutomationId="PerformFolderTransformationButton"
@@ -231,7 +232,7 @@
                             Command="{Binding PerformRenameCommand}"
                             Content="Perform rename" />
                     <Button Width="92"
-                            Height="30"
+                            MinHeight="30"
                             AutomationProperties.AutomationId="CloseFolderTransformationPreviewButton"
                             AutomationProperties.Name="Close folder transformation preview"
                             IsCancel="True"

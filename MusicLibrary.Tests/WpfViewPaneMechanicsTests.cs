@@ -354,7 +354,7 @@ public sealed class WpfViewPaneMechanicsTests
         goToDiscButton.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
         goToDiscButton.Attribute("Margin")?.Value.Should().Be("16,4,0,0");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
-            .Single(setter => setter.Attribute("Property")?.Value == "Height")
+            .Single(setter => setter.Attribute("Property")?.Value == "MinHeight")
             .Attribute("Value")?.Value.Should().Be("19");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "Padding")
@@ -664,6 +664,65 @@ public sealed class WpfViewPaneMechanicsTests
             .Should().StartWith("Keyboard shortcuts", "Browsing and finding music");
         quickReference.ToString().Should().Contain("Ctrl+N");
         quickReference.ToString().Should().Contain("Backups and data transfer");
+    }
+
+    [Fact]
+    public void Text_size_setting_uses_live_semantic_resources_while_glyphs_remain_fixed()
+    {
+        var app = XDocument.Load(FindRepositoryFile("App.xaml"));
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var setting = mainWindow
+            .Descendants(PresentationNamespace + "MenuItem")
+            .Single(element => HasAutomationId(element, "TextSizeMenuItem"));
+        var settingCommands = setting.Elements(PresentationNamespace + "MenuItem").ToArray();
+
+        app.Descendants()
+            .Where(element => element.Name.LocalName == "Double")
+            .Select(element => element.Attributes().Single(attribute => attribute.Name.LocalName == "Key").Value)
+            .Should().Contain(new[]
+            {
+                "TextSize.Small",
+                "TextSize.Body",
+                "TextSize.Emphasis",
+                "TextSize.Large",
+                "TextSize.Heading",
+                "TextSize.Title",
+                "LibraryGridRowHeight"
+            });
+        mainWindow.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
+        editor.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
+        setting.Attribute("Header")?.Value.Should().Contain("TextSize.MenuHeader");
+        settingCommands.Select(GetAutomationId).Should().Equal(
+            "DecreaseTextSizeMenuItem",
+            "ResetTextSizeMenuItem",
+            "IncreaseTextSizeMenuItem");
+
+        mainWindow.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("Text")?.Value == "◆")
+            .Attribute("FontSize")?.Value.Should().Be("9");
+        editor.Descendants(PresentationNamespace + "Button")
+            .Single(element => GetAutomationId(element) == "RefreshFilepathsButton")
+            .Attribute("FontSize")?.Value.Should().Be("13");
+    }
+
+    [Fact]
+    public void Settings_menu_exposes_per_user_resonic_configuration_without_a_catalog_track_play_command()
+    {
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var folderTree = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
+        var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var resonic = mainWindow.Descendants(PresentationNamespace + "MenuItem")
+            .Single(element => HasAutomationId(element, "ResonicPlayerMenuItem"));
+
+        resonic.Attribute("Header")?.Value.Should().Contain("ResonicPlayer.MenuHeader");
+        resonic.Elements(PresentationNamespace + "MenuItem")
+            .Select(GetAutomationId)
+            .Should().Equal("SelectResonicPlayerMenuItem", "ClearResonicPlayerMenuItem");
+        ElementForAutomationId(folderTree, "FolderTreePlayInResonicButton")
+            .Attribute("Command")?.Value.Should().Be("{Binding PlayInResonicCommand}");
+        editor.Descendants()
+            .Should().NotContain(element => HasAutomationId(element, "PlayCatalogTrackInResonicButton"));
     }
 
     [Fact]

@@ -175,22 +175,28 @@ After import, continue editing in Music Library. The SQL database is now the liv
 
 ## Folder Tree And Audio Filepaths
 
-The `folder tree` view is available under `Music > Neoclassical`, immediately after `index`. It has four panes:
+The `folder tree` view is available immediately after `index` under every music genre. Each genre has four panes:
 
 - `CD-RIP`
 - `MUSIC`
 - `LESS GOOD`
 - `Unknown`
 
-The three root panes show last-known disc folders and the physical FLAC files found beneath them. Entries are grouped by disc and then by the folder path below the pane's Neoclassical category folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each Neoclassical catalog disc that has no retained scanned folder.
+The three root panes show last-known disc folders and the physical FLAC files found beneath them for the selected genre. Entries are grouped by disc and then by the folder path below that pane's genre folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each catalog disc in the selected genre that has no retained scanned folder. Each genre remembers its own selected pane and column widths.
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 
 Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed. After an `Unknown` refresh, its completion status reports how many catalog discs remain unknown rather than the number of already-associated audio files scanned across the physical roots.
 
-If a storage location is available but currently has no `NEOCLASSICAL` folder, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
+If a storage location is available but currently has no folder for the selected genre, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
 
 Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
+
+Select exactly one retained folder or physical FLAC and choose `Explorer` to open the folder or select the file in Windows Explorer. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
+
+To play a physical FLAC, first choose the Resonic Player executable under Settings. Then select exactly one physical-file row and choose `Play`. Music Library passes that one file to Resonic and does not own the player, its queue, or playback state. It never guesses a physical file from a catalog track and does not offer disc-folder playback.
+
+Choose `Notes...` after selecting one or more retained disc-folder rows to prepare `MusicLibrary Notes.md`. The preview shows every target, whether it will be created, replaced, or blocked, and the complete generated Markdown document. The document contains disc notes and Music Library catalog-entry notes in catalog order, and explicitly says that catalog entries are not mappings to individual physical files. `Write notes` revalidates every ready target and publishes each file atomically. An existing file without the MusicLibrary managed marker is never overwritten; a batch stops at the first failure and reports later targets as not started. Previewing, scanning, importing, saving catalog data, renaming folders, startup, and close never write this file.
 
 To inspect a possible folder-name change, select one or more physical rows and choose `Convert selected to #dddd format...` or `Convert selected to leading dddd format...`. Music Library recognizes only leading `dddd[a] <title>` and trailing `<title> #dddd[a]` identities; numbers in parentheses are ordinary title text. Several selected rows from the same disc folder become one preview entry. The preview initially shows every affected physical file grouped beneath its Disc ID and source folder, with a neutral instruction instead of empty per-folder status fields. Select a folder row to show only its details and files; a ready folder says that all planning checks passed and that execution has not yet been performed, while a blocked folder shows its actual explanation under `Blocked because`. Click that selected row again to clear the selection and restore the complete grouped list. The preview also shows the proposed source and target folder, warnings, and whether each folder is `Ready` or `Blocked`. Preparing or closing a preview changes nothing. Unknown, stale, ambiguous, unavailable, or already-target folders are blocked.
 
@@ -246,8 +252,10 @@ Use it to change the SQL Server instance, database name, or authentication setti
 
 After changing SQL Server settings, restart Music Library to use the new connection.
 
-## User Settings
+## Text Size And User Settings
 
-Music Library remembers window position, selected view, and column widths.
+Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
+
+Music Library also remembers window position, selected view, Folder Tree pane state, column widths, and the configured Resonic executable.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

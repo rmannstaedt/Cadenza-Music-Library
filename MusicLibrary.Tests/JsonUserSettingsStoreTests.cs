@@ -54,7 +54,9 @@ public sealed class JsonUserSettingsStoreTests
 
         store.SaveUiState(new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian"),
+            TextSizeOffset = 2,
+            ResonicPlayerExecutablePath = @"C:\Program Files\Resonic\Resonic.exe"
         });
 
         File.Exists(Path.Combine(currentDirectory, "ui-state.json")).Should().BeTrue();
@@ -69,13 +71,17 @@ public sealed class JsonUserSettingsStoreTests
 
         store.SaveUiState(new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian"),
+            TextSizeOffset = 2,
+            ResonicPlayerExecutablePath = @"C:\Program Files\Resonic\Resonic.exe"
         });
 
         var state = store.LoadUiState();
 
         state.Should().NotBeNull();
         state!.SelectedView.Should().Be(new StoredSelectedView("Music: Gregorian", "index", "Gregorian"));
+        state.TextSizeOffset.Should().Be(2);
+        state.ResonicPlayerExecutablePath.Should().Be(@"C:\Program Files\Resonic\Resonic.exe");
     }
 
     [Fact]

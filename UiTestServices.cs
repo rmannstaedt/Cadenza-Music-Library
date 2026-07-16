@@ -300,17 +300,21 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
 {
     public UiTestAudioLocationState()
     {
-        var roots = new[]
-        {
-            new AudioStorageRoot("NeoclassicalCdRip", "CD-RIP", @"F:\CD-RIP\NEOCLASSICAL", AudioStorageRootRole.Staging, 2),
-            new AudioStorageRoot("NeoclassicalMusic", "MUSIC", @"F:\MUSIC\NEOCLASSICAL", AudioStorageRootRole.Curated, 0),
-            new AudioStorageRoot("NeoclassicalMusicLessGood", "LESS GOOD", @"F:\MUSIC - LESS GOOD\NEOCLASSICAL", AudioStorageRootRole.Secondary, 1)
-        };
+        var roots = AudioGenreStorageCatalog.Scopes
+            .SelectMany(scope => scope.Roots)
+            .Select(root => new AudioStorageRoot(
+                root.Key,
+                root.DisplayName,
+                root.RootPath,
+                root.Role,
+                root.PreferencePriority))
+            .ToArray();
         var catalogTracks = new List<AudioCatalogTrack>
         {
             new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical", "Bela Bartok"),
             new AudioCatalogTrack(20, 20, "Beethoven Symphonies", 2001, 1, "Symphony No. 5", "Neoclassical", "Ludwig Beethoven"),
-            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical", "Ludwig Beethoven")
+            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical", "Ludwig Beethoven"),
+            new AudioCatalogTrack(30, 30, "Modern Test Disc", 3001, 1, "Modern Test Track", "Modern", PerformedBy: "Modern Artist")
         };
         if (string.Equals(
                 Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_LARGE_FOLDER_TREE"),
@@ -453,6 +457,74 @@ internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFo
     public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+}
+
+internal sealed class UiTestPathRevealService : IPathRevealService
+{
+    public PathRevealTarget? LastTarget { get; private set; }
+
+    public Task<PathRevealResult> RevealAsync(
+        PathRevealTarget target,
+        CancellationToken cancellationToken = default)
+    {
+        LastTarget = target;
+        return Task.FromResult(PathRevealResult.Success(
+            target.Kind == PathRevealTargetKind.File
+                ? "UI test selected the physical file in Explorer"
+                : "UI test opened the disc folder in Explorer"));
+    }
+}
+
+internal sealed class UiTestExternalAudioPlayerService : IExternalAudioPlayerService
+{
+    public Task<AudioPlaybackResult> PlayFileAsync(
+        string? executablePath,
+        string physicalFilePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(AudioPlaybackResult.Success("UI test opened the physical file in Resonic Player"));
+}
+
+internal sealed class UiTestResonicPlayerPathPicker : IResonicPlayerPathPicker
+{
+    public Task<string?> SelectExecutableAsync(string? currentPath) =>
+        Task.FromResult<string?>(@"C:\Program Files\Resonic\Resonic Beta.exe");
+}
+
+internal sealed class UiTestManagedNotesService : IManagedNotesService
+{
+    public Task<ManagedNotesPlan> CreatePlanAsync(
+        IReadOnlyCollection<ManagedNotesTargetSelection> selections,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = selections
+            .DistinctBy(selection => (selection.DiscId, selection.FolderPath))
+            .Select(selection => new ManagedNotesPlanEntry(
+                Guid.NewGuid().ToString("N"),
+                selection.DiscId,
+                selection.DiscId == 5 ? 5 : selection.DiscId,
+                selection.DiscId == 5 ? "Bela Bartok" : "UI test disc",
+                selection.FolderPath,
+                Path.Combine(selection.FolderPath, ManagedNotesContract.FileName),
+                ManagedNotesPlanDisposition.Create,
+                $"{ManagedNotesContract.Marker}\n\n# UI test disc\n\n> These sections describe MusicLibrary catalog entries. They are not mappings to individual physical audio files.\n",
+                null,
+                null))
+            .ToArray();
+        return Task.FromResult(new ManagedNotesPlan(entries));
+    }
+
+    public Task<ManagedNotesWriteBatchResult> ExecuteAsync(
+        ManagedNotesPlan plan,
+        IReadOnlyCollection<string> entryIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ManagedNotesWriteBatchResult(
+            plan.Entries
+                .Where(entry => entryIds.Contains(entry.EntryId, StringComparer.OrdinalIgnoreCase))
+                .Select(entry => new ManagedNotesWriteEntryResult(
+                    entry.EntryId,
+                    ManagedNotesWriteState.Written,
+                    "UI test wrote managed notes without touching disk"))
+                .ToArray()));
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

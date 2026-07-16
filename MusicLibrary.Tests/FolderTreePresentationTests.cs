@@ -22,6 +22,77 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public void Every_catalog_genre_has_an_explicit_three_root_storage_scope()
+    {
+        AudioGenreStorageCatalog.Scopes.Should().HaveCount(18);
+        AudioGenreStorageCatalog.Scopes.Select(scope => scope.GenreFilter)
+            .Should().OnlyHaveUniqueItems();
+        AudioGenreStorageCatalog.Scopes.SelectMany(scope => scope.Roots)
+            .Should().HaveCount(54)
+            .And.OnlyHaveUniqueItems(root => root.Key)
+            .And.OnlyHaveUniqueItems(root => root.RootPath);
+        AudioGenreStorageCatalog.GetByGenreFilter("MusicalPlays").FolderName
+            .Should().Be("MUSICAL & PLAYS");
+        AudioGenreStorageCatalog.GetByGenreFilter("ClassicCompilations").FolderName
+            .Should().Be("CLASSICAL COMPILATIONS");
+    }
+
+    [Fact]
+    public async Task Workspace_filters_roots_catalog_rows_and_unknown_state_by_genre()
+    {
+        var fixture = CreateFixture();
+        var modernScope = AudioGenreStorageCatalog.GetByGenreFilter("Modern");
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            Roots = fixture.Snapshot.Current.Roots.Concat(modernScope.Roots.Select(root =>
+                new AudioStorageRoot(
+                    root.Key,
+                    root.DisplayName,
+                    root.RootPath,
+                    root.Role,
+                    root.PreferencePriority))).ToArray(),
+            CatalogTracks = fixture.Snapshot.Current.CatalogTracks.Concat(
+            [
+                new AudioCatalogTrack(40, 400, "Modern known", 1004, 1, "Modern track", "Modern", PerformedBy: "Artist"),
+                new AudioCatalogTrack(50, 500, "Modern unknown", 1005, 1, "Other track", "Modern", PerformedBy: "Other")
+            ]).ToArray()
+        };
+        var modernDisc = new AudioDiscLocationObservation(
+            "ModernMusic", @"Artist\Modern known #0400", 400, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 40,
+            DateTime.UtcNow, DateTime.UtcNow);
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            DiscLocations = fixture.Snapshot.Current.DiscLocations.Append(modernDisc).ToArray(),
+            AudioFileLocations = fixture.Snapshot.Current.AudioFileLocations.Append(
+                new AudioFileLocationObservation(
+                    modernDisc,
+                    "01 - Modern.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)).ToArray()
+        };
+
+        var workspace = new FolderTreeWorkspaceViewModel(
+            fixture.Service,
+            fixture.Settings,
+            genreFilter: "Modern");
+        await workspace.EnsurePreparedAsync();
+
+        workspace.AllPanes.Select(pane => pane.Header)
+            .Should().Equal("CD-RIP", "MUSIC", "LESS GOOD", "Unknown");
+        workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
+            .Should().Be(@"Root: F:\MUSIC    Category: MODERN");
+        workspace.AllPanes.SelectMany(pane => pane.Rows)
+            .Should().NotContain(row => row.DiscId == 10 || row.DiscId == 20);
+        workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
+            .Should().ContainSingle(row => row.DiscId == 40);
+        workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
+            .Should().ContainSingle(row => row.DiscId == 50);
+    }
+
+    [Fact]
     public async Task Workspace_prepares_in_background_without_scanning_and_preserves_pane_on_detach()
     {
         var fixture = CreateFixture();

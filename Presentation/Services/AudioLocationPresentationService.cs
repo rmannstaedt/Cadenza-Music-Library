@@ -4,12 +4,17 @@ using MusicLibrary.Application.Filesystem;
 
 namespace MusicLibrary.Presentation.Services;
 
+public sealed record AudioDiscLocationDisplayItem(
+    string Path,
+    AudioLocationStatus Status);
+
 public sealed record AudioDiscLocationDisplay(
     string DiscFilePaths,
-    string Status)
+    string Status,
+    IReadOnlyCollection<AudioDiscLocationDisplayItem> Locations)
 {
     public static AudioDiscLocationDisplay Unknown(string status = "unknown") =>
-        new("unknown", status);
+        new("unknown", status, []);
 }
 
 public sealed record AudioLocationRefreshOutcome(
@@ -52,7 +57,7 @@ public sealed class AudioLocationPresentationService
 
         if (distinctDiscIds.Length > 1)
         {
-            return new AudioDiscLocationDisplay("multiple", "multiple");
+            return new AudioDiscLocationDisplay("multiple", "multiple", []);
         }
 
         var discLocations = snapshot.Current.DiscLocations
@@ -67,7 +72,8 @@ public sealed class AudioLocationPresentationService
                 {
                     RootPriority = root.PreferencePriority,
                     Path = Path.Combine(root.RootPath, location.RelativeFolderPath),
-                    Status = StatusText(location.Status)
+                    Status = StatusText(location.Status),
+                    LocationStatus = location.Status
                 };
             })
             .OrderBy(location => location.RootPriority)
@@ -81,7 +87,10 @@ public sealed class AudioLocationPresentationService
 
         return new AudioDiscLocationDisplay(
             string.Join(Environment.NewLine, discLocations.Select(location => location.Path)),
-            CommonValue(discLocations.Select(location => location.Status)));
+            CommonValue(discLocations.Select(location => location.Status)),
+            discLocations
+                .Select(location => new AudioDiscLocationDisplayItem(location.Path, location.LocationStatus))
+                .ToArray());
     }
 
     public async Task<AudioLocationRefreshOutcome> RefreshAsync(

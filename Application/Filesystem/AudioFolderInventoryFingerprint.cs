@@ -10,6 +10,7 @@ public static class AudioFolderInventoryFingerprint
         var text = string.Join(
             "\n",
             inventory
+                .Where(entry => !ManagedNotesContract.IsManagedNotesInventoryPath(entry.RelativePath))
                 .OrderBy(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(entry => entry.IsDirectory)
                 .Select(entry => string.Join(

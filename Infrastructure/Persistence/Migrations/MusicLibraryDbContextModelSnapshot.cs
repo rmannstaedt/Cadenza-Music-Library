@@ -448,6 +448,516 @@ namespace MusicLibrary.Infrastructure.Persistence.Migrations
                             PreferencePriority = 1,
                             Role = "Secondary",
                             RootPath = "F:\\MUSIC - LESS GOOD\\NEOCLASSICAL"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "BaroqueCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\BAROQUE"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "BaroqueMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\BAROQUE"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "BaroqueMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\BAROQUE"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "ChristmasCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\CHRISTMAS"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "ChristmasMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\CHRISTMAS"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "ChristmasMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\CHRISTMAS"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "ClassicalCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\CLASSICAL"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "ClassicalMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\CLASSICAL"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "ClassicalMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\CLASSICAL"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "ClassicCompilationsCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\CLASSICAL COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "ClassicCompilationsMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\CLASSICAL COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "ClassicCompilationsMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\CLASSICAL COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "EthnicCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\ETHNIC"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "EthnicMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\ETHNIC"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "EthnicMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\ETHNIC"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "FolkCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\FOLK"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "FolkMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\FOLK"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "FolkMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\FOLK"
+                        },
+                        new
+                        {
+                            Id = 22,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "GregorianCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\GREGORIAN"
+                        },
+                        new
+                        {
+                            Id = 23,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "GregorianMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\GREGORIAN"
+                        },
+                        new
+                        {
+                            Id = 24,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "GregorianMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\GREGORIAN"
+                        },
+                        new
+                        {
+                            Id = 25,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "HeavyMetalCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\HEAVY METAL"
+                        },
+                        new
+                        {
+                            Id = 26,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "HeavyMetalMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\HEAVY METAL"
+                        },
+                        new
+                        {
+                            Id = 27,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "HeavyMetalMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\HEAVY METAL"
+                        },
+                        new
+                        {
+                            Id = 28,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "JazzNeoCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\JAZZ & NEO"
+                        },
+                        new
+                        {
+                            Id = 29,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "JazzNeoMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\JAZZ & NEO"
+                        },
+                        new
+                        {
+                            Id = 30,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "JazzNeoMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\JAZZ & NEO"
+                        },
+                        new
+                        {
+                            Id = 31,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "ModernCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\MODERN"
+                        },
+                        new
+                        {
+                            Id = 32,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "ModernMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\MODERN"
+                        },
+                        new
+                        {
+                            Id = 33,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "ModernMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\MODERN"
+                        },
+                        new
+                        {
+                            Id = 34,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "CompilationsCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\MODERN COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 35,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "CompilationsMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\MODERN COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 36,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "CompilationsMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\MODERN COMPILATIONS"
+                        },
+                        new
+                        {
+                            Id = 37,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "MusicalPlaysCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\MUSICAL & PLAYS"
+                        },
+                        new
+                        {
+                            Id = 38,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "MusicalPlaysMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\MUSICAL & PLAYS"
+                        },
+                        new
+                        {
+                            Id = 39,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "MusicalPlaysMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\MUSICAL & PLAYS"
+                        },
+                        new
+                        {
+                            Id = 40,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "NewAgeCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\NEW AGE"
+                        },
+                        new
+                        {
+                            Id = 41,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "NewAgeMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\NEW AGE"
+                        },
+                        new
+                        {
+                            Id = 42,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "NewAgeMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\NEW AGE"
+                        },
+                        new
+                        {
+                            Id = 43,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "RussianCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\RUSSIAN"
+                        },
+                        new
+                        {
+                            Id = 44,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "RussianMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\RUSSIAN"
+                        },
+                        new
+                        {
+                            Id = 45,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "RussianMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\RUSSIAN"
+                        },
+                        new
+                        {
+                            Id = 46,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "SingerSongwriterCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\SINGER-SONGWRITER"
+                        },
+                        new
+                        {
+                            Id = 47,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "SingerSongwriterMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\SINGER-SONGWRITER"
+                        },
+                        new
+                        {
+                            Id = 48,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "SingerSongwriterMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\SINGER-SONGWRITER"
+                        },
+                        new
+                        {
+                            Id = 49,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "SoundsOtherCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\SOUNDS & OTHER"
+                        },
+                        new
+                        {
+                            Id = 50,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "SoundsOtherMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\SOUNDS & OTHER"
+                        },
+                        new
+                        {
+                            Id = 51,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "SoundsOtherMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\SOUNDS & OTHER"
+                        },
+                        new
+                        {
+                            Id = 52,
+                            DisplayName = "CD-RIP",
+                            IsEnabled = true,
+                            Key = "TechnoCdRip",
+                            PreferencePriority = 2,
+                            Role = "Staging",
+                            RootPath = "F:\\CD-RIP\\TECHNO"
+                        },
+                        new
+                        {
+                            Id = 53,
+                            DisplayName = "MUSIC",
+                            IsEnabled = true,
+                            Key = "TechnoMusic",
+                            PreferencePriority = 0,
+                            Role = "Curated",
+                            RootPath = "F:\\MUSIC\\TECHNO"
+                        },
+                        new
+                        {
+                            Id = 54,
+                            DisplayName = "LESS GOOD",
+                            IsEnabled = true,
+                            Key = "TechnoMusicLessGood",
+                            PreferencePriority = 1,
+                            Role = "Secondary",
+                            RootPath = "F:\\MUSIC - LESS GOOD\\TECHNO"
                         });
                 });
 

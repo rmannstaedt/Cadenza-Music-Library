@@ -5,12 +5,53 @@ using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
 using FluentAssertions;
+using MusicLibrary.Application.Filesystem;
 
 namespace MusicLibrary.Tests;
 
 [Collection("WPF UI automation")]
 public sealed class Phase2WpfUiAutomationTests
 {
+    [Fact]
+    public void Text_size_setting_updates_live_and_can_be_reset()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+        var settingsButton = FindByAutomationId(window, "SettingsButton").AsButton();
+
+        settingsButton.Invoke();
+        WaitForText(desktop, "Text size (default)").AsMenuItem().Click();
+        WaitForText(desktop, "Increase").AsMenuItem().Invoke();
+
+        settingsButton.Invoke();
+        WaitForText(desktop, "Text size (+1)").AsMenuItem().Click();
+        WaitForText(desktop, "Reset").AsMenuItem().Invoke();
+
+        settingsButton.Invoke();
+        WaitForText(desktop, "Text size (default)");
+    }
+
+    [Fact]
+    public void Modern_folder_tree_uses_the_same_root_tabs_and_genre_specific_unknown_projection()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenGenreFolderTree(window, "Modern");
+
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "MUSIC").Click();
+        WaitForText(tabs, "LESS GOOD");
+        WaitForText(tabs, "Unknown").Click();
+        WaitForAutomationId(window, "FolderTreeScopeText").Name
+            .Should().Be("Root: unknown    Category: MODERN");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
+    }
+
     [Fact]
     public void Neoclassical_folder_tree_shows_disc_owned_physical_inventory_without_opening_an_editor()
     {
@@ -40,6 +81,77 @@ public sealed class Phase2WpfUiAutomationTests
         Thread.Sleep(250);
         AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
             "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
+    }
+
+    [Fact]
+    public void Folder_tree_reveals_exactly_one_selected_physical_file_through_the_explicit_command()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var reveal = FindByAutomationId(window, "FolderTreeRevealInExplorerButton").AsButton();
+
+        reveal.IsEnabled.Should().BeFalse();
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        WaitUntil(() => reveal.IsEnabled);
+        reveal.Invoke();
+
+        WaitForText(window, "UI test selected the physical file in Explorer");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+    }
+
+    [Fact]
+    public void Resonic_configuration_enables_explicit_physical_file_playback_without_starting_a_real_player()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
+        var play = FindByAutomationId(window, "FolderTreePlayInResonicButton").AsButton();
+        play.IsEnabled.Should().BeFalse();
+
+        FindByAutomationId(window, "SettingsButton").AsButton().Invoke();
+        WaitForText(desktop, "Resonic Player (not configured)").AsMenuItem().Click();
+        WaitForText(desktop, "Select Resonic Player...").AsMenuItem().Invoke();
+
+        WaitUntil(() => play.IsEnabled);
+        play.Invoke();
+        WaitForText(window, "UI test opened the physical file in Resonic Player");
+    }
+
+    [Fact]
+    public void Managed_notes_require_complete_preview_before_the_fake_atomic_write()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
+        var previewButton = FindByAutomationId(window, "FolderTreePreviewManagedNotesButton").AsButton();
+        WaitUntil(() => previewButton.IsEnabled);
+        previewButton.Invoke();
+
+        var preview = WaitForAutomationId(desktop, "ManagedNotesPreviewWindow");
+        WaitForText(preview, "1 ready, 0 blocked; no files changed");
+        var content = WaitForAutomationId(preview, "ManagedNotesPreviewContent").AsTextBox().Text;
+        content.Should().Contain(ManagedNotesContract.Marker);
+        content.Should().Contain("They are not mappings to individual physical audio files.");
+        var write = FindByAutomationId(preview, "PerformManagedNotesWriteButton").AsButton();
+        write.IsEnabled.Should().BeTrue();
+        write.Invoke();
+        WaitForText(preview, "Notes write complete: 1 written, 0 failed, 0 not started");
+        FindByAutomationId(preview, "CloseManagedNotesPreviewButton").AsButton().Invoke();
     }
 
     [Fact]
@@ -106,10 +218,14 @@ public sealed class Phase2WpfUiAutomationTests
 
         var desktop = automation.GetDesktop();
         WaitForWindowTitle(desktop, "Edit Music");
-        WaitForAutomationId(desktop, "DiscFilePathsBox").AsTextBox().Text
+        WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
             .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
+        var reveal = FindByAutomationId(desktop, "RevealDiscLocationInExplorerButton").AsButton();
+        reveal.IsEnabled.Should().BeTrue();
+        reveal.Invoke();
+        WaitForText(desktop, "UI test opened the disc folder in Explorer");
     }
 
     [Fact]
@@ -777,10 +893,16 @@ public sealed class Phase2WpfUiAutomationTests
 
     private static void OpenNeoclassicalFolderTree(AutomationElement window)
     {
+        OpenGenreFolderTree(window, "Neoclassical");
+    }
+
+    private static void OpenGenreFolderTree(AutomationElement window, string genre)
+    {
         var navigation = FindByAutomationId(window, "NavigationTree");
         FindTreeItemByText(navigation, "Music").Expand();
-        FindTreeItemByText(navigation, "Neoclassical").Expand();
-        WaitForText(navigation, "folder tree").Click();
+        var genreItem = FindTreeItemByText(navigation, genre);
+        genreItem.Expand();
+        WaitForText(genreItem, "folder tree").Click();
         WaitForAutomationId(window, "FolderTreeTabs");
     }
 

@@ -42,38 +42,41 @@ internal static class AudioFileLocationModelConfiguration
         builder.HasIndex(root => root.Key).IsUnique();
         builder.HasIndex(root => root.RootPath).IsUnique();
 
-        builder.HasData(
-            new AudioStorageRootEntity
-            {
-                Id = 1,
-                Key = NeoclassicalCdRipKey,
-                DisplayName = "CD-RIP",
-                RootPath = @"F:\CD-RIP\NEOCLASSICAL",
-                Role = AudioStorageRootRole.Staging,
-                PreferencePriority = 2,
-                IsEnabled = true
-            },
-            new AudioStorageRootEntity
-            {
-                Id = 2,
-                Key = NeoclassicalMusicKey,
-                DisplayName = "MUSIC",
-                RootPath = @"F:\MUSIC\NEOCLASSICAL",
-                Role = AudioStorageRootRole.Curated,
-                PreferencePriority = 0,
-                IsEnabled = true
-            },
-            new AudioStorageRootEntity
-            {
-                Id = 3,
-                Key = NeoclassicalMusicLessGoodKey,
-                DisplayName = "LESS GOOD",
-                RootPath = @"F:\MUSIC - LESS GOOD\NEOCLASSICAL",
-                Role = AudioStorageRootRole.Secondary,
-                PreferencePriority = 1,
-                IsEnabled = true
-            });
+        builder.HasData(BuildSeedRoots());
     }
+
+    private static AudioStorageRootEntity[] BuildSeedRoots()
+    {
+        var neoclassical = AudioGenreStorageCatalog.GetByGenreFilter("Neoclassical");
+        var roots = new List<AudioStorageRootEntity>();
+        roots.AddRange(neoclassical.Roots.Select((root, index) => ToSeedEntity(index + 1, root)));
+
+        var nextId = 4;
+        foreach (var scope in AudioGenreStorageCatalog.Scopes.Where(scope =>
+                     !string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var root in scope.Roots.OrderBy(root => root.PaneOrder))
+            {
+                roots.Add(ToSeedEntity(nextId++, root));
+            }
+        }
+
+        return roots.ToArray();
+    }
+
+    private static AudioStorageRootEntity ToSeedEntity(
+        int id,
+        AudioGenreStorageRootDefinition definition) =>
+        new()
+        {
+            Id = id,
+            Key = definition.Key,
+            DisplayName = definition.DisplayName,
+            RootPath = definition.RootPath,
+            Role = definition.Role,
+            PreferencePriority = definition.PreferencePriority,
+            IsEnabled = true
+        };
 
     private static void ConfigureDiscFolderLocations(ModelBuilder modelBuilder)
     {

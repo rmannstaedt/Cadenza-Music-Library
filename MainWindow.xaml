@@ -13,6 +13,7 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.MinimumWidth}"
         Height="780"
         Width="1280"
+        FontSize="{DynamicResource TextSize.Body}"
         Background="White"
         PreviewKeyDown="OnWindowPreviewKeyDown"
         PreviewTextInput="OnViewNavigationPreviewTextInput">
@@ -29,7 +30,7 @@
             <Setter Property="BorderBrush" Value="#0878AA" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
         </Style>
         <Style x:Key="SettingsButton" TargetType="Button">
             <Setter Property="Width" Value="28" />
@@ -46,7 +47,7 @@
             <Setter Property="ToolTip" Value="Settings" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -175,7 +176,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top"
                            Text="Music Library"
-                           FontSize="13"
+                           FontSize="{DynamicResource TextSize.Emphasis}"
                            Margin="10,6,8,2" />
 
                 <Button x:Name="SettingsButton"
@@ -204,6 +205,29 @@
                                       AutomationProperties.AutomationId="QuickReferenceMenuItem"
                                       Command="{Binding ShowQuickReferenceCommand}" />
                             <Separator />
+                            <MenuItem Header="{Binding ResonicPlayer.MenuHeader}"
+                                      AutomationProperties.AutomationId="ResonicPlayerMenuItem">
+                                <MenuItem Header="Select Resonic Player..."
+                                          AutomationProperties.AutomationId="SelectResonicPlayerMenuItem"
+                                          Command="{Binding ResonicPlayer.SelectExecutableCommand}" />
+                                <MenuItem Header="Clear Resonic Player"
+                                          AutomationProperties.AutomationId="ClearResonicPlayerMenuItem"
+                                          Command="{Binding ResonicPlayer.ClearExecutableCommand}" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="{Binding TextSize.MenuHeader}"
+                                      AutomationProperties.AutomationId="TextSizeMenuItem">
+                                <MenuItem Header="Decrease"
+                                          AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
+                                          Command="{Binding TextSize.DecreaseCommand}" />
+                                <MenuItem Header="Reset"
+                                          AutomationProperties.AutomationId="ResetTextSizeMenuItem"
+                                          Command="{Binding TextSize.ResetCommand}" />
+                                <MenuItem Header="Increase"
+                                          AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
+                                          Command="{Binding TextSize.IncreaseCommand}" />
+                            </MenuItem>
+                            <Separator />
                             <MenuItem Header="Check for updates..."
                                       AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
                                       Command="{Binding CheckForUpdatesCommand}" />
@@ -217,7 +241,7 @@
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"
                           Background="#F8FAFC"
-                          FontSize="12"
+                          FontSize="{DynamicResource TextSize.Body}"
                           HorizontalContentAlignment="Stretch"
                           Padding="4,6,4,0"
                           PreviewMouseLeftButtonDown="OnNavigationTreePreviewMouseLeftButtonDown"
@@ -233,8 +257,8 @@
 
         <Grid Grid.Column="2">
             <Grid.RowDefinitions>
-                <RowDefinition Height="32" />
-                <RowDefinition Height="66" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -283,7 +307,7 @@
                            Grid.ColumnSpan="2"
                            AutomationProperties.AutomationId="SearchCaption"
                            FontWeight="Bold"
-                           FontSize="13"
+                           FontSize="{DynamicResource TextSize.Emphasis}"
                            Text="{Binding Browser.SelectedView.SearchCaption}" />
                 <TextBlock Grid.Row="1"
                            Grid.Column="0"
@@ -338,8 +362,8 @@
                           GridLinesVisibility="None"
                           HeadersVisibility="Column"
                           RowHeaderWidth="0"
-                          FontSize="12"
-                          RowHeight="20"
+                          FontSize="{DynamicResource TextSize.Body}"
+                          RowHeight="{DynamicResource LibraryGridRowHeight}"
                           AlternationCount="2">
                     <DataGrid.CellStyle>
                         <Style TargetType="{x:Type DataGridCell}">
@@ -376,7 +400,7 @@
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}"
-                                               FontSize="11"
+                                               FontSize="{DynamicResource TextSize.Small}"
                                                FontWeight="SemiBold"
                                                Foreground="#0046B8"
                                                Margin="18,0,0,2">
@@ -489,7 +513,7 @@
                     <StackPanel HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
                         <TextBlock HorizontalAlignment="Center"
-                                   FontSize="16"
+                                   FontSize="{DynamicResource TextSize.Large}"
                                    FontWeight="SemiBold"
                                    Foreground="#334155"
                                    Text="{Binding FolderTree.PreparationStatus}" />

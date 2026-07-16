@@ -10,6 +10,7 @@
         Height="680"
         MinWidth="720"
         MinHeight="420"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStyle="None"
         ResizeMode="CanResizeWithGrip"
         Background="White"
@@ -18,7 +19,7 @@
     <Border BorderBrush="#64748B" BorderThickness="1">
         <DockPanel>
             <Border DockPanel.Dock="Top"
-                    Height="32"
+                    MinHeight="32"
                     Background="#111827"
                     MouseLeftButtonDown="OnTitleBarMouseLeftButtonDown">
                 <Grid>

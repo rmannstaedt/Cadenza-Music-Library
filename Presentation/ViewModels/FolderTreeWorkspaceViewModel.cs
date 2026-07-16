@@ -10,10 +10,14 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 {
-    private const string CatalogGenre = "Neoclassical";
+    private readonly AudioGenreStorageScope scope;
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
+    private readonly IPathRevealService? pathRevealService;
+    private readonly IExternalAudioPlayerService? externalAudioPlayerService;
+    private readonly ResonicPlayerSettingsViewModel? resonicPlayerSettings;
+    private readonly IManagedNotesService? managedNotesService;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly object preparationLock = new();
@@ -29,12 +33,22 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         AudioLocationPresentationService locations,
         IUserSettingsStore userSettingsStore,
         IAudioFolderTransformationPlanningService? transformationPlanningService = null,
-        IAudioFolderTransformationExecutionService? transformationExecutionService = null)
+        IAudioFolderTransformationExecutionService? transformationExecutionService = null,
+        string genreFilter = "Neoclassical",
+        IPathRevealService? pathRevealService = null,
+        IExternalAudioPlayerService? externalAudioPlayerService = null,
+        ResonicPlayerSettingsViewModel? resonicPlayerSettings = null,
+        IManagedNotesService? managedNotesService = null)
     {
+        scope = AudioGenreStorageCatalog.GetByGenreFilter(genreFilter);
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
         this.transformationPlanningService = transformationPlanningService;
         this.transformationExecutionService = transformationExecutionService;
+        this.pathRevealService = pathRevealService;
+        this.externalAudioPlayerService = externalAudioPlayerService;
+        this.resonicPlayerSettings = resonicPlayerSettings;
+        this.managedNotesService = managedNotesService;
         uiSynchronizationContext = SynchronizationContext.Current;
         DockedPanes = [];
         locations.LocationsChanged += HandleLocationsChanged;
@@ -43,9 +57,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public event EventHandler<FolderTreePaneViewModel>? DetachRequested;
     public event EventHandler<FolderTreePaneViewModel>? ReattachRequested;
     public event EventHandler<AudioFolderTransformationPreviewRequestedEventArgs>? TransformationPreviewRequested;
+    public event EventHandler<ManagedNotesPreviewRequestedEventArgs>? ManagedNotesPreviewRequested;
 
     public ObservableCollection<FolderTreePaneViewModel> DockedPanes { get; }
     public IReadOnlyCollection<FolderTreePaneViewModel> AllPanes => canonicalPanes;
+    public string GenreFilter => scope.GenreFilter;
+    public string CategoryName => scope.CategoryName;
 
     public FolderTreePaneViewModel? SelectedPane
     {
@@ -256,7 +273,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             return;
         }
 
+        var rootKeys = scope.Roots
+            .Select(root => root.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var panes = state.Roots
+            .Where(root => rootKeys.Contains(root.Key))
             .OrderBy(root => RootOrder(root.Key))
             .Select(root => new FolderTreePaneViewModel(
                 root.Key,
@@ -268,7 +289,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 RequestReattach,
                 SaveColumnWidth,
                 BuildScopeText(root),
-                PreviewTransformationAsync))
+                PreviewTransformationAsync,
+                pathRevealService,
+                externalAudioPlayerService,
+                resonicPlayerSettings,
+                PreviewManagedNotesAsync))
             .ToList();
         panes.Add(new FolderTreePaneViewModel(
             "Unknown",
@@ -279,8 +304,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             RequestDetach,
             RequestReattach,
             SaveColumnWidth,
-            $"Root: unknown    Category: {CatalogGenre.ToUpperInvariant()}",
-            PreviewTransformationAsync));
+            $"Root: unknown    Category: {scope.FolderName}",
+            PreviewTransformationAsync,
+            pathRevealService,
+            externalAudioPlayerService,
+            resonicPlayerSettings,
+            PreviewManagedNotesAsync));
         canonicalPanes.AddRange(panes);
 
         foreach (var pane in panes)
@@ -292,10 +321,13 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         SelectedPane = FindStoredSelectedPane() ?? DockedPanes.FirstOrDefault();
     }
 
-    private static IReadOnlyDictionary<string, PaneProjection> BuildProjections(
+    private IReadOnlyDictionary<string, PaneProjection> BuildProjections(
         AudioLocationSnapshotState state,
         IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>> issuesByPaneKey)
     {
+        var rootKeys = scope.Roots
+            .Select(root => root.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var catalogDiscs = state.CatalogTracks
             .Where(IsCatalogTrackInScope)
             .GroupBy(track => track.DiscId)
@@ -308,7 +340,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var projections = new Dictionary<string, PaneProjection>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var root in state.Roots)
+        foreach (var root in state.Roots.Where(root => rootKeys.Contains(root.Key)))
         {
             var rows = state.AudioFileLocations
                 .Where(location => string.Equals(
@@ -327,6 +359,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         var retainedDiscIds = state.DiscLocations
+            .Where(location => rootKeys.Contains(location.RootKey))
             .Where(location => location.CatalogDiscId.HasValue)
             .Select(location => location.CatalogDiscId!.Value)
             .ToHashSet();
@@ -356,7 +389,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             disc.Category,
             "unknown");
 
-    private static FolderTreeRowViewModel BuildFileRow(
+    private FolderTreeRowViewModel BuildFileRow(
         AudioStorageRoot root,
         AudioFileLocationObservation location,
         IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId)
@@ -381,7 +414,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             location.DiscLocation.Status);
     }
 
-    private static IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
+    private IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
         AudioLocationSnapshotState state,
         AudioStorageRoot root,
         IReadOnlySet<string> discPathsWithFiles,
@@ -435,7 +468,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             "Scan issues",
             RelativePathForDisplay(root.RootPath, issue.Path));
 
-    private static CatalogDiscProjection BuildCatalogDisc(IReadOnlyCollection<AudioCatalogTrack> tracks)
+    private CatalogDiscProjection BuildCatalogDisc(IReadOnlyCollection<AudioCatalogTrack> tracks)
     {
         var representative = tracks.OrderBy(track => track.TrackIndex).First();
         var summary = tracks
@@ -444,7 +477,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 track.DiscTitle,
                 track.Composer,
                 track.PerformedBy,
-                CatalogGenre).Subcategory)
+                scope.DisplayName).Subcategory)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.OrdinalIgnoreCase);
         return new CatalogDiscProjection(
@@ -455,13 +488,13 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             string.Join("; ", summary));
     }
 
-    private static string BuildDiscCategory(int discIndex, string discTitle) =>
+    private string BuildDiscCategory(int discIndex, string discTitle) =>
         LibraryIndexGroupingProjector.Build(
             discIndex,
             discTitle,
             composer: null,
             performedBy: null,
-            CatalogGenre).Category;
+            scope.DisplayName).Category;
 
     private static string BuildScopeText(AudioStorageRoot root)
     {
@@ -507,14 +540,58 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             : $"{status}; {issueText}";
     }
 
-    private static bool IsCatalogTrackInScope(AudioCatalogTrack track) =>
-        string.Equals(track.Genre, CatalogGenre, StringComparison.OrdinalIgnoreCase);
+    private bool IsCatalogTrackInScope(AudioCatalogTrack track) =>
+        string.Equals(track.Genre, scope.DisplayName, StringComparison.OrdinalIgnoreCase);
 
     private void RequestDetach(FolderTreePaneViewModel pane) =>
         DetachRequested?.Invoke(this, pane);
 
     private void RequestReattach(FolderTreePaneViewModel pane) =>
         ReattachRequested?.Invoke(this, pane);
+
+    private async Task PreviewManagedNotesAsync(FolderTreePaneViewModel pane)
+    {
+        if (managedNotesService is null)
+        {
+            pane.StatusText = "Managed notes preview is unavailable";
+            return;
+        }
+
+        var selections = pane.SelectedRows
+            .Where(row => row.DiscId.HasValue
+                && row.DiscId.Value > 0
+                && PathRevealEligibility.CanReveal(row.Location?.Status ?? row.LocationStatus))
+            .Select(row => new ManagedNotesTargetSelection(row.DiscId!.Value, row.FolderPath))
+            .DistinctBy(
+                selection => $"{selection.DiscId}\0{selection.FolderPath}",
+                StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (selections.Length == 0)
+        {
+            pane.StatusText = "Select one or more retained disc folders first";
+            return;
+        }
+
+        pane.IsPlanningTransformation = true;
+        pane.StatusText = $"Inspecting {selections.Length} managed notes target{(selections.Length == 1 ? string.Empty : "s")}…";
+        try
+        {
+            var plan = await managedNotesService.CreatePlanAsync(selections);
+            var preview = new ManagedNotesPreviewViewModel(
+                plan,
+                entryIds => managedNotesService.ExecuteAsync(plan, entryIds));
+            pane.StatusText = $"Notes preview ready: {plan.ReadyCount} ready, {plan.BlockedCount} blocked; no files changed";
+            ManagedNotesPreviewRequested?.Invoke(this, new ManagedNotesPreviewRequestedEventArgs(preview));
+        }
+        catch (Exception exception)
+        {
+            pane.StatusText = $"Could not prepare managed notes preview: {exception.Message}";
+        }
+        finally
+        {
+            pane.IsPlanningTransformation = false;
+        }
+    }
 
     private async Task PreviewTransformationAsync(
         FolderTreePaneViewModel pane,
@@ -645,25 +722,27 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
     }
 
-    private static int RootOrder(string key) => key switch
-    {
-        "NeoclassicalCdRip" => 0,
-        "NeoclassicalMusic" => 1,
-        "NeoclassicalMusicLessGood" => 2,
-        _ => 10
-    };
+    private int RootOrder(string key) => scope.Roots
+        .FirstOrDefault(root => string.Equals(root.Key, key, StringComparison.OrdinalIgnoreCase))?
+        .PaneOrder ?? 10;
 
     private void LoadStoredState()
     {
         var state = userSettingsStore.LoadUiState();
-        if (state?.FolderTreeColumnWidths is null)
+        var storedWidths = state?.FolderTreeColumnWidthsByGenre is not null
+            && state.FolderTreeColumnWidthsByGenre.TryGetValue(scope.GenreFilter, out var genreWidths)
+                ? genreWidths
+                : string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase)
+                    ? state?.FolderTreeColumnWidths
+                    : null;
+        if (storedWidths is null)
         {
             return;
         }
 
         foreach (var pane in canonicalPanes)
         {
-            if (state.FolderTreeColumnWidths.TryGetValue(pane.Key, out var widths))
+            if (storedWidths.TryGetValue(pane.Key, out var widths))
             {
                 foreach (var width in widths.Where(width => double.IsFinite(width.Value) && width.Value >= 40))
                 {
@@ -675,7 +754,13 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private FolderTreePaneViewModel? FindStoredSelectedPane()
     {
-        var selectedKey = userSettingsStore.LoadUiState()?.FolderTreeSelectedTabKey;
+        var state = userSettingsStore.LoadUiState();
+        var selectedKey = state?.FolderTreeSelectedTabKeys is not null
+            && state.FolderTreeSelectedTabKeys.TryGetValue(scope.GenreFilter, out var genreSelectedKey)
+                ? genreSelectedKey
+                : string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase)
+                    ? state?.FolderTreeSelectedTabKey
+                    : null;
         return canonicalPanes.FirstOrDefault(pane => string.Equals(
             pane.Key,
             selectedKey,
@@ -690,22 +775,36 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
-        state.FolderTreeSelectedTabKey = SelectedPane.Key;
+        state.FolderTreeSelectedTabKeys ??= new Dictionary<string, string>(StringComparer.Ordinal);
+        state.FolderTreeSelectedTabKeys[scope.GenreFilter] = SelectedPane.Key;
+        if (string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase))
+        {
+            state.FolderTreeSelectedTabKey = SelectedPane.Key;
+        }
         userSettingsStore.SaveUiState(state);
     }
 
     private void SaveColumnWidth(FolderTreePaneViewModel pane, string columnName, double width)
     {
         var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
-        state.FolderTreeColumnWidths ??= new Dictionary<string, Dictionary<string, double>>(
-            StringComparer.Ordinal);
-        if (!state.FolderTreeColumnWidths.TryGetValue(pane.Key, out var widths))
+        state.FolderTreeColumnWidthsByGenre ??=
+            new Dictionary<string, Dictionary<string, Dictionary<string, double>>>(StringComparer.Ordinal);
+        if (!state.FolderTreeColumnWidthsByGenre.TryGetValue(scope.GenreFilter, out var genreWidths))
+        {
+            genreWidths = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+            state.FolderTreeColumnWidthsByGenre[scope.GenreFilter] = genreWidths;
+        }
+        if (!genreWidths.TryGetValue(pane.Key, out var widths))
         {
             widths = new Dictionary<string, double>(StringComparer.Ordinal);
-            state.FolderTreeColumnWidths[pane.Key] = widths;
+            genreWidths[pane.Key] = widths;
         }
 
         widths[columnName] = width;
+        if (string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase))
+        {
+            state.FolderTreeColumnWidths = genreWidths;
+        }
         userSettingsStore.SaveUiState(state);
     }
 

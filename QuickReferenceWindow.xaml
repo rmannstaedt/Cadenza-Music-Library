@@ -6,25 +6,26 @@
         Height="720"
         MinWidth="680"
         MinHeight="520"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Background="#F4F6F8"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
         <Style x:Key="SectionHeading" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Heading}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#102A43" />
             <Setter Property="Margin" Value="0,24,0,8" />
         </Style>
         <Style x:Key="Subheading" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#334E68" />
             <Setter Property="Margin" Value="0,14,0,5" />
         </Style>
         <Style x:Key="BodyText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="Foreground" Value="#243B53" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="LineHeight" Value="18" />
@@ -55,11 +56,11 @@
             <StackPanel>
                 <TextBlock Text="Quick Reference"
                            Foreground="White"
-                           FontSize="24"
+                           FontSize="{DynamicResource TextSize.Title}"
                            FontWeight="SemiBold" />
                 <TextBlock Text="Music Library"
                            Foreground="#7DD3FC"
-                           FontSize="12"
+                           FontSize="{DynamicResource TextSize.Body}"
                            Margin="0,3,0,0" />
             </StackPanel>
         </Border>
@@ -71,7 +72,7 @@
                 Padding="16,10">
             <Button Content="Close"
                     Width="92"
-                    Height="30"
+                    MinHeight="30"
                     HorizontalAlignment="Right"
                     IsCancel="True"
                     Click="OnCloseButtonClick" />

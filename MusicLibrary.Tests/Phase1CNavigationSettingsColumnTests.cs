@@ -151,9 +151,11 @@ public sealed class Phase1CNavigationSettingsColumnTests
         var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
 
         neoclassicalCategory.Children.Select(child => child.Name).Should().Equal(
-            classicCategory.Children.Select(child => child.Name).Take(1)
-                .Append("folder tree")
-                .Concat(classicCategory.Children.Select(child => child.Name).Skip(1)));
+            classicCategory.Children.Select(child => child.Name));
+        browser.NavigationItems
+            .Where(item => !item.IsSeparator && item.Name.StartsWith("Music:", StringComparison.Ordinal))
+            .Should().OnlyContain(category => category.Children.Select(child => child.Name)
+                .Contains("folder tree", StringComparer.Ordinal));
         LibraryViewCatalog.IsClassicalCategory("Music: Neoclassical").Should().BeTrue();
 
         var layout = new LibraryColumnLayoutViewModel(
