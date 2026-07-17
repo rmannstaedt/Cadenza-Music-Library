@@ -32,6 +32,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private bool shouldRestoreSelectionAfterViewLoad;
     private bool shouldFallbackToFirstRowAfterViewLoad;
     private bool suppressSearchTextLoadRequest;
+    private bool suppressNavigationSelectionChanges;
     private int searchTextLoadRequestVersion;
 
     public LibraryBrowserViewModel(
@@ -137,6 +138,34 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 RememberSelectedRow(SelectedView);
                 SelectedRowChanged?.Invoke(this, selectedRow);
             }
+        }
+    }
+
+    public void ToggleNavigationCategoryExpansion(LibraryNavigationItem category)
+    {
+        if (category.IsView || category.Children.Count == 0)
+        {
+            return;
+        }
+
+        var selectedItem = SelectedNavigationItem;
+        suppressNavigationSelectionChanges = true;
+
+        try
+        {
+            category.IsExpanded = !category.IsExpanded;
+
+            if (selectedItem is not null)
+            {
+                foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
+                {
+                    item.IsSelected = ReferenceEquals(item, selectedItem);
+                }
+            }
+        }
+        finally
+        {
+            suppressNavigationSelectionChanges = false;
         }
     }
 
@@ -825,7 +854,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void OnNavigationItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(LibraryNavigationItem.IsSelected)
+        if (suppressNavigationSelectionChanges
+            || e.PropertyName != nameof(LibraryNavigationItem.IsSelected)
             || sender is not LibraryNavigationItem { IsSelected: true } item)
         {
             return;

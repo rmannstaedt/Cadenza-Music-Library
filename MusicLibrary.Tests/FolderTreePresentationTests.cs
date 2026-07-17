@@ -108,7 +108,7 @@ public sealed class FolderTreePresentationTests
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
             .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
         workspace.AllPanes.Single(pane => pane.IsUnknown).ScopeText
-            .Should().Be("Root: unknown    Category: NEOCLASSICAL");
+            .Should().Be("Category: NEOCLASSICAL    Catalog-only view");
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
             .Should().ContainSingle(row => row.DiscId == 10 && row.Status == "known")
             .Which.Should().Match<FolderTreeRowViewModel>(row =>
@@ -117,10 +117,11 @@ public sealed class FolderTreePresentationTests
                 && row.PhysicalTrackIndex == 1
                 && row.FilePath == "01 - First.flac");
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
-            .Should().ContainSingle(row => row.DiscId == 20 && row.Status == "unknown")
+            .Should().ContainSingle(row => row.DiscId == 20 && row.Status == string.Empty)
             .Which.Should().Match<FolderTreeRowViewModel>(row =>
                 row.Category == "200: Unknown disc"
-                && row.FolderCategory == "unknown"
+                && row.FolderCategory == "Composer, Unknown"
+                && row.FilePath == "No scanned folder"
                 && row.PhysicalTrackIndex == null);
         fixture.Snapshot.RefreshCount.Should().Be(1);
         fixture.ScanService.ScanCount.Should().Be(0);
@@ -217,6 +218,39 @@ public sealed class FolderTreePresentationTests
         unknownPane.Rows.Should().NotContain(row => row.Category == "Scan issues");
         unknownPane.StatusText.Should().Be(
             "1 catalog disc remains unknown; 1 issue in root tabs");
+    }
+
+    [Fact]
+    public async Task Unknown_refresh_scans_only_the_current_genre_roots()
+    {
+        var fixture = CreateFixture();
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            Roots = AudioGenreStorageCatalog.Scopes
+                .SelectMany(scope => scope.Roots)
+                .Select(root => new AudioStorageRoot(
+                    root.Key,
+                    root.DisplayName,
+                    root.RootPath,
+                    root.Role,
+                    root.PreferencePriority))
+                .ToArray()
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(
+            fixture.Service,
+            fixture.Settings,
+            genreFilter: "Baroque");
+        await workspace.EnsurePreparedAsync();
+        var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
+
+        unknownPane.RefreshCurrentTabCommand.Execute(null);
+        await WaitUntilAsync(() => !unknownPane.IsRefreshing);
+
+        fixture.ScanService.Requests.Select(request => request.RootKey)
+            .Should().BeEquivalentTo(
+                AudioGenreStorageCatalog.GetByGenreFilter("Baroque").Roots.Select(root => root.Key));
+        unknownPane.StatusText.Should().Be("0 catalog discs remain unknown");
+        unknownPane.StatusText.Should().NotStartWith("Refresh failed:");
     }
 
     [Fact]

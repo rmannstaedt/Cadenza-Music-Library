@@ -4,7 +4,7 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 2.0.0 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 2.0.1 is packaged as a normal Windows setup program built with Inno Setup.
 
 Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
@@ -188,11 +188,11 @@ Use:
 Settings > Check for updates...
 ```
 
-Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.0.0`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
+Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.0.1`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
 
 The optional Resonic Player executable path and text-size offset are per-user UI settings under `%APPDATA%\visualtech.dk\MusicLibrary`; they are not part of the SQL catalog or native library backup. Resonic itself is not installed or bundled by Music Library.
 
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.0.0.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.0.1.exe`.
 
 ## Uninstall
 

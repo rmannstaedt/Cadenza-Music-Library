@@ -2,7 +2,7 @@
 
 **Status:** Active — automated implementation complete; awaiting owner live acceptance
 **Created:** 2026-07-15  
-**Last updated:** 2026-07-16
+**Last updated:** 2026-07-18
 **Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
 
 ## Goal
@@ -581,7 +581,7 @@ Verification completed:
 - Complete Phase 2 FlaUI: 34/34 passed.
 - Phase 3 performance smoke: 7/7 passed.
 - No MusicLibrary, `dotnet`, or `VBCSCompiler` process remained after desktop verification.
-- Version metadata is 2.0.0 in `Directory.Build.props` and `installer/MusicLibrary.iss`; update/install documentation uses `v2.0.0` and `MusicLibrarySetup-2.0.0.exe`.
+- Version metadata is 2.0.1 in `Directory.Build.props` and `installer/MusicLibrary.iss`; update/install documentation uses `v2.0.1` and `MusicLibrarySetup-2.0.1.exe`.
 - Installer was not built because release packaging was not explicitly included in this handoff.
 
 Remaining gate:
@@ -616,10 +616,12 @@ Post-completion user test: mandatory.
 13. Preview and perform a small approved multi-folder note batch; confirm each outcome is reported separately and no FLAC, structural folder, SQL catalog row, or backup file is changed.
 14. Run forward/reverse folder-name preview after a managed note file exists and confirm FLAC inventory safety checks and conversion behavior remain correct.
 15. In disposable databases, replace/import an older corrected version-6 backup and confirm all canonical genre roots remain available afterward while the catalog import remains SQL-only.
-16. Build/package when release handoff requests it, install 2.0.0 on a test machine, confirm About reports 2.0.0, and verify update checking compares against `v2.0.0` correctly.
+16. Build/package when release handoff requests it, install 2.0.1 on a test machine, confirm About reports 2.0.1, and verify update checking compares against `v2.0.1` correctly.
 
 ## Completion Log
 
 - 2026-07-15: Plan created after the owner identified five deferred items that were not part of the completed Neoclassical pilot. The owner approved their order: all-genre Folder Tree, additive text scaling, Explorer, Resonic, then managed note files.
 - 2026-07-15: Version source and installer metadata were bumped from 1.4.0 to 2.0.0 separately from this future implementation scope.
 - 2026-07-16: All five implementation stages, structured reviews, documentation refresh, solution build, 371 non-UI tests, 34 FlaUI tests, and 7 performance smoke tests completed. The plan remains active only for owner live acceptance; installer packaging was not requested.
+- 2026-07-17: Owner acceptance of the all-genre Folder Tree exposed an `Unknown` refresh scope leak: a genre workspace requested every configured root and then failed while mapping another genre's result pane. The request is now limited to the selected genre's three roots. The `Unknown` catalog projection also replaces repeated internal `unknown` placeholders with the normal index subcategory and one truthful `No scanned folder` message. Isolated build completed with 0 warnings/errors, focused Folder Tree tests passed 16/16, and the complete non-UI suite passed 372/372. FlaUI was not rerun while the owner was actively using the desktop.
+- 2026-07-18: Owner acceptance exposed a navigation-tree click-routing regression affecting any expanded genre while a non-index child was selected. A physical FlaUI click reproduced both layers: the full-row shim did not reliably recognize the themed glyph, and WPF selected `index` while collapsing a parent that contained the selected child. Parent nodes now expose a narrow explicit expansion lane, and `LibraryBrowserViewModel` preserves the selected child while suppressing that incidental framework selection. Ordinary category-row selection still opens `index`. Version metadata advanced to 2.0.1. Final verification: solution build 0 warnings/errors; focused mechanics/navigation 56/56; complete non-UI 374/374; complete Phase 2 FlaUI 35/35; no MusicLibrary, `dotnet`, or `VBCSCompiler` test process remained.

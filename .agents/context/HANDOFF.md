@@ -12,9 +12,9 @@ This file should stay short. It is for restart context that is not already captu
 * Stable behaviour requirements live in `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md`.
 * The completed post-1.0 plans have been folded into durable docs and removed.
 * User-deleted legacy screenshot assets are intentionally gone.
-* Current source and installer metadata version is 2.0.0. The last already-built installer remains `artifacts/installer/MusicLibrarySetup-1.4.0.exe` until packaging is run again; the installer source now emits `MusicLibrarySetup-2.0.0.exe`.
+* Current source and installer metadata version is 2.0.1. The last already-built installer remains `artifacts/installer/MusicLibrarySetup-1.4.0.exe` until packaging is run again; the installer source now emits `MusicLibrarySetup-2.0.1.exe`.
 * Quick Reference is a modeless single-instance WPF window; keyboard shortcuts are its first section.
-* The Disc ID workflow introduced in 1.4.0 remains the 2.0.0 behavior: `Edit disc ID` is required before Disc index can be changed, saved tracks move through the atomic selection batch, empty source discs are deleted, partial-move sources are preserved, and deleting all remaining tracks still removes the empty disc after confirmation.
+* The Disc ID workflow introduced in 1.4.0 remains the 2.0.1 behavior: `Edit disc ID` is required before Disc index can be changed, saved tracks move through the atomic selection batch, empty source discs are deleted, partial-move sources are preserved, and deleting all remaining tracks still removes the empty disc after confirmation.
 * The approved audio-folder convention is now `<title> #dddd[a]`, with four zero-padded digits and an optional lowercase segment suffix. Legacy leading `dddd[a] <title>` names and new names may coexist indefinitely.
 * Folder Tree and SQL use a disc-owned physical inventory. A recognized folder associates through unique `DiscIndex`; every descendant FLAC belongs only to that disc occurrence and never stores or infers a catalog `TrackId`.
 * An optional leading filename number is display/order metadata only. Unnumbered files, duplicate physical numbers, several files for one catalog work, split suffix folders, staging overlap, and several folder occurrences per disc are normal rather than conflict states.

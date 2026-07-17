@@ -512,8 +512,7 @@ namespace MusicLibrary
 
         private void OnNavigationTreePreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is not TreeView treeView
-                || FindAncestor<ToggleButton>(e.OriginalSource as DependencyObject) is not null)
+            if (sender is not TreeView treeView)
             {
                 return;
             }
@@ -523,6 +522,21 @@ namespace MusicLibrary
 
             if (treeViewItem is null)
             {
+                return;
+            }
+
+            if (IsNavigationTreeExpanderHit(
+                treeView,
+                treeViewItem,
+                e.OriginalSource as DependencyObject,
+                position))
+            {
+                e.Handled = true;
+                if (treeViewItem.DataContext is LibraryNavigationItem navigationItem)
+                {
+                    viewModel.Browser.ToggleNavigationCategoryExpansion(navigationItem);
+                }
+
                 return;
             }
 
@@ -1023,6 +1037,45 @@ namespace MusicLibrary
             }
 
             return null;
+        }
+
+        private static bool IsNavigationTreeExpanderHit(
+            TreeView treeView,
+            TreeViewItem item,
+            DependencyObject? originalSource,
+            Point position)
+        {
+            if (!item.HasItems)
+            {
+                return false;
+            }
+
+            if (FindAncestor<ToggleButton>(originalSource) is not null)
+            {
+                return true;
+            }
+
+            // The Windows theme can draw the glyph outside PART_Header and report the
+            // TreeViewItem itself as the original source. The leading lane of a parent
+            // item is the stable visual location reserved for its expansion affordance.
+            var itemLeft = item
+                .TransformToAncestor(treeView)
+                .Transform(new Point(0, 0))
+                .X;
+            if (position.X >= itemLeft && position.X < itemLeft + 20)
+            {
+                return true;
+            }
+
+            if (item.Template.FindName("Expander", item) is not FrameworkElement expander
+                || !expander.IsVisible)
+            {
+                return false;
+            }
+
+            var topLeft = expander.TransformToAncestor(treeView).Transform(new Point(0, 0));
+            var bounds = new Rect(topLeft, expander.RenderSize);
+            return bounds.Contains(position);
         }
 
         private static TreeViewItem? FindTreeViewItemAtRowPosition(TreeView treeView, Point position)

@@ -219,8 +219,10 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 .DistinctBy(track => track.DiscId)
                 .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
                 .ToArray();
-            var rootKeys = pane.RootKey is null ? null : new[] { pane.RootKey };
-            var scope = pane.RootKey is not null && !selectedOnly
+            var rootKeys = pane.RootKey is null
+                ? scope.Roots.Select(root => root.Key).ToArray()
+                : [pane.RootKey];
+            var scanScope = pane.RootKey is not null && !selectedOnly
                 ? AudioLocationScanScope.Root
                 : AudioLocationScanScope.Selected;
             var progress = new Progress<AudioLocationScanProgress>(value =>
@@ -230,7 +232,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             var outcome = await locations.RefreshAsync(
                 discs,
                 rootKeys,
-                scope,
+                scanScope,
                 progress,
                 cancellationToken);
             foreach (var result in outcome.Results)
@@ -304,7 +306,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             RequestDetach,
             RequestReattach,
             SaveColumnWidth,
-            $"Root: unknown    Category: {scope.FolderName}",
+            $"Category: {scope.FolderName}    Catalog-only view",
             PreviewTransformationAsync,
             pathRevealService,
             externalAudioPlayerService,
@@ -381,13 +383,13 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             null,
             disc.DiscTitle,
             disc.Summary,
-            "Unknown",
-            "unknown",
-            "unknown",
-            "unknown",
+            string.Empty,
+            string.Empty,
+            "No scanned folder",
+            string.Empty,
             null,
             disc.Category,
-            "unknown");
+            disc.Summary);
 
     private FolderTreeRowViewModel BuildFileRow(
         AudioStorageRoot root,

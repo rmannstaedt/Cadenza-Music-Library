@@ -32,6 +32,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-04.4 Selecting a view node selects the exact view for that node.
 - UI-04.5 The view navigation tree may include visual separator space between view families. Separator space is not a selectable category or view.
 - UI-04.6 Category labels may omit redundant display prefixes such as `Music: `, but internal category keys remain stable for view selection, saved UI state, and column widths.
+- UI-04.7 Clicking a category's expand/collapse triangle changes only that category's expanded state. It does not select the category, replace the selected child view with `index`, or change the displayed library rows.
 
 ## UI-05 — Parent navigation categories expand for the selected view
 
@@ -295,6 +296,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.7 The detached catalog editor shows every retained absolute folder path for the displayed saved disc in one read-only `File locations` section above notes. It does not show a physical path for the selected catalog track.
 - UI-33.8 Editor open performs no filepath SQL query or filesystem verification. Its icon-only `Refresh filepaths` command explicitly scans the displayed saved disc across configured roots and refreshes the shared snapshot without affecting editable values, validation, dirty state, or save payloads.
 - UI-33.9 Scan issues appear only on the physical root pane to which they belong. `Unknown` remains a catalog-disc projection and does not duplicate root-specific failures. A missing genre folder beneath a reachable storage directory is displayed as an empty successfully scanned category, not an unavailable root. After refresh, the `Unknown` status reports the number of catalog discs that remain unknown; it does not present the aggregate physical-file scan count as though those files were unknown results.
+- UI-33.10 `Unknown` refresh scans only the three roots configured for the selected genre. Its rows retain the genre index's catalog subcategory and say `No scanned folder`; internal placeholder values are not repeated in the root, folder, or status fields.
 
 ## UI-34 — Folder naming conversion begins with a read-only planning preview
 

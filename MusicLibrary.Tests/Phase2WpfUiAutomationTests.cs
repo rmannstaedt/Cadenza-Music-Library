@@ -13,6 +13,35 @@ namespace MusicLibrary.Tests;
 public sealed class Phase2WpfUiAutomationTests
 {
     [Fact]
+    public void Navigation_expander_triangle_does_not_replace_the_selected_child_view()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        var genreLabel = WaitForText(navigation, "Neoclassical");
+        var genreItem = FindTreeItemByText(navigation, "Neoclassical");
+        genreItem.Expand();
+        WaitForText(genreItem, "composer").Click();
+        const string expectedCaption = "Search in View 'Music: Neoclassical\\composer'";
+        WaitUntil(() => FindByAutomationId(window, "SearchCaption").Name == expectedCaption);
+
+        var labelBounds = genreLabel.BoundingRectangle;
+        Mouse.LeftClick(new System.Drawing.Point(
+            Convert.ToInt32(labelBounds.Left - 12),
+            Convert.ToInt32(labelBounds.Top + (labelBounds.Height / 2))));
+
+        Thread.Sleep(500);
+        var actualCaption = FindByAutomationId(window, "SearchCaption").Name;
+        genreItem.ExpandCollapseState.Should().Be(
+            ExpandCollapseState.Collapsed,
+            "a physical click immediately left of genre label bounds {0} should hit its triangle; current view is {1}",
+            labelBounds,
+            actualCaption);
+        actualCaption.Should().Be(expectedCaption);
+    }
+
+    [Fact]
     public void Text_size_setting_updates_live_and_can_be_reset()
     {
         using var app = LaunchApplication();
@@ -48,7 +77,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown").Click();
         WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be("Root: unknown    Category: MODERN");
+            .Should().Be("Category: MODERN    Catalog-only view");
         WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
     }
 

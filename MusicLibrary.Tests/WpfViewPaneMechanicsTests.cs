@@ -99,6 +99,32 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Navigation_expander_click_is_excluded_before_full_row_selection()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnNavigationTreePreviewMouseLeftButtonDown",
+            "private void OnWindowPreviewKeyDown");
+        var expanderGuard = ExtractMethodSource(
+            source,
+            "private static bool IsNavigationTreeExpanderHit",
+            "private static TreeViewItem? FindTreeViewItemAtRowPosition");
+
+        handler.Should().Contain("IsNavigationTreeExpanderHit(");
+        handler.IndexOf("IsNavigationTreeExpanderHit(", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("treeViewItem.IsSelected = true", StringComparison.Ordinal));
+        handler.Should().Contain("ToggleNavigationCategoryExpansion(navigationItem)");
+        handler.Should().Contain("e.Handled = true");
+        expanderGuard.Should().Contain("if (!item.HasItems)");
+        expanderGuard.Should().Contain("FindAncestor<ToggleButton>(originalSource)");
+        expanderGuard.Should().Contain(".TransformToAncestor(treeView)");
+        expanderGuard.Should().Contain("position.X >= itemLeft && position.X < itemLeft + 20");
+        expanderGuard.Should().Contain("item.Template.FindName(\"Expander\", item)");
+        expanderGuard.Should().Contain("bounds.Contains(position)");
+    }
+
+    [Fact]
     public void View_pane_enables_header_sorting_but_not_column_visibility_or_order_changes()
     {
         var dataGrid = LoadLibraryRowsGrid();

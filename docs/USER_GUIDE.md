@@ -22,7 +22,7 @@ The status line at the bottom shows the current selection.
 
 Use the view selector on the left to choose how the catalog is displayed.
 
-Selecting a music category opens its default `index` view. Selecting a child view opens that exact view.
+Selecting a music category opens its default `index` view. Selecting a child view opens that exact view. The triangle beside a category only expands or collapses its children; it does not change the selected view.
 
 Classical-style categories, such as Baroque, Classical, Gregorian, and Neoclassical, include extended grouped views. Modern-style categories use more compact views.
 
@@ -182,7 +182,7 @@ The `folder tree` view is available immediately after `index` under every music 
 - `LESS GOOD`
 - `Unknown`
 
-The three root panes show last-known disc folders and the physical FLAC files found beneath them for the selected genre. Entries are grouped by disc and then by the folder path below that pane's genre folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each catalog disc in the selected genre that has no retained scanned folder. Each genre remembers its own selected pane and column widths.
+The three root panes show last-known disc folders and the physical FLAC files found beneath them for the selected genre. Entries are grouped by disc and then by the folder path below that pane's genre folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each catalog disc in the selected genre that has no retained scanned folder. It retains the genre index's catalog subcategory and says `No scanned folder` instead of displaying internal placeholder values. Each genre remembers its own selected pane and column widths.
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 
