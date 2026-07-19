@@ -24,9 +24,9 @@ This document describes quality and performance requirements for user-visible be
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 
-- QR-04.1 Automated Explorer, Resonic, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
+- QR-04.1 Automated Explorer, default-music-player, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
 - QR-04.2 Managed-notes inspection must stream existing content for marker/hash evidence rather than buffering an unbounded file, and writes must use same-directory staging plus immediate evidence revalidation.
-- QR-04.3 Process arguments must be passed structurally rather than concatenated into a shell command.
+- QR-04.3 Direct process arguments must be passed structurally rather than concatenated into a shell command. Default-player invocation must use the Windows shell-open action for the exact physical file and no process arguments.
 - QR-03.3 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
 - QR-03.4 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.
 

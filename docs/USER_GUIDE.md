@@ -194,7 +194,7 @@ Double-click a Folder Tree tab header to detach that pane into a separate window
 
 Select exactly one retained folder or physical FLAC and choose `Explorer` to open the folder or select the file in Windows Explorer. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
 
-To play a physical FLAC, first choose the Resonic Player executable under Settings. Then select exactly one physical-file row and choose `Play`. Music Library passes that one file to Resonic and does not own the player, its queue, or playback state. It never guesses a physical file from a catalog track and does not offer disc-folder playback.
+To play a physical FLAC, select exactly one physical-file row and choose `Play`. Music Library asks Windows to open that exact file with the default app associated with FLAC files; there is no player executable to configure in Music Library. A successful status means Windows accepted the handoff, not that Music Library verified playback inside the external player. If Windows cannot open the file, check the Windows default app for `.flac`. Music Library never guesses a physical file from a catalog track, does not offer disc-folder playback, and does not own the external player's queue or playback state.
 
 Choose `Notes...` after selecting one or more retained disc-folder rows to prepare `MusicLibrary Notes.md`. The preview shows every target, whether it will be created, replaced, or blocked, and the complete generated Markdown document. The document contains disc notes and Music Library catalog-entry notes in catalog order, and explicitly says that catalog entries are not mappings to individual physical files. `Write notes` revalidates every ready target and publishes each file atomically. An existing file without the MusicLibrary managed marker is never overwritten; a batch stops at the first failure and reports later targets as not started. Previewing, scanning, importing, saving catalog data, renaming folders, startup, and close never write this file.
 
@@ -256,6 +256,6 @@ After changing SQL Server settings, restart Music Library to use the new connect
 
 Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
 
-Music Library also remembers window position, selected view, Folder Tree pane state, column widths, and the configured Resonic executable.
+Music Library also remembers window position, selected view, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

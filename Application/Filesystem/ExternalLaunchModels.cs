@@ -28,17 +28,22 @@ public sealed record PathRevealResult(
         new(false, reason, message);
 }
 
+public enum ExternalProcessLaunchMode
+{
+    Direct,
+    ShellOpen
+}
+
 public sealed record ExternalProcessRequest(
-    string ExecutablePath,
-    IReadOnlyCollection<string> Arguments);
+    string TargetPath,
+    IReadOnlyCollection<string> Arguments,
+    ExternalProcessLaunchMode LaunchMode = ExternalProcessLaunchMode.Direct);
 
 public sealed record ExternalProcessLaunchResult(bool Succeeded, string? FailureMessage = null);
 
 public enum AudioPlaybackFailureReason
 {
     None,
-    PlayerNotConfigured,
-    PlayerMissing,
     TargetMissing,
     LaunchFailed
 }

@@ -205,16 +205,6 @@
                                       AutomationProperties.AutomationId="QuickReferenceMenuItem"
                                       Command="{Binding ShowQuickReferenceCommand}" />
                             <Separator />
-                            <MenuItem Header="{Binding ResonicPlayer.MenuHeader}"
-                                      AutomationProperties.AutomationId="ResonicPlayerMenuItem">
-                                <MenuItem Header="Select Resonic Player..."
-                                          AutomationProperties.AutomationId="SelectResonicPlayerMenuItem"
-                                          Command="{Binding ResonicPlayer.SelectExecutableCommand}" />
-                                <MenuItem Header="Clear Resonic Player"
-                                          AutomationProperties.AutomationId="ClearResonicPlayerMenuItem"
-                                          Command="{Binding ResonicPlayer.ClearExecutableCommand}" />
-                            </MenuItem>
-                            <Separator />
                             <MenuItem Header="{Binding TextSize.MenuHeader}"
                                       AutomationProperties.AutomationId="TextSizeMenuItem">
                                 <MenuItem Header="Decrease"

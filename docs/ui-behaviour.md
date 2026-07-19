@@ -322,12 +322,12 @@ For this document, “editor window” means the separate window used to edit th
 - UI-36.2 The setting updates open application windows immediately and persists locally across restart. Relative semantic size differences remain intact.
 - UI-36.3 Button labels scale with application text. Fixed icon glyphs retain their designed sizes.
 
-## UI-37 — Retained paths support explicit Explorer and Resonic actions
+## UI-37 — Retained paths support explicit Explorer and default-player actions
 
 - UI-37.1 Folder Tree exposes Explorer for exactly one eligible retained folder or physical file; the editor exposes Explorer separately for every retained disc-folder occurrence.
 - UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
-- UI-37.3 Settings stores a local Resonic executable path. Folder Tree enables Play only for exactly one eligible physical FLAC when the player is configured.
-- UI-37.4 Music Library does not expose catalog-track or disc-folder playback and does not launch Explorer or Resonic on open, scan, selection, or double-click.
+- UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application; Music Library stores no player executable.
+- UI-37.4 A successful status means the file was handed to Windows, not that playback was verified. Music Library does not expose catalog-track or disc-folder playback and does not launch Explorer or a music player on open, scan, selection, or double-click.
 
 ## UI-38 — Managed notes require complete preview and explicit write
 

@@ -695,18 +695,20 @@ public sealed class WpfViewPaneMechanicsTests
     [Fact]
     public void Text_size_setting_uses_live_semantic_resources_while_glyphs_remain_fixed()
     {
-        var app = XDocument.Load(FindRepositoryFile("App.xaml"));
         var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
         var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var typographySource = File.ReadAllText(FindRepositoryFile("TypographyResources.cs"));
         var setting = mainWindow
             .Descendants(PresentationNamespace + "MenuItem")
             .Single(element => HasAutomationId(element, "TextSizeMenuItem"));
         var settingCommands = setting.Elements(PresentationNamespace + "MenuItem").ToArray();
 
-        app.Descendants()
-            .Where(element => element.Name.LocalName == "Double")
-            .Select(element => element.Attributes().Single(attribute => attribute.Name.LocalName == "Key").Value)
-            .Should().Contain(new[]
+        typographySource.Should().ContainAll(
+            "resources.MergedDictionaries.IndexOf(current)",
+            "resources.MergedDictionaries.RemoveAt(index)",
+            "resources.MergedDictionaries.Insert(index, replacement)",
+            "replacement[\"LibraryGridRowHeight\"] = 20d + offset");
+        foreach (var resourceKey in new[]
             {
                 "TextSize.Small",
                 "TextSize.Body",
@@ -715,7 +717,10 @@ public sealed class WpfViewPaneMechanicsTests
                 "TextSize.Heading",
                 "TextSize.Title",
                 "LibraryGridRowHeight"
-            });
+            })
+        {
+            typographySource.Should().Contain(resourceKey);
+        }
         mainWindow.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
         editor.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
         setting.Attribute("Header")?.Value.Should().Contain("TextSize.MenuHeader");
@@ -733,22 +738,24 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Settings_menu_exposes_per_user_resonic_configuration_without_a_catalog_track_play_command()
+    public void Folder_tree_uses_the_windows_default_music_player_without_a_player_settings_menu_or_catalog_track_command()
     {
         var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
         var folderTree = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
         var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var resonic = mainWindow.Descendants(PresentationNamespace + "MenuItem")
-            .Single(element => HasAutomationId(element, "ResonicPlayerMenuItem"));
 
-        resonic.Attribute("Header")?.Value.Should().Contain("ResonicPlayer.MenuHeader");
-        resonic.Elements(PresentationNamespace + "MenuItem")
-            .Select(GetAutomationId)
-            .Should().Equal("SelectResonicPlayerMenuItem", "ClearResonicPlayerMenuItem");
-        ElementForAutomationId(folderTree, "FolderTreePlayInResonicButton")
-            .Attribute("Command")?.Value.Should().Be("{Binding PlayInResonicCommand}");
+        mainWindow.Descendants(PresentationNamespace + "MenuItem")
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value)
+            .Should().NotContain(value => value.Contains("Player", StringComparison.Ordinal));
+        ElementForAutomationId(folderTree, "FolderTreePlayInMusicPlayerButton")
+            .Attribute("Command")?.Value.Should().Be("{Binding PlayInMusicPlayerCommand}");
         editor.Descendants()
-            .Should().NotContain(element => HasAutomationId(element, "PlayCatalogTrackInResonicButton"));
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value)
+            .Should().NotContain(value => value.Contains("PlayCatalogTrack", StringComparison.Ordinal));
     }
 
     [Fact]

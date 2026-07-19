@@ -49,15 +49,26 @@ public sealed class Phase2WpfUiAutomationTests
         var window = GetMainWindow(app.Application, automation);
         var desktop = automation.GetDesktop();
         var settingsButton = FindByAutomationId(window, "SettingsButton").AsButton();
+        var sampleText = FindByAutomationId(window, "SearchCaption");
+        var defaultHeight = sampleText.BoundingRectangle.Height;
+
+        for (var offset = 0; offset < 4; offset++)
+        {
+            settingsButton.Invoke();
+            var header = offset == 0 ? "Text size (default)" : $"Text size (+{offset})";
+            WaitForText(desktop, header).AsMenuItem().Click();
+            WaitForText(desktop, "Increase").AsMenuItem().Invoke();
+        }
+
+        WaitUntil(() => sampleText.BoundingRectangle.Height > defaultHeight);
+        var increasedHeight = sampleText.BoundingRectangle.Height;
 
         settingsButton.Invoke();
-        WaitForText(desktop, "Text size (default)").AsMenuItem().Click();
-        WaitForText(desktop, "Increase").AsMenuItem().Invoke();
-
-        settingsButton.Invoke();
-        WaitForText(desktop, "Text size (+1)").AsMenuItem().Click();
+        WaitForText(desktop, "Text size (+4)").AsMenuItem().Click();
         WaitForText(desktop, "Reset").AsMenuItem().Invoke();
 
+        WaitUntil(() => sampleText.BoundingRectangle.Height < increasedHeight);
+        sampleText.BoundingRectangle.Height.Should().Be(defaultHeight);
         settingsButton.Invoke();
         WaitForText(desktop, "Text size (default)");
     }
@@ -134,26 +145,21 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Resonic_configuration_enables_explicit_physical_file_playback_without_starting_a_real_player()
+    public void Windows_default_music_player_is_available_for_one_explicit_physical_file_without_configuration()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
-        var desktop = automation.GetDesktop();
 
         OpenNeoclassicalFolderTree(window);
         WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
-        var play = FindByAutomationId(window, "FolderTreePlayInResonicButton").AsButton();
+        var play = FindByAutomationId(window, "FolderTreePlayInMusicPlayerButton").AsButton();
         play.IsEnabled.Should().BeFalse();
-
-        FindByAutomationId(window, "SettingsButton").AsButton().Invoke();
-        WaitForText(desktop, "Resonic Player (not configured)").AsMenuItem().Click();
-        WaitForText(desktop, "Select Resonic Player...").AsMenuItem().Invoke();
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
 
         WaitUntil(() => play.IsEnabled);
         play.Invoke();
-        WaitForText(window, "UI test opened the physical file in Resonic Player");
+        WaitForText(window, "UI test handed the physical file to the Windows default music player");
     }
 
     [Fact]

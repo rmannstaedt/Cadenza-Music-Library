@@ -1,15 +1,6 @@
 <Application x:Class="MusicLibrary.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              xmlns:local="clr-namespace:MusicLibrary">
-    <Application.Resources>
-        <sys:Double x:Key="TextSize.Small">11</sys:Double>
-        <sys:Double x:Key="TextSize.Body">12</sys:Double>
-        <sys:Double x:Key="TextSize.Emphasis">13</sys:Double>
-        <sys:Double x:Key="TextSize.Large">16</sys:Double>
-        <sys:Double x:Key="TextSize.Heading">18</sys:Double>
-        <sys:Double x:Key="TextSize.Title">24</sys:Double>
-        <sys:Double x:Key="LibraryGridRowHeight">20</sys:Double>
-    </Application.Resources>
+    <Application.Resources />
 </Application>

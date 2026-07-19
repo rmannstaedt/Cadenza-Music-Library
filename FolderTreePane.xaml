@@ -65,9 +65,9 @@
                         Content="Explorer" />
                 <Button Grid.Column="4"
                         Style="{StaticResource PaneButton}"
-                        AutomationProperties.AutomationId="FolderTreePlayInResonicButton"
-                        AutomationProperties.Name="Play selected physical file in Resonic Player"
-                        Command="{Binding PlayInResonicCommand}"
+                        AutomationProperties.AutomationId="FolderTreePlayInMusicPlayerButton"
+                        AutomationProperties.Name="Play selected physical file in the Windows default music player"
+                        Command="{Binding PlayInMusicPlayerCommand}"
                         Content="Play" />
                 <Button Grid.Column="5"
                         Style="{StaticResource PaneButton}"
@@ -163,10 +163,10 @@
                               AutomationProperties.AutomationId="FolderTreeRevealInExplorerMenuItem"
                               AutomationProperties.Name="Show selected folder or physical file in Explorer"
                               Command="{Binding RevealInExplorerCommand}" />
-                    <MenuItem Header="Play in Resonic"
-                              AutomationProperties.AutomationId="FolderTreePlayInResonicMenuItem"
-                              AutomationProperties.Name="Play selected physical file in Resonic Player"
-                              Command="{Binding PlayInResonicCommand}" />
+                    <MenuItem Header="Play in Music Player"
+                              AutomationProperties.AutomationId="FolderTreePlayInMusicPlayerMenuItem"
+                              AutomationProperties.Name="Play selected physical file in the Windows default music player"
+                              Command="{Binding PlayInMusicPlayerCommand}" />
                     <MenuItem Header="Preview managed notes..."
                               AutomationProperties.AutomationId="FolderTreePreviewManagedNotesMenuItem"
                               AutomationProperties.Name="Preview managed notes for selected disc folders"

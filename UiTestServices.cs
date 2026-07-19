@@ -478,16 +478,10 @@ internal sealed class UiTestPathRevealService : IPathRevealService
 internal sealed class UiTestExternalAudioPlayerService : IExternalAudioPlayerService
 {
     public Task<AudioPlaybackResult> PlayFileAsync(
-        string? executablePath,
         string physicalFilePath,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(AudioPlaybackResult.Success("UI test opened the physical file in Resonic Player"));
-}
-
-internal sealed class UiTestResonicPlayerPathPicker : IResonicPlayerPathPicker
-{
-    public Task<string?> SelectExecutableAsync(string? currentPath) =>
-        Task.FromResult<string?>(@"C:\Program Files\Resonic\Resonic Beta.exe");
+        Task.FromResult(AudioPlaybackResult.Success(
+            "UI test handed the physical file to the Windows default music player"));
 }
 
 internal sealed class UiTestManagedNotesService : IManagedNotesService

@@ -40,7 +40,7 @@ public sealed class TextSizeSettingsViewModel : ObservableObject
     {
         value = Math.Clamp(value, MinimumOffset, MaximumOffset);
 
-        if (!SetProperty(ref offset, value))
+        if (!SetProperty(ref offset, value, nameof(Offset)))
         {
             return;
         }

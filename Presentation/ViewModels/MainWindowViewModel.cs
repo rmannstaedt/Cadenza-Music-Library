@@ -36,13 +36,11 @@ public sealed class MainWindowViewModel : ObservableObject
         IAudioFolderTransformationExecutionService? audioFolderTransformationExecutionService = null,
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        IResonicPlayerPathPicker? resonicPlayerPathPicker = null,
         IManagedNotesService? managedNotesService = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
-        ResonicPlayer = new ResonicPlayerSettingsViewModel(userSettingsStore, resonicPlayerPathPicker);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
             uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
@@ -66,7 +64,6 @@ public sealed class MainWindowViewModel : ObservableObject
                     scope.GenreFilter,
                     pathRevealService,
                     externalAudioPlayerService,
-                    ResonicPlayer,
                     managedNotesService),
                 StringComparer.OrdinalIgnoreCase);
         folderTree = ResolveFolderTreeWorkspace(Browser.SelectedView);
@@ -115,8 +112,6 @@ public sealed class MainWindowViewModel : ObservableObject
     public LibraryBrowserViewModel Browser { get; }
 
     public TextSizeSettingsViewModel TextSize { get; }
-
-    public ResonicPlayerSettingsViewModel ResonicPlayer { get; }
 
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
 

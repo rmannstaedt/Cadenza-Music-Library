@@ -1,8 +1,8 @@
 # Music Filesystem And Accessibility Follow-Up
 
-**Status:** Active — automated implementation complete; awaiting owner live acceptance
+**Status:** Active — owner acceptance corrections implemented; automated and live verification pending
 **Created:** 2026-07-15  
-**Last updated:** 2026-07-18
+**Last updated:** 2026-07-20
 **Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
 
 ## Goal
@@ -12,7 +12,7 @@ Complete the five outstanding product items in the approved order:
 1. make Folder Tree available for every catalog genre;
 2. add an application-wide additive text-size setting;
 3. open retained folders and physical files in Windows Explorer;
-4. invoke the configured Resonic Player for explicit physical-file or disc-folder playback;
+4. invoke the Windows default music player for one explicitly selected physical FLAC;
 5. write managed disc and catalog-track notes into selected disc folders.
 
 The completed Neoclassical implementation remains the behavioral and safety baseline. The follow-up must preserve the central identity rule: physical FLAC files belong to a recognized disc-folder occurrence through `DiscIndex`; they are never inferred to represent a MusicLibrary catalog `Track` or composition.
@@ -45,7 +45,7 @@ The completed Neoclassical implementation remains the behavioral and safety base
 - The existing `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` pane model, explicit refresh behavior, SQL snapshot semantics, grouping, search, conversion preview, and detach/reattach behavior remain the baseline.
 - A physical file is associated only with a disc-folder occurrence. No new feature may infer a catalog-track/file association from filename number, title, composer, order, tags, or similarity.
 - Opening an editor, selecting a row, switching a view, or starting the application must not verify filesystem paths.
-- Explorer, Resonic, and note writing are explicit user actions. They may inspect the selected target at invocation time.
+- Explorer, music-player handoff, and note writing are explicit user actions. They may inspect the selected target at invocation time.
 - Font scaling is additive: an offset such as `+1` increases each scalable semantic text size by one WPF device-independent unit while preserving the existing differences between small, ordinary, heading, and title text.
 - Icon and symbol glyph sizes are not affected by the text-size setting.
 - If button text participates in scaling, the button's layout must also grow so the text is not clipped. Button text must never scale inside a fixed-size button.
@@ -58,14 +58,14 @@ The completed Neoclassical implementation remains the behavioral and safety base
 - Do not add `TrackId` to `AudioFileLocations` or otherwise recreate the rejected catalog-track/file association.
 - Do not rename existing navigation category/view keys.
 - Do not redesign the established Folder Tree pane, folder transformation planner, journal, or recovery protocol except where generalization exposes a real defect.
-- Do not launch Explorer or Resonic automatically from selection changes, refresh, startup, or editor open.
-- Do not make Resonic the application's embedded player or take ownership of playback state.
+- Do not launch Explorer or a music player automatically from selection changes, refresh, startup, or editor open.
+- Do not embed a player or take ownership of external playback state.
 - Do not invoke FreeFileSync.
 - Do not write note files during catalog save, backup import, scan, or folder rename.
 - Do not treat generated note files as audio files or include them in FLAC inventory fingerprints.
 - Do not touch live audio paths during implementation or automated verification without a separate explicit owner instruction.
 
-## Current State And Evidence
+## Baseline State And Evidence At Plan Creation
 
 - `LibraryViewCatalog` adds `folder tree` only to `Music: Neoclassical`, and `IsFolderTreeView` recognizes only that category.
 - `FolderTreeWorkspaceViewModel` hard-codes `CatalogGenre = "Neoclassical"` and hard-codes the three Neoclassical root keys in pane ordering.
@@ -86,7 +86,7 @@ The completed Neoclassical implementation remains the behavioral and safety base
 - Folder Tree remains responsive at full-library scale; widening the feature must not eagerly construct eighteen large WPF projections on the UI thread.
 - Settings exposes a persistent numeric text-size offset with an obvious default/reset state. All application windows use the same semantic typography resources, with glyphs excluded and controls free from clipping.
 - A user can explicitly reveal a retained folder or physical FLAC in Explorer from Folder Tree and reveal a selected retained folder from the editor.
-- A user can configure the Resonic beta executable and explicitly play a selected physical FLAC or open a selected disc-folder occurrence in Resonic, subject to the player's verified command-line behavior.
+- A user can explicitly hand one selected physical FLAC to the Windows default `.flac` application without configuring an executable in Music Library.
 - A user can preview and explicitly write a deterministic, human-readable managed notes document into one or more selected disc-folder occurrences without claiming that catalog tracks correspond to individual FLAC files.
 
 ## Architecture And Ownership
@@ -125,7 +125,7 @@ Presentation owns:
 - selected genre Folder Tree workspace coordination and caching;
 - commands, status, preview state, and truthful enablement;
 - persistent text-size offset state and settings commands;
-- selected location/file intent for Explorer, Resonic, and note previews.
+- selected location/file intent for Explorer, default-player handoff, and note previews.
 
 ### WPF Executable
 
@@ -142,7 +142,7 @@ Code-behind may route gestures and update WPF resources, but it must not decide 
 - All new filesystem/process commands are disabled unless the selection resolves to exactly one truthful action target, except the note writer which deliberately supports a reviewed multi-folder set.
 - `unknown`, `excluded`, ambiguous, unavailable-root, and missing targets are not actionable. `stale` or `unverified` targets require explicit invocation-time validation and a clear result; they are never silently treated as current.
 - External commands use structured `ProcessStartInfo` arguments or equivalent safe APIs. Never build an executable command line through string concatenation that permits quoting/injection errors.
-- Resonic configuration is per-user workstation state and is not included in library backup.
+- Music Library stores no player executable; Windows owns the default `.flac` application.
 - The text-size offset is per-user UI state and is not included in library backup.
 - Note writes revalidate the target folder and existing output file immediately before mutation, use a same-directory staged file, and replace only after successful complete output.
 - Any existing non-managed file at the chosen note filename blocks writing. An existing managed file may be replaced only after preview and unchanged-content revalidation.
@@ -157,8 +157,7 @@ Code-behind may route gestures and update WPF resources, but it must not decide 
 - A single mutable workspace reused across genres could leak selection, detached panes, column widths, or refresh results across persisted view keys.
 - Literal font sizes are distributed across several windows. Partial conversion would make scaling inconsistent, while accidental conversion of icon fonts would distort controls.
 - Larger text can clip in fixed-height controls, dialogs, grouped rows, and buttons even when the font resource itself updates correctly.
-- Explorer and Resonic accept paths differently; quoting and Unicode must be verified with spaces, `&`, apostrophes, and non-ASCII names.
-- The Resonic beta command-line contract may differ by build. The implementation must characterize the installed version rather than assume a syntax.
+- Explorer direct launch and Windows shell-open accept paths differently; Unicode and punctuation must be verified with spaces, `&`, apostrophes, and non-ASCII names.
 - Generated notes could overwrite human-authored content or imply a false track/file mapping unless the managed-file contract is explicit.
 
 ## Decision Gates
@@ -199,9 +198,9 @@ Confirm where the action appears and what a physical-file row does.
 
 **Recommendation:** provide a toolbar/context command for one selected Folder Tree row and a small per-location button in the editor. A physical-file row selects the FLAC in Explorer; a disc-only row and editor location open the folder. Unknown rows are disabled. The explicit command may check current existence and show a clear stale/missing result.
 
-### DG-6 — Resonic Executable And Disc Invocation
+### DG-6 — Resonic Executable And Disc Invocation (Superseded)
 
-Verify the installed beta executable path and supported arguments for a file and a directory.
+This original player-specific gate was replaced by the approved Windows-default-player acceptance correction in Stages 7–9.
 
 **Recommendation:** add `Select Resonic Player...` to Settings, persist the executable path per user, and use an injected launcher. Support physical-file playback first. Enable disc-folder invocation only after the installed beta is proven to accept a folder (or another documented safe disc target). Do not expose a catalog-track play command.
 
@@ -428,9 +427,9 @@ Verification completed:
 
 **Deferred manual acceptance:** reveal one real folder, FLAC, stale/missing path, and editor occurrence when the owner returns. This does not block the independently testable remaining stages.
 
-### 4. Invoke Resonic Player
+### 4. Invoke Resonic Player — Superseded By The Acceptance Correction
 
-**Status:** Completed 2026-07-16
+**Status:** Historical implementation completed 2026-07-16; replaced by Stages 7–9
 
 Deliverables:
 
@@ -482,7 +481,7 @@ Verification completed:
 - Phase 2 FlaUI: 33/33 passed.
 - Solution build: 0 warnings/errors.
 
-**Deferred manual acceptance:** choose the real beta executable and play an approved physical FLAC when the owner returns. Directory playback remains an explicit documented limitation, not a blocker for physical-file playback or Stage 5.
+**Superseded acceptance:** executable selection and the player-specific command path were removed by the approved acceptance correction below. Current verification uses the Windows default `.flac` application and retains the no-disc-folder limitation.
 
 ### 5. Write Managed Disc And Catalog-Track Notes Beside Audio
 
@@ -582,11 +581,149 @@ Verification completed:
 - Phase 3 performance smoke: 7/7 passed.
 - No MusicLibrary, `dotnet`, or `VBCSCompiler` process remained after desktop verification.
 - Version metadata is 2.0.1 in `Directory.Build.props` and `installer/MusicLibrary.iss`; update/install documentation uses `v2.0.1` and `MusicLibrarySetup-2.0.1.exe`.
-- Installer was not built because release packaging was not explicitly included in this handoff.
+- The unsigned self-contained x64 installer was built on 2026-07-19 at `artifacts/installer/MusicLibrarySetup-2.0.1.exe`; setup and published-application metadata both report 2.0.1, `appsettings.json` is absent, and focused packaging checks pass 2/2.
 
 Remaining gate:
 
-- The plan stays active until the owner completes the mandatory real-environment checks below, especially Explorer, the actual Resonic beta, and one reviewed single-folder managed-notes write. No automated test touched live `F:` audio paths.
+- The plan stays active until the automated acceptance-correction suite is complete and the owner completes the mandatory real-environment checks below, especially Explorer/default-player handoff and one reviewed single-folder managed-notes write. No automated test touches live `F:` audio paths.
+
+Post-completion user test: mandatory.
+
+## Acceptance Correction — Live Typography And Windows Default Music Player
+
+**Status:** Implementation complete 2026-07-20 — Stage 9 verification in progress
+
+### Goal
+
+- Make every text-size command update all currently open MusicLibrary windows immediately and smoothly, without restarting or reloading the application.
+- Remove Resonic-specific terminology, executable selection, and per-user player configuration.
+- Send one explicitly selected retained physical FLAC to the Windows default application registered for `.flac` files.
+
+### Non-Goals And Preserved Boundaries
+
+- Do not embed a player, manage playback state, infer a physical file from a catalog track, or add disc-folder playback.
+- Do not launch anything from startup, selection, refresh, editor open, or double-click inside MusicLibrary. `Play` remains the sole explicit playback action.
+- Do not query or edit Windows file-association registry state. Windows remains the authority for the default FLAC application.
+- Do not add Resonic-specific command-line workarounds, executable discovery, or player-specific fallback behavior to the generic Music Player contract.
+- Keep fixed icon glyph sizes unchanged. Button text and auto-sized button geometry continue to participate in application text scaling.
+
+### Current Evidence And Problems
+
+- `TypographyResources.Apply` replaces values in the application resource dictionary, and `MainWindow` subscribes to `TextSizeSettingsViewModel.Offset`, but owner acceptance shows rendered controls retain their prior sizes until restart.
+- The existing Phase 2 test proves only that the persisted/menu display changes from `default` to `+1`; it does not measure a rendered text element or row-height resource before and after the command.
+- `ResonicPlayerSettingsViewModel`, `IResonicPlayerPathPicker`, `WpfResonicPlayerPathPicker`, the Settings submenu, and `StoredUiState.ResonicPlayerExecutablePath` require the user to locate an executable even though Windows already owns the `.flac` association.
+- `ResonicPlayerService` currently starts that configured executable with one structured file argument. It does not use the Windows default-file action.
+
+### Decisions
+
+1. Text scaling will remain additive (`-2` through `+4`) and persisted, but typography values will live in a replaceable runtime resource dictionary so changing the dictionary invalidates every `DynamicResource` consumer across main, editor, detached, preview, Quick Reference, and Database Setup windows. No application reload is planned.
+2. Playback will use Windows shell `open` semantics (`UseShellExecute = true`) on the absolute FLAC path. This is the programmatic equivalent of asking Windows to open the file, not simulated mouse input and not a manually reconstructed registry command.
+3. The Resonic configuration submenu and executable picker will be removed. Folder Tree wording becomes generic `Music Player` wording, and Play eligibility depends only on exactly one eligible retained physical FLAC plus the injected player service.
+4. An existing legacy `ResonicPlayerExecutablePath` value in `ui-state.json` will be safely ignored and naturally disappear on a later settings save; it is not migrated into another setting because no player path remains.
+5. A successful shell handoff will be reported as `Opened the physical file with the Windows default music player`, not as verified playback. A missing file, missing association, denied launch, or shell error remains a truthful actionable failure.
+6. If the installed default player accepts the shell handoff but fails internally for a particular path, MusicLibrary cannot reliably detect that failure. A player-specific fallback will be considered only after reproducing a concrete failing path; the generic implementation will not guess with short paths, registry parsing, temporary playlists, or alternate executables.
+
+### Affected Areas
+
+- WPF typography resources and main-window change routing: `App.xaml`, `TypographyResources.cs`, `MainWindow.xaml.cs`, and semantic `DynamicResource` consumers.
+- Player contract/composition: `IExternalAudioPlayerService`, external-launch request/adapter, `App.xaml.cs`, and UI-test fakes.
+- Presentation/UI: `MainWindowViewModel`, `FolderTreeWorkspaceViewModel`, `FolderTreePaneViewModel`, `MainWindow.xaml`, and `FolderTreePane.xaml`.
+- Cleanup: Resonic settings ViewModel, picker interface/implementation, obsolete UI-state property, and Resonic-named tests/automation identifiers where they are not persisted product keys.
+- Durable docs: business rules, UI behavior, user/installation/project guides, architecture/decisions/progress/handoff, and this plan.
+
+### Stage 7 — Characterize And Repair Live Typography
+
+**Type:** test + implementation
+**Status:** Implemented and verified 2026-07-20
+
+- Add a real WPF/FlaUI assertion that observes rendered font or layout size before and after changing the setting in the same process.
+- Characterize the current resource replacement to confirm the failing boundary before changing it.
+- Move semantic typography values into a dedicated replaceable runtime resource dictionary and atomically swap it on offset changes.
+- Verify all open windows receive the change, row height follows the offset, relative size hierarchy remains intact, button text/layout grows, and fixed glyph resources remain unchanged.
+- Preserve persistence, limits, reset behavior, focus, selection, editor state, and Folder Tree state.
+
+**Rollback point:** typography-only commit/build with the strengthened live-render regression test.
+
+**Stop criteria:** do not proceed if live updates require recreating windows or losing user state; reassess the WPF resource boundary instead.
+
+Implementation result:
+
+- Removed the static boxed typography values from `App.xaml` and made `TypographyResources` own a dedicated runtime `ResourceDictionary`.
+- Offset changes remove and reinsert that complete merged dictionary, invalidating every live `DynamicResource` consumer without reloading any window or application state.
+- Preserved the semantic size hierarchy, additive row height, persisted limits/reset behavior, and explicit fixed glyph sizes.
+- Strengthened Phase 2 automation to measure a stable rendered text element at default, `+4`, and reset in the same application process instead of checking only the menu label.
+- The desktop gate exposed the actual acceptance defect: `SetOffset` had published `PropertyChanged("SetOffset")`, so the WPF subscriber listening for `Offset` never ran. It now publishes `Offset` explicitly, with a unit regression assertion against the private-method name.
+- The strengthened FlaUI test now passes for live growth and reset. Focused and final suite results are recorded under Stage 9.
+
+### Stage 8 — Replace Resonic Configuration With Default Music Player
+
+**Type:** implementation + cleanup
+**Status:** Implemented and verified 2026-07-20
+
+- Change the player service to accept only one physical file path and delegate it to Windows shell-open semantics.
+- Extend or specialize the external launch boundary so shell-open and direct executable launches remain explicit and testable; Explorer continues using structured direct arguments.
+- Remove executable picker/configuration UI and Resonic-only state/classes.
+- Rename commands, statuses, automation names, test fakes, and user-facing text to `Music Player` while preserving the one-physical-FLAC eligibility rule.
+- Map no-association and shell failures to clear status messages without claiming playback verification.
+- Add paths containing spaces, ampersands, apostrophes, non-ASCII text, and long-but-supported components to disposable/fake coverage. Automated tests must not launch the real default player or touch live `F:` roots.
+
+**Rollback point:** generic player contract and UI cleanup with focused tests green.
+
+**Stop criteria:** do not inspect/edit file-association registry state or add a Resonic-specific fallback without a new owner decision and concrete reproduction evidence.
+
+**Implementation result:**
+
+- Replaced the configured-executable player contract with a single physical-file contract and a `DefaultMusicPlayerService` that asks Windows to shell-open the exact retained FLAC path.
+- Made direct process launch and shell-open explicit through `ExternalProcessLaunchMode`; Explorer retains its structured direct launch and shell-open rejects process arguments.
+- Removed the Resonic settings ViewModel, executable picker, stored executable property, dependency registrations, and Settings submenu. Legacy JSON properties are ignored by normal deserialization and disappear on a later settings save.
+- Renamed Folder Tree commands, automation identifiers, labels, status text, test fakes, and focused tests to generic Music Player terminology. Play is enabled only for exactly one eligible retained physical file and no longer depends on configuration.
+- Success text reports only the Windows handoff; a failed association points the user to the Windows default app for FLAC files.
+- Focused player, Explorer, settings-store, XAML mechanics, and Folder Tree mechanics verification passed 63/63 using isolated output. FlaUI remains intentionally pending the Stage 9 desktop gate.
+
+### Stage 9 — Verification, Review, And Documentation
+
+**Type:** verification + review + documentation
+**Status:** Automated verification completed 2026-07-20; owner live player/path acceptance remains
+
+- Run focused text-size, player, settings-store, WPF-mechanics, and Folder Tree tests.
+- Run the solution build and complete non-UI suite.
+- Warn the owner and wait for desktop availability before running the strengthened targeted and complete Phase 2 FlaUI suites.
+- Run focused UI/code review for resource invalidation, state preservation, shell-boundary truthfulness, accessibility names, and removal of stale Resonic references.
+- Use `documentation-refresh`; search production/docs/tests for stale `Resonic`, configured-player, and restart-required claims.
+
+**Progress:**
+
+- Focused Stage 7 typography/mechanics verification passed 37/37; focused Stage 8 player, Explorer, settings-store, XAML, and Folder Tree verification passed 63/63.
+- Complete non-UI suite passed 375/375 after the final typography correction.
+- Targeted live typography/default-player FlaUI passed 2/2; complete Phase 2 FlaUI passed 35/35 in 1 minute 34 seconds.
+- Solution build succeeded with 0 warnings and 0 errors after final verification.
+- Focused code review found no correctness or boundary defect in the final player/typography design; it corrected disposal of the transient launched-process wrapper. Focused UI review found the command eligibility, accessibility names, handoff wording, and rendered live behavior truthful.
+- Documentation refresh updated README, user/installation/project guides, BR-17, UI-37, QR-04, architecture, durable decisions, progress, handoff, and this plan. Current production code/XAML and formal docs contain no stale player-configuration claim; the active plan retains clearly marked superseded Resonic history.
+- No `dotnet`, MusicLibrary, compiler-server, or test-host process remained after final verification; the process query returned no matches.
+
+### Acceptance-Correction Verification
+
+```powershell
+dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+```
+
+After explicit desktop approval, run the focused live typography/player FlaUI tests and then the complete Phase 2 collection. Check for and stop only test/build processes created by those runs.
+
+### Acceptance-Correction Decision State
+
+- Owner decisions already supplied: live on-screen typography is required; generic `Music Player` terminology is required; Windows default `.flac` association replaces executable selection.
+- Implementation default requiring owner review: remove the obsolete player submenu entirely rather than leave a non-actionable `Music Player (Windows default)` Settings entry.
+- No other blocking decision is open. The first live player pilot should use both an ordinary path and one path known to be troublesome in Resonic.
+
+### Acceptance-Correction User Test Instructions
+
+1. Keep the main window, editor, one detached Folder Tree pane, and Quick Reference open. Change text size through several steps and confirm every open surface changes immediately without losing selection, text, window state, or focus context.
+2. Confirm button text and auto-sized controls grow without clipping while icon-only glyphs remain visually unchanged. Reset to default and restart to confirm persistence.
+3. Confirm Settings has no Resonic executable configuration and all playback labels say `Music Player`.
+4. With Windows configured to use the preferred application for `.flac`, select one retained physical FLAC and invoke `Play`; confirm the default player receives it. Merely selecting or double-clicking MusicLibrary rows must not launch it.
+5. Repeat with spaces, punctuation, Unicode, and one path previously troublesome for Resonic. If Windows reports a successful handoff but Resonic does not play it, record the exact path shape for a separate player-specific investigation.
+6. Temporarily remove/change the Windows `.flac` association or use a disposable missing path and confirm MusicLibrary reports a truthful failure without changing SQL or filesystem content.
 
 Post-completion user test: mandatory.
 
@@ -597,7 +734,7 @@ Post-completion user test: mandatory.
 - Use a disposable/test database for import and compatibility checks.
 - Keep automated filesystem tests on temporary roots.
 - Before any live write/launch pilot, select a small representative set and ensure FreeFileSync or other folder-changing tools are paused where relevant.
-- Configure the actual Resonic beta executable only during Stage 4 acceptance.
+- Confirm Windows has the intended default application associated with `.flac` before the live player pilot.
 
 ### Required Actions
 
@@ -608,7 +745,7 @@ Post-completion user test: mandatory.
 5. Set text size to `-2`, `0`, `+1`, and the maximum value. Inspect main browsing, all Folder Tree rows/toolbars/tabs, detached panes, editor fields/notes/buttons, transformation preview, Quick Reference, and Database Setup. Confirm relative hierarchy remains meaningful, buttons grow with text, glyphs do not change, and no text clips at representative Windows scaling.
 6. Restart and confirm the chosen text offset persists while native library export/import remains unaffected.
 7. From Folder Tree, reveal one physical FLAC and one disc-only folder in Explorer. From the editor, reveal each of two retained folder occurrences independently. Confirm unknown is disabled and a stale/missing target gives a truthful error without changing SQL.
-8. Configure Resonic and play one selected physical FLAC containing spaces and Unicode. Confirm merely selecting rows or opening an editor never launches the player. If disc-folder invocation was implemented, verify it separately from each retained occurrence.
+8. Select one physical FLAC containing spaces and Unicode and choose `Play`. Confirm Settings has no executable picker, the intended Windows default music player receives the exact file, and merely selecting rows or opening an editor never launches it. Repeat with one path previously troublesome in Resonic and record the exact path shape if Windows accepts the handoff but the player does not play it.
 9. Confirm no command claims to play the selected catalog track unless a physical FLAC row itself is selected.
 10. Preview a notes document for a disc whose one catalog work spans several FLAC files. Confirm the document lists catalog notes without pairing them to the files.
 11. Preview one new managed note file, one existing managed replacement, and one non-managed filename collision. Confirm paths, content, and ready/blocked reasons are explicit.
@@ -616,7 +753,7 @@ Post-completion user test: mandatory.
 13. Preview and perform a small approved multi-folder note batch; confirm each outcome is reported separately and no FLAC, structural folder, SQL catalog row, or backup file is changed.
 14. Run forward/reverse folder-name preview after a managed note file exists and confirm FLAC inventory safety checks and conversion behavior remain correct.
 15. In disposable databases, replace/import an older corrected version-6 backup and confirm all canonical genre roots remain available afterward while the catalog import remains SQL-only.
-16. Build/package when release handoff requests it, install 2.0.1 on a test machine, confirm About reports 2.0.1, and verify update checking compares against `v2.0.1` correctly.
+16. Build/package when release handoff requests it, install 2.0.2 on a test machine, confirm About reports 2.0.2, and verify update checking compares against `v2.0.2` correctly.
 
 ## Completion Log
 
@@ -625,3 +762,5 @@ Post-completion user test: mandatory.
 - 2026-07-16: All five implementation stages, structured reviews, documentation refresh, solution build, 371 non-UI tests, 34 FlaUI tests, and 7 performance smoke tests completed. The plan remains active only for owner live acceptance; installer packaging was not requested.
 - 2026-07-17: Owner acceptance of the all-genre Folder Tree exposed an `Unknown` refresh scope leak: a genre workspace requested every configured root and then failed while mapping another genre's result pane. The request is now limited to the selected genre's three roots. The `Unknown` catalog projection also replaces repeated internal `unknown` placeholders with the normal index subcategory and one truthful `No scanned folder` message. Isolated build completed with 0 warnings/errors, focused Folder Tree tests passed 16/16, and the complete non-UI suite passed 372/372. FlaUI was not rerun while the owner was actively using the desktop.
 - 2026-07-18: Owner acceptance exposed a navigation-tree click-routing regression affecting any expanded genre while a non-index child was selected. A physical FlaUI click reproduced both layers: the full-row shim did not reliably recognize the themed glyph, and WPF selected `index` while collapsing a parent that contained the selected child. Parent nodes now expose a narrow explicit expansion lane, and `LibraryBrowserViewModel` preserves the selected child while suppressing that incidental framework selection. Ordinary category-row selection still opens `index`. Version metadata advanced to 2.0.1. Final verification: solution build 0 warnings/errors; focused mechanics/navigation 56/56; complete non-UI 374/374; complete Phase 2 FlaUI 35/35; no MusicLibrary, `dotnet`, or `VBCSCompiler` test process remained.
+- 2026-07-19: At the owner's request, the self-contained win-x64 application and Inno Setup installer were built successfully as `artifacts/installer/MusicLibrarySetup-2.0.1.exe`. Setup and application file metadata both report 2.0.1, the publish output excludes `appsettings.json`, and focused packaging tests pass 2/2. The installer is not code-signed. Installation/About/update-check acceptance remains part of manual gate 16.
+- 2026-07-20: After the live typography/default-player acceptance correction passed build, non-UI, targeted FlaUI, and complete Phase 2 verification, source and installer metadata advanced to 2.0.2. The unsigned self-contained x64 installer was built as `artifacts/installer/MusicLibrarySetup-2.0.2.exe`; setup and application metadata report 2.0.2, `appsettings.json` is excluded, packaging checks pass 2/2, and SHA-256 is `CDD33062F1B924DB3F68C49FBCD705220173B821B1B76967A790CC6A615A7934`.

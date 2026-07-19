@@ -59,7 +59,6 @@ namespace MusicLibrary
                         services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
                         services.AddSingleton<IPathRevealService, UiTestPathRevealService>();
                         services.AddSingleton<IExternalAudioPlayerService, UiTestExternalAudioPlayerService>();
-                        services.AddSingleton<IResonicPlayerPathPicker, UiTestResonicPlayerPathPicker>();
                         services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
@@ -104,8 +103,7 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioFolderTransformationExecutionService, AudioFolderTransformationExecutionService>();
                     services.AddSingleton<IExternalProcessLauncher, WindowsExternalProcessLauncher>();
                     services.AddSingleton<IPathRevealService, WindowsPathRevealService>();
-                    services.AddSingleton<IExternalAudioPlayerService, ResonicPlayerService>();
-                    services.AddSingleton<IResonicPlayerPathPicker, WpfResonicPlayerPathPicker>();
+                    services.AddSingleton<IExternalAudioPlayerService, DefaultMusicPlayerService>();
                     services.AddSingleton<ManagedNotesDocumentRenderer>();
                     services.AddSingleton<IManagedNotesFileStore, WindowsManagedNotesFileStore>();
                     services.AddSingleton<IManagedNotesService, ManagedNotesService>();

@@ -115,9 +115,9 @@ This document describes stable application rules that should remain true even if
 
 ## BR-17 — External audio actions are explicit and physical-file scoped
 
-- BR-17.1 Opening Explorer or Resonic requires an explicit user command; opening a view/editor or changing selection never starts an external process.
+- BR-17.1 Opening Explorer or a music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
 - BR-17.2 Explorer may open one retained disc folder or select one retained physical file after command-time existence validation.
-- BR-17.3 Resonic playback accepts exactly one retained physical FLAC and a separately configured executable. Music Library never infers a physical file from a catalog track and does not claim ownership of player lifetime or playback state.
+- BR-17.3 Playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable, never infers a physical file from a catalog track, and does not claim ownership of player lifetime or playback state.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 

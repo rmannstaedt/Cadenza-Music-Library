@@ -874,7 +874,7 @@ An additive offset preserves meaningful relative differences between existing te
 
 Decision:
 
-Explorer and Resonic launch only from explicit commands on retained physical targets. Resonic accepts one FLAC, never a catalog track or inferred disc directory. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
+Explorer and external playback launch only from explicit commands on retained physical targets. Playback accepts one FLAC, never a catalog track or inferred disc directory, and delegates the exact file to the Windows default `.flac` application through shell-open semantics; Music Library stores no player executable and reports only the handoff. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
 
 Rationale:
 

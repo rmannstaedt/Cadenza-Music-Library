@@ -17,8 +17,6 @@ public sealed class StoredUiState
 {
     public int? TextSizeOffset { get; set; }
 
-    public string? ResonicPlayerExecutablePath { get; set; }
-
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }

@@ -16,15 +16,24 @@ public sealed class WindowsExternalProcessLauncher : IExternalProcessLauncher
         {
             var startInfo = new ProcessStartInfo
             {
-                FileName = request.ExecutablePath,
-                UseShellExecute = false
+                FileName = request.TargetPath,
+                UseShellExecute = request.LaunchMode == ExternalProcessLaunchMode.ShellOpen
             };
+
+            if (startInfo.UseShellExecute && request.Arguments.Count > 0)
+            {
+                return Task.FromResult(new ExternalProcessLaunchResult(
+                    false,
+                    "Shell-open requests cannot contain process arguments."));
+            }
+
             foreach (var argument in request.Arguments)
             {
                 startInfo.ArgumentList.Add(argument);
             }
 
-            return Task.FromResult(Process.Start(startInfo) is null
+            using var process = Process.Start(startInfo);
+            return Task.FromResult(process is null
                 ? new ExternalProcessLaunchResult(false, "Windows did not start the requested process.")
                 : new ExternalProcessLaunchResult(true));
         }

@@ -37,7 +37,7 @@ public sealed class FolderTreeWpfMechanicsTests
                 "{Binding RefreshSelectedCommand}",
                 "{Binding RefreshCurrentTabCommand}",
                 "{Binding RevealInExplorerCommand}",
-                "{Binding PlayInResonicCommand}",
+                "{Binding PlayInMusicPlayerCommand}",
                 "{Binding PreviewManagedNotesCommand}",
                 "{Binding ConvertToTrailingHashCommand}",
                 "{Binding ConvertToLeadingCommand}");

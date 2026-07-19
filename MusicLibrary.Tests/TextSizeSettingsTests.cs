@@ -17,6 +17,8 @@ public sealed class TextSizeSettingsTests
             }
         };
         var settings = new TextSizeSettingsViewModel(store);
+        var changedProperties = new List<string?>();
+        settings.PropertyChanged += (_, eventArgs) => changedProperties.Add(eventArgs.PropertyName);
 
         settings.IncreaseCommand.Execute(null);
         settings.IncreaseCommand.Execute(null);
@@ -25,6 +27,8 @@ public sealed class TextSizeSettingsTests
         settings.DisplayText.Should().Be("+2");
         store.State!.TextSizeOffset.Should().Be(2);
         store.State.SelectedView.Should().Be(new StoredSelectedView("Music: Baroque", "index", "Baroque"));
+        changedProperties.Should().Contain(nameof(TextSizeSettingsViewModel.Offset));
+        changedProperties.Should().NotContain("SetOffset");
 
         settings.ResetCommand.Execute(null);
 

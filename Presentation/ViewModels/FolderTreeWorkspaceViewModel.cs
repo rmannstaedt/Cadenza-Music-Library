@@ -16,7 +16,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
-    private readonly ResonicPlayerSettingsViewModel? resonicPlayerSettings;
     private readonly IManagedNotesService? managedNotesService;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
@@ -37,7 +36,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         string genreFilter = "Neoclassical",
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        ResonicPlayerSettingsViewModel? resonicPlayerSettings = null,
         IManagedNotesService? managedNotesService = null)
     {
         scope = AudioGenreStorageCatalog.GetByGenreFilter(genreFilter);
@@ -47,7 +45,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         this.transformationExecutionService = transformationExecutionService;
         this.pathRevealService = pathRevealService;
         this.externalAudioPlayerService = externalAudioPlayerService;
-        this.resonicPlayerSettings = resonicPlayerSettings;
         this.managedNotesService = managedNotesService;
         uiSynchronizationContext = SynchronizationContext.Current;
         DockedPanes = [];
@@ -294,7 +291,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 PreviewTransformationAsync,
                 pathRevealService,
                 externalAudioPlayerService,
-                resonicPlayerSettings,
                 PreviewManagedNotesAsync))
             .ToList();
         panes.Add(new FolderTreePaneViewModel(
@@ -310,7 +306,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             PreviewTransformationAsync,
             pathRevealService,
             externalAudioPlayerService,
-            resonicPlayerSettings,
             PreviewManagedNotesAsync));
         canonicalPanes.AddRange(panes);
 

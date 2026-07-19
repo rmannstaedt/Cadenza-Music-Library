@@ -4,6 +4,9 @@ namespace MusicLibrary;
 
 internal static class TypographyResources
 {
+    private const string RuntimeDictionaryMarker = "MusicLibrary.Typography.RuntimeDictionary";
+    private const string OffsetMarker = "MusicLibrary.Typography.Offset";
+
     private static readonly IReadOnlyDictionary<string, double> DefaultSizes =
         new Dictionary<string, double>(StringComparer.Ordinal)
         {
@@ -17,11 +20,36 @@ internal static class TypographyResources
 
     public static void Apply(ResourceDictionary resources, int offset)
     {
-        foreach (var size in DefaultSizes)
+        var current = resources.MergedDictionaries
+            .FirstOrDefault(dictionary => dictionary.Contains(RuntimeDictionaryMarker));
+        if (current?[OffsetMarker] is int currentOffset && currentOffset == offset)
         {
-            resources[size.Key] = size.Value + offset;
+            return;
         }
 
-        resources["LibraryGridRowHeight"] = 20d + offset;
+        var replacement = new ResourceDictionary
+        {
+            [RuntimeDictionaryMarker] = true,
+            [OffsetMarker] = offset
+        };
+        foreach (var size in DefaultSizes)
+        {
+            replacement[size.Key] = size.Value + offset;
+        }
+
+        replacement["LibraryGridRowHeight"] = 20d + offset;
+
+        if (current is null)
+        {
+            resources.MergedDictionaries.Add(replacement);
+            return;
+        }
+
+        // A remove/insert pair publishes two collection changes. WPF does not
+        // reliably invalidate existing DynamicResource consumers when a merged
+        // dictionary is replaced through the collection indexer.
+        var index = resources.MergedDictionaries.IndexOf(current);
+        resources.MergedDictionaries.RemoveAt(index);
+        resources.MergedDictionaries.Insert(index, replacement);
     }
 }
