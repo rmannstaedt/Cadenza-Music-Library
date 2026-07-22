@@ -43,6 +43,10 @@ public sealed class InstallerPackagingTests
 
         projectFile.Should().Contain("<ApplicationIcon>Assets\\Icons\\MusicLibrary.ico</ApplicationIcon>");
         innoScript.Should().Contain("SetupIconFile=..\\Assets\\Icons\\MusicLibrary.ico");
+        innoScript.Should().Contain("DestName: \"MusicLibrary-{#MyAppVersion}.ico\"");
+        innoScript.Should().Contain("UninstallDisplayIcon={app}\\MusicLibrary-{#MyAppVersion}.ico");
+        Regex.Matches(innoScript, "IconFilename: \"\\{app\\}\\\\MusicLibrary-\\{#MyAppVersion\\}\\.ico\"")
+            .Should().HaveCount(3);
         svgSource.Should().Contain("#005967");
         svgSource.Should().Contain("#fff2dc");
         svgSource.Should().Contain("#ffa51b");

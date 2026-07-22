@@ -1,7 +1,7 @@
 #define MyAppName "Music Library"
 #define MyAppExeName "MusicLibrary.exe"
 #define MyAppPublisher "visualtech.dk"
-#define MyAppVersion "2.1.1"
+#define MyAppVersion "2.1.2"
 #define PublishDir "..\artifacts\publish\win-x64"
 #define OutputDir "..\artifacts\installer"
 
@@ -22,7 +22,7 @@ SetupIconFile=..\Assets\Icons\MusicLibrary.ico
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\MusicLibrary-{#MyAppVersion}.ico
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} installer
@@ -35,12 +35,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "..\Assets\Icons\MusicLibrary.ico"; DestDir: "{app}"; DestName: "MusicLibrary-{#MyAppVersion}.ico"; Flags: ignoreversion
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "appsettings.json"
 
+[InstallDelete]
+Type: files; Name: "{app}\MusicLibrary-*.ico"
+Type: files; Name: "{app}\THIRD-PARTY-NOTICES.md"
+Type: files; Name: "{app}\licenses\Apache-2.0.txt"
+Type: dirifempty; Name: "{app}\licenses"
+
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\Database Setup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-database"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\MusicLibrary-{#MyAppVersion}.ico"
+Name: "{group}\Database Setup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-database"; IconFilename: "{app}\MusicLibrary-{#MyAppVersion}.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\MusicLibrary-{#MyAppVersion}.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

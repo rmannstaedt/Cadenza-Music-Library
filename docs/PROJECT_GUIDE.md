@@ -199,6 +199,8 @@ Regenerate the original application/installer icon after editing its SVG master:
 
 The generator reads `Assets\Icons\MusicLibrary.svg`, uses installed Microsoft Edge or Google Chrome for one transparent vector render, and writes the 256-pixel PNG preview plus a ten-frame Windows ICO covering 16 through 256 pixels.
 
+Installer shortcuts use an explicit version-named copy of that ICO rather than relying on icon zero from the stable executable path. This prevents Windows Explorer from retaining the previous release's shortcut icon after an upgrade.
+
 Installer publishing is intentionally fixed to the self-contained `win-x64` runtime.
 
 Installer and end-user database setup details are documented in `docs/INSTALLATION.md`.
