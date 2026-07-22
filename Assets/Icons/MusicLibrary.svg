@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">Music Library</title>
+  <desc id="description">An ivory record archive satchel with an amber musical-note label on a petrol-teal background.</desc>
+  <rect x="8" y="8" width="1008" height="1008" rx="164" fill="#005967" />
+  <path
+    d="M225 462 C225 280 354 150 512 150 C670 150 799 280 799 462"
+    fill="none"
+    stroke="#fff2dc"
+    stroke-width="42"
+    stroke-linecap="round" />
+  <path
+    d="M205 421 L363 477 Q381 483 391 501 C416 548 459 579 512 579 C565 579 608 548 633 501 Q643 483 661 477 L819 421 Q836 421 836 438 L836 830 Q836 866 800 866 L224 866 Q188 866 188 830 L188 438 Q188 421 205 421 Z"
+    fill="#fff2dc" />
+  <circle cx="512" cy="472" r="103" fill="#ffa51b" />
+  <path
+    d="M528 410 C528 402 537 398 543 404 L579 439 C590 450 592 466 586 479 C581 488 573 496 565 502 C568 484 560 469 545 461 L545 520 C545 548 523 570 495 570 C468 570 447 552 447 529 C447 506 468 487 495 487 C507 487 518 490 528 496 Z"
+    fill="#005967" />
+</svg>

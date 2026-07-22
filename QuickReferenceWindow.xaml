@@ -6,6 +6,7 @@
         Height="720"
         MinWidth="680"
         MinHeight="520"
+        Icon="Assets/Icons/MusicLibrary.ico"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"

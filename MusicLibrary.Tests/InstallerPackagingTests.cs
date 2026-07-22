@@ -34,6 +34,40 @@ public sealed class InstallerPackagingTests
         installerVersion.Should().Be(applicationVersion);
     }
 
+    [Fact]
+    public void Application_and_installer_share_the_original_multiresolution_icon()
+    {
+        var projectFile = File.ReadAllText(FindRepositoryFile("MusicLibrary.csproj"));
+        var innoScript = File.ReadAllText(FindRepositoryFile("installer", "MusicLibrary.iss"));
+        var svgSource = File.ReadAllText(FindRepositoryFile("Assets", "Icons", "MusicLibrary.svg"));
+
+        projectFile.Should().Contain("<ApplicationIcon>Assets\\Icons\\MusicLibrary.ico</ApplicationIcon>");
+        innoScript.Should().Contain("SetupIconFile=..\\Assets\\Icons\\MusicLibrary.ico");
+        svgSource.Should().Contain("#005967");
+        svgSource.Should().Contain("#fff2dc");
+        svgSource.Should().Contain("#ffa51b");
+        svgSource.Should().NotContain("mdi-");
+
+        using var iconStream = File.OpenRead(FindRepositoryFile("Assets", "Icons", "MusicLibrary.ico"));
+        using var reader = new BinaryReader(iconStream);
+
+        reader.ReadUInt16().Should().Be(0);
+        reader.ReadUInt16().Should().Be(1);
+        var imageCount = reader.ReadUInt16();
+        var dimensions = new List<int>(imageCount);
+
+        for (var index = 0; index < imageCount; index++)
+        {
+            var width = reader.ReadByte();
+            var height = reader.ReadByte();
+            dimensions.Add(width == 0 ? 256 : width);
+            (height == 0 ? 256 : height).Should().Be(dimensions[^1]);
+            reader.BaseStream.Position += 14;
+        }
+
+        dimensions.Should().Equal(16, 20, 24, 32, 40, 48, 64, 96, 128, 256);
+    }
+
     private static string FindRepositoryFile(params string[] relativePathParts)
     {
         var current = AppContext.BaseDirectory;

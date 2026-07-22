@@ -2,7 +2,7 @@
 
 MusicLibrary is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
 
-The current source and installer metadata version is 2.1.0.
+The current source and installer metadata version is 2.1.1.
 
 Every music genre now has a `folder tree` view that maintains a last-known SQL index of disc folders and their physical FLAC files across `CD-RIP`, `MUSIC`, and `LESS GOOD`. Physical files are associated with the uniquely identified disc only; they are never inferred to correspond to Music Library catalog tracks or compositions. Ordinary catalog views can play a disc from its preferred retained occurrence, list that disc's files in Folder Tree, or open its folder; these remain disc-scoped actions and never claim a catalog-work/file match. Selected recognized folders can be opened through the Windows-configured file manager, individual physical FLAC files can be handed explicitly to the Windows default music player, and folders can be used to preview/write a managed disc-and-catalog-notes document or previewed and explicitly renamed between the supported Disc ID formats through fail-closed revalidation, a durable SQL operation journal, verified reconciliation, and a separately reviewed reverse preview.
 

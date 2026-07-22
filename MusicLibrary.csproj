@@ -46,8 +46,6 @@
   <ItemGroup>
     <None Remove="Assets\Icons\MusicLibrary.ico" />
     <Resource Include="Assets\Icons\MusicLibrary.ico" />
-    <None Update="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
