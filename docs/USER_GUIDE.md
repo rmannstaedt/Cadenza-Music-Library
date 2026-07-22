@@ -261,6 +261,8 @@ After changing SQL Server settings, restart Music Library to use the new connect
 
 Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
 
+Use `Settings > Audio storage folders...` to view or change this workstation's three base folders: `MUSIC`, `LESS GOOD`, and `CD-RIP`. Music Library adds the genre directory beneath each base path. Saving does not create or scan folders and requires a restart before the new paths are synchronized into the SQL root records. This is one local configuration, not a set of transferable workstation profiles.
+
 Music Library also remembers window position, selected view, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

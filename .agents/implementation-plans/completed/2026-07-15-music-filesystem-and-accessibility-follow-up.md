@@ -1,6 +1,6 @@
 # Music Filesystem And Accessibility Follow-Up
 
-**Status:** Active — catalog disc actions, toolbar layout, and solution-wide button tooltips implemented and automated-verified; live acceptance pending
+**Status:** Completed — implementation, automated verification, and owner live acceptance completed
 **Created:** 2026-07-15  
 **Last updated:** 2026-07-22
 **Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
@@ -1016,7 +1016,7 @@ Post-completion user test: mandatory.
 
 ### Acceptance Correction — Stable `List files` Completion Across Tab Activation
 
-Status: implemented and automatically verified; owner live acceptance remains (2026-07-22).
+Status: completed. The owner subsequently accepted the implemented Folder Tree, accessibility, external-action, notes, toolbar, shortcut, tooltip, navigation, installer, and live-filesystem behavior through the 2.1.4 follow-up cycle (2026-07-22).
 
 Goal: preserve the already-correct Disc/root resolution while making a `List files` jump complete only after the target pane has survived tab activation and the exact first physical file/current cell plus its group context are stable in the viewport.
 

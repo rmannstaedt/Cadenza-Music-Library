@@ -9,10 +9,14 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
 {
     private readonly IDiscRepository discRepository;
     private readonly MusicLibraryDeleteService deleteService;
+    private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
 
-    public MusicLibraryEditingService(IDiscRepository discRepository)
+    public MusicLibraryEditingService(
+        IDiscRepository discRepository,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
         this.discRepository = discRepository;
+        this.snapshotPublisher = snapshotPublisher;
         deleteService = new MusicLibraryDeleteService(discRepository);
     }
 
@@ -49,6 +53,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         }
 
         await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
     }
 
     public async Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
@@ -60,6 +65,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         var discToSave = DiscEditorMapper.ToDomain(disc);
         discToSave.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
         var savedDisc = await discRepository.AddDiscAsync(discToSave, cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
         var savedTrack = savedDisc.Tracks.Single();
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
     }
@@ -80,6 +86,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             DiscEditorMapper.ToDomainTrack(track),
             cancellationToken);
 
+        await PublishSnapshotAsync(cancellationToken);
+
         return new SavedTrackIdentity(discId, savedTrack.Id);
     }
 
@@ -96,6 +104,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             DiscEditorMapper.ToDomain(disc),
             DiscEditorMapper.ToDomainTrack(track),
             cancellationToken);
+
+        await PublishSnapshotAsync(cancellationToken);
 
         return new SavedTrackIdentity(disc.Id, savedTrack.Id);
     }
@@ -116,6 +126,8 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             DiscEditorMapper.ToDomainTrack(track),
             cancellationToken);
 
+        await PublishSnapshotAsync(cancellationToken);
+
         return new SavedTrackIdentity(discId, savedTrack.Id);
     }
 
@@ -129,6 +141,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         await EnsureDiscIndexIsUniqueAsync(saveModel, cancellationToken);
 
         await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(saveModel), cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
 
@@ -207,6 +220,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             updatedTracks,
             discToCreate,
             cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
         var firstTrack = savedTracks.FirstOrDefault();
         return new TrackSelectionEditResult(
             savedTracks.Count,
@@ -232,15 +246,22 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
     {
-        return await deleteService.DeleteTracksAsync(trackIds, cancellationToken);
+        var result = await deleteService.DeleteTracksAsync(trackIds, cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
+        return result;
     }
 
     public async Task<DeleteResultModel> DeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
     {
-        return await deleteService.DeleteDiscAsync(discId, cancellationToken);
+        var result = await deleteService.DeleteDiscAsync(discId, cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
+        return result;
     }
+
+    private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
+        snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 
     private async Task<Domain.Entities.Disc> GetRequiredDiscAsync(
         int discId,

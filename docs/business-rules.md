@@ -94,6 +94,7 @@ This document describes stable application rules that should remain true even if
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
 - BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
 - BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
+- BR-14.9 The three audio-storage base paths are one workstation's configuration. Startup synchronizes their stable logical root keys into SQL; backup import may restore observations through those keys but must never replace local physical paths or create multiple workstation configurations.
 
 ## BR-15 — Audio folder name conversion is planned before any mutation
 

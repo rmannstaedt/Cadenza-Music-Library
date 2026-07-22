@@ -21,11 +21,23 @@ namespace MusicLibrary
 {
     public partial class App : System.Windows.Application
     {
+        private const string ProductionInstanceMutexName = @"Local\visualtech.dk.MusicLibrary.SingleInstance";
+        private const string UiTestInstanceMutexName = @"Local\visualtech.dk.MusicLibrary.UiTest.SingleInstance";
+
+        private readonly SingleInstanceApplicationGate singleInstanceGate;
         private IHost? host;
 
         public App()
         {
-            host = BuildHost();
+            singleInstanceGate = new SingleInstanceApplicationGate(
+                IsUiTestMode()
+                    ? UiTestInstanceMutexName
+                    : ProductionInstanceMutexName);
+
+            if (singleInstanceGate.IsPrimaryInstance)
+            {
+                host = BuildHost();
+            }
         }
 
         private static IHost BuildHost()
@@ -65,7 +77,19 @@ namespace MusicLibrary
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
-                        services.AddSingleton<MainWindowViewModel>();
+                        services.AddSingleton<FolderTreeWorkspaceFactory>();
+                        services.AddSingleton<DiscEditorWorkspaceFactory>();
+                        services.AddSingleton<MainWindowWorkspaceFactory>();
+                        services.AddSingleton(provider => new MainWindowViewModel(
+                            provider.GetRequiredService<IMusicLibraryQueryService>(),
+                            provider.GetRequiredService<IUserSettingsStore>(),
+                            provider.GetRequiredService<MainWindowWorkspaceFactory>(),
+                            provider.GetService<IEditorSelectionChangePrompt>(),
+                            provider.GetService<IUiRenderScheduler>(),
+                            provider.GetService<LibraryRowsLoader>(),
+                            audioLocations: provider.GetService<AudioLocationPresentationService>(),
+                            pathRevealService: provider.GetService<IPathRevealService>(),
+                            externalAudioPlayerService: provider.GetService<IExternalAudioPlayerService>()));
                         services.AddSingleton<MainWindow>();
                         return;
                     }
@@ -75,6 +99,9 @@ namespace MusicLibrary
 
                     services.Configure<MusicLibraryImportOptions>(
                         context.Configuration.GetSection(MusicLibraryImportOptions.SectionName));
+                    services.Configure<AudioStorageOptions>(
+                        context.Configuration.GetSection(AudioStorageOptions.SectionName));
+                    services.PostConfigure<AudioStorageOptions>(DefaultAudioStoragePaths.ApplyMissing);
 
                     services.AddDbContextFactory<MusicLibraryDbContext>(options =>
                     {
@@ -93,7 +120,9 @@ namespace MusicLibrary
                     services.AddSingleton<AudioFolderTransformationPlanner>();
                     services.AddSingleton<AudioTrackFileNameParser>();
                     services.AddSingleton<IAudioFileLocationRepository, AudioFileLocationRepository>();
+                    services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
                     services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
+                    services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
                     services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
                     services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
                     services.AddSingleton<IAudioFolderTransformationInspector, WindowsAudioFolderTransformationInspector>();
@@ -117,8 +146,28 @@ namespace MusicLibrary
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
-                    services.AddSingleton<IApplicationSettingsActions, WpfApplicationSettingsActions>();
-                    services.AddSingleton<MainWindowViewModel>();
+                    services.AddSingleton<ILibraryBackupActions, WpfLibraryBackupActions>();
+                    services.AddSingleton<IWorkstationSettingsActions, WpfWorkstationSettingsActions>();
+                    services.AddSingleton<IApplicationHelpActions, WpfApplicationHelpActions>();
+                    services.AddSingleton<IUpdateCheckActions, WpfUpdateCheckActions>();
+                    services.AddSingleton<FolderTreeWorkspaceFactory>();
+                    services.AddSingleton<DiscEditorWorkspaceFactory>();
+                    services.AddSingleton<MainWindowWorkspaceFactory>();
+                    services.AddSingleton(provider => new MainWindowViewModel(
+                        provider.GetRequiredService<IMusicLibraryQueryService>(),
+                        provider.GetRequiredService<IUserSettingsStore>(),
+                        provider.GetRequiredService<MainWindowWorkspaceFactory>(),
+                        provider.GetService<IEditorSelectionChangePrompt>(),
+                        provider.GetService<IUiRenderScheduler>(),
+                        provider.GetService<LibraryRowsLoader>(),
+                        provider.GetService<ILibraryBackupActions>(),
+                        provider.GetService<IWorkstationSettingsActions>(),
+                        provider.GetService<IApplicationHelpActions>(),
+                        provider.GetService<IUpdateCheckActions>(),
+                        provider.GetService<AudioLocationPresentationService>(),
+                        provider.GetService<IPathRevealService>(),
+                        provider.GetService<IExternalAudioPlayerService>(),
+                        provider.GetService<IAudioLocationSnapshotPublisher>()));
                     services.AddSingleton<MainWindow>();
                 })
                 .Build();
@@ -128,6 +177,17 @@ namespace MusicLibrary
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             base.OnStartup(e);
+
+            if (!singleInstanceGate.IsPrimaryInstance)
+            {
+                MessageBox.Show(
+                    "Music Library is already running.",
+                    "Music Library",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
 
             while (true)
             {
@@ -192,10 +252,10 @@ namespace MusicLibrary
                         return;
                     }
 
+                    var mainWindow = currentHost.Services.GetRequiredService<MainWindow>();
                     var initializer = scope.ServiceProvider.GetRequiredService<IMusicLibraryInitializer>();
                     await initializer.InitializeAsync();
 
-                    var mainWindow = currentHost.Services.GetRequiredService<MainWindow>();
                     MainWindow = mainWindow;
                     ShutdownMode = ShutdownMode.OnMainWindowClose;
                     mainWindow.Show();
@@ -265,8 +325,15 @@ namespace MusicLibrary
 
         protected override async void OnExit(ExitEventArgs e)
         {
-            await StopAndDisposeHostAsync();
-            base.OnExit(e);
+            try
+            {
+                await StopAndDisposeHostAsync();
+            }
+            finally
+            {
+                singleInstanceGate.Dispose();
+                base.OnExit(e);
+            }
         }
 
         private static bool IsUiTestMode()

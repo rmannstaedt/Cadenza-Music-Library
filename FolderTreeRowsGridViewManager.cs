@@ -1,14 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary;
 
-internal sealed class FolderTreeRowsGridViewManager
+internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBase<FolderTreeRowViewModel>
 {
     // Group headers are not data-row containers and may be virtualized during a jump.
     // These small reserves keep the one- or two-level grouping context in view.
@@ -21,6 +19,7 @@ internal sealed class FolderTreeRowsGridViewManager
     private int positioningGeneration;
 
     public FolderTreeRowsGridViewManager(DataGrid rowsGrid)
+        : base(rowsGrid)
     {
         this.rowsGrid = rowsGrid;
     }
@@ -132,12 +131,6 @@ internal sealed class FolderTreeRowsGridViewManager
         {
             SelectAndPositionRow(row, focusGrid: true);
         }
-    }
-
-    private void SelectSingleRow(FolderTreeRowViewModel row)
-    {
-        rowsGrid.SelectedItems.Clear();
-        rowsGrid.SelectedItem = row;
     }
 
     private void TryEnsureRowVisibleWithGroupContext(
@@ -439,13 +432,6 @@ internal sealed class FolderTreeRowsGridViewManager
         completion.TrySetResult(success);
     }
 
-    private void AlignRowToViewportTop(ScrollViewer scrollViewer, DataGridRow row)
-    {
-        var rowTop = row.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
-        var targetOffset = scrollViewer.VerticalOffset + rowTop - GetRowsViewportTop(scrollViewer);
-        scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
-    }
-
     private void CompleteSelection(FolderTreeRowViewModel row, bool focusGrid)
     {
         if (focusGrid)
@@ -529,27 +515,9 @@ internal sealed class FolderTreeRowsGridViewManager
         return firstGroupRow;
     }
 
-    private int GetSelectedIndex()
-    {
-        return rowsGrid.SelectedItem is null
-            ? -1
-            : rowsGrid.Items.IndexOf(rowsGrid.SelectedItem);
-    }
-
     private int GetVisiblePageSize()
     {
-        if (FindDescendant<ScrollViewer>(rowsGrid) is not { } scrollViewer)
-        {
-            return 1;
-        }
-
-        var rowHeight = rowsGrid.SelectedItem is not null
-            && rowsGrid.ItemContainerGenerator.ContainerFromItem(rowsGrid.SelectedItem) is DataGridRow selectedRow
-            && selectedRow.ActualHeight > 0
-                ? selectedRow.ActualHeight
-                : FallbackRowHeight;
-
-        return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / rowHeight));
+        return GetVisiblePageSize(FallbackRowHeight);
     }
 
     private int BeginPositionOperation()
@@ -565,17 +533,6 @@ internal sealed class FolderTreeRowsGridViewManager
         return positioningGeneration;
     }
 
-    private double GetRowsViewportTop(ScrollViewer scrollViewer)
-    {
-        if (FindDescendant<DataGridColumnHeadersPresenter>(rowsGrid) is FrameworkElement headersPresenter)
-        {
-            var headerTop = headersPresenter.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
-            return headerTop + headersPresenter.ActualHeight;
-        }
-
-        return 0;
-    }
-
     private static double GetGroupHeaderReserve(FolderTreeRowViewModel row) =>
         string.IsNullOrWhiteSpace(row.FolderCategory)
             ? SingleGroupHeaderReserve
@@ -585,23 +542,4 @@ internal sealed class FolderTreeRowsGridViewManager
         string.Equals(left.Category, right.Category, StringComparison.Ordinal)
         && string.Equals(left.FolderCategory, right.FolderCategory, StringComparison.Ordinal);
 
-    private static T? FindDescendant<T>(DependencyObject dependencyObject)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)
-        {
-            var child = VisualTreeHelper.GetChild(dependencyObject, index);
-            if (child is T match)
-            {
-                return match;
-            }
-
-            if (FindDescendant<T>(child) is { } descendant)
-            {
-                return descendant;
-            }
-        }
-
-        return null;
-    }
 }

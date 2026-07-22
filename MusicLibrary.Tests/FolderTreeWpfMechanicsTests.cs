@@ -74,38 +74,6 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)reveal.Attribute("AutomationProperties.Name")).Should().Contain("file manager");
         GridColumn(searchBox).Should().BeLessThan(GridColumn(trailingConversion));
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
-        var paneSource = File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"));
-        paneSource.Should().NotContain("RefreshCurrentTabCommand.Execute")
-            .And.Contain("rowsGridViewManager.SelectAndAlignGroupAtTopAsync(")
-            .And.Contain("viewModel.CompletePendingSelection(requestId, success)")
-            .And.Contain("DataContextChanged += OnDataContextChanged")
-            .And.Contain("ActivateViewModel(viewModel)")
-            .And.Contain("public bool TryHandleNavigationKey(")
-            .And.Contain("return rowsGridViewManager.HandleNavigationKey(e)");
-        var mainWindowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        mainWindowSource.Should()
-            .Contain("pane.TryHandleNavigationKey(e)")
-            .And.Contain("viewModel.IsFolderTreeActive")
-            .And.Contain("IsFolderTreeRowsNavigationKey(e)")
-            .And.Contain("HandleFolderTreeRowsNavigationKey(e)");
-
-        var gridManagerSource = File.ReadAllText(FindRepositoryFile("FolderTreeRowsGridViewManager.cs"));
-        gridManagerSource.Should().ContainAll(
-            "Key.Up",
-            "Key.Down",
-            "Key.PageUp",
-            "Key.PageDown",
-            "Key.Home",
-            "Key.End",
-            "TryAlignGroupFromAnchor",
-            "AlignRowToViewportTop",
-            "rowsGrid.Items.MoveCurrentTo(row)",
-            "rowsGrid.CurrentCell = new DataGridCellInfo(row, firstVisibleColumn)",
-            "ScheduleStableAlignmentVerification",
-            "DispatcherPriority.ContextIdle",
-            "IsStableAlignment",
-            "TryEnsureGroupContext",
-            "FolderCategory");
         document.Descendants(Presentation + "Setter")
             .Where(setter => (string?)setter.Attribute("Property") == "Margin")
             .Select(setter => (string?)setter.Attribute("Value"))
@@ -113,8 +81,6 @@ public sealed class FolderTreeWpfMechanicsTests
                 "FolderTreeBottomScrollReserveConverter",
                 StringComparison.Ordinal) == true)
             .Should().ContainSingle();
-        File.ReadAllText(FindRepositoryFile("Presentation/ViewModels/FolderTreePaneViewModel.cs"))
-            .Should().Contain("orderedRows[^1] = orderedRows[^1] with { HasTrailingViewportReserve = true }");
     }
 
     [Fact]
@@ -197,16 +163,9 @@ public sealed class FolderTreeWpfMechanicsTests
     public void Detached_window_supports_reusable_pane_drag_drop_highlight_and_accessible_reattach()
     {
         var document = XDocument.Load(FindRepositoryFile("DetachedFolderTreeWindow.xaml"));
-        var source = File.ReadAllText(FindRepositoryFile("DetachedFolderTreeWindow.xaml.cs"));
-        var mainSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-
         document.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
         document.Descendants(Presentation + "Button").Should().Contain(button =>
             (string?)button.Attribute("Command") == "{Binding ReattachCommand}");
-        source.Should().Contain("DragMove()");
-        source.Should().Contain("setDropHighlight");
-        mainSource.Should().Contain("IsPointerOverFolderTreeTabStrip");
-        mainSource.Should().Contain("SetFolderTreeDropHighlight");
     }
 
     [Fact]

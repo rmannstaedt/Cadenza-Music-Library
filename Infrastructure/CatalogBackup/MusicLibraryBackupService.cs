@@ -21,16 +21,13 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 
     private readonly IDbContextFactory<MusicLibraryDbContext> dbContextFactory;
     private readonly IMusicImportService? musicImportService;
-    private readonly IAudioLocationSnapshot? audioLocationSnapshot;
 
     public MusicLibraryBackupService(
         IDbContextFactory<MusicLibraryDbContext> dbContextFactory,
-        IMusicImportService? musicImportService = null,
-        IAudioLocationSnapshot? audioLocationSnapshot = null)
+        IMusicImportService? musicImportService = null)
     {
         this.dbContextFactory = dbContextFactory;
         this.musicImportService = musicImportService;
-        this.audioLocationSnapshot = audioLocationSnapshot;
     }
 
     public async Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
@@ -97,7 +94,6 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             preserveSuppliedLastModified: true,
             document,
             cancellationToken);
-        await RefreshSnapshotAsync(cancellationToken);
     }
 
     public async Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default)
@@ -119,7 +115,6 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 preserveSuppliedLastModified: false,
                 backupDocument: null,
                 cancellationToken);
-            await RefreshSnapshotAsync(cancellationToken);
             return;
         }
 
@@ -172,7 +167,6 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                 return plannedResult;
             },
             cancellationToken);
-        await RefreshSnapshotAsync(cancellationToken);
         return result;
     }
 
@@ -361,6 +355,4 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
         return document;
     }
 
-    private Task RefreshSnapshotAsync(CancellationToken cancellationToken) =>
-        audioLocationSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
 }

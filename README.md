@@ -2,11 +2,13 @@
 
 MusicLibrary is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
 
-The current source metadata version is 2.1.4. The unsigned self-contained x64 installer at `artifacts/installer/MusicLibrarySetup-2.1.4.exe` contains the latest Folder Tree positioning and startup-keyboard acceptance corrections.
+The current source metadata version is 2.2.0. The unsigned self-contained x64 installer at `artifacts/installer/MusicLibrarySetup-2.2.0.exe` contains the completed architecture remediation: single-instance startup, workstation-local audio-root configuration, truthful post-commit snapshot warnings, narrower Presentation/grid ownership, and the existing Folder Tree positioning and keyboard corrections.
 
 Every music genre now has a `folder tree` view that maintains a last-known SQL index of disc folders and their physical FLAC files across `CD-RIP`, `MUSIC`, and `LESS GOOD`. Physical files are associated with the uniquely identified disc only; they are never inferred to correspond to Music Library catalog tracks or compositions. Ordinary catalog views can play a disc from its preferred retained occurrence, list that disc's files in Folder Tree, or open its folder; these remain disc-scoped actions and never claim a catalog-work/file match. Selected recognized folders can be opened through the Windows-configured file manager, individual physical FLAC files can be handed explicitly to the Windows default music player, and folders can be used to preview/write a managed disc-and-catalog-notes document or previewed and explicitly renamed between the supported Disc ID formats through fail-closed revalidation, a durable SQL operation journal, verified reconciliation, and a separately reviewed reverse preview.
 
 The project is being developed toward MVVM + Clean/Layered Architecture with clear separation between domain entities, application/use-case logic, infrastructure/persistence, presentation view models, and WPF composition.
+
+Music Library runs as one interactive instance per Windows session. The three audio-storage base folders are workstation configuration stored under `%APPDATA%`; SQL retains stable logical root identities and last-known observations, while native backups cannot replace the receiving workstation's physical root paths.
 
 ## Repository Structure
 

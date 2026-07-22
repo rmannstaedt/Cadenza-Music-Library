@@ -1,9 +1,10 @@
+using MusicLibrary.Application.Options;
+
 namespace MusicLibrary.Application.Filesystem;
 
 public sealed record AudioGenreStorageRootDefinition(
     string Key,
     string DisplayName,
-    string RootPath,
     AudioStorageRootRole Role,
     int PreferencePriority,
     int PaneOrder);
@@ -74,6 +75,42 @@ public static class AudioGenreStorageCatalog
         return scope is not null;
     }
 
+    public static IReadOnlyCollection<AudioStorageRoot> CreateConfiguredRoots(AudioStorageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var basePaths = new Dictionary<AudioStorageRootRole, string>
+        {
+            [AudioStorageRootRole.Curated] = NormalizeBasePath(options.CuratedBasePath, "MUSIC"),
+            [AudioStorageRootRole.Secondary] = NormalizeBasePath(options.SecondaryBasePath, "LESS GOOD"),
+            [AudioStorageRootRole.Staging] = NormalizeBasePath(options.StagingBasePath, "CD-RIP")
+        };
+
+        if (basePaths.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != basePaths.Count)
+        {
+            throw new InvalidOperationException("Audio storage base paths must be distinct.");
+        }
+
+        return scopes
+            .SelectMany(scope => scope.Roots.Select(root => new AudioStorageRoot(
+                root.Key,
+                root.DisplayName,
+                Path.Combine(basePaths[root.Role], scope.FolderName),
+                root.Role,
+                root.PreferencePriority)))
+            .ToArray();
+    }
+
+    private static string NormalizeBasePath(string path, string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+        {
+            throw new InvalidOperationException($"The {displayName} audio storage path must be absolute.");
+        }
+
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
+    }
+
     private static AudioGenreStorageScope Create(
         string categoryName,
         string genreFilter,
@@ -88,21 +125,18 @@ public static class AudioGenreStorageCatalog
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}CdRip",
                     "CD-RIP",
-                    $@"F:\CD-RIP\{folderName}",
                     AudioStorageRootRole.Staging,
                     2,
                     2),
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}Music",
                     "MUSIC",
-                    $@"F:\MUSIC\{folderName}",
                     AudioStorageRootRole.Curated,
                     0,
                     0),
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}MusicLessGood",
                     "LESS GOOD",
-                    $@"F:\MUSIC - LESS GOOD\{folderName}",
                     AudioStorageRootRole.Secondary,
                     1,
                     1)

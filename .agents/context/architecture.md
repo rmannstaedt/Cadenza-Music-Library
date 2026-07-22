@@ -28,6 +28,14 @@ MusicLibrary uses:
 * Clean/Layered Architecture
 * SOLID design principles
 * explicit ownership
+
+## Runtime And Composition
+
+Normal WPF startup acquires a session-local named mutex before host construction. A second interactive process reports that Music Library is already running and exits before database migration, root synchronization, recovery, import, or filesystem work. UI automation uses a separate mutex identity so test composition cannot collide with a normal installed instance.
+
+`App.xaml.cs` is the composition root. Presentation construction is divided into `FolderTreeWorkspaceFactory` and `DiscEditorWorkspaceFactory`; `MainWindowWorkspaceFactory` composes only those two roles for `MainWindowViewModel`. Editor lookup filtering belongs to `EditorLookupSuggestionsViewModel`. WPF backup, workstation-settings, help/about, and update-check actions implement separate narrow Presentation contracts.
+
+The WPF root's `DataGridRowsViewManagerBase<TRow>` contains only stable shared selection, viewport, realized-row alignment, and visual-tree mechanics. `LibraryRowsGridViewManager` and `FolderTreeRowsGridViewManager` retain distinct grouping, range-selection, navigation, and retry policy.
 * inward-pointing dependencies
 * WPF code-behind only for WPF-specific mechanics
 
@@ -135,6 +143,8 @@ CSV import is seed/import input only.
 
 Native full-library backup uses versioned `.musiclibrary.json` files. It contains catalog data and, from corrected format version 6, configured audio roots plus last-known disc-folder and physical-file observations. Replacement import accepts native JSON and Lotus Notes-compatible CSV files. Incremental new/modified import is native JSON-only because it depends on `DiscIndex`, per-disc `TrackIndex`, and `LastModified`.
 
+The three physical audio base paths are per-user/per-workstation configuration, with exactly one `MUSIC`, `LESS GOOD`, and `CD-RIP` path set. `AudioGenreStorageCatalog` owns logical scopes/root keys; Infrastructure supplies legacy default paths at the outer boundary, and `AudioStorageRootSynchronizer` updates SQL paths by stable key at startup while preserving IDs, enabled state, scan timestamps, and observations. Version-6 backup path values are compatibility metadata only: import resolves observations through local root keys and cannot replace the receiving workstation's paths or create workstation profiles.
+
 Audio filesystem integration is catalog-adjacent rather than part of the Domain aggregate:
 
 * Application owns storage-root, disc-scan, observation, status, and snapshot contracts under `Application/Filesystem/`.
@@ -144,6 +154,7 @@ Audio filesystem integration is catalog-adjacent rather than part of the Domain 
 * Every FLAC beneath the nearest recognized disc folder, including subfolders, belongs to that disc occurrence. No title, composer, tag, position, or filename-similarity heuristic may infer a catalog-track association.
 * Windows enumeration treats a missing configured genre directory as a successful empty category only when its parent storage directory is reachable. It remains read-only and does not create the category directory; an unavailable parent or enumeration failure remains a root failure.
 * `AudioLocationSnapshot` supplies one immutable/session-safe last-known SQL snapshot to Folder Tree and the editor. Opening either surface performs no filesystem verification.
+* `AudioLocationSnapshotPublisher` is Application-owned post-commit orchestration. Repositories and `MusicLibraryBackupService` complete durable work without refreshing the read snapshot. Editors/import coordinators publish only after commit; publication failure is a nonfatal warning and never turns a saved mutation into a persistence failure or retry.
 * `AudioGenreStorageCatalog` defines one storage scope for each of the 18 canonical genres. Presentation owns a reusable Folder Tree workspace per genre, pane projection, explicit refresh commands, status/progress, search, selection, and detach state. Only the selected genre is proactively prepared; prepared workspaces react to shared snapshot changes. Root-specific scan issues remain on their physical root pane and are not projected into `Unknown`. WPF code-behind owns only peer-window, drag/drop, and modal-preview mechanics.
 * Application owns explicit file-manager and external-audio-player contracts. Infrastructure validates command-time Windows paths, shell-opens a selected disc folder or a physical file's containing folder with no arguments, and separately invokes Windows shell-open for one exact physical FLAC so the workstation's default `.flac` application is respected. A shell-open call that returns without an exception is a successful Windows handoff even when Windows reuses an existing application and returns no new process wrapper; direct launches remain stricter. Presentation owns selection eligibility, preferred retained-occurrence resolution for disc-scoped catalog actions, Folder Tree navigation/selection, and truthful handoff status. It resolves from the shared SQL snapshot only and never infers a catalog-work/file relationship; no process starts from open, selection, scan, or editor navigation.
 * Application `ManagedNotesService` owns deterministic rendering, create/replace/blocked planning, and fail-fast batch result policy. Infrastructure owns streamed marker/hash inspection, same-directory staging, evidence revalidation, and atomic file publication. Managed notes are folder-side artifacts only: they never enter SQL location entities, native backup payloads, catalog save/import, or catalog-track/file associations.

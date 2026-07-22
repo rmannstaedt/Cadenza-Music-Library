@@ -880,3 +880,43 @@ File-manager reveal and external playback launch only from explicit commands on 
 Rationale:
 
 SQL paths are last-known observations and catalog tracks are works rather than physical-file identities. Keeping Application policy separate from Windows adapters preserves those boundaries and prevents implicit I/O, unsafe overwrite, or a false catalog-track/file association.
+
+## Interactive Music Library Is Single-Instance
+
+Decision:
+
+Acquire a named mutex before constructing the application host. A second normal interactive launch reports that Music Library is already running and exits before database, import, recovery, or filesystem initialization. UI automation uses a separate mutex identity.
+
+Rationale:
+
+Several in-process coordinators and caches assume one interactive owner. Enforcing that topology is safer and clearer than distributing synchronization across persistence, snapshots, and filesystem workflows.
+
+## Audio Root Paths Are One Workstation's Configuration
+
+Decision:
+
+Store exactly one local set of `MUSIC`, `LESS GOOD`, and `CD-RIP` base paths in the per-user configuration file. Logical root keys and genre scopes remain stable. Startup synchronizes SQL paths by key while retaining root IDs and observations. Native backup import may use root keys to restore observations but must ignore foreign physical paths and must not support multiple workstation profiles.
+
+Rationale:
+
+Physical paths describe the current workstation rather than catalog content. Stable keys preserve portable observation identity without allowing a backup or shared SQL history to overwrite local path configuration.
+
+## Durable Mutation And Read-Snapshot Publication Are Separate Outcomes
+
+Decision:
+
+Repositories and backup persistence do not refresh `AudioLocationSnapshot`. Application orchestration invokes `AudioLocationSnapshotPublisher` only after durable mutation/import completion. A failed or cancelled publication is reported as a nonfatal warning and never causes the committed operation to be retried or described as unsaved.
+
+Rationale:
+
+The snapshot is a derived read model. Treating its refresh as part of persistence could produce false failure and unsafe retry after a successful commit.
+
+## Presentation Construction And Shared Grid Mechanics Stay Narrow
+
+Decision:
+
+Use separate Folder Tree and disc-editor workspace factories, a dedicated editor lookup-suggestion collaborator, and separate WPF action roles for backup, workstation settings, help/about, and update checking. Share only stable WPF grid primitives through `DataGridRowsViewManagerBase<TRow>`; derived managers retain their different behavior.
+
+Rationale:
+
+This reduces dependency clusters without inventing a generic workspace model or forcing distinct grid semantics into one abstraction.

@@ -55,6 +55,7 @@ Dependency direction:
 - Use base classes sparingly. Current accepted base classes:
   - `ObservableObject` for property change notification.
   - `ModelBackedViewModel<TModel>` for editor view models that wrap Application edit models.
+  - `DataGridRowsViewManagerBase<TRow>` for the small set of stable selection, viewport, realization, and visual-tree primitives shared by the ordinary and Folder Tree grids. View-specific grouping, navigation, range selection, and retry policy remain in the derived managers.
 
 ## Design Drift Checks
 
@@ -110,6 +111,7 @@ Contains:
 - Import options.
 - `MusicLibraryEditingService`, the editor use-case facade for save, lookup, selection-edit, and delete workflows.
 - `MusicLibraryDeleteService`, which owns delete planning and execution rules.
+- `AudioLocationSnapshotPublisher`, the post-commit publication boundary that refreshes the shared read snapshot without turning publication failure into persistence failure.
 - `LibraryViewProjector`, which turns persisted domain data into view rows.
 
 Application owns view projection rules because those rules are business/application behavior, not SQL behavior.
@@ -146,6 +148,9 @@ Current main view model split:
 - `LibraryRowsLoader`: preview/full row loading, row batching, row cache, and background preload.
 - `LibraryColumnLayoutViewModel`: result grid column visibility, order, width, indentation.
 - `DiscEditorWorkspaceViewModel`: detached editor open/close, selected disc/track loading, multi-track selection editing, new/edit modes, and save/close/edit commands.
+- `EditorLookupSuggestionsViewModel`: mutable lookup/suggestion state and filtering for the editor's free-form dropdowns.
+- `FolderTreeWorkspaceFactory` and `DiscEditorWorkspaceFactory`: cohesive construction policy for the two workspace families. `MainWindowWorkspaceFactory` composes those two roles for the main coordination shell.
+- Narrow action contracts separate backup, workstation settings, help/about, and update checking; the WPF executable supplies one concrete implementation per role.
 
 ### WPF Executable
 
@@ -159,6 +164,8 @@ Contains:
 - `QuickReferenceWindow.xaml`: modeless, single-instance keyboard and workflow reference opened from the wheel menu.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
 - `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
+- `SingleInstanceApplicationGate`: host-level named-mutex ownership acquired before host/database/filesystem initialization. A second interactive launch reports that Music Library is already running and exits.
+- Separate WPF implementations for backup dialogs, workstation settings, help/about, and update checking.
 
 Code-behind is acceptable for WPF-only view mechanics. It should not contain application logic.
 
@@ -235,6 +242,7 @@ Runtime database configuration:
 - `ConnectionStrings:MusicLibrary` points to the SQL Server database used as the live store.
 - The installer does not ship an `appsettings.json` file and no SQL connection is assumed by default.
 - `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` stores the selected per-user connection string.
+- The same file stores exactly one workstation's `AudioStorage` base paths for `MUSIC`, `LESS GOOD`, and `CD-RIP`. Settings exposes `Audio storage folders...`; saving validates absolute distinct paths, creates/scans nothing, and takes effect after restart.
 - UI settings such as column widths and window state are stored in the same `%APPDATA%\visualtech.dk\MusicLibrary` folder.
 - Runtime startup does not read an app-local `appsettings.json`; remove the per-user file to reset database setup.
 - If no SQL connection has been configured, startup opens the database setup dialog with LocalDB shown only as a suggestion.
@@ -245,7 +253,7 @@ Native library backup:
 
 - `IMusicLibraryBackupService` is the Application export contract.
 - `MusicLibraryBackupService` in Infrastructure exports the SQL catalog and supported last-known filesystem index to a versioned `.musiclibrary.json` document, replaces SQL data from native JSON or the catalog from Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
-- Native backup export includes catalog data and, in corrected format version 6, configured audio roots plus disc-owned filepath observations. It does not include UI settings.
+- Native backup export includes catalog data and, in corrected format version 6, root keys/path metadata plus disc-owned filepath observations. It does not include UI settings. On import, physical root paths are non-authoritative: observations are resolved through stable root keys to the receiving workstation's local configuration, and an unknown key fails validation rather than creating another workstation profile.
 - Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
 - Native backup format version 5 includes disc-level media and file-audio metadata. Corrected version 6 adds storage roots, disc-folder observations, and physical audio-file observations without any catalog-track/file association.
@@ -265,7 +273,8 @@ Disc-owned audio locations and Folder Tree:
 - The reader distinguishes an unavailable storage location from an absent genre directory beneath a reachable parent. The latter is a successful empty, read-only scan so an unused category does not produce a false root error.
 - `AudioFileLocationRepository` persists normalized one-to-many storage-root, disc-folder, and physical-file observations. It never stores `TrackId` on a physical file.
 - `AudioLocationSnapshot` is the shared immutable/session-safe SQL read snapshot used by Folder Tree and the editor. Ordinary startup displays the selected catalog view first and prepares Folder Tree proactively in the background.
-- `AudioGenreStorageCatalog` defines the 18 genre scopes and their three Windows roots. One `FolderTreeWorkspaceViewModel` per genre owns its reusable `MUSIC`, `LESS GOOD`, `CD-RIP`, and `Unknown` panes in that order, with `MUSIC` as the initial default and later explicit pane selections persisted per genre. It also owns explicit refresh commands, grouping, filtering, and detach/reattach presentation state. `FolderTreePaneViewModel` keeps numeric Disc ID and folder-path grouping as leading sort keys while allowing visible-column sorting within those groups. Root scan issues stay on their matching root pane; `Unknown` contains only that genre's catalog discs without retained inventory. The WPF executable owns only peer-window, drag/drop, modal-preview, and grid-header event-routing mechanics.
+- `AudioLocationSnapshotPublisher` is invoked by Application orchestration only after a durable catalog/import commit. Publication failure is a nonfatal, user-visible warning; repositories and backup persistence never refresh Presentation state.
+- `AudioGenreStorageCatalog` defines the 18 logical genre scopes and their stable root keys. `AudioStorageRootSynchronizer` materializes the current workstation's three configured base paths into SQL at startup while preserving root IDs, enabled state, scan timestamps, and observations. One `FolderTreeWorkspaceViewModel` per genre owns its reusable `MUSIC`, `LESS GOOD`, `CD-RIP`, and `Unknown` panes in that order, with `MUSIC` as the initial default and later explicit pane selections persisted per genre. It also owns explicit refresh commands, grouping, filtering, and detach/reattach presentation state. `FolderTreePaneViewModel` keeps numeric Disc ID and folder-path grouping as leading sort keys while allowing visible-column sorting within those groups. Root scan issues stay on their matching root pane; `Unknown` contains only that genre's catalog discs without retained inventory. The WPF executable owns only peer-window, drag/drop, modal-preview, and grid-header event-routing mechanics.
 - `AudioFolderTransformationPlanner` is pure Application policy for forward/reverse naming plans. It rejects unsafe or stale entries; `WindowsAudioFolderTransformationInspector` performs the explicit read-only Windows inspection needed by that policy.
 - Folder Tree conversion commands aggregate selected rows into unique disc folders and open `FolderTransformationPreviewWindow`. The preview exposes ready/blocked entries, a labeled reason for every blocked entry, source/target paths, every affected file grouped beneath its Disc ID/source folder, stable entry/fingerprint evidence, path-length effects, and centered execution guidance. It begins unselected with all file groups visible and a neutral inspection instruction; the per-folder detail form is hidden so blank labels cannot imply warnings or prior execution. Selecting a folder filters the evidence and reveals explicit ready/blocked planning and execution state; clicking that selected folder again restores the all-folder view. `Perform rename` submits every ready entry directly to execution and excludes blocked entries; there is no additional confirmation dialog.
 - `AudioFolderTransformationExecutionService` owns serialized preflight, deterministic fail-fast execution, verified completion, startup recovery, and reverse-plan eligibility. `WindowsAudioFolderMutationAdapter` performs same-parent `Directory.Move`; `AudioFolderOperationRepository` persists `AudioFolderOperations`/`AudioFolderOperationEntries` and transactionally reconciles `DiscFolderLocations` only after verification.
@@ -324,6 +333,8 @@ Current test stack:
 - Microsoft.NET.Test.Sdk
 - xunit.runner.visualstudio
 - FlaUI for WPF UI automation
+
+Compiled-reference architecture tests enforce the project dependency direction and guard snapshot-publication and shared-grid ownership. XAML contract tests retain durable binding, accessibility, command, and layout assertions; tests tied only to private C# method spelling are intentionally excluded.
 
 Run the complete non-UI suite:
 

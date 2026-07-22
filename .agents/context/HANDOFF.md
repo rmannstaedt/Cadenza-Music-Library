@@ -6,15 +6,19 @@ This file should stay short. It is for restart context that is not already captu
 
 ## Current State
 
-* The Folder Tree filesystem integration plan is completed and archived at `.agents/implementation-plans/completed/2026-07-12-folder-tree-filesystem-integration.md`. Its ordered follow-up plan remains active at `.agents/implementation-plans/active/2026-07-15-music-filesystem-and-accessibility-follow-up.md` only for owner-run live acceptance. All five implementation items and automated gates are complete.
+* The Folder Tree filesystem and accessibility plans are completed at `.agents/implementation-plans/completed/2026-07-12-folder-tree-filesystem-integration.md` and `.agents/implementation-plans/completed/2026-07-15-music-filesystem-and-accessibility-follow-up.md`.
+* Architecture remediation is complete at `.agents/implementation-plans/completed/2026-07-22-architecture-remediation.md`: single-instance startup, workstation-local roots, post-commit snapshot publication, Presentation decomposition, the narrow shared grid base, test/architecture-guard cleanup, follow-on reviews, documentation, and full verification.
+* Remediation verification passes the required clean build, focused review tests 64/64, focused mechanics/architecture tests 43/43, the complete non-UI suite 408/408, Phase 2 FlaUI 40/40, and Phase 3 performance smoke tests 7/7. Five stale `F:\MUSIC` UI-test expectations were corrected to use the isolated `C:\MusicLibraryUiTest\MUSIC` root. One intermittent navigation-focus failure passed immediately in isolation and the following full FlaUI run passed; no test-created process remained.
 * The durable architecture and ownership map live in `.agents/context/architecture.md`.
 * Durable decisions live in `.agents/context/decisions.md`.
 * Stable behaviour requirements live in `docs/business-rules.md`, `docs/ui-behaviour.md`, and `docs/quality-requirements.md`.
 * The completed post-1.0 plans have been folded into durable docs and removed.
 * User-deleted legacy screenshot assets are intentionally gone.
-* Current source metadata version is 2.1.4. The unsigned self-contained x64 installer at `artifacts/installer/MusicLibrarySetup-2.1.4.exe` contains the latest non-default-tab positioning and startup Folder Tree keyboard corrections; its SHA-256 is `A6A64D04F422B58AB91A33F7D2240A28EA741BB0EEFA4A1C4151410FCD2D71AA`.
+* Current source metadata version is 2.2.0. The unsigned self-contained x64 installer at `artifacts/installer/MusicLibrarySetup-2.2.0.exe` contains the completed architecture remediation and the prior Folder Tree acceptance corrections; its SHA-256 is `E0458F09D221B2C7A87348451BFD07E04FCE088768FEC60FBB92996588F59CCD`.
+* Normal startup is single-instance per interactive Windows session and acquires ownership before host/database/filesystem initialization. Audio base paths are exactly one workstation's per-user `AudioStorage` configuration. Startup synchronizes SQL root paths by stable key; native backups cannot replace local paths or create multiple workstation profiles.
+* Catalog/import persistence and `AudioLocationSnapshot` publication are separate. Application publishes only after commit; a publication failure is a user-visible nonfatal warning, never a persistence retry signal.
 * Quick Reference is a modeless single-instance WPF window; keyboard shortcuts are its first section.
-* The Disc ID workflow introduced in 1.4.0 remains unchanged in 2.1.4: `Edit disc ID` is required before Disc index can be changed, saved tracks move through the atomic selection batch, empty source discs are deleted, partial-move sources are preserved, and deleting all remaining tracks still removes the empty disc after confirmation.
+* The Disc ID workflow introduced in 1.4.0 remains unchanged in 2.2.0: `Edit disc ID` is required before Disc index can be changed, saved tracks move through the atomic selection batch, empty source discs are deleted, partial-move sources are preserved, and deleting all remaining tracks still removes the empty disc after confirmation.
 * Version 2.1.1 replaces the former third-party archive glyph with the owner's selected original petrol-teal, ivory, and amber Record Archive icon. `Assets/Icons/MusicLibrary.svg` is the editable master; `scripts/Build-MusicLibraryIcon.ps1` deterministically writes a PNG preview and ten-frame 16-256px ICO shared by the executable, every WPF window, installed shortcuts, uninstall entry, and setup program. The obsolete Material Design source and Apache notice/license were removed.
 * Version 2.1.2 corrects Windows shortcut cache reuse exposed by the 2.1.1 live install. The installer now deploys `MusicLibrary-{version}.ico`, gives all three installed shortcuts and the uninstall entry that explicit icon path, deletes prior version-named icons before upgrade, and removes only the two known obsolete third-party notice/license files left by 2.1.1 upgrades.
 * The approved audio-folder convention is now `<title> #dddd[a]`, with four zero-padded digits and an optional lowercase segment suffix. Legacy leading `dddd[a] <title>` names and new names may coexist indefinitely.
@@ -62,7 +66,6 @@ Follow `AGENTS.md` for the read-first set and task-specific docs. Read `.agents/
 * Keep WPF code-behind limited to WPF mechanics.
 * Treat `Disc.Id`, `Disc.DiscIndex`, `Track.TrackIndex`, native backup identities, and view/category names as sharp-edged persistence/state concerns.
 * Use focused review for the area touched by the next feature or bug fix.
-* Do not move the active follow-up plan to `completed` until the owner accepts representative real file-manager/default-player behavior, the new catalog toolbar/shortcut/tooltip pass, and one single-folder managed-notes pilot. Confirm separately that `Open folder` opens the containing folder and Folder Tree `Play` hands the exact selected FLAC to the music player. The player pilot should include one ordinary FLAC path and one path previously troublesome in Resonic; a Windows handoff is not proof of playback inside the external player. Multi-folder notes should follow only after the single-folder pilot.
 
 ## Verification Reminder
 

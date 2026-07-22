@@ -12,7 +12,10 @@ public sealed class MainWindowViewModel : ObservableObject
     private string statusMessage = "Ready";
     private string? errorMessage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
-    private readonly IApplicationSettingsActions? applicationSettingsActions;
+    private readonly ILibraryBackupActions? backupActions;
+    private readonly IWorkstationSettingsActions? workstationSettingsActions;
+    private readonly IApplicationHelpActions? helpActions;
+    private readonly IUpdateCheckActions? updateCheckActions;
     private readonly AudioLocationPresentationService? audioLocations;
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
@@ -33,19 +36,72 @@ public sealed class MainWindowViewModel : ObservableObject
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         IUiRenderScheduler? uiRenderScheduler = null,
         LibraryRowsLoader? rowsLoader = null,
-        IApplicationSettingsActions? applicationSettingsActions = null,
         AudioLocationPresentationService? audioLocations = null,
         IAudioFolderTransformationPlanningService? audioFolderTransformationPlanningService = null,
         IAudioFolderTransformationExecutionService? audioFolderTransformationExecutionService = null,
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        IManagedNotesService? managedNotesService = null)
+        IManagedNotesService? managedNotesService = null,
+        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null)
+        : this(
+            queryService,
+            userSettingsStore,
+            new MainWindowWorkspaceFactory(
+                new FolderTreeWorkspaceFactory(
+                    userSettingsStore,
+                    audioLocations,
+                    audioFolderTransformationPlanningService,
+                    audioFolderTransformationExecutionService,
+                    pathRevealService,
+                    externalAudioPlayerService,
+                    managedNotesService),
+                new DiscEditorWorkspaceFactory(
+                    editingService,
+                    deleteConfirmationPrompt,
+                    audioLocations,
+                    pathRevealService)),
+            editorSelectionChangePrompt,
+            uiRenderScheduler,
+            rowsLoader,
+            null,
+            null,
+            null,
+            null,
+            audioLocations,
+            pathRevealService,
+            externalAudioPlayerService,
+            audioLocationSnapshotPublisher)
+    {
+    }
+
+    public MainWindowViewModel(
+        IMusicLibraryQueryService queryService,
+        IUserSettingsStore userSettingsStore,
+        MainWindowWorkspaceFactory workspaceFactory,
+        IEditorSelectionChangePrompt? editorSelectionChangePrompt = null,
+        IUiRenderScheduler? uiRenderScheduler = null,
+        LibraryRowsLoader? rowsLoader = null,
+        ILibraryBackupActions? backupActions = null,
+        IWorkstationSettingsActions? workstationSettingsActions = null,
+        IApplicationHelpActions? helpActions = null,
+        IUpdateCheckActions? updateCheckActions = null,
+        AudioLocationPresentationService? audioLocations = null,
+        IPathRevealService? pathRevealService = null,
+        IExternalAudioPlayerService? externalAudioPlayerService = null,
+        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
-        this.applicationSettingsActions = applicationSettingsActions;
+        this.backupActions = backupActions;
+        this.workstationSettingsActions = workstationSettingsActions;
+        this.helpActions = helpActions;
+        this.updateCheckActions = updateCheckActions;
         this.audioLocations = audioLocations;
         this.pathRevealService = pathRevealService;
         this.externalAudioPlayerService = externalAudioPlayerService;
+        if (audioLocationSnapshotPublisher is not null)
+        {
+            audioLocationSnapshotPublisher.PublicationWarning += (_, args) => SetErrorMessage(args.Message);
+        }
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
@@ -58,33 +114,16 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             SetErrorMessage);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
-        folderTreeWorkspaces = audioLocations is null
-            ? new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase)
-            : AudioGenreStorageCatalog.Scopes.ToDictionary(
-                scope => scope.GenreFilter,
-                scope => new FolderTreeWorkspaceViewModel(
-                    audioLocations,
-                    userSettingsStore,
-                    audioFolderTransformationPlanningService,
-                    audioFolderTransformationExecutionService,
-                    scope.GenreFilter,
-                    pathRevealService,
-                    externalAudioPlayerService,
-                    managedNotesService),
-                StringComparer.OrdinalIgnoreCase);
+        folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces();
         folderTree = ResolveFolderTreeWorkspace(Browser.SelectedView);
-        Editor = new DiscEditorWorkspaceViewModel(
-            editingService,
+        Editor = workspaceFactory.CreateEditor(new DiscEditorWorkspaceInteractions(
             RunBusyAsync,
             CanRunCommand,
             Browser.ReloadRowsAsync,
             ReloadRowsAndSelectFromEditorAsync,
             SetStatusMessage,
-            deleteConfirmationPrompt,
             Browser.ReloadRowsAfterDeleteAsync,
-            GoToCurrentEditorDiscAsync,
-            audioLocations,
-            pathRevealService);
+            GoToCurrentEditorDiscAsync));
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
@@ -93,25 +132,28 @@ public sealed class MainWindowViewModel : ObservableObject
         OpenDiscFolderCommand = new AsyncRelayCommand(OpenDiscFolderAsync, CanOpenDiscFolder);
         ExportLibraryBackupCommand = new AsyncRelayCommand(
             ExportLibraryBackupAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null);
+            () => CanRunCommand() && this.backupActions is not null);
         ReplaceLibraryFromBackupCommand = new AsyncRelayCommand(
             ReplaceLibraryFromBackupAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null && !Editor.IsEditorOpen);
+            () => CanRunCommand() && this.backupActions is not null && !Editor.IsEditorOpen);
         ImportNewOrModifiedLibraryBackupCommand = new AsyncRelayCommand(
             ImportNewOrModifiedLibraryBackupAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null && !Editor.IsEditorOpen);
+            () => CanRunCommand() && this.backupActions is not null && !Editor.IsEditorOpen);
         SelectSqlServerCommand = new AsyncRelayCommand(
             SelectSqlServerAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null);
+            () => CanRunCommand() && this.workstationSettingsActions is not null);
+        ConfigureAudioStorageFoldersCommand = new AsyncRelayCommand(
+            ConfigureAudioStorageFoldersAsync,
+            () => CanRunCommand() && this.workstationSettingsActions is not null);
         ShowQuickReferenceCommand = new AsyncRelayCommand(
             ShowQuickReferenceAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null);
+            () => CanRunCommand() && this.helpActions is not null);
         ShowAboutCommand = new AsyncRelayCommand(
             ShowAboutAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null);
+            () => CanRunCommand() && this.helpActions is not null);
         CheckForUpdatesCommand = new AsyncRelayCommand(
             CheckForUpdatesAsync,
-            () => CanRunCommand() && this.applicationSettingsActions is not null);
+            () => CanRunCommand() && this.updateCheckActions is not null);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
@@ -159,6 +201,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand SelectSqlServerCommand { get; }
 
+    public AsyncRelayCommand ConfigureAudioStorageFoldersCommand { get; }
+
     public AsyncRelayCommand ShowQuickReferenceCommand { get; }
 
     public AsyncRelayCommand ShowAboutCommand { get; }
@@ -180,6 +224,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
                 ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
                 SelectSqlServerCommand.RaiseCanExecuteChanged();
+                ConfigureAudioStorageFoldersCommand.RaiseCanExecuteChanged();
                 ShowQuickReferenceCommand.RaiseCanExecuteChanged();
                 ShowAboutCommand.RaiseCanExecuteChanged();
                 CheckForUpdatesCommand.RaiseCanExecuteChanged();
@@ -274,29 +319,29 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private Task SelectSqlServerAsync()
     {
-        return applicationSettingsActions?.SelectSqlServerAsync() ?? Task.CompletedTask;
+        return workstationSettingsActions?.SelectSqlServerAsync() ?? Task.CompletedTask;
     }
 
     private Task ShowQuickReferenceAsync()
     {
-        return applicationSettingsActions?.ShowQuickReferenceAsync() ?? Task.CompletedTask;
+        return helpActions?.ShowQuickReferenceAsync() ?? Task.CompletedTask;
     }
 
     private Task ShowAboutAsync()
     {
-        return applicationSettingsActions?.ShowAboutAsync() ?? Task.CompletedTask;
+        return helpActions?.ShowAboutAsync() ?? Task.CompletedTask;
     }
 
     private Task CheckForUpdatesAsync()
     {
         return RunBusyAsync(() =>
-            applicationSettingsActions?.CheckForUpdatesAsync() ?? Task.CompletedTask);
+            updateCheckActions?.CheckForUpdatesAsync() ?? Task.CompletedTask);
     }
 
     private Task ExportLibraryBackupAsync()
     {
         return RunBusyAsync(() =>
-            applicationSettingsActions?.ExportLibraryBackupAsync() ?? Task.CompletedTask);
+            backupActions?.ExportLibraryBackupAsync() ?? Task.CompletedTask);
     }
 
     private Task ReplaceLibraryFromBackupAsync()
@@ -311,12 +356,12 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async Task ReplaceLibraryFromBackupAndReloadAsync()
     {
-        if (applicationSettingsActions is null)
+        if (backupActions is null)
         {
             return;
         }
 
-        if (await applicationSettingsActions.ReplaceLibraryFromBackupAsync())
+        if (await backupActions.ReplaceLibraryFromBackupAsync())
         {
             SelectRows(Array.Empty<LibraryViewRow>());
             await Browser.ReloadRowsAfterCatalogReplacementAsync();
@@ -330,12 +375,12 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async Task ImportNewOrModifiedLibraryBackupAndReloadAsync()
     {
-        if (applicationSettingsActions is null)
+        if (backupActions is null)
         {
             return;
         }
 
-        var result = await applicationSettingsActions.ImportNewOrModifiedLibraryBackupAsync();
+        var result = await backupActions.ImportNewOrModifiedLibraryBackupAsync();
 
         if (result is not null)
         {
@@ -389,6 +434,11 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool CanRunCommand()
     {
         return !IsBusy;
+    }
+
+    private Task ConfigureAudioStorageFoldersAsync()
+    {
+        return workstationSettingsActions?.ConfigureAudioStorageFoldersAsync() ?? Task.CompletedTask;
     }
 
     private async Task PlayDiscAsync()

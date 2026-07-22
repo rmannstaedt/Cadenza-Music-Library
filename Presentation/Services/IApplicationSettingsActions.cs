@@ -2,7 +2,7 @@ namespace MusicLibrary.Presentation.Services;
 
 using MusicLibrary.Application.Models;
 
-public interface IApplicationSettingsActions
+public interface ILibraryBackupActions
 {
     Task ExportLibraryBackupAsync();
 
@@ -10,11 +10,25 @@ public interface IApplicationSettingsActions
 
     Task<MusicLibraryBackupImportResult?> ImportNewOrModifiedLibraryBackupAsync();
 
+}
+
+public interface IWorkstationSettingsActions
+{
     Task SelectSqlServerAsync();
 
+    Task ConfigureAudioStorageFoldersAsync();
+
+}
+
+public interface IApplicationHelpActions
+{
     Task ShowQuickReferenceAsync();
 
     Task ShowAboutAsync();
 
+}
+
+public interface IUpdateCheckActions
+{
     Task CheckForUpdatesAsync();
 }

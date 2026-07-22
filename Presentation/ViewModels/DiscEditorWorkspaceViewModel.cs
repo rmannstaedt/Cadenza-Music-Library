@@ -28,21 +28,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private TrackEditorModel? baselineTrack;
     private IReadOnlyCollection<int> selectedTrackIds = Array.Empty<int>();
     private IReadOnlyCollection<int> selectedDiscIds = Array.Empty<int>();
-    private IReadOnlyCollection<EditorLookupValue> composerLookupValues = Array.Empty<EditorLookupValue>();
-    private IReadOnlyCollection<string> conductorLookupValues = Array.Empty<string>();
-    private IReadOnlyCollection<string> orchestraLookupValues = Array.Empty<string>();
-    private IReadOnlyCollection<string> performerLookupValues = Array.Empty<string>();
-    private IReadOnlyCollection<string> labelLookupValues = Array.Empty<string>();
-    private IReadOnlyCollection<EditorLookupValue> filedUnderSuggestions = Array.Empty<EditorLookupValue>();
-    private IReadOnlyCollection<EditorLookupValue> composerSuggestions = Array.Empty<EditorLookupValue>();
-    private IReadOnlyCollection<string> labelSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> soundQualitySuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> fileSampleRateSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> fileBitDepthSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> fileCodecSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> fileBitRateSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> conductorSuggestions = Array.Empty<string>();
-    private IReadOnlyCollection<string> orchestraSuggestions = Array.Empty<string>();
+    private readonly EditorLookupSuggestionsViewModel lookupSuggestions;
     private HashSet<string> saveValidationFields = new(StringComparer.Ordinal);
     private EditorMode editorMode = EditorMode.NewDisc;
     private int singleTrackLoadVersion;
@@ -90,7 +76,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         FileCodecs = MusicLibraryFieldRules.FileCodecs;
         FileBitRates = MusicLibraryFieldRules.FileBitRates;
         TrackGenres = EnumDisplay.TrackGenreDisplayNames();
-        ResetStaticLookupSuggestions();
+        lookupSuggestions = new EditorLookupSuggestionsViewModel(
+            DiscQualities,
+            FileSampleRates,
+            FileBitDepths,
+            FileCodecs,
+            FileBitRates);
+        lookupSuggestions.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
 
         StartNewDiscCommand = new AsyncRelayCommand(OpenNewDiscAsync, () => canRunCommand() && !IsEditorOpen);
         StartNewTrackCommand = new AsyncRelayCommand(
@@ -138,35 +130,15 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyCollection<string> TrackGenres { get; }
 
-    public IReadOnlyCollection<EditorLookupValue> ComposerLookupValues
-    {
-        get => composerLookupValues;
-        private set => SetProperty(ref composerLookupValues, value);
-    }
+    public IReadOnlyCollection<EditorLookupValue> ComposerLookupValues => lookupSuggestions.ComposerLookupValues;
 
-    public IReadOnlyCollection<string> ConductorLookupValues
-    {
-        get => conductorLookupValues;
-        private set => SetProperty(ref conductorLookupValues, value);
-    }
+    public IReadOnlyCollection<string> ConductorLookupValues => lookupSuggestions.ConductorLookupValues;
 
-    public IReadOnlyCollection<string> OrchestraLookupValues
-    {
-        get => orchestraLookupValues;
-        private set => SetProperty(ref orchestraLookupValues, value);
-    }
+    public IReadOnlyCollection<string> OrchestraLookupValues => lookupSuggestions.OrchestraLookupValues;
 
-    public IReadOnlyCollection<string> PerformerLookupValues
-    {
-        get => performerLookupValues;
-        private set => SetProperty(ref performerLookupValues, value);
-    }
+    public IReadOnlyCollection<string> PerformerLookupValues => lookupSuggestions.PerformerLookupValues;
 
-    public IReadOnlyCollection<string> LabelLookupValues
-    {
-        get => labelLookupValues;
-        private set => SetProperty(ref labelLookupValues, value);
-    }
+    public IReadOnlyCollection<string> LabelLookupValues => lookupSuggestions.LabelLookupValues;
 
     public AsyncRelayCommand StartNewDiscCommand { get; }
 
@@ -233,108 +205,34 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyCollection<EditorLookupValue> FiledUnderSuggestions
-    {
-        get => filedUnderSuggestions;
-        private set => SetProperty(ref filedUnderSuggestions, value);
-    }
+    public IReadOnlyCollection<EditorLookupValue> FiledUnderSuggestions => lookupSuggestions.FiledUnderSuggestions;
 
-    public IReadOnlyCollection<EditorLookupValue> ComposerSuggestions
-    {
-        get => composerSuggestions;
-        private set => SetProperty(ref composerSuggestions, value);
-    }
+    public IReadOnlyCollection<EditorLookupValue> ComposerSuggestions => lookupSuggestions.ComposerSuggestions;
 
-    public IReadOnlyCollection<string> LabelSuggestions
-    {
-        get => labelSuggestions;
-        private set => SetProperty(ref labelSuggestions, value);
-    }
+    public IReadOnlyCollection<string> LabelSuggestions => lookupSuggestions.LabelSuggestions;
 
-    public IReadOnlyCollection<string> SoundQualitySuggestions
-    {
-        get => soundQualitySuggestions;
-        private set => SetProperty(ref soundQualitySuggestions, value);
-    }
+    public IReadOnlyCollection<string> SoundQualitySuggestions => lookupSuggestions.SoundQualitySuggestions;
 
-    public IReadOnlyCollection<string> FileSampleRateSuggestions
-    {
-        get => fileSampleRateSuggestions;
-        private set => SetProperty(ref fileSampleRateSuggestions, value);
-    }
+    public IReadOnlyCollection<string> FileSampleRateSuggestions => lookupSuggestions.FileSampleRateSuggestions;
 
-    public IReadOnlyCollection<string> FileBitDepthSuggestions
-    {
-        get => fileBitDepthSuggestions;
-        private set => SetProperty(ref fileBitDepthSuggestions, value);
-    }
+    public IReadOnlyCollection<string> FileBitDepthSuggestions => lookupSuggestions.FileBitDepthSuggestions;
 
-    public IReadOnlyCollection<string> FileCodecSuggestions
-    {
-        get => fileCodecSuggestions;
-        private set => SetProperty(ref fileCodecSuggestions, value);
-    }
+    public IReadOnlyCollection<string> FileCodecSuggestions => lookupSuggestions.FileCodecSuggestions;
 
-    public IReadOnlyCollection<string> FileBitRateSuggestions
-    {
-        get => fileBitRateSuggestions;
-        private set => SetProperty(ref fileBitRateSuggestions, value);
-    }
+    public IReadOnlyCollection<string> FileBitRateSuggestions => lookupSuggestions.FileBitRateSuggestions;
 
-    public IReadOnlyCollection<string> ConductorSuggestions
-    {
-        get => conductorSuggestions;
-        private set => SetProperty(ref conductorSuggestions, value);
-    }
+    public IReadOnlyCollection<string> ConductorSuggestions => lookupSuggestions.ConductorSuggestions;
 
-    public IReadOnlyCollection<string> OrchestraSuggestions
-    {
-        get => orchestraSuggestions;
-        private set => SetProperty(ref orchestraSuggestions, value);
-    }
+    public IReadOnlyCollection<string> OrchestraSuggestions => lookupSuggestions.OrchestraSuggestions;
 
     public int UpdateLookupSuggestions(EditorLookupField field, string typedText)
     {
-        switch (field)
-        {
-            case EditorLookupField.FiledUnder:
-                FiledUnderSuggestions = EditorLookupTypeAhead.FindMatches(ComposerLookupValues, typedText);
-                return FiledUnderSuggestions.Count;
-            case EditorLookupField.Label:
-                LabelSuggestions = EditorLookupTypeAhead.FindMatches(LabelLookupValues, typedText);
-                return LabelSuggestions.Count;
-            case EditorLookupField.SoundQuality:
-                SoundQualitySuggestions = EditorLookupTypeAhead.FindMatches(DiscQualities, typedText);
-                return SoundQualitySuggestions.Count;
-            case EditorLookupField.FileSampleRate:
-                FileSampleRateSuggestions = EditorLookupTypeAhead.FindMatches(FileSampleRates, typedText);
-                return FileSampleRateSuggestions.Count;
-            case EditorLookupField.FileBitDepth:
-                FileBitDepthSuggestions = EditorLookupTypeAhead.FindMatches(FileBitDepths, typedText);
-                return FileBitDepthSuggestions.Count;
-            case EditorLookupField.FileCodec:
-                FileCodecSuggestions = EditorLookupTypeAhead.FindMatches(FileCodecs, typedText);
-                return FileCodecSuggestions.Count;
-            case EditorLookupField.FileBitRate:
-                FileBitRateSuggestions = EditorLookupTypeAhead.FindMatches(FileBitRates, typedText);
-                return FileBitRateSuggestions.Count;
-            case EditorLookupField.Composer:
-                ComposerSuggestions = EditorLookupTypeAhead.FindMatches(ComposerLookupValues, typedText);
-                return ComposerSuggestions.Count;
-            case EditorLookupField.Conductor:
-                ConductorSuggestions = EditorLookupTypeAhead.FindMatches(ConductorLookupValues, typedText);
-                return ConductorSuggestions.Count;
-            case EditorLookupField.Orchestra:
-                OrchestraSuggestions = EditorLookupTypeAhead.FindMatches(OrchestraLookupValues, typedText);
-                return OrchestraSuggestions.Count;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(field), field, null);
-        }
+        return lookupSuggestions.Update(field, typedText);
     }
 
     public void ResetLookupSuggestions(EditorLookupField field)
     {
-        UpdateLookupSuggestions(field, string.Empty);
+        lookupSuggestions.Reset(field);
     }
 
     public TrackEditViewModel? SelectedTrack
@@ -1240,43 +1138,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         try
         {
             var lookups = await editingService.GetEditorLookupsAsync(genre);
-            ComposerLookupValues = lookups.Composers
-                .Select(composer => new EditorLookupValue(composer, FormatComposerListValue(composer)))
-                .OrderBy(composer => composer.ListValue, StringComparer.CurrentCultureIgnoreCase)
-                .ToArray();
-            ConductorLookupValues = lookups.Conductors.ToArray();
-            OrchestraLookupValues = lookups.Orchestras.ToArray();
-            PerformerLookupValues = lookups.Performers.ToArray();
-            LabelLookupValues = lookups.Labels.ToArray();
-            ResetLoadedLookupSuggestions();
+            lookupSuggestions.Load(lookups);
         }
         catch
         {
-            ComposerLookupValues = Array.Empty<EditorLookupValue>();
-            ConductorLookupValues = Array.Empty<string>();
-            OrchestraLookupValues = Array.Empty<string>();
-            PerformerLookupValues = Array.Empty<string>();
-            LabelLookupValues = Array.Empty<string>();
-            ResetLoadedLookupSuggestions();
+            lookupSuggestions.ClearLoadedValues();
         }
-    }
-
-    private void ResetStaticLookupSuggestions()
-    {
-        ResetLookupSuggestions(EditorLookupField.SoundQuality);
-        ResetLookupSuggestions(EditorLookupField.FileSampleRate);
-        ResetLookupSuggestions(EditorLookupField.FileBitDepth);
-        ResetLookupSuggestions(EditorLookupField.FileCodec);
-        ResetLookupSuggestions(EditorLookupField.FileBitRate);
-    }
-
-    private void ResetLoadedLookupSuggestions()
-    {
-        ResetLookupSuggestions(EditorLookupField.FiledUnder);
-        ResetLookupSuggestions(EditorLookupField.Composer);
-        ResetLookupSuggestions(EditorLookupField.Label);
-        ResetLookupSuggestions(EditorLookupField.Conductor);
-        ResetLookupSuggestions(EditorLookupField.Orchestra);
     }
 
     private async void OnSelectedTrackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1358,26 +1225,6 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
         OnPropertyChanged(nameof(CanRefreshFilepaths));
         RefreshFilepathsCommand.RaiseCanExecuteChanged();
-    }
-
-    private static string FormatComposerListValue(string composer)
-    {
-        var trimmedComposer = composer.Trim();
-
-        if (trimmedComposer.StartsWith('<') && trimmedComposer.EndsWith('>'))
-        {
-            return trimmedComposer;
-        }
-
-        if (trimmedComposer.Contains(',', StringComparison.Ordinal))
-        {
-            return trimmedComposer;
-        }
-
-        var parts = trimmedComposer.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return parts.Length < 2
-            ? trimmedComposer
-            : $"{parts[^1]}, {string.Join(' ', parts.Take(parts.Length - 1))}";
     }
 
     private static bool DiscEquals(DiscEditorModel? left, DiscEditorModel? right)

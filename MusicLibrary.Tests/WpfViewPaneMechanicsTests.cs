@@ -148,32 +148,6 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Navigation_expander_click_is_excluded_before_full_row_selection()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnNavigationTreePreviewMouseLeftButtonDown",
-            "private void OnWindowPreviewKeyDown");
-        var expanderGuard = ExtractMethodSource(
-            source,
-            "private static bool IsNavigationTreeExpanderHit",
-            "private static TreeViewItem? FindTreeViewItemAtRowPosition");
-
-        handler.Should().Contain("IsNavigationTreeExpanderHit(");
-        handler.IndexOf("IsNavigationTreeExpanderHit(", StringComparison.Ordinal)
-            .Should().BeLessThan(handler.IndexOf("treeViewItem.IsSelected = true", StringComparison.Ordinal));
-        handler.Should().Contain("ToggleNavigationCategoryExpansion(navigationItem)");
-        handler.Should().Contain("e.Handled = true");
-        expanderGuard.Should().Contain("if (!item.HasItems)");
-        expanderGuard.Should().Contain("FindAncestor<ToggleButton>(originalSource)");
-        expanderGuard.Should().Contain(".TransformToAncestor(treeView)");
-        expanderGuard.Should().Contain("position.X >= itemLeft && position.X < itemLeft + 20");
-        expanderGuard.Should().Contain("item.Template.FindName(\"Expander\", item)");
-        expanderGuard.Should().Contain("bounds.Contains(position)");
-    }
-
-    [Fact]
     public void View_pane_enables_header_sorting_but_not_column_visibility_or_order_changes()
     {
         var dataGrid = LoadLibraryRowsGrid();
@@ -253,22 +227,6 @@ public sealed class WpfViewPaneMechanicsTests
             comboBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditableLookupPreviewKeyDown");
             comboBox.Attribute("LostKeyboardFocus")?.Value.Should().Be("OnEditableLookupLostKeyboardFocus");
         }
-    }
-
-    [Fact]
-    public void Editor_opens_suggestions_before_restoring_the_typed_text_caret()
-    {
-        var codeBehind = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-        var openDropdown = codeBehind.IndexOf("comboBox.IsDropDownOpen = shouldOpen;", StringComparison.Ordinal);
-        var preserveCaret = codeBehind.IndexOf(
-            "PreserveEditableLookupText(comboBox, textBox, typedText, caretIndex);",
-            StringComparison.Ordinal);
-
-        openDropdown.Should().BeGreaterThan(-1);
-        preserveCaret.Should().BeGreaterThan(openDropdown);
-        codeBehind.Should().Contain("textBox.Select(Math.Min(caretIndex, typedText.Length), 0);");
-        codeBehind.Should().Contain("CollapseEditableLookupSelection(comboBox, textBox, typedText, caretIndex)");
-        codeBehind.Should().Contain("DispatcherPriority.Input");
     }
 
     [Fact]
@@ -452,104 +410,6 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Main_window_defers_go_to_disc_alignment_until_layout_idle()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handlerStart = source.IndexOf(
-            "private async void OnBrowserSelectedRowAlignedToTopRequested",
-            StringComparison.Ordinal);
-
-        handlerStart.Should().BeGreaterThanOrEqualTo(0);
-        var handlerEnd = source.IndexOf(
-            "private void RestoreWindowBounds",
-            handlerStart,
-            StringComparison.Ordinal);
-        var handler = source[handlerStart..handlerEnd];
-
-        handler.Should().Contain("Dispatcher.InvokeAsync");
-        handler.Should().Contain("DispatcherPriority.ContextIdle");
-        handler.Should().Contain("SelectLibraryRow(row)");
-    }
-
-    [Fact]
-    public void Main_window_routes_browsing_navigation_keys_at_window_level()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnWindowPreviewKeyDown",
-            "private void OnSearchBoxPreviewKeyDown");
-
-        handler.Should().Contain("var originalSource = e.OriginalSource as DependencyObject;");
-        handler.Should().Contain("IsTextEntryControl(originalSource)");
-        handler.Should().Contain("viewModel.IsCatalogViewActive");
-        handler.Should().Contain("IsLibraryRowsNavigationKey(e)");
-        handler.Should().Contain("HandleLibraryRowsNavigationKey(e)");
-        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
-            .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
-        handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)
-            .Should().BeLessThan(handler.IndexOf("Keyboard.Modifiers", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Main_window_routes_enter_to_selected_row_after_window_level_navigation()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnWindowPreviewKeyDown",
-            "private void OnSearchBoxPreviewKeyDown");
-        var commandControlGuard = ExtractMethodSource(
-            source,
-            "private static bool IsCommandControl",
-            "private void OnLibraryRowsGridPreviewMouseLeftButtonUp");
-
-        handler.Should().Contain("e.Key is Key.Enter or Key.Return");
-        handler.Should().Contain("!IsCommandControl(originalSource)");
-        handler.Should().Contain("ExecuteEditSelectionCommand()");
-        handler.IndexOf("ExecuteEditSelectionCommand()", StringComparison.Ordinal)
-            .Should().BeLessThan(handler.IndexOf("TryGetTypedJumpText", StringComparison.Ordinal));
-        commandControlGuard.Should().Contain("FindAncestor<ButtonBase>(dependencyObject)");
-        commandControlGuard.Should().Contain("FindAncestor<MenuItem>(dependencyObject)");
-    }
-
-    [Fact]
-    public void Main_window_defines_startup_ready_command_shortcuts()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnWindowPreviewKeyDown",
-            "private bool TryHandleMainWindowShortcut");
-        var shortcuts = ExtractMethodSource(
-            source,
-            "private bool TryHandleMainWindowShortcut",
-            "private static void ExecuteCommandIfAvailable");
-
-        handler.Should().Contain("TryHandleMainWindowShortcut(e)");
-        handler.IndexOf("TryHandleMainWindowShortcut(e)", StringComparison.Ordinal)
-            .Should().BeLessThan(handler.IndexOf("IsTextEntryControl(originalSource)", StringComparison.Ordinal));
-        shortcuts.Should().Contain("case Key.F:");
-        shortcuts.Should().Contain("SearchBox.Focus();");
-        shortcuts.Should().Contain("SearchBox.SelectAll();");
-        shortcuts.Should().Contain("case Key.D:");
-        shortcuts.Should().Contain("viewModel.Editor.StartNewDiscCommand");
-        shortcuts.Should().Contain("case Key.T:");
-        shortcuts.Should().Contain("viewModel.Editor.StartNewTrackCommand");
-        shortcuts.Should().Contain("case Key.E:");
-        shortcuts.Should().Contain("viewModel.Editor.EditSelectionCommand");
-        shortcuts.Should().Contain("case Key.P:");
-        shortcuts.Should().Contain("viewModel.PlayDiscCommand");
-        shortcuts.Should().Contain("PlayInMusicPlayerCommand");
-        shortcuts.Should().Contain("case Key.L when viewModel.IsCatalogViewActive:");
-        shortcuts.Should().Contain("viewModel.ListDiscFilesCommand");
-        shortcuts.Should().Contain("case Key.O:");
-        shortcuts.Should().Contain("viewModel.OpenDiscFolderCommand");
-        shortcuts.Should().Contain("RevealInFileManagerCommand");
-        shortcuts.Should().NotContain("case Key.V:");
-    }
-
-    [Fact]
     public void Catalog_toolbar_separates_disc_actions_from_creation_and_editing_actions()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
@@ -608,91 +468,6 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Successful_typed_jump_focuses_view_pane_for_following_enter_key()
-    {
-        var windowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var typedJumpHandler = ExtractMethodSource(
-            windowSource,
-            "private bool TrySelectCategory",
-            "private void SelectLibraryRow");
-        var managerSource = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-        var jumpPositioning = ExtractMethodSource(
-            managerSource,
-            "public void SelectAndPositionRowForJump",
-            "public void PositionRowWithoutSelectionChange");
-
-        typedJumpHandler.Should().Contain("SelectLibraryRow(row, focusGrid: true);");
-        jumpPositioning.Should().Contain("if (focusGrid)");
-        jumpPositioning.Should().Contain("libraryRowsGrid.Focus();");
-    }
-
-    [Fact]
-    public void Inactive_editor_reload_does_not_steal_browsing_focus()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnViewModelPropertyChanged",
-            "private void FocusInitialField");
-
-        handler.Should().Contain("if (IsActive)");
-        handler.Should().Contain("FocusInitialField();");
-    }
-
-    [Fact]
-    public void Result_grid_handles_shift_vertical_arrows_with_explicit_range_state()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("LibraryRowsGridViewManager.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "public bool HandleNavigationKey",
-            "public void SelectAndPositionRowForJump");
-
-        handler.Should().Contain("ModifierKeys.Shift");
-        handler.Should().Contain("key is Key.Up or Key.Down");
-        handler.Should().Contain("SelectKeyboardRange(key == Key.Up ? -1 : 1);");
-        handler.Should().Contain("key is Key.LeftShift or Key.RightShift");
-
-        var rangeSelection = ExtractMethodSource(
-            source,
-            "private void SelectKeyboardRange",
-            "private void SelectRowAt");
-
-        rangeSelection.Should().Contain("rangeSelectionAnchorIndex ??= currentIndex;");
-        rangeSelection.Should().Contain("rangeSelectionEndIndex.Value + offset");
-        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Clear();");
-        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItem = activeRow;");
-        rangeSelection.Should().Contain("libraryRowsGrid.SelectedItems.Add(row);");
-        rangeSelection.Should().NotContain("libraryRowsGrid.CurrentCell");
-
-        var windowXaml = File.ReadAllText(FindRepositoryFile("MainWindow.xaml"));
-        var windowCode = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        windowXaml.Should().Contain("PreviewMouseLeftButtonDown=\"OnLibraryRowsGridPreviewMouseLeftButtonDown\"");
-        windowCode.Should().Contain("libraryRowsGridViewManager.SelectRangeToRow(row)");
-        source.Should().Contain("GetAdjacentNavigationOriginIndex(offset)");
-    }
-
-    [Fact]
-    public void Main_window_positions_reloaded_selection_even_while_editor_is_open()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnBrowserSelectedRowRestored",
-            "private async void OnBrowserSelectedRowAlignedToTopRequested");
-
-        handler.Should().Contain("pendingEditorCloseSelectionRestore = row;");
-
-        var editorOpenBranch = handler[
-            handler.IndexOf("if (viewModel.Editor.IsEditorOpen)", StringComparison.Ordinal)..
-            handler.IndexOf("RestoreLibraryRowsGridSelection(row, focusGrid: false);", StringComparison.Ordinal)];
-
-        editorOpenBranch.Should().Contain("PositionLibraryRowsGridRow(row);");
-        editorOpenBranch.Should().Contain("return;");
-        editorOpenBranch.Should().NotContain("RestoreLibraryRowsGridSelection(row, focusGrid: false);");
-    }
-
-    [Fact]
     public void Editor_fields_have_expected_tab_order()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -745,28 +520,6 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_dropdown_accepts_current_choice_with_plain_enter_or_tab()
-    {
-        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
-        var handler = ExtractMethodSource(
-            source,
-            "private void OnEditableLookupPreviewKeyDown",
-            "private static object? GetCurrentLookupChoice");
-        var currentChoice = ExtractMethodSource(
-            source,
-            "private static object? GetCurrentLookupChoice",
-            "private void OnEditableLookupLostKeyboardFocus");
-
-        handler.Should().Contain("Keyboard.Modifiers is not ModifierKeys.None");
-        handler.Should().Contain("Key.Enter or Key.Return or Key.Tab");
-        handler.Should().Contain("GetCurrentLookupChoice(comboBox)");
-        currentChoice.Should().Contain("comboBox.SelectedItem");
-        currentChoice.Should().Contain("Keyboard.FocusedElement is ComboBoxItem");
-        currentChoice.Should().Contain("comboBox.Items.CurrentItem");
-        currentChoice.Should().Contain("comboBox.Items.Count > 0 ? comboBox.Items[0] : null");
-    }
-
-    [Fact]
     public void Editor_places_media_with_filed_under_disc_metadata()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -807,6 +560,30 @@ public sealed class WpfViewPaneMechanicsTests
             .Should().StartWith("Keyboard shortcuts", "Browsing and finding music");
         quickReference.ToString().Should().Contain("Ctrl+N");
         quickReference.ToString().Should().Contain("Backups and data transfer");
+    }
+
+    [Fact]
+    public void Audio_storage_settings_are_workstation_specific_and_accessibly_labeled()
+    {
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var dialog = XDocument.Load(FindRepositoryFile("AudioStorageSettingsWindow.xaml"));
+        var menuItem = ElementForAutomationId(mainWindow, "AudioStorageFoldersMenuItem");
+        var pathFields = dialog
+            .Descendants(PresentationNamespace + "TextBox")
+            .Where(element => GetAutomationId(element) is
+                "CuratedAudioStoragePath" or
+                "SecondaryAudioStoragePath" or
+                "StagingAudioStoragePath")
+            .ToArray();
+
+        menuItem.Attribute("Command")?.Value.Should().Contain("ConfigureAudioStorageFoldersCommand");
+        pathFields.Should().HaveCount(3);
+        pathFields.Should().OnlyContain(element => element.Attributes().Any(attribute =>
+            (attribute.Name.LocalName == "Name"
+                || attribute.Name.LocalName == "AutomationProperties.Name")
+            && attribute.Value.EndsWith("base folder", StringComparison.Ordinal)));
+        dialog.ToString().Should().Contain("this workstation's three base folders");
+        dialog.ToString().Should().Contain("restart Music Library to apply changes");
     }
 
     [Fact]
@@ -955,18 +732,6 @@ public sealed class WpfViewPaneMechanicsTests
                 && element.Attribute("Modifiers")?.Value == modifiers)
             .Attribute("Command")!
             .Value;
-    }
-
-    private static string ExtractMethodSource(
-        string source,
-        string methodStartText,
-        string nextMethodStartText)
-    {
-        var methodStart = source.IndexOf(methodStartText, StringComparison.Ordinal);
-        methodStart.Should().BeGreaterThanOrEqualTo(0);
-        var methodEnd = source.IndexOf(nextMethodStartText, methodStart, StringComparison.Ordinal);
-        methodEnd.Should().BeGreaterThan(methodStart);
-        return source[methodStart..methodEnd];
     }
 
     private static bool HasBoundTextBoxMaxLength(

@@ -10,14 +10,10 @@ namespace MusicLibrary.Infrastructure.Persistence;
 public sealed class DiscRepository : IDiscRepository
 {
     private readonly IDbContextFactory<MusicLibraryDbContext> dbContextFactory;
-    private readonly IAudioLocationSnapshot? audioLocationSnapshot;
 
-    public DiscRepository(
-        IDbContextFactory<MusicLibraryDbContext> dbContextFactory,
-        IAudioLocationSnapshot? audioLocationSnapshot = null)
+    public DiscRepository(IDbContextFactory<MusicLibraryDbContext> dbContextFactory)
     {
         this.dbContextFactory = dbContextFactory;
-        this.audioLocationSnapshot = audioLocationSnapshot;
     }
 
     public async Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
@@ -291,7 +287,6 @@ public sealed class DiscRepository : IDiscRepository
                 await transaction.CommitAsync(cancellationToken);
             },
             cancellationToken);
-        await RefreshLocationSnapshotAsync(cancellationToken);
     }
 
     public async Task<Disc> AddDiscAsync(
@@ -361,7 +356,6 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await RefreshLocationSnapshotAsync(cancellationToken);
         return track;
     }
 
@@ -441,7 +435,6 @@ public sealed class DiscRepository : IDiscRepository
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await RefreshLocationSnapshotAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
@@ -606,7 +599,6 @@ public sealed class DiscRepository : IDiscRepository
                 return (IReadOnlyCollection<SavedTrackIdentity>)savedIdentities.ToArray();
             },
             cancellationToken);
-        await RefreshLocationSnapshotAsync(cancellationToken);
         return result;
     }
 
@@ -824,11 +816,6 @@ public sealed class DiscRepository : IDiscRepository
                 audioFile.Status = AudioLocationStatus.Stale;
             }
         }
-    }
-
-    private Task RefreshLocationSnapshotAsync(CancellationToken cancellationToken)
-    {
-        return audioLocationSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
     }
 
     private static async Task<int> GetNextTrackIndexAsync(

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Options;
 using MusicLibrary.Presentation.Services;
 
 namespace MusicLibrary;
@@ -309,15 +310,12 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
         var listFilesTargetRootKey = useNonDefaultFolderTreePane
             ? "NeoclassicalMusicLessGood"
             : "NeoclassicalMusic";
-        var roots = AudioGenreStorageCatalog.Scopes
-            .SelectMany(scope => scope.Roots)
-            .Select(root => new AudioStorageRoot(
-                root.Key,
-                root.DisplayName,
-                root.RootPath,
-                root.Role,
-                root.PreferencePriority))
-            .ToArray();
+        var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(new AudioStorageOptions
+        {
+            CuratedBasePath = @"C:\MusicLibraryUiTest\MUSIC",
+            SecondaryBasePath = @"C:\MusicLibraryUiTest\LESS GOOD",
+            StagingBasePath = @"C:\MusicLibraryUiTest\CD-RIP"
+        });
         var catalogTracks = new List<AudioCatalogTrack>
         {
             new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical", "Bela Bartok"),

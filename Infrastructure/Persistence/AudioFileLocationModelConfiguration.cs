@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MusicLibrary.Application.Filesystem;
+using MusicLibrary.Infrastructure.Filesystem;
 
 namespace MusicLibrary.Infrastructure.Persistence;
 
@@ -47,9 +48,13 @@ internal static class AudioFileLocationModelConfiguration
 
     private static AudioStorageRootEntity[] BuildSeedRoots()
     {
+        var configuredRoots = AudioGenreStorageCatalog
+            .CreateConfiguredRoots(DefaultAudioStoragePaths.CreateOptions())
+            .ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
         var neoclassical = AudioGenreStorageCatalog.GetByGenreFilter("Neoclassical");
         var roots = new List<AudioStorageRootEntity>();
-        roots.AddRange(neoclassical.Roots.Select((root, index) => ToSeedEntity(index + 1, root)));
+        roots.AddRange(neoclassical.Roots.Select((root, index) =>
+            ToSeedEntity(index + 1, configuredRoots[root.Key])));
 
         var nextId = 4;
         foreach (var scope in AudioGenreStorageCatalog.Scopes.Where(scope =>
@@ -58,7 +63,7 @@ internal static class AudioFileLocationModelConfiguration
             // Seed IDs are referenced by retained observations and must remain independent of UI pane order.
             foreach (var root in scope.Roots.OrderBy(root => PersistenceSeedOrder(root.Role)))
             {
-                roots.Add(ToSeedEntity(nextId++, root));
+                roots.Add(ToSeedEntity(nextId++, configuredRoots[root.Key]));
             }
         }
 
@@ -75,15 +80,15 @@ internal static class AudioFileLocationModelConfiguration
 
     private static AudioStorageRootEntity ToSeedEntity(
         int id,
-        AudioGenreStorageRootDefinition definition) =>
+        AudioStorageRoot root) =>
         new()
         {
             Id = id,
-            Key = definition.Key,
-            DisplayName = definition.DisplayName,
-            RootPath = definition.RootPath,
-            Role = definition.Role,
-            PreferencePriority = definition.PreferencePriority,
+            Key = root.Key,
+            DisplayName = root.DisplayName,
+            RootPath = root.RootPath,
+            Role = root.Role,
+            PreferencePriority = root.PreferencePriority,
             IsEnabled = true
         };
 

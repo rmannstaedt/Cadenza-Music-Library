@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
+using MusicLibrary.Application.Options;
 using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -29,7 +30,9 @@ public sealed class FolderTreePresentationTests
             .Should().OnlyHaveUniqueItems();
         AudioGenreStorageCatalog.Scopes.SelectMany(scope => scope.Roots)
             .Should().HaveCount(54)
-            .And.OnlyHaveUniqueItems(root => root.Key)
+            .And.OnlyHaveUniqueItems(root => root.Key);
+        CreateConfiguredRoots().Should()
+            .HaveCount(54)
             .And.OnlyHaveUniqueItems(root => root.RootPath);
         AudioGenreStorageCatalog.GetByGenreFilter("MusicalPlays").FolderName
             .Should().Be("MUSICAL & PLAYS");
@@ -46,15 +49,11 @@ public sealed class FolderTreePresentationTests
     {
         var fixture = CreateFixture();
         var modernScope = AudioGenreStorageCatalog.GetByGenreFilter("Modern");
+        var configuredRoots = CreateConfiguredRoots().ToDictionary(root => root.Key);
         fixture.Snapshot.Current = fixture.Snapshot.Current with
         {
             Roots = fixture.Snapshot.Current.Roots.Concat(modernScope.Roots.Select(root =>
-                new AudioStorageRoot(
-                    root.Key,
-                    root.DisplayName,
-                    root.RootPath,
-                    root.Role,
-                    root.PreferencePriority))).ToArray(),
+                configuredRoots[root.Key])).ToArray(),
             CatalogTracks = fixture.Snapshot.Current.CatalogTracks.Concat(
             [
                 new AudioCatalogTrack(40, 400, "Modern known", 1004, 1, "Modern track", "Modern", PerformedBy: "Artist"),
@@ -89,7 +88,7 @@ public sealed class FolderTreePresentationTests
         workspace.SelectedPane.Should().BeSameAs(
             workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
-            .Should().Be(@"Root: F:\MUSIC    Category: MODERN");
+            .Should().Be(@"Root: C:\Music    Category: MODERN");
         workspace.AllPanes.SelectMany(pane => pane.Rows)
             .Should().NotContain(row => row.DiscId == 10 || row.DiscId == 20);
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
@@ -313,15 +312,7 @@ public sealed class FolderTreePresentationTests
         var fixture = CreateFixture();
         fixture.Snapshot.Current = fixture.Snapshot.Current with
         {
-            Roots = AudioGenreStorageCatalog.Scopes
-                .SelectMany(scope => scope.Roots)
-                .Select(root => new AudioStorageRoot(
-                    root.Key,
-                    root.DisplayName,
-                    root.RootPath,
-                    root.Role,
-                    root.PreferencePriority))
-                .ToArray()
+            Roots = CreateConfiguredRoots()
         };
         var workspace = new FolderTreeWorkspaceViewModel(
             fixture.Service,
@@ -339,6 +330,14 @@ public sealed class FolderTreePresentationTests
         unknownPane.StatusText.Should().Be("0 catalog discs remain unknown");
         unknownPane.StatusText.Should().NotStartWith("Refresh failed:");
     }
+
+    private static IReadOnlyCollection<AudioStorageRoot> CreateConfiguredRoots() =>
+        AudioGenreStorageCatalog.CreateConfiguredRoots(new AudioStorageOptions
+        {
+            CuratedBasePath = @"C:\Music",
+            SecondaryBasePath = @"C:\Music - Less Good",
+            StagingBasePath = @"C:\CD-RIP"
+        });
 
     [Fact]
     public async Task Unknown_refresh_reports_remaining_catalog_discs_instead_of_scanned_audio_files()

@@ -93,6 +93,33 @@ public sealed class MusicLibraryInitializerTests
         executionService.RecoveryCalls.Should().Be(1);
     }
 
+    [Fact]
+    public async Task Startup_synchronizes_workstation_roots_after_migration_and_before_recovery()
+    {
+        var events = new List<string>();
+        var synchronizer = new FakeAudioStorageRootSynchronizer(events);
+        var initializer = new MusicLibraryInitializer(
+            new FakeMusicDatabaseMigrator(events),
+            new FakeDiscRepository { HasAnyResult = true },
+            new FakeMusicLibraryBackupService(),
+            new FakeStartupImportFilePathProvider(null),
+            Options.Create(new MusicLibraryImportOptions()),
+            new FakeTransformationExecutionService(events),
+            synchronizer,
+            Options.Create(new AudioStorageOptions
+            {
+                CuratedBasePath = "C:\\Audio\\MUSIC",
+                SecondaryBasePath = "C:\\Audio\\LESS GOOD",
+                StagingBasePath = "C:\\Audio\\CD-RIP"
+            }));
+
+        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+
+        events.Should().Equal("migrate", "synchronize", "recover");
+        synchronizer.Roots.Should().NotBeEmpty();
+        synchronizer.Roots.Should().OnlyContain(root => Path.IsPathFullyQualified(root.RootPath));
+    }
+
     private static MusicLibraryInitializer CreateInitializer(
         FakeDiscRepository repository,
         FakeMusicLibraryBackupService backupService,
@@ -111,6 +138,13 @@ public sealed class MusicLibraryInitializerTests
 
     private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
     {
+        private readonly List<string>? events;
+
+        public FakeTransformationExecutionService(List<string>? events = null)
+        {
+            this.events = events;
+        }
+
         public int RecoveryCalls { get; private set; }
 
         public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
@@ -128,14 +162,38 @@ public sealed class MusicLibraryInitializerTests
             CancellationToken cancellationToken = default)
         {
             RecoveryCalls++;
+            events?.Add("recover");
             return Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
         }
     }
 
     private sealed class FakeMusicDatabaseMigrator : IMusicDatabaseMigrator
     {
+        private readonly List<string>? events;
+
+        public FakeMusicDatabaseMigrator(List<string>? events = null)
+        {
+            this.events = events;
+        }
+
         public Task MigrateAsync(CancellationToken cancellationToken = default)
         {
+            events?.Add("migrate");
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeAudioStorageRootSynchronizer(List<string> events)
+        : IAudioStorageRootSynchronizer
+    {
+        public IReadOnlyCollection<AudioStorageRoot> Roots { get; private set; } = [];
+
+        public Task SynchronizeAsync(
+            IReadOnlyCollection<AudioStorageRoot> configuredRoots,
+            CancellationToken cancellationToken = default)
+        {
+            events.Add("synchronize");
+            Roots = configuredRoots;
             return Task.CompletedTask;
         }
     }

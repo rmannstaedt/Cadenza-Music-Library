@@ -10,6 +10,45 @@ namespace MusicLibrary.Tests;
 public sealed class MusicLibraryEditingServiceBusinessRuleTests
 {
     [Fact]
+    public async Task Save_publishes_file_location_snapshot_only_after_repository_commit_returns()
+    {
+        var repository = new FakeDiscRepository();
+        var publisher = new FakeSnapshotPublisher(() => repository.UpdatedDisc.Should().NotBeNull());
+        var service = new MusicLibraryEditingService(repository, publisher);
+
+        await service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
+
+        publisher.PublishCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Save_remains_successful_when_post_commit_snapshot_publication_warns()
+    {
+        var repository = new FakeDiscRepository();
+        var publisher = new FakeSnapshotPublisher(
+            result: AudioLocationPublicationResult.Warning("saved, display stale"));
+        var service = new MusicLibraryEditingService(repository, publisher);
+
+        await service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
+
+        repository.UpdatedDisc.Should().NotBeNull();
+        publisher.PublishCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Persistence_failure_propagates_and_does_not_publish_snapshot()
+    {
+        var repository = new FakeDiscRepository { UpdateException = new IOException("database failed") };
+        var publisher = new FakeSnapshotPublisher();
+        var service = new MusicLibraryEditingService(repository, publisher);
+
+        var action = () => service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
+
+        await action.Should().ThrowAsync<IOException>().WithMessage("database failed");
+        publisher.PublishCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Save_rejects_non_positive_disc_number()
     {
         var repository = new FakeDiscRepository();
@@ -585,6 +624,8 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     {
         public bool DuplicateDiscIndexExists { get; init; }
 
+        public Exception? UpdateException { get; init; }
+
         public int NextDiscIndex { get; init; } = 101;
 
         public List<Disc> Discs { get; } = new();
@@ -712,6 +753,11 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
             Disc disc,
             CancellationToken cancellationToken = default)
         {
+            if (UpdateException is not null)
+            {
+                return Task.FromException(UpdateException);
+            }
+
             UpdateDiscCallCount++;
             UpdatedDisc = disc;
             return Task.CompletedTask;
@@ -744,6 +790,39 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
 
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());
+        }
+    }
+
+    private sealed class FakeSnapshotPublisher : IAudioLocationSnapshotPublisher
+    {
+        private readonly Action? beforePublish;
+        private readonly AudioLocationPublicationResult result;
+
+        public FakeSnapshotPublisher(
+            Action? beforePublish = null,
+            AudioLocationPublicationResult? result = null)
+        {
+            this.beforePublish = beforePublish;
+            this.result = result ?? AudioLocationPublicationResult.Success;
+        }
+
+        public event EventHandler<AudioLocationPublicationWarningEventArgs>? PublicationWarning;
+
+        public int PublishCount { get; private set; }
+
+        public Task<AudioLocationPublicationResult> PublishAsync(
+            CancellationToken cancellationToken = default)
+        {
+            beforePublish?.Invoke();
+            PublishCount++;
+            if (!result.Succeeded && result.WarningMessage is not null)
+            {
+                PublicationWarning?.Invoke(
+                    this,
+                    new AudioLocationPublicationWarningEventArgs(result.WarningMessage));
+            }
+
+            return Task.FromResult(result);
         }
     }
 }

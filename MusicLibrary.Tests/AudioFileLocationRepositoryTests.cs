@@ -31,8 +31,7 @@ public sealed class AudioFileLocationRepositoryTests
             }
 
             disc.DiscIndex = 107;
-            var snapshot = new RecordingSnapshot();
-            await new DiscRepository(new TestDbContextFactory(options), snapshot)
+            await new DiscRepository(new TestDbContextFactory(options))
                 .UpdateDiscAsync(disc, cancellationToken);
 
             await using var verifyContext = new MusicLibraryDbContext(options);
@@ -41,7 +40,6 @@ public sealed class AudioFileLocationRepositoryTests
             discLocation.DiscId.Should().Be(seeded.DiscId);
             discLocation.Status.Should().Be(AudioLocationStatus.Stale);
             audioFile.Status.Should().Be(AudioLocationStatus.Stale);
-            snapshot.RefreshCount.Should().Be(1);
         }
         finally
         {
@@ -79,7 +77,7 @@ public sealed class AudioFileLocationRepositoryTests
                 cancellationToken);
 
             trackToMove.DiscId = targetDiscId;
-            await new DiscRepository(new TestDbContextFactory(options), new RecordingSnapshot())
+            await new DiscRepository(new TestDbContextFactory(options))
                 .UpdateDiscsAndTracksAsync([], [trackToMove], null, cancellationToken);
 
             await using var verifyContext = new MusicLibraryDbContext(options);
@@ -263,6 +261,58 @@ public sealed class AudioFileLocationRepositoryTests
             (await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken))
                 .Should().HaveCount(3)
                 .And.OnlyContain(location => location.Status == AudioLocationStatus.Unverified);
+        }
+        finally
+        {
+            File.Delete(backupPath);
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Version_6_replacement_uses_root_keys_but_never_imports_foreign_physical_paths()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForeignRoots_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+            await service.ExportAsync(backupPath, cancellationToken);
+
+            MusicLibraryBackupDocument document;
+            await using (var input = File.OpenRead(backupPath))
+            {
+                document = (await JsonSerializer.DeserializeAsync<MusicLibraryBackupDocument>(
+                    input,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+                    cancellationToken))!;
+            }
+
+            var localPaths = document.AudioStorageRoots!
+                .ToDictionary(root => root.Key, root => root.RootPath, StringComparer.OrdinalIgnoreCase);
+            var foreignDocument = document with
+            {
+                AudioStorageRoots = document.AudioStorageRoots!
+                    .Select((root, index) => root with
+                    {
+                        RootPath = $@"X:\ForeignWorkstation\Root{index:D2}"
+                    })
+                    .ToArray()
+            };
+            await using (var output = File.Create(backupPath))
+            {
+                await JsonSerializer.SerializeAsync(output, foreignDocument, cancellationToken: cancellationToken);
+            }
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verification = new MusicLibraryDbContext(options);
+            var persistedRoots = await verification.AudioStorageRoots.ToArrayAsync(cancellationToken);
+            persistedRoots.Should().OnlyContain(root => localPaths[root.Key] == root.RootPath);
+            persistedRoots.Should().NotContain(root => root.RootPath.StartsWith(@"X:\ForeignWorkstation"));
         }
         finally
         {
@@ -547,16 +597,4 @@ public sealed class AudioFileLocationRepositoryTests
             ValueTask.FromResult(CreateDbContext());
     }
 
-    private sealed class RecordingSnapshot : IAudioLocationSnapshot
-    {
-        public AudioLocationSnapshotState Current { get; } = AudioLocationSnapshotState.Empty;
-
-        public int RefreshCount { get; private set; }
-
-        public Task RefreshAsync(CancellationToken cancellationToken = default)
-        {
-            RefreshCount++;
-            return Task.CompletedTask;
-        }
-    }
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Options;
 
 namespace MusicLibrary.Application.Services;
@@ -11,6 +12,9 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
     private readonly IMusicLibraryBackupService backupService;
     private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
+    private readonly IAudioStorageRootSynchronizer? audioStorageRootSynchronizer;
+    private readonly AudioStorageOptions? audioStorageOptions;
+    private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
     private readonly MusicLibraryImportOptions importOptions;
 
     public MusicLibraryInitializer(
@@ -19,7 +23,10 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
         IMusicLibraryBackupService backupService,
         IStartupImportFilePathProvider startupImportFilePathProvider,
         IOptions<MusicLibraryImportOptions> importOptions,
-        IAudioFolderTransformationExecutionService? transformationExecutionService = null)
+        IAudioFolderTransformationExecutionService? transformationExecutionService = null,
+        IAudioStorageRootSynchronizer? audioStorageRootSynchronizer = null,
+        IOptions<AudioStorageOptions>? audioStorageOptions = null,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
         this.databaseMigrator = databaseMigrator;
         this.discRepository = discRepository;
@@ -27,11 +34,21 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
         this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
         this.transformationExecutionService = transformationExecutionService;
+        this.audioStorageRootSynchronizer = audioStorageRootSynchronizer;
+        this.audioStorageOptions = audioStorageOptions?.Value;
+        this.snapshotPublisher = snapshotPublisher;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
+
+        if (audioStorageRootSynchronizer is not null && audioStorageOptions is not null)
+        {
+            await audioStorageRootSynchronizer.SynchronizeAsync(
+                AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions),
+                cancellationToken);
+        }
 
         if (transformationExecutionService is not null)
         {
@@ -54,6 +71,7 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
             }
 
             await backupService.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
+            await PublishSnapshotAsync(cancellationToken);
             return;
         }
 
@@ -75,5 +93,9 @@ public sealed class MusicLibraryInitializer : IMusicLibraryInitializer
         }
 
         await backupService.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
+        await PublishSnapshotAsync(cancellationToken);
     }
+
+    private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
+        snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 }

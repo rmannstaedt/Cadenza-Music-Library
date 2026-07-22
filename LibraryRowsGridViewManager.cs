@@ -1,14 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using MusicLibrary.Application.Models;
 
 namespace MusicLibrary;
 
-internal sealed class LibraryRowsGridViewManager
+internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<LibraryViewRow>
 {
     private const double SingleGroupedHeaderReserve = 22;
     private const double NestedGroupedHeaderReserve = 38;
@@ -25,6 +23,7 @@ internal sealed class LibraryRowsGridViewManager
         DataGrid libraryRowsGrid,
         Func<LibraryViewRow?> getSelectedRow,
         Func<bool> shouldPreserveGroupHeaders)
+        : base(libraryRowsGrid)
     {
         this.libraryRowsGrid = libraryRowsGrid;
         this.getSelectedRow = getSelectedRow;
@@ -628,17 +627,6 @@ internal sealed class LibraryRowsGridViewManager
         scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
     }
 
-    private double GetRowsViewportTop(ScrollViewer scrollViewer)
-    {
-        if (FindDescendant<DataGridColumnHeadersPresenter>(libraryRowsGrid) is FrameworkElement headersPresenter)
-        {
-            var headerTop = headersPresenter.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
-            return headerTop + headersPresenter.ActualHeight;
-        }
-
-        return 0;
-    }
-
     private int GetVisibleRowPageSize(ScrollViewer scrollViewer)
     {
         return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / Math.Max(1, libraryRowsGrid.RowHeight)));
@@ -665,29 +653,6 @@ internal sealed class LibraryRowsGridViewManager
     {
         return string.Equals(left.Category, right.Category, StringComparison.Ordinal)
             && string.Equals(left.Subcategory, right.Subcategory, StringComparison.Ordinal);
-    }
-
-    private static T? FindDescendant<T>(DependencyObject dependencyObject)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)
-        {
-            var child = VisualTreeHelper.GetChild(dependencyObject, index);
-
-            if (child is T match)
-            {
-                return match;
-            }
-
-            var descendant = FindDescendant<T>(child);
-
-            if (descendant is not null)
-            {
-                return descendant;
-            }
-        }
-
-        return null;
     }
 
     private enum LibraryRowsGridRowPosition

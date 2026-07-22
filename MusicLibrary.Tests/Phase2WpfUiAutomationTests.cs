@@ -12,6 +12,8 @@ namespace MusicLibrary.Tests;
 [Collection("WPF UI automation")]
 public sealed class Phase2WpfUiAutomationTests
 {
+    private const string UiTestCuratedBasePath = @"C:\MusicLibraryUiTest\MUSIC";
+
     [Fact]
     public void Navigation_expander_triangle_does_not_replace_the_selected_child_view()
     {
@@ -107,7 +109,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown");
         WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
+            .Should().Be($"Root: {UiTestCuratedBasePath}    Category: NEOCLASSICAL");
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
         var disc5 = WaitForText(rows, "5: Bela Bartok");
         var disc20 = WaitForText(rows, "20: Beethoven Symphonies");
@@ -377,15 +379,15 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(preview, "Affected physical files — all folders (1)");
         WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
         var previewEntries = FindByAutomationId(preview, "FolderTransformationPreviewEntriesGrid");
-        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(previewEntries, $@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005").Click();
         WaitForText(preview, "Affected physical files — Disc ID 0005 (1)");
         WaitForText(preview, "Ready to rename");
         WaitForText(preview, "All planning checks passed.");
         WaitForText(preview, "Not yet performed");
-        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(previewEntries, $@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005").Click();
         WaitForText(preview, "Affected physical files — all folders (1)");
         WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
-        WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\0005 Bela Bartok");
+        WaitForText(preview, $@"{UiTestCuratedBasePath}\NEOCLASSICAL\0005 Bela Bartok");
         var perform = FindByAutomationId(preview, "PerformFolderTransformationButton").AsButton();
         perform.IsEnabled.Should().BeTrue();
         FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
@@ -413,7 +415,7 @@ public sealed class Phase2WpfUiAutomationTests
         var desktop = automation.GetDesktop();
         WaitForWindowTitle(desktop, "Edit Music");
         WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
-            .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
+            .Should().Be($@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005");
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
         var reveal = FindByAutomationId(desktop, "RevealDiscLocationInFileManagerButton").AsButton();

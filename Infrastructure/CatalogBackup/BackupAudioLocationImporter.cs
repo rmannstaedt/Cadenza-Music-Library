@@ -86,7 +86,7 @@ internal static class BackupAudioLocationImporter
         IReadOnlySet<int>? affectedDiscIndexes,
         CancellationToken cancellationToken)
     {
-        var roots = await UpsertRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken);
+        var roots = await ResolveLocalRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken);
         var catalogDiscs = await dbContext.Discs
             .ToDictionaryAsync(disc => disc.DiscIndex, cancellationToken);
         var sourceDiscLocations = affectedDiscIndexes is null
@@ -117,7 +117,7 @@ internal static class BackupAudioLocationImporter
             cancellationToken);
     }
 
-    private static async Task<Dictionary<string, AudioStorageRootEntity>> UpsertRootsAsync(
+    private static async Task<Dictionary<string, AudioStorageRootEntity>> ResolveLocalRootsAsync(
         MusicLibraryDbContext dbContext,
         IReadOnlyCollection<MusicLibraryBackupStorageRoot> sourceRoots,
         CancellationToken cancellationToken)
@@ -127,21 +127,13 @@ internal static class BackupAudioLocationImporter
 
         foreach (var source in sourceRoots)
         {
-            if (!rootsByKey.TryGetValue(source.Key, out var root))
+            if (!rootsByKey.ContainsKey(source.Key))
             {
-                root = new AudioStorageRootEntity { Key = source.Key };
-                dbContext.AudioStorageRoots.Add(root);
-                rootsByKey.Add(source.Key, root);
+                throw new InvalidDataException(
+                    $"Backup audio location root '{source.Key}' is not configured on this workstation.");
             }
-
-            root.DisplayName = source.DisplayName;
-            root.RootPath = source.RootPath;
-            root.Role = Enum.Parse<AudioStorageRootRole>(source.Role, ignoreCase: true);
-            root.PreferencePriority = source.PreferencePriority;
-            root.IsEnabled = source.IsEnabled;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
         return rootsByKey;
     }
 
