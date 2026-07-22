@@ -38,18 +38,28 @@ public sealed class WindowsPathRevealService : IPathRevealService
                 $"The retained {target.Kind.ToString().ToLowerInvariant()} no longer exists: {fullPath}");
         }
 
-        var arguments = target.Kind == PathRevealTargetKind.File
-            ? new[] { "/select,", fullPath }
-            : new[] { fullPath };
+        var folderToOpen = target.Kind == PathRevealTargetKind.File
+            ? Path.GetDirectoryName(fullPath)
+            : fullPath;
+        if (string.IsNullOrWhiteSpace(folderToOpen))
+        {
+            return PathRevealResult.Failure(
+                PathRevealFailureReason.InvalidTarget,
+                $"The retained file has no containing folder: {fullPath}");
+        }
+
         var launch = await processLauncher.LaunchAsync(
-            new ExternalProcessRequest("explorer.exe", arguments),
+            new ExternalProcessRequest(
+                folderToOpen,
+                [],
+                ExternalProcessLaunchMode.ShellOpen),
             cancellationToken);
         return launch.Succeeded
             ? PathRevealResult.Success(target.Kind == PathRevealTargetKind.File
-                ? "Selected the physical file in Explorer"
-                : "Opened the disc folder in Explorer")
+                ? "Opened the physical file's folder in the file manager"
+                : "Opened the disc folder in the file manager")
             : PathRevealResult.Failure(
                 PathRevealFailureReason.LaunchFailed,
-                $"Explorer could not be opened: {launch.FailureMessage ?? "unknown process error"}");
+                $"Windows could not open the folder: {launch.FailureMessage ?? "unknown process error"}");
     }
 }

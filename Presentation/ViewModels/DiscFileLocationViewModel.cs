@@ -25,8 +25,8 @@ public sealed class DiscFileLocationViewModel
             relativeFilePath: null,
             isPhysicalFile: false,
             location.Status);
-        RevealInExplorerCommand = new AsyncRelayCommand(
-            RevealInExplorerAsync,
+        RevealInFileManagerCommand = new AsyncRelayCommand(
+            RevealInFileManagerAsync,
             () => this.pathRevealService is not null && target is not null);
     }
 
@@ -34,11 +34,11 @@ public sealed class DiscFileLocationViewModel
 
     public string Status { get; }
 
-    public string ExplorerAutomationName => $"Show disc folder in Explorer: {Path}";
+    public string FileManagerAutomationName => $"Open disc folder in file manager: {Path}";
 
-    public AsyncRelayCommand RevealInExplorerCommand { get; }
+    public AsyncRelayCommand RevealInFileManagerCommand { get; }
 
-    private async Task RevealInExplorerAsync()
+    private async Task RevealInFileManagerAsync()
     {
         if (pathRevealService is null || target is null)
         {
@@ -53,7 +53,7 @@ public sealed class DiscFileLocationViewModel
         {
             reportResult(PathRevealResult.Failure(
                 PathRevealFailureReason.LaunchFailed,
-                $"Explorer could not be opened: {exception.Message}"));
+                $"The file manager could not be opened: {exception.Message}"));
         }
     }
 }

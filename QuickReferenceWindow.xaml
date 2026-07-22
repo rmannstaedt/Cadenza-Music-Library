@@ -75,6 +75,7 @@
                     MinHeight="30"
                     HorizontalAlignment="Right"
                     IsCancel="True"
+                    ToolTip="Close the quick reference.&#x0a;Shortcut: Esc"
                     Click="OnCloseButtonClick" />
         </Border>
 
@@ -159,6 +160,24 @@
                         <TextBlock Text="Open the selected track for editing." Style="{StaticResource ShortcutAction}" />
                     </Grid>
                 </Border>
+                <Border Style="{StaticResource ShortcutRow}">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Ctrl+P" Style="{StaticResource ShortcutKey}" />
+                        <TextBlock Text="Play the selected disc, or the exact selected FLAC in Folder Tree." Style="{StaticResource ShortcutAction}" />
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource ShortcutRow}">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Ctrl+L" Style="{StaticResource ShortcutKey}" />
+                        <TextBlock Text="List the selected catalog disc's physical files in Folder Tree." Style="{StaticResource ShortcutAction}" />
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource ShortcutRow}">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Ctrl+O" Style="{StaticResource ShortcutKey}" />
+                        <TextBlock Text="Open the selected disc or physical file's folder in the Windows file manager." Style="{StaticResource ShortcutAction}" />
+                    </Grid>
+                </Border>
 
                 <TextBlock Text="Search and editor"
                            Style="{StaticResource Subheading}" />
@@ -222,7 +241,7 @@
                 <TextBlock Text="Opening and using the editor"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Open a selected row with Enter, a double-click, Open editor, or Edit selection. The editor is a separate window: you can return focus to the library view and use the arrow keys to inspect successive entries while the editor follows the selection." />
+                           Text="Open a selected row with Enter, a double-click, Editor, or Edit selection. The editor is a separate window: you can return focus to the library view and use the arrow keys to inspect successive entries while the editor follows the selection." />
                 <TextBlock Style="{StaticResource BodyText}"
                            Text="OK saves valid changes and closes the editor. Close or Escape prompts to save, discard, or continue editing when changes are unsaved. Required or invalid fields are marked so they can be corrected before saving." />
 
@@ -232,6 +251,13 @@
                            Text="New track uses the current track and disc as a template. Replace the track-specific values, then use Ctrl+N to save it and continue with another track on the same disc. OK saves the current track and closes." />
                 <TextBlock Style="{StaticResource BodyText}"
                            Text="New disc carries forward useful template values, allocates the next catalog number, and leaves the new disc title for you to enter. Edit disc enables ordinary disc-level fields; Edit disc ID separately enables the compact catalog-number field for a saved track or selection and moves it to the entered disc." />
+
+                <TextBlock Text="Playing and locating physical files"
+                           Style="{StaticResource SectionHeading}" />
+                <TextBlock Style="{StaticResource BodyText}"
+                           Text="Catalog tracks identify the disc, not an individual FLAC. Play disc therefore starts the first retained FLAC for that disc, preferring MUSIC, then LESS GOOD, then CD-RIP. Whether later files are queued is controlled by the Windows default music player." />
+                <TextBlock Style="{StaticResource BodyText}"
+                           Text="List files opens the matching Folder Tree view and selects the disc's first retained physical file. Open folder uses the Windows-configured file manager. In Folder Tree, Play acts on the exact selected FLAC." />
 
                 <TextBlock Text="Editing several rows"
                            Style="{StaticResource SectionHeading}" />

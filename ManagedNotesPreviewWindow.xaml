@@ -99,14 +99,16 @@
                             AutomationProperties.AutomationId="PerformManagedNotesWriteButton"
                             AutomationProperties.Name="Perform managed notes write"
                             Command="{Binding PerformWriteCommand}"
-                            Content="Write notes" />
+                            Content="Write notes"
+                            ToolTip="Revalidate every ready entry, then write the managed note files." />
                     <Button Width="92"
                             MinHeight="30"
                             AutomationProperties.AutomationId="CloseManagedNotesPreviewButton"
                             AutomationProperties.Name="Close managed notes preview"
                             IsCancel="True"
                             Click="OnCloseClick"
-                            Content="Close" />
+                            Content="Close"
+                            ToolTip="Close this preview.&#x0a;Shortcut: Esc" />
                 </StackPanel>
             </Grid>
         </Border>

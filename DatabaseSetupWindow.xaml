@@ -62,6 +62,7 @@
                        Margin="0,0,0,8">
                 <Button x:Name="LoadDatabasesButton"
                         Content="Select..."
+                        ToolTip="Load the available databases from the specified SQL Server."
                         DockPanel.Dock="Right"
                         Width="82"
                         Margin="8,0,0,0"
@@ -136,16 +137,19 @@
                    LastChildFill="False">
             <Button x:Name="TestConnectionButton"
                     Content="Test connection"
+                    ToolTip="Test whether Music Library can connect with these settings."
                     Width="116"
                     Margin="0,0,8,0"
                     Click="TestConnectionButton_Click" />
             <Button Content="Cancel"
                     Width="82"
+                    ToolTip="Close without saving these settings.&#x0a;Shortcut: Esc"
                     DockPanel.Dock="Right"
                     IsCancel="True"
                     Margin="8,0,0,0" />
             <Button x:Name="SaveButton"
                     Content="Save"
+                    ToolTip="Save these database settings.&#x0a;Shortcut: Enter"
                     Width="82"
                     DockPanel.Dock="Right"
                     IsDefault="True"

@@ -28,6 +28,7 @@ namespace MusicLibrary
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
+            WindowResizeHitTarget.Attach(this);
             this.viewModel = viewModel;
             this.userSettingsStore = userSettingsStore;
             TypographyResources.Apply(System.Windows.Application.Current.Resources, viewModel.TextSize.Offset);
@@ -49,6 +50,7 @@ namespace MusicLibrary
             {
                 workspace.DetachRequested += OnFolderTreeDetachRequested;
                 workspace.ReattachRequested += OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
                 workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
                 workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
             }
@@ -97,6 +99,7 @@ namespace MusicLibrary
             {
                 workspace.DetachRequested -= OnFolderTreeDetachRequested;
                 workspace.ReattachRequested -= OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
                 workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
                 workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
             }
@@ -143,6 +146,14 @@ namespace MusicLibrary
             if (sender is FolderTreeWorkspaceViewModel workspace)
             {
                 ReattachFolderTreePane(workspace, pane);
+            }
+        }
+
+        private void OnFolderTreePaneActivationRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (detachedFolderTreeWindows.TryGetValue(pane, out var window))
+            {
+                window.Activate();
             }
         }
 
@@ -611,14 +622,27 @@ namespace MusicLibrary
                 case Key.E:
                     ExecuteCommandIfAvailable(viewModel.Editor.EditSelectionCommand);
                     return true;
+                case Key.P:
+                    ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                        ? viewModel.FolderTree?.SelectedPane?.PlayInMusicPlayerCommand
+                        : viewModel.PlayDiscCommand);
+                    return true;
+                case Key.L when viewModel.IsCatalogViewActive:
+                    ExecuteCommandIfAvailable(viewModel.ListDiscFilesCommand);
+                    return true;
+                case Key.O:
+                    ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                        ? viewModel.FolderTree?.SelectedPane?.RevealInFileManagerCommand
+                        : viewModel.OpenDiscFolderCommand);
+                    return true;
                 default:
                     return false;
             }
         }
 
-        private static void ExecuteCommandIfAvailable(ICommand command)
+        private static void ExecuteCommandIfAvailable(ICommand? command)
         {
-            if (command.CanExecute(null))
+            if (command?.CanExecute(null) == true)
             {
                 command.Execute(null);
             }

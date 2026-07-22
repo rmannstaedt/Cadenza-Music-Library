@@ -113,11 +113,12 @@ This document describes stable application rules that should remain true even if
 - BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same preview review, explicit execution, revalidation, journaling, and post-verification gates.
 - BR-16.7 Folder execution and recovery are serialized. An incomplete operation blocks another rename until recovery has inspected it.
 
-## BR-17 — External audio actions are explicit and physical-file scoped
+## BR-17 — External path and audio actions are explicit and physical-target scoped
 
-- BR-17.1 Opening Explorer or a music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
-- BR-17.2 Explorer may open one retained disc folder or select one retained physical file after command-time existence validation.
-- BR-17.3 Playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable, never infers a physical file from a catalog track, and does not claim ownership of player lifetime or playback state.
+- BR-17.1 Opening a file manager or music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
+- BR-17.2 File-manager reveal validates one retained disc folder or physical file, then asks Windows to open the disc folder or physical file's containing folder. It does not require or promise exact file highlighting.
+- BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
+- BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. `Play disc`, `List files`, and `Open folder` use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `CD-RIP`; `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 

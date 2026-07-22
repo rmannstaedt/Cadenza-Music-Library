@@ -1,8 +1,8 @@
 # Music Filesystem And Accessibility Follow-Up
 
-**Status:** Active — owner acceptance corrections implemented; automated and live verification pending
+**Status:** Active — catalog disc actions, toolbar layout, and solution-wide button tooltips implemented and automated-verified; live acceptance pending
 **Created:** 2026-07-15  
-**Last updated:** 2026-07-20
+**Last updated:** 2026-07-22
 **Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
 
 ## Goal
@@ -727,6 +727,249 @@ After explicit desktop approval, run the focused live typography/player FlaUI te
 
 Post-completion user test: mandatory.
 
+## Acceptance Correction — Window Resize Hit Target And Shell-Handoff Result
+
+Owner acceptance of 2.0.2 identified two small but trust-relevant defects: the native resize border is difficult to acquire reliably, and a successful Windows shell handoff can be displayed as a failure when Windows reuses an existing player and returns no new `Process` wrapper.
+
+### Goals And Boundaries
+
+- Give every ordinary resizable MusicLibrary window a stable inward resize hit target on all four edges and corners while retaining its existing Windows title bar, caption buttons, minimum size, layout, and saved bounds.
+- Treat a shell-open request as successfully handed to Windows when `Process.Start` completes without throwing, even if it returns `null`; retain the stricter non-null process requirement for direct executable launches.
+- Preserve the exact-file, explicit-action, Windows-default-player contract. Do not add Resonic-specific logic, registry inspection, simulated mouse input, playback-state claims, or retries.
+- Keep the border behavior in the WPF executable and process semantics in Infrastructure. No Domain, catalog, SQL, backup, or filesystem-observation change is in scope.
+
+### Stage 10 — Repair Native Resize Acquisition
+
+**Type:** UI implementation + test
+**Status:** Implemented; automated mechanics verification passed 2026-07-22
+
+- Add one WPF-owned native hit-test helper that extends each standard resizable window's edge/corner target inward by a modest device-independent margin.
+- Attach it to the main, editor, setup, preview, reference, and keyword windows; leave the existing custom borderless detached Folder Tree window on its dedicated resize-grip behavior.
+- Return standard `WM_NCHITTEST` edge/corner results only while the window is normally resizable and not maximized. Preserve all ordinary client, caption, caption-button, and minimized/maximized behavior outside the narrow edge band.
+- Add focused mechanics coverage for attachment and edge/corner mapping. Follow with a manual cursor/drag check and, after the desktop gate, a native/FlaUI resize scenario if stable.
+
+**Risk and mitigation:** an oversized inward band could steal clicks from edge controls. Keep the band narrow, cover corners explicitly, and manually inspect representative windows and larger text settings.
+
+**Rollback point:** remove the helper and its constructor attachments without affecting layout or persisted window bounds.
+
+Implementation result:
+
+- Added executable-owned `WindowResizeHitTarget`, which uses DPI-aware `WM_NCHITTEST` edge/corner results for an eight-device-independent-unit inward band only while an ordinary window is normally resizable.
+- Attached the shared behavior to the main, editor, database setup, Quick Reference, performer-keyword, managed-notes preview, and folder-transformation preview windows. The borderless detached Folder Tree window retains its existing custom grip behavior.
+- Added pure edge/corner mapping coverage and a mechanics assertion for the complete standard-window set. Focused non-UI verification passes; live cursor/drag verification remains behind the desktop gate.
+
+### Stage 11 — Correct Shell-Handoff Truthfulness
+
+**Type:** Infrastructure implementation + test
+**Status:** Implemented and verified 2026-07-22
+
+- Isolate the process-start call sufficiently to characterize both a returned process wrapper and a `null` shell handoff without launching a real external application in tests.
+- Report success for `ShellOpen` when no exception is raised, regardless of the returned wrapper; continue to report failure for a `Direct` launch that returns no process.
+- Preserve argument rejection for shell-open and existing exception-to-failure mapping.
+- Add regression tests for shell-open `null`, direct-launch `null`, argument rejection, and the constructed `UseShellExecute` modes.
+
+**Risk and mitigation:** MusicLibrary still cannot prove playback; existing success wording already claims only a Windows handoff. Exceptions and invalid requests remain actionable failures.
+
+**Rollback point:** Infrastructure launcher and focused tests only.
+
+Implementation result:
+
+- `WindowsExternalProcessLauncher` now uses a narrow internal process-start seam so tests can reproduce a `null` process wrapper without launching a real player.
+- Shell-open returns success whenever process start raises no supported exception, including an existing-player handoff with no wrapper. Direct launch still fails on `null`, shell arguments remain rejected before launch, and exception mapping is unchanged.
+- Regression coverage verifies shell/direct `UseShellExecute`, exact Unicode/punctuation paths, structured direct arguments, shell argument rejection, and the contradictory status root cause.
+
+### Stage 12 — Verification, Review, And Documentation
+
+**Type:** verification + UI review + documentation
+**Status:** Automated verification and reviews complete; live acceptance pending
+
+- Run focused resize/player tests, the solution build, and the complete non-UI suite.
+- Review native-hook lifecycle, DPI/virtual-screen coordinate handling, caption preservation, direct-launch semantics, and status truthfulness.
+- Warn the owner and wait for desktop availability before any FlaUI/native-window automation.
+- Refresh durable UI/quality/architecture notes only where the corrected contract needs to be preserved.
+
+Progress:
+
+- Focused resize/player and WPF mechanics tests pass 52/52.
+- Solution build succeeds with 0 warnings and 0 errors; the complete non-UI suite passes 388/388.
+- Focused code/UI review found no correctness or layer-boundary defect. Remaining uncertainty is deliberately visual/native: cursor stability, drag behavior, caption controls, and maximized behavior require the desktop gate.
+- Documentation refresh updated UI-01, UI-37, QR-04, architecture, durable decisions, progress, handoff, and this plan.
+- The only observed MusicLibrary process after verification is the owner's installed application under `C:\Program Files`; it was not started or stopped by the test run.
+- After the owner opened the desktop gate, the complete Phase 2 FlaUI suite passed 35/35. Live cursor/drag and real default-player acceptance remain owner-run checks because the automation deliberately uses fake external actions.
+
+### Resize And Shell-Handoff User Test Instructions
+
+1. Restore the main window to a non-maximized size. Approach every edge and corner from both inside and outside; confirm the appropriate resize cursor appears steadily and drag each edge once.
+2. Repeat on the editor and one preview/reference window. Confirm title-bar move, minimize, maximize, close, minimum size, and saved/restored bounds still work.
+3. Maximize the main window and confirm its screen edges do not misleadingly offer resizing; restore it and confirm resizing returns.
+4. Select one retained FLAC while the preferred Windows player is already running, choose `Play`, and confirm the player receives the file without MusicLibrary displaying a contradictory failure.
+5. Repeat once with the player closed. Temporarily test a missing/unassociated file only if convenient and confirm the existing actionable failure remains.
+
+Post-completion user test: mandatory.
+
+## Acceptance Correction — Windows-Default File Manager Reveal
+
+The owner accepted replacing Explorer-specific reveal behavior with a generic Windows shell-open of the relevant folder. Exact file highlighting may be lost; the independent `Play` command must continue to open the exact selected physical FLAC.
+
+### Goals And Boundaries
+
+- Shell-open a selected disc folder directly and a selected physical file's containing folder through Windows so an installed Explorer replacement can handle folder opening.
+- Rename user-facing `Explorer` terminology and matching presentation identifiers to `File manager` terminology so the UI does not promise Microsoft File Explorer.
+- Preserve existence checks, explicit invocation, selection eligibility, last-known SQL state, and actionable launch failures.
+- Preserve exact-file playback unchanged: `Play` continues to pass the selected FLAC itself to the Windows default `.flac` application.
+- Do not discover, configure, or invoke Directory Opus, OneCommander, or any other file manager executable directly. Do not edit folder associations or the registry.
+
+### Stage 13 — Replace Explorer-Specific Reveal With Folder Shell-Open
+
+**Type:** Infrastructure + Presentation/UI implementation and test
+**Status:** Implemented and verified 2026-07-22
+
+- Change `WindowsPathRevealService` to issue an argument-free `ShellOpen` request for the target folder. For physical files, validate the file first and derive its containing folder.
+- Return truthful generic file-manager success/failure text; no success message may claim that the physical file was selected.
+- Rename Explorer-specific commands, automation names/IDs, labels, tooltips, methods, and tests to file-manager terminology where they are not persisted contracts.
+- Add regression coverage for exact folder shell-open, file-parent shell-open, Unicode/punctuation paths, missing targets, and no shell arguments.
+- Retain and run the existing player regression proving `Play` receives the exact selected FLAC.
+
+**Risk and mitigation:** generic Windows folder opening cannot guarantee exact file highlighting or that every third-party manager registers/intercepts the folder verb. The UI will promise only that the relevant folder was opened through Windows.
+
+**Rollback point:** path-reveal adapter, presentation terminology, and focused tests only.
+
+Implementation result:
+
+- `WindowsPathRevealService` validates the retained target, shell-opens a folder directly, and resolves a physical file to its containing folder before issuing an argument-free shell-open request.
+- Folder Tree and editor command/property/automation identifiers plus visible labels, tooltips, menu text, statuses, and failures now consistently use `File manager`; no success text claims that a physical file was highlighted.
+- Playback remains a separate path: its ViewModel still constructs the selected row's full physical FLAC path, and `WindowsDefaultAudioPlayerService` passes that exact path to an argument-free shell-open request.
+- Focused path-reveal/player/UI mechanics tests pass 26/26.
+
+### Stage 14 — Verification, Review, And Documentation
+
+**Type:** verification + UI/code review + documentation
+**Status:** Automated verification and documentation complete; live acceptance pending
+
+- Run focused path-reveal/player/UI mechanics tests, solution build, and complete non-UI suite.
+- Review exact-file playback separation, shell argument safety, status truthfulness, accessibility names, and stale Explorer terminology.
+- Refresh UI/quality/user/architecture/context documentation.
+- Warn the owner and wait for desktop availability before FlaUI.
+
+Verification result:
+
+- Solution build succeeds with 0 warnings and 0 errors.
+- Complete non-UI suite passes 388/388.
+- Complete Phase 2 FlaUI suite passes 35/35 after explicit desktop approval; fake external services ensure the run does not open a file manager/player or touch live audio roots.
+- Final code review found no important correctness, safety, layer-boundary, accessibility, or wording defect. The remaining blind spot is necessarily live Windows integration with the owner's configured replacement file manager and default FLAC player.
+- Durable user, UI, business-rule, quality, architecture, progress, and handoff documentation now distinguish folder reveal from exact-file playback.
+
+### File-Manager User Test Instructions
+
+1. Configure the preferred file manager's Windows/Explorer replacement mode, if it provides one.
+2. Select a disc-folder row and choose `Open folder`; confirm the selected disc folder opens in the preferred manager.
+3. Select a physical FLAC and choose `Open folder`; confirm its containing folder opens. The file need not be highlighted.
+4. With that same FLAC still selected, choose `Play`; confirm the exact selected file—not merely its folder or another file—is handed to the default music player.
+5. Test a retained missing path and confirm MusicLibrary reports failure without changing SQL or disk.
+
+Post-completion user test: mandatory.
+
+## Acceptance Addition — Catalog Disc Actions, Toolbar Layout, And Button Tooltips
+
+The owner approved disc-scoped actions for ordinary catalog views and a consistent toolbar/tooltips pass. Catalog rows identify their disc and the disc-owned physical inventory, but never an individual catalog-work/FLAC mapping. `Play disc` therefore starts the preferred retained occurrence at its first eligible FLAC; `List files` navigates to that occurrence in Folder Tree; `Open folder` opens its disc folder.
+
+### Decisions And Boundaries
+
+- Preferred occurrence order is the persisted root `PreferencePriority`: `MUSIC`, then `LESS GOOD`, then `CD-RIP`; path and physical-file ordering break ties deterministically.
+- `Play disc` hands the first eligible FLAC from that occurrence to the Windows default `.flac` application. It does not claim that every player will queue the remaining files or that the selected catalog work maps to that file.
+- `List files` switches to the selected row's genre Folder Tree, activates the preferred root tab, selects its first eligible physical file, and scrolls it into view.
+- `Open folder` opens the preferred retained disc folder through the Windows-configured file manager. It does not promise Microsoft Explorer or file highlighting.
+- Catalog shortcuts are `Ctrl+P` Play disc, `Ctrl+L` List files, `Ctrl+O` Open folder, `Ctrl+D` New disc, `Ctrl+T` New track, and `Ctrl+E` Editor/edit selected track. Folder Tree reuses `Ctrl+P` for its selected physical file and `Ctrl+O` for its selected folder/file location; `Ctrl+L` has no Folder Tree action because files are already listed.
+- Every WPF `Button` receives a concise tooltip that explains its action and includes the shortcut only when that button has one. Disabled buttons must still expose their tooltips. Menu items and non-button controls are outside this tooltip inventory unless already documented separately.
+- No SQL schema, scan, backup, catalog-track/file inference, filesystem mutation, player executable discovery, or player-specific integration is in scope.
+
+### Stage 15 — Resolve Preferred Disc Occurrence And Catalog Commands
+
+**Type:** Presentation implementation + test
+**Status:** Implemented and non-UI verified 2026-07-22
+
+- Add one focused Presentation resolver for a catalog row's preferred retained disc occurrence and first eligible physical FLAC using the shared snapshot only; no filesystem probing occurs during selection or command availability.
+- Add `Play disc`, `List files`, and `Open folder` commands to `MainWindowViewModel`, update their availability when accepted catalog selection, busy state, snapshot, or selected view changes, and report truthful status/failure messages.
+- Keep Windows launching behind `IExternalAudioPlayerService` and `IPathRevealService`.
+- Add a Folder Tree navigation API that ensures the genre workspace is prepared, activates the preferred pane, requests one first-file selection, and leaves WPF scrolling/focus realization to the pane control.
+- Test root preference, deterministic first-file choice, missing/unknown inventory, exact file handoff, folder handoff, genre routing, pane activation, and selection request.
+
+**Rollback point:** new resolver/commands/navigation API and focused tests only.
+
+Implementation result:
+
+- Added a shared-snapshot-only resolver for preferred retained disc occurrence and one deterministic first eligible FLAC. Root priority remains `MUSIC`, `LESS GOOD`, then `CD-RIP`; multiple occurrences under one root are disambiguated by relative folder path.
+- Added catalog `Play disc`, `List files`, and `Open folder` commands with exact-one selection/busy/snapshot/view availability and truthful external-action status.
+- `List files` now passes the exact resolved root, relative folder, and relative FLAC into the matching genre Folder Tree so split/multiple occurrences cannot select a different row with the same Disc ID.
+- Focused resolver, ViewModel, Folder Tree selection, and WPF mechanics coverage passes as part of the 58-test feature suite.
+
+### Stage 16 — Rebuild Toolbars And Global Shortcut Routing
+
+**Type:** WPF layout/mechanics + test
+**Status:** Implemented and non-UI verified 2026-07-22
+
+- Catalog toolbar: left `Play disc`, `List files`, `Open folder`; right `New disc`, `New track`, `Editor`, `Edit selection...`.
+- Folder Tree first row: left `Play`, `Open folder`, `Notes...`, status; right `Refresh selected`, `Refresh tab`, with the transient cancel action kept adjacent to the refresh group while a refresh runs. Preserve the second-row search/conversion controls and scope row.
+- Rename only visible file-manager wording to `Open folder`; keep non-persisted implementation identifiers generic rather than Explorer-specific.
+- Extend main-window shortcut routing contextually without intercepting text-entry paste or editor-window bindings. Preserve `Ctrl+F`, Enter-to-edit, typed jump, navigation, multi-selection, and existing editor shortcuts.
+- Add mechanics and FlaUI coverage for order/alignment, visible labels, command availability, shortcuts, and navigation to a selected Folder Tree file.
+
+**Rollback point:** XAML layout and shortcut cases can be reverted independently of Stage 15 action resolution.
+
+Implementation result:
+
+- Catalog and Folder Tree toolbars use the approved left/right ordering and visible labels, with refresh cancellation retained beside the right-aligned Folder Tree refresh controls.
+- Main-window routing now provides contextual `Ctrl+P`, `Ctrl+L`, and `Ctrl+O` while preserving existing browsing/editor routes and leaving `Ctrl+V` untouched.
+- Programmatic Folder Tree selection scrolls and focuses the resolved physical row and activates a detached target pane when needed.
+
+### Stage 17 — Add Tooltips To Every WPF Button
+
+**Type:** accessibility/UI implementation + test
+**Status:** Implemented and non-UI verified 2026-07-22
+
+- Inventory every `Button` in the root WPF XAML files, including template/repeated-row buttons and secondary windows.
+- Give each a short action-oriented tooltip; append the active keyboard gesture in a consistent form such as `Shortcut: Ctrl+P` or `Shortcut: Esc` only where the application actually supports it.
+- Enable tooltip display for disabled buttons through one application-level style without changing their content, command, sizing, glyph scaling, accessibility name, or enabled state.
+- Add a structural test that fails when a future WPF button lacks a tooltip, while allowing a tooltip supplied by an applicable named/implicit style.
+
+**Rollback point:** tooltip/style/XAML attributes and their inventory test only.
+
+Implementation result:
+
+- Every root WPF XAML `Button` now has an action-oriented tooltip; only implemented shortcuts are included.
+- The application-level implicit button style enables tooltip display while disabled, and named button styles inherit it.
+- A structural regression test inventories every root XAML button and the disabled-tooltip style.
+
+### Stage 18 — Verification, Review, Documentation, And Live Acceptance
+
+**Type:** verification + UI/code review + documentation
+**Status:** Automated verification/review/documentation complete; live acceptance pending
+
+- Run focused resolver/ViewModel/WPF mechanics tests, solution build, and complete non-UI suite.
+- After the desktop gate, run complete Phase 2 FlaUI and manually inspect narrow-window layout, disabled tooltips, shortcut routing, selected-row scrolling, detached-pane behavior, and larger text offsets.
+- Review disc/file truthfulness, no-probe command availability, async selection/navigation ordering, MVVM ownership, tooltip completeness, accessibility names, and existing shortcut preservation.
+- Refresh user guide, UI behavior, business rules, quality requirements, project/architecture context, progress, handoff, and Quick Reference shortcut text.
+
+Progress:
+
+- Focused feature suite passes 58/58; solution build succeeds with 0 warnings/errors; complete non-UI suite passes 395/395.
+- Code review corrected one multi-occurrence consistency risk by making Folder Tree selection consume the resolver's exact relative folder and file rather than selecting by Disc ID/root alone. No remaining important correctness, safety, dependency-direction, MVVM, or external-action findings were identified.
+- Quick Reference and durable README/user/UI/business/project/architecture/decision documentation now describe the disc-scoped semantics, toolbar labels, preferred-root order, and shortcuts without claiming a catalog-work/file association.
+- The first complete Phase 2 run exposed stale accessibility names (`List disc files` / `Open disc folder`) that differed from the approved visible labels. The names were aligned to `List files` / `Open folder`; the rerun passes 35/35.
+- No live `F:` path was accessed and no real external application was launched by automated verification. Owner visual/live behavior acceptance remains.
+
+### Catalog Toolbar And Tooltip User Test Instructions
+
+1. In general `Music` and representative classical/modern catalog views, select a row with known retained inventory. Confirm `Play disc`, `List files`, and `Open folder` enable; select an unknown disc and confirm they disable without probing the drive.
+2. Choose `Play disc` and confirm the default player receives the first FLAC from the preferred `MUSIC` occurrence. Confirm the status claims only the exact handoff, not full-disc queuing or catalog-work matching.
+3. Choose `List files`; confirm the matching genre Folder Tree and preferred root tab open, the first file for that Disc ID is selected, and it is scrolled into view.
+4. Choose `Open folder`; confirm the preferred disc folder opens in the Windows-configured file manager.
+5. Verify `Ctrl+P`, `Ctrl+L`, `Ctrl+O`, `Ctrl+D`, `Ctrl+T`, and `Ctrl+E` from catalog browsing. Confirm `Ctrl+V` still pastes in Search/editor text fields and existing `Ctrl+F`, Enter, Escape, typed jump, and editor shortcuts still work.
+6. In Folder Tree, confirm the requested left/right toolbar order, `Ctrl+P` plays the exact selected physical file, and `Ctrl+O` opens its containing folder. Start/cancel a refresh and confirm the transient Cancel action remains understandable.
+7. Hover every button in the main window, Folder Tree, editor, setup, preview, keyword, reference, and detached windows at default and larger text sizes. Confirm each tooltip explains the action, shortcuts are truthful, disabled-button tooltips appear, and no tooltip or toolbar text clips unreasonably.
+
+Post-completion user test: mandatory.
+
 ## Final User Test Instructions
 
 ### Prerequisites
@@ -744,16 +987,16 @@ Post-completion user test: mandatory.
 4. Restart with a non-Neoclassical Folder Tree selected and confirm startup remains responsive, last-known SQL rows appear truthfully, and repeated view/tab switching is immediate.
 5. Set text size to `-2`, `0`, `+1`, and the maximum value. Inspect main browsing, all Folder Tree rows/toolbars/tabs, detached panes, editor fields/notes/buttons, transformation preview, Quick Reference, and Database Setup. Confirm relative hierarchy remains meaningful, buttons grow with text, glyphs do not change, and no text clips at representative Windows scaling.
 6. Restart and confirm the chosen text offset persists while native library export/import remains unaffected.
-7. From Folder Tree, reveal one physical FLAC and one disc-only folder in Explorer. From the editor, reveal each of two retained folder occurrences independently. Confirm unknown is disabled and a stale/missing target gives a truthful error without changing SQL.
+7. From Folder Tree, open one physical FLAC's containing folder and one disc-only folder with `Open folder`. From the editor, open each of two retained folder occurrences independently. Confirm unknown is disabled and a stale/missing target gives a truthful error without changing SQL.
 8. Select one physical FLAC containing spaces and Unicode and choose `Play`. Confirm Settings has no executable picker, the intended Windows default music player receives the exact file, and merely selecting rows or opening an editor never launches it. Repeat with one path previously troublesome in Resonic and record the exact path shape if Windows accepts the handoff but the player does not play it.
-9. Confirm no command claims to play the selected catalog track unless a physical FLAC row itself is selected.
+9. From an ordinary catalog view, verify that `Play disc` clearly acts on the selected disc's preferred retained occurrence and does not claim that its first FLAC maps to the selected catalog work or that the player queues the remainder.
 10. Preview a notes document for a disc whose one catalog work spans several FLAC files. Confirm the document lists catalog notes without pairing them to the files.
 11. Preview one new managed note file, one existing managed replacement, and one non-managed filename collision. Confirm paths, content, and ready/blocked reasons are explicit.
 12. Perform an approved single-folder note write, open the resulting UTF-8 document, and confirm its content and Markdown render sensibly in the preferred editor. Modify the file after a later preview and confirm execution blocks on changed evidence rather than overwriting it.
 13. Preview and perform a small approved multi-folder note batch; confirm each outcome is reported separately and no FLAC, structural folder, SQL catalog row, or backup file is changed.
 14. Run forward/reverse folder-name preview after a managed note file exists and confirm FLAC inventory safety checks and conversion behavior remain correct.
 15. In disposable databases, replace/import an older corrected version-6 backup and confirm all canonical genre roots remain available afterward while the catalog import remains SQL-only.
-16. Build/package when release handoff requests it, install 2.0.2 on a test machine, confirm About reports 2.0.2, and verify update checking compares against `v2.0.2` correctly.
+16. Build/package when release handoff requests it, install 2.1.0 on a test machine, confirm About reports 2.1.0, and verify update checking compares against `v2.1.0` correctly.
 
 ## Completion Log
 
@@ -764,3 +1007,6 @@ Post-completion user test: mandatory.
 - 2026-07-18: Owner acceptance exposed a navigation-tree click-routing regression affecting any expanded genre while a non-index child was selected. A physical FlaUI click reproduced both layers: the full-row shim did not reliably recognize the themed glyph, and WPF selected `index` while collapsing a parent that contained the selected child. Parent nodes now expose a narrow explicit expansion lane, and `LibraryBrowserViewModel` preserves the selected child while suppressing that incidental framework selection. Ordinary category-row selection still opens `index`. Version metadata advanced to 2.0.1. Final verification: solution build 0 warnings/errors; focused mechanics/navigation 56/56; complete non-UI 374/374; complete Phase 2 FlaUI 35/35; no MusicLibrary, `dotnet`, or `VBCSCompiler` test process remained.
 - 2026-07-19: At the owner's request, the self-contained win-x64 application and Inno Setup installer were built successfully as `artifacts/installer/MusicLibrarySetup-2.0.1.exe`. Setup and application file metadata both report 2.0.1, the publish output excludes `appsettings.json`, and focused packaging tests pass 2/2. The installer is not code-signed. Installation/About/update-check acceptance remains part of manual gate 16.
 - 2026-07-20: After the live typography/default-player acceptance correction passed build, non-UI, targeted FlaUI, and complete Phase 2 verification, source and installer metadata advanced to 2.0.2. The unsigned self-contained x64 installer was built as `artifacts/installer/MusicLibrarySetup-2.0.2.exe`; setup and application metadata report 2.0.2, `appsettings.json` is excluded, packaging checks pass 2/2, and SHA-256 is `CDD33062F1B924DB3F68C49FBCD705220173B821B1B76967A790CC6A615A7934`.
+- 2026-07-22: Owner acceptance identified an unreliable native resize acquisition area and a false player failure after a successful existing-process shell handoff. DPI-aware inward native hit targets and corrected shell/direct result semantics are implemented. Focused tests pass 52/52, solution build is clean, and the complete non-UI suite passes 388/388. Live cursor/player acceptance and FlaUI remain pending explicit desktop availability.
+- 2026-07-22: Explorer-specific reveal was replaced by generic Windows folder shell-open at the owner's request. Physical-file reveal opens its containing folder, while Play remains independently bound to the exact selected FLAC. Focused tests pass 26/26, solution build is clean, complete non-UI passes 388/388, and complete Phase 2 FlaUI passes 35/35. Live replacement-file-manager/default-player acceptance remains owner-run.
+- 2026-07-22: Following implementation and automated verification of ordinary-view disc actions, the approved toolbar layouts, shortcuts, and solution-wide button tooltips, source and installer metadata advanced to 2.1.0. The unsigned self-contained x64 installer was built as `artifacts/installer/MusicLibrarySetup-2.1.0.exe`; setup and application metadata report 2.1.0, `appsettings.json` is excluded, packaging checks pass 2/2, and SHA-256 is `252ED828D3834FD3B12069B44A400292B38127905ECA854E986AF7994526D99A`.

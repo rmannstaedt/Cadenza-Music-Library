@@ -15,7 +15,7 @@
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <GridLength x:Key="FieldActionColumnWidth">22</GridLength>
         <GridLength x:Key="FieldActionGapWidth">4</GridLength>
-        <Style x:Key="ToolbarButton" TargetType="Button">
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="86" />
             <Setter Property="Margin" Value="3,2" />
             <Setter Property="Padding" Value="8,3" />
@@ -25,7 +25,7 @@
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
         </Style>
-        <Style x:Key="InlineSecondaryButton" TargetType="Button">
+        <Style x:Key="InlineSecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MaxWidth" Value="112" />
             <Setter Property="MinHeight" Value="19" />
@@ -237,22 +237,26 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding NewDiscCommand}"
-                        Content="New disc" />
+                        Content="New disc"
+                        ToolTip="Create a new disc and its first track.&#x0a;Shortcut: Ctrl+D" />
                 <Button AutomationProperties.AutomationId="EditorNewMusicButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding NewMusicCommand}"
-                        Content="New track" />
+                        Content="New track"
+                        ToolTip="Add a new catalog track to this disc.&#x0a;Shortcut: Ctrl+N" />
                 <Button AutomationProperties.AutomationId="EditorEditDiscButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
-                        Content="Edit disc" />
+                        Content="Edit disc"
+                        ToolTip="Edit the selected track's disc details.&#x0a;Shortcut: Ctrl+E" />
                 <Button AutomationProperties.AutomationId="EditorEditDiscIndexButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding EditDiscIndexCommand}"
-                        Content="Edit disc ID" />
+                        Content="Edit disc ID"
+                        ToolTip="Change the user-visible catalog ID for this disc." />
             </StackPanel>
             <StackPanel x:Name="EditorDangerToolbarGroup"
                         Grid.Column="1"
@@ -262,7 +266,8 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding DeleteTrackCommand}"
-                        Content="Delete track..." />
+                        Content="Delete track..."
+                        ToolTip="Delete the current catalog track after confirmation." />
             </StackPanel>
             <StackPanel x:Name="EditorConfirmationToolbarGroup"
                         Grid.Column="2"
@@ -272,12 +277,14 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding SaveCommand}"
-                        Content="OK" />
+                        Content="OK"
+                        ToolTip="Save the current changes.&#x0a;Shortcut: Ctrl+Enter" />
                 <Button AutomationProperties.AutomationId="EditorCancelButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Click="OnCloseButtonClick"
-                        Content="Close" />
+                        Content="Close"
+                        ToolTip="Close the editor. Unsaved changes require confirmation.&#x0a;Shortcut: Esc" />
             </StackPanel>
         </Grid>
 
@@ -361,6 +368,7 @@
                                 Margin="16,4,0,0"
                                 IsTabStop="False"
                                 Command="{Binding GoToDiscCommand}"
+                                ToolTip="Return to this disc in the library view."
                                 Visibility="{Binding CanGoToDisc, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center">
@@ -786,7 +794,7 @@
                                 VerticalAlignment="Top"
                                 IsTabStop="False"
                                 Content="..."
-                                ToolTip="Select performers"
+                                ToolTip="Select performers from the saved performer list."
                                 Click="OnPerformedByKeywordsClick" />
                     </Grid>
                 </Border>
@@ -822,7 +830,7 @@
                                     FontSize="13"
                                     AutomationProperties.AutomationId="RefreshFilepathsButton"
                                     AutomationProperties.Name="Refresh filepaths"
-                                    ToolTip="Refresh filepaths"
+                                    ToolTip="Rescan the selected disc folders and update their last-known file information."
                                     Command="{Binding RefreshFilepathsCommand}"
                                     Content="&#xE72C;" />
                             <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc filepaths" />
@@ -878,11 +886,11 @@
                                                 <Button Grid.Column="1"
                                                         Margin="6,0,0,0"
                                                         Padding="8,3"
-                                                        AutomationProperties.AutomationId="RevealDiscLocationInExplorerButton"
-                                                        AutomationProperties.Name="{Binding ExplorerAutomationName}"
-                                                        ToolTip="Show this disc folder in Explorer"
-                                                        Command="{Binding RevealInExplorerCommand}"
-                                                        Content="Explorer" />
+                                                        AutomationProperties.AutomationId="RevealDiscLocationInFileManagerButton"
+                                                        AutomationProperties.Name="{Binding FileManagerAutomationName}"
+                                                        ToolTip="Open this retained disc folder in the Windows file manager."
+                                                        Command="{Binding RevealInFileManagerCommand}"
+                                                        Content="Open folder" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

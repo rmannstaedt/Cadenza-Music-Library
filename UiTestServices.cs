@@ -470,8 +470,8 @@ internal sealed class UiTestPathRevealService : IPathRevealService
         LastTarget = target;
         return Task.FromResult(PathRevealResult.Success(
             target.Kind == PathRevealTargetKind.File
-                ? "UI test selected the physical file in Explorer"
-                : "UI test opened the disc folder in Explorer"));
+                ? "UI test opened the physical file's folder in the file manager"
+                : "UI test opened the disc folder in the file manager"));
     }
 }
 

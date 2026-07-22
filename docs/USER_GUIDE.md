@@ -65,6 +65,9 @@ When focus is in browsing mode, the result view supports:
 - `Ctrl+D`: start a new disc; no selected row is required
 - `Ctrl+T`: start a new track from the selected row
 - `Ctrl+E`: open the selected track for editing
+- `Ctrl+P`: play the selected catalog disc, or the exact selected FLAC in Folder Tree
+- `Ctrl+L`: list the selected catalog disc's physical files in Folder Tree
+- `Ctrl+O`: open the selected disc/file location in the Windows file manager
 
 Typing letters or digits performs a typed jump:
 
@@ -82,7 +85,7 @@ Open the editor by:
 
 - double-clicking a row
 - selecting a row and pressing `Enter`
-- using `Open editor`
+- using `Editor`
 
 The editor opens in a separate window so you can keep browsing the catalog while editing.
 
@@ -192,9 +195,11 @@ If a storage location is available but currently has no folder for the selected 
 
 Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
 
-Select exactly one retained folder or physical FLAC and choose `Explorer` to open the folder or select the file in Windows Explorer. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
+Select exactly one retained folder or physical FLAC and choose `Open folder`. A retained folder opens directly; for a physical FLAC, Music Library opens its containing folder. Windows chooses the registered or replacement file manager, so alternatives such as Directory Opus may handle the request when configured to replace Explorer. The FLAC is not necessarily highlighted. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
 
-To play a physical FLAC, select exactly one physical-file row and choose `Play`. Music Library asks Windows to open that exact file with the default app associated with FLAC files; there is no player executable to configure in Music Library. A successful status means Windows accepted the handoff, not that Music Library verified playback inside the external player. If Windows cannot open the file, check the Windows default app for `.flac`. Music Library never guesses a physical file from a catalog track, does not offer disc-folder playback, and does not own the external player's queue or playback state.
+To play a physical FLAC, select exactly one physical-file row and choose `Play`. Music Library asks Windows to open that exact file with the default app associated with FLAC files; there is no player executable to configure in Music Library. A successful status means Windows accepted the handoff, not that Music Library verified playback inside the external player. If Windows cannot open the file, check the Windows default app for `.flac`. Music Library does not own the external player's queue or playback state.
+
+Ordinary catalog views provide `Play disc`, `List files`, and `Open folder` for one selected disc. Music Library prefers the retained `MUSIC` occurrence, then `LESS GOOD`, then `CD-RIP`. `Play disc` hands the first eligible FLAC from that occurrence to Windows; it does not claim that this file maps to the selected catalog work or that the player will queue the rest. `List files` opens the matching genre Folder Tree/root pane and selects that same file. `Open folder` opens the preferred occurrence's folder.
 
 Choose `Notes...` after selecting one or more retained disc-folder rows to prepare `MusicLibrary Notes.md`. The preview shows every target, whether it will be created, replaced, or blocked, and the complete generated Markdown document. The document contains disc notes and Music Library catalog-entry notes in catalog order, and explicitly says that catalog entries are not mappings to individual physical files. `Write notes` revalidates every ready target and publishes each file atomically. An existing file without the MusicLibrary managed marker is never overwritten; a batch stops at the first failure and reports later targets as not started. Previewing, scanning, importing, saving catalog data, renaming folders, startup, and close never write this file.
 

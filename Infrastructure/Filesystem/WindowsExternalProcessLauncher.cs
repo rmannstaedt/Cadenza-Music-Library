@@ -6,6 +6,18 @@ namespace MusicLibrary.Infrastructure.Filesystem;
 
 public sealed class WindowsExternalProcessLauncher : IExternalProcessLauncher
 {
+    private readonly Func<ProcessStartInfo, Process?> startProcess;
+
+    public WindowsExternalProcessLauncher()
+        : this(Process.Start)
+    {
+    }
+
+    internal WindowsExternalProcessLauncher(Func<ProcessStartInfo, Process?> startProcess)
+    {
+        this.startProcess = startProcess;
+    }
+
     public Task<ExternalProcessLaunchResult> LaunchAsync(
         ExternalProcessRequest request,
         CancellationToken cancellationToken = default)
@@ -32,10 +44,14 @@ public sealed class WindowsExternalProcessLauncher : IExternalProcessLauncher
                 startInfo.ArgumentList.Add(argument);
             }
 
-            using var process = Process.Start(startInfo);
-            return Task.FromResult(process is null
-                ? new ExternalProcessLaunchResult(false, "Windows did not start the requested process.")
-                : new ExternalProcessLaunchResult(true));
+            using var process = startProcess(startInfo);
+
+            // Shell execution may successfully hand the file to an existing application
+            // without returning a new process wrapper. Absence of an exception is the
+            // only handoff result Windows provides in that case.
+            return Task.FromResult(startInfo.UseShellExecute || process is not null
+                ? new ExternalProcessLaunchResult(true)
+                : new ExternalProcessLaunchResult(false, "Windows did not start the requested process."));
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or System.ComponentModel.Win32Exception

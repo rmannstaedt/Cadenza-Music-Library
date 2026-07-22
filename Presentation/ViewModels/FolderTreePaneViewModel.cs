@@ -30,6 +30,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private CancellationTokenSource? refreshCancellation;
     private string activeSortColumnName = nameof(FolderTreeRowViewModel.PhysicalTrackIndex);
     private ListSortDirection activeSortDirection = ListSortDirection.Ascending;
+    private FolderTreeRowViewModel? pendingSelection;
 
     public FolderTreePaneViewModel(
         string key,
@@ -92,9 +93,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ReattachCommand = new AsyncRelayCommand(
             RequestReattachAsync,
             () => IsDetached);
-        RevealInExplorerCommand = new AsyncRelayCommand(
-            RevealInExplorerAsync,
-            CanRevealInExplorer);
+        RevealInFileManagerCommand = new AsyncRelayCommand(
+            RevealInFileManagerAsync,
+            CanRevealInFileManager);
         PlayInMusicPlayerCommand = new AsyncRelayCommand(
             PlayInMusicPlayerAsync,
             CanPlayInMusicPlayer);
@@ -118,11 +119,13 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand ConvertToLeadingCommand { get; }
     public AsyncRelayCommand DetachCommand { get; }
     public AsyncRelayCommand ReattachCommand { get; }
-    public AsyncRelayCommand RevealInExplorerCommand { get; }
+    public AsyncRelayCommand RevealInFileManagerCommand { get; }
     public AsyncRelayCommand PlayInMusicPlayerCommand { get; }
     public AsyncRelayCommand PreviewManagedNotesCommand { get; }
     public Dictionary<string, double> ColumnWidths { get; } = new(StringComparer.Ordinal);
     public IReadOnlyCollection<AudioLocationScanIssue> LastScanIssues { get; private set; } = [];
+
+    public event EventHandler? SelectionRequested;
 
     public string SearchText
     {
@@ -233,6 +236,19 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshCommands();
     }
 
+    public void RequestSelection(FolderTreeRowViewModel row)
+    {
+        pendingSelection = row;
+        SelectionRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool TryTakePendingSelection(out FolderTreeRowViewModel? row)
+    {
+        row = pendingSelection;
+        pendingSelection = null;
+        return row is not null;
+    }
+
     public void SetLastScanIssues(IEnumerable<AudioLocationScanIssue> issues)
     {
         LastScanIssues = issues.ToArray();
@@ -306,7 +322,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         return Task.CompletedTask;
     }
 
-    private async Task RevealInExplorerAsync()
+    private async Task RevealInFileManagerAsync()
     {
         var target = ResolveRevealTarget();
         if (target is null || pathRevealService is null)
@@ -322,11 +338,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            StatusText = $"Explorer could not be opened: {exception.Message}";
+            StatusText = $"The file manager could not be opened: {exception.Message}";
         }
     }
 
-    private bool CanRevealInExplorer() => !IsBusy && pathRevealService is not null && ResolveRevealTarget() is not null;
+    private bool CanRevealInFileManager() => !IsBusy && pathRevealService is not null && ResolveRevealTarget() is not null;
 
     private PathRevealTarget? ResolveRevealTarget()
     {
@@ -397,7 +413,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ConvertToLeadingCommand.RaiseCanExecuteChanged();
         DetachCommand.RaiseCanExecuteChanged();
         ReattachCommand.RaiseCanExecuteChanged();
-        RevealInExplorerCommand.RaiseCanExecuteChanged();
+        RevealInFileManagerCommand.RaiseCanExecuteChanged();
         PlayInMusicPlayerCommand.RaiseCanExecuteChanged();
         PreviewManagedNotesCommand.RaiseCanExecuteChanged();
     }

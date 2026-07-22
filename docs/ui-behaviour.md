@@ -12,6 +12,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-01.1 The application window can be resized by the user to fit their screen and preferences.
 - UI-01.2 The application window cannot be resized smaller than a defined minimum size to ensure usability.
+- UI-01.3 Every ordinary resizable MusicLibrary window provides a stable resize cursor and drag target on each edge and corner. The target extends slightly inward without replacing the standard Windows title bar or caption buttons, and is inactive while the window is maximized.
 
 ## UI-02 — The application window state is persisted
 
@@ -122,6 +123,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-14.6 Shift+Up, Shift+Down, and Shift-click extend or contract a contiguous row selection from the visibly selected row selection anchor.
 - UI-14.7 Clicking a single row without Shift or moving with an ordinary navigation key resets the range anchor to the visibly selected row.
 - UI-14.8 Main-window shortcuts work from the startup/default browsing focus state: `Ctrl+F` focuses and selects the current text in the view Search box; `Ctrl+D` starts a new disc without requiring a selected row; `Ctrl+T` starts a new track when a row is selected; and `Ctrl+E` opens the selected track for editing.
+- UI-14.9 In an ordinary catalog view, `Ctrl+P` invokes `Play disc`, `Ctrl+L` invokes `List files`, and `Ctrl+O` invokes `Open folder` for exactly one eligible selected disc. In Folder Tree, `Ctrl+P` plays the exact selected physical FLAC and `Ctrl+O` opens the selected folder or physical file's containing folder; `Ctrl+L` has no Folder Tree action.
 
 ## UI-15 — Typed jump
 
@@ -322,12 +324,15 @@ For this document, “editor window” means the separate window used to edit th
 - UI-36.2 The setting updates open application windows immediately and persists locally across restart. Relative semantic size differences remain intact.
 - UI-36.3 Button labels scale with application text. Fixed icon glyphs retain their designed sizes.
 
-## UI-37 — Retained paths support explicit Explorer and default-player actions
+## UI-37 — Retained paths support explicit file-manager and default-player actions
 
-- UI-37.1 Folder Tree exposes Explorer for exactly one eligible retained folder or physical file; the editor exposes Explorer separately for every retained disc-folder occurrence.
+- UI-37.1 Folder Tree exposes `Open folder` for exactly one eligible retained folder or physical file; the editor exposes the same action separately for every retained disc-folder occurrence. A folder target opens that folder through Windows; a physical-file target opens its containing folder and need not be highlighted.
 - UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
 - UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application; Music Library stores no player executable.
-- UI-37.4 A successful status means the file was handed to Windows, not that playback was verified. Music Library does not expose catalog-track or disc-folder playback and does not launch Explorer or a music player on open, scan, selection, or double-click.
+- UI-37.4 Ordinary catalog views provide left-aligned `Play disc`, `List files`, and `Open folder` actions for exactly one eligible selected disc. They resolve the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `CD-RIP`; `Play disc` hands its first eligible FLAC to Windows, `List files` opens the matching Folder Tree/root pane and selects that exact file, and `Open folder` opens the occurrence's folder.
+- UI-37.5 Catalog actions remain disc-scoped: they never imply that the selected catalog work maps to the first physical file. A successful playback status means the shell-open request returned without an error, not that playback or full-disc queuing was verified. No file manager or music player launches on open, scan, selection, or double-click.
+- UI-37.6 Folder Tree places `Play`, `Open folder`, and `Notes...` to the left of its status and keeps `Refresh selected`, `Refresh tab`, and transient refresh cancellation right-aligned. Ordinary catalog views place their disc actions on the left and `New disc`, `New track`, `Editor`, and `Edit selection...` on the right.
+- UI-37.7 Every WPF button has a concise explanatory tooltip. A tooltip includes its keyboard shortcut only where that shortcut is implemented, and remains available while the button is disabled.
 
 ## UI-38 — Managed notes require complete preview and explicit write
 

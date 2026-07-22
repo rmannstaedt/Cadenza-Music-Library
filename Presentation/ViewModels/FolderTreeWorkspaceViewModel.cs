@@ -53,6 +53,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     public event EventHandler<FolderTreePaneViewModel>? DetachRequested;
     public event EventHandler<FolderTreePaneViewModel>? ReattachRequested;
+    public event EventHandler<FolderTreePaneViewModel>? PaneActivationRequested;
     public event EventHandler<AudioFolderTransformationPreviewRequestedEventArgs>? TransformationPreviewRequested;
     public event EventHandler<ManagedNotesPreviewRequestedEventArgs>? ManagedNotesPreviewRequested;
 
@@ -107,6 +108,45 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public Task ReloadRowsAsync() => IsPrepared
         ? ReloadRowsCoreAsync()
         : EnsurePreparedAsync();
+
+    public async Task<bool> SelectFileAsync(
+        string rootKey,
+        int discId,
+        string relativeFolderPath,
+        string relativeFilePath)
+    {
+        await EnsurePreparedAsync();
+        var pane = canonicalPanes.FirstOrDefault(candidate => string.Equals(
+            candidate.RootKey,
+            rootKey,
+            StringComparison.OrdinalIgnoreCase));
+        var row = pane?.Rows
+            .Where(candidate => candidate.DiscId == discId)
+            .Where(candidate => candidate.Location is not null
+                && PathRevealEligibility.CanReveal(candidate.Location.Status))
+            .Where(candidate => string.Equals(
+                candidate.Location!.DiscLocation.RelativeFolderPath,
+                relativeFolderPath,
+                StringComparison.OrdinalIgnoreCase))
+            .Where(candidate => string.Equals(
+                candidate.Location!.RelativeFilePath,
+                relativeFilePath,
+                StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault();
+        if (pane is null || row is null)
+        {
+            return false;
+        }
+
+        SelectedPane = pane;
+        pane.RequestSelection(row);
+        if (pane.IsDetached)
+        {
+            PaneActivationRequested?.Invoke(this, pane);
+        }
+
+        return true;
+    }
 
     private async Task PrepareCoreAsync()
     {

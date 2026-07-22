@@ -13,6 +13,9 @@ public sealed class MainWindowViewModel : ObservableObject
     private string? errorMessage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
     private readonly IApplicationSettingsActions? applicationSettingsActions;
+    private readonly AudioLocationPresentationService? audioLocations;
+    private readonly IPathRevealService? pathRevealService;
+    private readonly IExternalAudioPlayerService? externalAudioPlayerService;
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
     private int selectedRowChangeVersion;
@@ -40,6 +43,9 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.applicationSettingsActions = applicationSettingsActions;
+        this.audioLocations = audioLocations;
+        this.pathRevealService = pathRevealService;
+        this.externalAudioPlayerService = externalAudioPlayerService;
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
@@ -82,6 +88,9 @@ public sealed class MainWindowViewModel : ObservableObject
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
+        PlayDiscCommand = new AsyncRelayCommand(PlayDiscAsync, CanPlayDisc);
+        ListDiscFilesCommand = new AsyncRelayCommand(ListDiscFilesAsync, CanListDiscFiles);
+        OpenDiscFolderCommand = new AsyncRelayCommand(OpenDiscFolderAsync, CanOpenDiscFolder);
         ExportLibraryBackupCommand = new AsyncRelayCommand(
             ExportLibraryBackupAsync,
             () => CanRunCommand() && this.applicationSettingsActions is not null);
@@ -107,6 +116,10 @@ public sealed class MainWindowViewModel : ObservableObject
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
         Editor.PropertyChanged += OnEditorPropertyChanged;
+        if (this.audioLocations is not null)
+        {
+            this.audioLocations.LocationsChanged += OnAudioLocationsChanged;
+        }
     }
 
     public LibraryBrowserViewModel Browser { get; }
@@ -132,6 +145,12 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand OpenSelectionEditorCommand { get; }
 
+    public AsyncRelayCommand PlayDiscCommand { get; }
+
+    public AsyncRelayCommand ListDiscFilesCommand { get; }
+
+    public AsyncRelayCommand OpenDiscFolderCommand { get; }
+
     public AsyncRelayCommand ExportLibraryBackupCommand { get; }
 
     public AsyncRelayCommand ReplaceLibraryFromBackupCommand { get; }
@@ -156,6 +175,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 Browser.RefreshCommands();
                 Editor.RefreshCommands();
                 OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+                RefreshCatalogAudioCommands();
                 ExportLibraryBackupCommand.RaiseCanExecuteChanged();
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
                 ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
@@ -196,6 +216,7 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         SetAcceptedSelectedRows(rows);
         OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+        RefreshCatalogAudioCommands();
     }
 
     public async Task SelectRowsAndRefreshSelectionEditorAsync(IReadOnlyCollection<LibraryViewRow> rows)
@@ -370,6 +391,115 @@ public sealed class MainWindowViewModel : ObservableObject
         return !IsBusy;
     }
 
+    private async Task PlayDiscAsync()
+    {
+        var target = ResolvePlayableDiscTarget();
+        if (target?.FirstFilePath is null || externalAudioPlayerService is null)
+        {
+            SetStatusMessage("Select one catalog row with retained physical files first");
+            return;
+        }
+
+        try
+        {
+            var result = await externalAudioPlayerService.PlayFileAsync(target.FirstFilePath);
+            SetStatusMessage(result.Message);
+        }
+        catch (Exception exception)
+        {
+            SetStatusMessage($"The Windows default music player could not be opened: {exception.Message}");
+        }
+    }
+
+    private bool CanPlayDisc() =>
+        IsCatalogViewActive
+        && !IsBusy
+        && externalAudioPlayerService is not null
+        && ResolvePlayableDiscTarget() is not null;
+
+    private async Task OpenDiscFolderAsync()
+    {
+        var target = ResolveDiscFolderTarget();
+        if (target is null || pathRevealService is null)
+        {
+            SetStatusMessage("Select one catalog row with a retained disc folder first");
+            return;
+        }
+
+        try
+        {
+            var result = await pathRevealService.RevealAsync(new PathRevealTarget(
+                target.FolderPath,
+                PathRevealTargetKind.Folder));
+            SetStatusMessage(result.Message);
+        }
+        catch (Exception exception)
+        {
+            SetStatusMessage($"The file manager could not be opened: {exception.Message}");
+        }
+    }
+
+    private bool CanOpenDiscFolder() =>
+        IsCatalogViewActive
+        && !IsBusy
+        && pathRevealService is not null
+        && ResolveDiscFolderTarget() is not null;
+
+    private async Task ListDiscFilesAsync()
+    {
+        var target = ResolvePlayableDiscTarget();
+        if (target is null
+            || !folderTreeWorkspaces.TryGetValue(target.GenreFilter, out var workspace))
+        {
+            SetStatusMessage("Select one catalog row with retained physical files first");
+            return;
+        }
+
+        var folderTreeView = Browser.ViewOptions.Single(option =>
+            string.Equals(option.GenreFilter, target.GenreFilter, StringComparison.OrdinalIgnoreCase)
+            && LibraryViewCatalog.IsFolderTreeView(option));
+        Browser.SelectedView = folderTreeView;
+        if (target.FirstRelativeFilePath is null
+            || !await workspace.SelectFileAsync(
+                target.RootKey,
+                target.DiscId,
+                target.RelativeFolderPath,
+                target.FirstRelativeFilePath))
+        {
+            SetStatusMessage("The disc's retained file list changed; select the disc again");
+            return;
+        }
+
+        SetStatusMessage($"Showing files for Disc ID {target.DiscIndex:D4}");
+    }
+
+    private bool CanListDiscFiles() =>
+        IsCatalogViewActive
+        && !IsBusy
+        && ResolvePlayableDiscTarget() is not null;
+
+    private CatalogDiscAudioTarget? ResolveDiscFolderTarget() =>
+        audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
+            ? CatalogDiscAudioTargetResolver.ResolveFolder(audioLocations.Current, row.DiscId)
+            : null;
+
+    private CatalogDiscAudioTarget? ResolvePlayableDiscTarget() =>
+        audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
+            ? CatalogDiscAudioTargetResolver.ResolvePlayable(audioLocations.Current, row.DiscId)
+            : null;
+
+    private LibraryViewRow? GetSingleSelectedCatalogRow() =>
+        IsCatalogViewActive && acceptedSelectedRows.Count == 1
+            ? acceptedSelectedRows.Single()
+            : null;
+
+    private void RefreshCatalogAudioCommands()
+    {
+        PlayDiscCommand.RaiseCanExecuteChanged();
+        ListDiscFilesCommand.RaiseCanExecuteChanged();
+        OpenDiscFolderCommand.RaiseCanExecuteChanged();
+    }
+
     private void SetStatusMessage(string message)
     {
         StatusMessage = message;
@@ -395,7 +525,11 @@ public sealed class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(IsFolderTreeActive));
         OnPropertyChanged(nameof(IsCatalogViewActive));
+        RefreshCatalogAudioCommands();
     }
+
+    private void OnAudioLocationsChanged(object? sender, EventArgs e) =>
+        RefreshCatalogAudioCommands();
 
     private void StartFolderTreePreparation()
     {
@@ -578,6 +712,7 @@ public sealed class MainWindowViewModel : ObservableObject
             .Where(row => row.TrackId is not null)
             .DistinctBy(row => row.TrackId!.Value)
             .ToArray();
+        RefreshCatalogAudioCommands();
     }
 
     private IReadOnlyCollection<LibraryViewRow> GetRowsForSelectionEditor(LibraryViewRow? requestedRow)

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary;
@@ -25,6 +26,9 @@ public partial class FolderTreePane : UserControl
             return;
         }
 
+        viewModel.SelectionRequested -= OnSelectionRequested;
+        viewModel.SelectionRequested += OnSelectionRequested;
+
         foreach (var column in RowsGrid.Columns)
         {
             if (column.Header is string key
@@ -41,15 +45,48 @@ public partial class FolderTreePane : UserControl
         }
 
         ApplySortDirections(viewModel);
+        ApplyPendingSelection(viewModel);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is { } viewModel && FindScrollViewer(RowsGrid) is { } scrollViewer)
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        viewModel.SelectionRequested -= OnSelectionRequested;
+        if (FindScrollViewer(RowsGrid) is { } scrollViewer)
         {
             viewModel.VerticalOffset = scrollViewer.VerticalOffset;
             viewModel.HorizontalOffset = scrollViewer.HorizontalOffset;
         }
+    }
+
+    private void OnSelectionRequested(object? sender, EventArgs e)
+    {
+        if (sender is FolderTreePaneViewModel viewModel)
+        {
+            ApplyPendingSelection(viewModel);
+        }
+    }
+
+    private void ApplyPendingSelection(FolderTreePaneViewModel viewModel)
+    {
+        if (!viewModel.TryTakePendingSelection(out var row) || row is null)
+        {
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(
+            () =>
+            {
+                RowsGrid.SelectedItems.Clear();
+                RowsGrid.SelectedItem = row;
+                RowsGrid.ScrollIntoView(row);
+                RowsGrid.Focus();
+            },
+            DispatcherPriority.Loaded);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

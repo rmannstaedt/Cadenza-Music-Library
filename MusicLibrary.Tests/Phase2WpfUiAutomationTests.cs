@@ -133,14 +133,14 @@ public sealed class Phase2WpfUiAutomationTests
         OpenNeoclassicalFolderTree(window);
         WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        var reveal = FindByAutomationId(window, "FolderTreeRevealInExplorerButton").AsButton();
+        var reveal = FindByAutomationId(window, "FolderTreeRevealInFileManagerButton").AsButton();
 
         reveal.IsEnabled.Should().BeFalse();
         WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
         WaitUntil(() => reveal.IsEnabled);
         reveal.Invoke();
 
-        WaitForText(window, "UI test selected the physical file in Explorer");
+        WaitForText(window, "UI test opened the physical file's folder in the file manager");
         WaitForText(rows, "01 - Concerto for Orchestra.flac");
     }
 
@@ -257,10 +257,10 @@ public sealed class Phase2WpfUiAutomationTests
             .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
-        var reveal = FindByAutomationId(desktop, "RevealDiscLocationInExplorerButton").AsButton();
+        var reveal = FindByAutomationId(desktop, "RevealDiscLocationInFileManagerButton").AsButton();
         reveal.IsEnabled.Should().BeTrue();
         reveal.Invoke();
-        WaitForText(desktop, "UI test opened the disc folder in Explorer");
+        WaitForText(desktop, "UI test opened the disc folder in the file manager");
     }
 
     [Fact]
@@ -478,7 +478,10 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForText(window, "New disc").Should().NotBeNull();
         WaitForText(window, "New track").Should().NotBeNull();
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Open editor");
+        FindByAutomationId(window, "PlayDiscButton").AsButton().Name.Should().Be("Play disc");
+        FindByAutomationId(window, "ListDiscFilesButton").AsButton().Name.Should().Be("List files");
+        FindByAutomationId(window, "OpenDiscFolderButton").AsButton().Name.Should().Be("Open folder");
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Editor");
         FindByAutomationId(window, "EditSelectionMenu").AsButton().Name.Should().Be("Edit selection...");
     }
 

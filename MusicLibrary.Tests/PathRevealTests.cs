@@ -25,7 +25,7 @@ public sealed class PathRevealTests
     }
 
     [Fact]
-    public async Task Windows_service_uses_structured_arguments_for_unicode_folder_and_file_targets()
+    public async Task Windows_service_shell_opens_unicode_folder_and_file_parent_without_arguments()
     {
         using var temp = new TemporaryDirectory();
         var folder = Path.Combine(temp.Path, "Rún & O'Connor");
@@ -44,13 +44,21 @@ public sealed class PathRevealTests
 
         folderResult.Succeeded.Should().BeTrue();
         fileResult.Succeeded.Should().BeTrue();
+        folderResult.Message.Should().Be("Opened the disc folder in the file manager");
+        fileResult.Message.Should().Be("Opened the physical file's folder in the file manager");
         launcher.Requests.Should().HaveCount(2);
-        launcher.Requests[0].Should().BeEquivalentTo(new ExternalProcessRequest("explorer.exe", [folder]));
-        launcher.Requests[1].Should().BeEquivalentTo(new ExternalProcessRequest("explorer.exe", ["/select,", file]));
+        launcher.Requests[0].Should().BeEquivalentTo(new ExternalProcessRequest(
+            folder,
+            [],
+            ExternalProcessLaunchMode.ShellOpen));
+        launcher.Requests[1].Should().BeEquivalentTo(new ExternalProcessRequest(
+            folder,
+            [],
+            ExternalProcessLaunchMode.ShellOpen));
     }
 
     [Fact]
-    public async Task Missing_target_is_reported_without_launching_explorer()
+    public async Task Missing_target_is_reported_without_launching_the_file_manager()
     {
         using var temp = new TemporaryDirectory();
         var launcher = new RecordingProcessLauncher();
@@ -79,21 +87,21 @@ public sealed class PathRevealTests
 
         pane.SetSelectedRows([file]);
         reveal.Targets.Should().BeEmpty();
-        pane.RevealInExplorerCommand.CanExecute(null).Should().BeTrue();
-        pane.RevealInExplorerCommand.Execute(null);
+        pane.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
+        pane.RevealInFileManagerCommand.Execute(null);
         SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
         reveal.Targets.Single().Should().Be(new PathRevealTarget(
             Path.Combine(file.FolderPath, file.FilePath),
             PathRevealTargetKind.File));
 
         pane.SetSelectedRows([folder]);
-        pane.RevealInExplorerCommand.CanExecute(null).Should().BeTrue();
-        pane.RevealInExplorerCommand.Execute(null);
+        pane.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
+        pane.RevealInFileManagerCommand.Execute(null);
         SpinWait.SpinUntil(() => reveal.Targets.Count == 2, TimeSpan.FromSeconds(1)).Should().BeTrue();
         reveal.Targets.Last().Should().Be(new PathRevealTarget(folder.FolderPath, PathRevealTargetKind.Folder));
 
         pane.SetSelectedRows([file, folder]);
-        pane.RevealInExplorerCommand.CanExecute(null).Should().BeFalse();
+        pane.RevealInFileManagerCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -107,15 +115,15 @@ public sealed class PathRevealTests
             result => reported = result);
 
         reveal.Targets.Should().BeEmpty();
-        location.RevealInExplorerCommand.CanExecute(null).Should().BeTrue();
-        location.RevealInExplorerCommand.Execute(null);
+        location.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
+        location.RevealInFileManagerCommand.Execute(null);
         SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
 
         reveal.Targets.Single().Should().Be(new PathRevealTarget(
             @"C:\Music\Björk & Friends",
             PathRevealTargetKind.Folder));
         reported.Should().NotBeNull();
-        location.ExplorerAutomationName.Should().Contain(@"C:\Music\Björk & Friends");
+        location.FileManagerAutomationName.Should().Contain(@"C:\Music\Björk & Friends");
     }
 
     private static FolderTreePaneViewModel CreatePane(IPathRevealService reveal) =>

@@ -39,13 +39,15 @@
                             AutomationProperties.AutomationId="ReattachFolderTreeTabButton"
                             AutomationProperties.Name="Reattach Folder Tree tab"
                             Command="{Binding ReattachCommand}"
-                            Content="Reattach" />
+                            Content="Reattach"
+                            ToolTip="Return this Folder Tree pane to the main window." />
                     <Button Grid.Column="2"
                             Margin="4"
                             Padding="0"
                             AutomationProperties.Name="Close and reattach Folder Tree tab"
                             Click="OnCloseClick"
-                            Content="×" />
+                            Content="×"
+                            ToolTip="Close this detached window and return its pane to the main window." />
                 </Grid>
             </Border>
             <local:FolderTreePane />

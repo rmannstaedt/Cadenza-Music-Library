@@ -222,7 +222,8 @@
                             AutomationProperties.AutomationId="PreviewReverseFolderTransformationButton"
                             AutomationProperties.Name="Preview reverse folder transformation"
                             Command="{Binding PreviewReverseCommand}"
-                            Content="Preview reverse..." />
+                            Content="Preview reverse..."
+                            ToolTip="Preview reversing this folder rename without changing the filesystem." />
                     <Button MinWidth="122"
                             MinHeight="30"
                             Margin="0,0,8,0"
@@ -230,14 +231,16 @@
                             AutomationProperties.AutomationId="PerformFolderTransformationButton"
                             AutomationProperties.Name="Perform folder rename"
                             Command="{Binding PerformRenameCommand}"
-                            Content="Perform rename" />
+                            Content="Perform rename"
+                            ToolTip="Revalidate every ready folder, then perform the planned renames." />
                     <Button Width="92"
                             MinHeight="30"
                             AutomationProperties.AutomationId="CloseFolderTransformationPreviewButton"
                             AutomationProperties.Name="Close folder transformation preview"
                             IsCancel="True"
                             Click="OnCloseClick"
-                            Content="Close" />
+                            Content="Close"
+                            ToolTip="Close this preview.&#x0a;Shortcut: Esc" />
                 </StackPanel>
             </Grid>
         </Border>

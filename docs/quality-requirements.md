@@ -24,9 +24,9 @@ This document describes quality and performance requirements for user-visible be
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 
-- QR-04.1 Automated Explorer, default-music-player, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
+- QR-04.1 Automated file-manager, default-music-player, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
 - QR-04.2 Managed-notes inspection must stream existing content for marker/hash evidence rather than buffering an unbounded file, and writes must use same-directory staging plus immediate evidence revalidation.
-- QR-04.3 Direct process arguments must be passed structurally rather than concatenated into a shell command. Default-player invocation must use the Windows shell-open action for the exact physical file and no process arguments.
+- QR-04.3 File-manager reveal must shell-open only the validated target folder and use no process arguments; a physical-file target resolves to its containing folder. Default-player invocation must use the Windows shell-open action for the exact physical file and no process arguments. Shell-open succeeds when Windows accepts the request without throwing, even if it reuses an existing application and returns no new process wrapper; direct executable launch retains its stricter non-null process requirement.
 - QR-03.3 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
 - QR-03.4 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.
 
@@ -43,3 +43,9 @@ This document describes quality and performance requirements for user-visible be
 - QR-05.2 The operation journal is durable before the first mutation, and SQL location reconciliation occurs transactionally only after verified target state.
 - QR-05.3 Recovery must not guess, start pending work, or replay a rename. Ambiguous, missing, changed, or dual source/target state is recorded as failure for manual attention.
 - QR-05.4 Disposable-filesystem coverage must include success, stale preview, target collision, open-handle failure, partial fail-fast execution, interruption, retry, recovery without replay, and reverse. SQL integration coverage must use an isolated temporary database.
+
+## QR-06 — Button actions remain discoverable and keyboard-safe
+
+- QR-06.1 Every WPF button must expose a concise tooltip that explains its action. A tooltip may name a keyboard shortcut only when that window actually implements the shortcut, and disabled buttons must still expose their tooltip.
+- QR-06.2 Main-window disc-action shortcuts must remain contextual and must not intercept ordinary text-entry behavior such as `Ctrl+V` paste. Folder Tree and catalog actions must share `Ctrl+P`/`Ctrl+O` only with the semantics documented for the active surface.
+- QR-06.3 Disc-scoped catalog command availability and preferred-target resolution must use the shared last-known SQL snapshot without probing the filesystem. Exact-path validation remains inside the explicit external action.

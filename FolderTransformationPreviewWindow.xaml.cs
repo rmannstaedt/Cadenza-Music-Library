@@ -12,6 +12,7 @@ public partial class FolderTransformationPreviewWindow : Window
 
     public FolderTransformationPreviewWindow(AudioFolderTransformationPreviewViewModel viewModel)
     {
+        WindowResizeHitTarget.Attach(this);
         this.viewModel = viewModel;
         DataContext = viewModel;
         InitializeComponent();

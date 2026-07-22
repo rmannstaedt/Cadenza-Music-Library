@@ -45,10 +45,12 @@
                     MinWidth="72"
                     Margin="0,0,0,8"
                     Content="OK"
+                    ToolTip="Apply the selected performers and close this window."
                     Click="OnOkClick" />
             <Button AutomationProperties.AutomationId="PerformerKeywordCancelButton"
                     MinWidth="72"
                     Content="Cancel"
+                    ToolTip="Close without applying performer changes."
                     Click="OnCancelClick" />
         </StackPanel>
     </Grid>

@@ -7,6 +7,7 @@ public partial class ManagedNotesPreviewWindow : Window
 {
     public ManagedNotesPreviewWindow(ManagedNotesPreviewViewModel viewModel)
     {
+        WindowResizeHitTarget.Attach(this);
         DataContext = viewModel;
         InitializeComponent();
     }

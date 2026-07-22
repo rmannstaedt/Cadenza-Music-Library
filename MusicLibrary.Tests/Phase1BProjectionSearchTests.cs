@@ -18,6 +18,106 @@ namespace MusicLibrary.Tests;
 public sealed class Phase1BProjectionSearchTests
 {
     [Fact]
+    public async Task Catalog_disc_actions_use_the_preferred_folder_and_first_physical_file()
+    {
+        var row = Row(1, 8, "Concerto", "Bach");
+        var root = new AudioStorageRoot(
+            "BaroqueMusic",
+            "MUSIC",
+            @"F:\MUSIC\BAROQUE",
+            AudioStorageRootRole.Curated,
+            0);
+        var location = new AudioDiscLocationObservation(
+            root.Key,
+            "Bach\\Bach Concertos #0008",
+            8,
+            null,
+            AudioFolderNamingFormat.TrailingHash,
+            AudioLocationStatus.Known,
+            row.DiscId,
+            DateTime.UtcNow,
+            DateTime.UtcNow);
+        var snapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            [root],
+            [],
+            [location],
+            [
+                new AudioFileLocationObservation(
+                    location,
+                    "02 - Second.flac",
+                    2,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow),
+                new AudioFileLocationObservation(
+                    location,
+                    "01 - First.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]));
+        var player = new RecordingAudioPlayer();
+        var reveal = new RecordingPathRevealService();
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            new FakeUserSettingsStore(),
+            audioLocations: CreateAudioPresentationService(snapshot),
+            pathRevealService: reveal,
+            externalAudioPlayerService: player);
+        await viewModel.InitializeAsync();
+        viewModel.SelectRows([row]);
+
+        viewModel.PlayDiscCommand.CanExecute(null).Should().BeTrue();
+        viewModel.OpenDiscFolderCommand.CanExecute(null).Should().BeTrue();
+        viewModel.ListDiscFilesCommand.CanExecute(null).Should().BeTrue();
+
+        viewModel.PlayDiscCommand.Execute(null);
+        SpinWait.SpinUntil(() => player.Files.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        player.Files.Single().Should().Be(
+            @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\01 - First.flac");
+
+        viewModel.OpenDiscFolderCommand.Execute(null);
+        SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        reveal.Targets.Single().Should().Be(new PathRevealTarget(
+            @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008",
+            PathRevealTargetKind.Folder));
+
+        viewModel.ListDiscFilesCommand.Execute(null);
+        SpinWait.SpinUntil(
+            () => viewModel.Browser.IsFolderTreeView && !viewModel.ListDiscFilesCommand.CanExecute(null),
+            TimeSpan.FromSeconds(1)).Should().BeTrue();
+        viewModel.FolderTree!.SelectedPane!.RootKey.Should().Be(root.Key);
+        viewModel.FolderTree.SelectedPane.TryTakePendingSelection(out var selectedFile).Should().BeTrue();
+        selectedFile!.FilePath.Should().Be("01 - First.flac");
+    }
+
+    [Fact]
+    public async Task Catalog_disc_actions_remain_disabled_without_one_eligible_catalog_disc()
+    {
+        var row = Row(1, 8, "Concerto", "Bach");
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            new FakeUserSettingsStore(),
+            audioLocations: CreateAudioPresentationService(new FixedAudioSnapshot(
+                AudioLocationSnapshotState.Empty)),
+            pathRevealService: new RecordingPathRevealService(),
+            externalAudioPlayerService: new RecordingAudioPlayer());
+        await viewModel.InitializeAsync();
+
+        viewModel.SelectRows([row]);
+        viewModel.PlayDiscCommand.CanExecute(null).Should().BeFalse();
+        viewModel.ListDiscFilesCommand.CanExecute(null).Should().BeFalse();
+        viewModel.OpenDiscFolderCommand.CanExecute(null).Should().BeFalse();
+
+        viewModel.SelectRows([row, Row(2, 9, "Other", "Bach")]);
+        viewModel.PlayDiscCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Ordinary_startup_loads_catalog_before_background_folder_tree_data()
     {
         var queryService = new FakeQueryService([Row(1, 1, "Track", "Composer")]);
@@ -1028,7 +1128,7 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     private static AudioLocationPresentationService CreateAudioPresentationService(
-        StartupAudioSnapshot snapshot) =>
+        IAudioLocationSnapshot snapshot) =>
         new(
             snapshot,
             new StartupAudioScanService());
@@ -1572,6 +1672,45 @@ public sealed class Phase1BProjectionSearchTests
             RefreshCount++;
             PriorityConditionWasTrue = priorityCondition();
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FixedAudioSnapshot : IAudioLocationSnapshot
+    {
+        public FixedAudioSnapshot(AudioLocationSnapshotState current)
+        {
+            Current = current;
+        }
+
+        public AudioLocationSnapshotState Current { get; }
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class RecordingAudioPlayer : IExternalAudioPlayerService
+    {
+        public List<string> Files { get; } = [];
+
+        public Task<AudioPlaybackResult> PlayFileAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            Files.Add(filePath);
+            return Task.FromResult(AudioPlaybackResult.Success("Handed the physical file to Windows"));
+        }
+    }
+
+    private sealed class RecordingPathRevealService : IPathRevealService
+    {
+        public List<PathRevealTarget> Targets { get; } = [];
+
+        public Task<PathRevealResult> RevealAsync(
+            PathRevealTarget target,
+            CancellationToken cancellationToken = default)
+        {
+            Targets.Add(target);
+            return Task.FromResult(PathRevealResult.Success("Opened the disc folder"));
         }
     }
 

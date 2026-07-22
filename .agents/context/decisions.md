@@ -763,7 +763,7 @@ Main-window command shortcuts are routed at window level before focus-specific b
 
 Rules:
 
-* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track.
+* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track. In ordinary catalog views, `Ctrl+P` plays the selected disc from its preferred retained occurrence, `Ctrl+L` lists that disc's files in Folder Tree, and `Ctrl+O` opens its folder. In Folder Tree, `Ctrl+P` plays the exact selected FLAC and `Ctrl+O` opens the selected folder/file location; `Ctrl+L` remains unassigned there.
 * Editor: `Ctrl+N` saves and starts another track, `Ctrl+D` saves and starts a new disc, `Ctrl+E` enables disc editing, `Ctrl+Enter` saves and closes, and Escape uses the prompted close workflow.
 * Plain Enter or Tab accepts the current choice in an open editable dropdown; `Ctrl+Enter` remains available to save and close.
 
@@ -874,7 +874,7 @@ An additive offset preserves meaningful relative differences between existing te
 
 Decision:
 
-Explorer and external playback launch only from explicit commands on retained physical targets. Playback accepts one FLAC, never a catalog track or inferred disc directory, and delegates the exact file to the Windows default `.flac` application through shell-open semantics; Music Library stores no player executable and reports only the handoff. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
+File-manager reveal and external playback launch only from explicit commands on retained physical targets. Reveal shell-opens a selected disc folder or a physical file's containing folder through Windows and does not promise exact file highlighting. Folder Tree playback accepts the exact selected FLAC. An ordinary catalog row identifies its disc rather than a physical file, so `Play disc` and `List files` deterministically resolve the first eligible FLAC from the preferred retained occurrence (`MUSIC`, `LESS GOOD`, then `CD-RIP`) without claiming that the selected catalog work maps to it or that the player queues the rest. `Open folder` uses that retained occurrence. Music Library stores no file-manager or player executable and reports only each Windows handoff. Shell-open is successful when Windows returns without an exception, including when an existing application is reused and no new `Process` wrapper is returned; direct executable launches still require a process wrapper. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
 
 Rationale:
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FluentAssertions;
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
@@ -8,6 +9,76 @@ namespace MusicLibrary.Tests;
 
 public sealed class DefaultMusicPlayerTests
 {
+    [Fact]
+    public async Task Windows_launcher_accepts_a_shell_handoff_without_a_new_process_wrapper()
+    {
+        ProcessStartInfo? capturedStartInfo = null;
+        var launcher = new WindowsExternalProcessLauncher(startInfo =>
+        {
+            capturedStartInfo = startInfo;
+            return null;
+        });
+
+        var result = await launcher.LaunchAsync(
+            new ExternalProcessRequest(
+                @"C:\Music\Rún & O'Connor – prøve.flac",
+                [],
+                ExternalProcessLaunchMode.ShellOpen),
+            TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeTrue();
+        capturedStartInfo.Should().NotBeNull();
+        capturedStartInfo!.UseShellExecute.Should().BeTrue();
+        capturedStartInfo.FileName.Should().Be(@"C:\Music\Rún & O'Connor – prøve.flac");
+        capturedStartInfo.ArgumentList.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Windows_launcher_requires_a_process_wrapper_for_a_direct_launch()
+    {
+        ProcessStartInfo? capturedStartInfo = null;
+        var launcher = new WindowsExternalProcessLauncher(startInfo =>
+        {
+            capturedStartInfo = startInfo;
+            return null;
+        });
+
+        var result = await launcher.LaunchAsync(
+            new ExternalProcessRequest(
+                "tool.exe",
+                [@"C:\Music\Disc #0001"],
+                ExternalProcessLaunchMode.Direct),
+            TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeFalse();
+        result.FailureMessage.Should().Be("Windows did not start the requested process.");
+        capturedStartInfo.Should().NotBeNull();
+        capturedStartInfo!.UseShellExecute.Should().BeFalse();
+        capturedStartInfo.ArgumentList.Should().Equal(@"C:\Music\Disc #0001");
+    }
+
+    [Fact]
+    public async Task Windows_launcher_rejects_shell_arguments_before_starting_a_process()
+    {
+        var startAttempts = 0;
+        var launcher = new WindowsExternalProcessLauncher(_ =>
+        {
+            startAttempts++;
+            return null;
+        });
+
+        var result = await launcher.LaunchAsync(
+            new ExternalProcessRequest(
+                @"C:\Music\file.flac",
+                ["unexpected"],
+                ExternalProcessLaunchMode.ShellOpen),
+            TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeFalse();
+        result.FailureMessage.Should().Be("Shell-open requests cannot contain process arguments.");
+        startAttempts.Should().Be(0);
+    }
+
     [Fact]
     public async Task Player_service_shell_opens_one_unicode_physical_file_without_process_arguments()
     {
