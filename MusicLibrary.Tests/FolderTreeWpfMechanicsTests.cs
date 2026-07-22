@@ -46,6 +46,7 @@ public sealed class FolderTreeWpfMechanicsTests
             .Single(element => (string?)element.Attribute("Name") == "RowsGrid"
                 || (string?)element.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name") == "RowsGrid");
         ((string?)grid.Attribute("Sorting")).Should().Be("OnSorting");
+        document.Root!.Attribute("PreviewKeyDown")?.Value.Should().Be("OnPanePreviewKeyDown");
         document.Descendants(Presentation + "DataGridTextColumn")
             .Should().OnlyContain(column => !string.IsNullOrWhiteSpace((string?)column.Attribute("SortMemberPath")));
         var scopeText = FindByAutomationId(document, "FolderTreeScopeText");
@@ -72,8 +73,34 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)reveal.Attribute("AutomationProperties.Name")).Should().Contain("file manager");
         GridColumn(searchBox).Should().BeLessThan(GridColumn(trailingConversion));
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
-        File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"))
-            .Should().NotContain("RefreshCurrentTabCommand.Execute");
+        var paneSource = File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"));
+        paneSource.Should().NotContain("RefreshCurrentTabCommand.Execute")
+            .And.Contain("rowsGridViewManager.SelectAndAlignGroupAtTop(row, focusGrid: true)")
+            .And.Contain("RowsGrid.IsKeyboardFocusWithin && rowsGridViewManager.HandleNavigationKey(e)");
+
+        var gridManagerSource = File.ReadAllText(FindRepositoryFile("FolderTreeRowsGridViewManager.cs"));
+        gridManagerSource.Should().ContainAll(
+            "Key.Up",
+            "Key.Down",
+            "Key.PageUp",
+            "Key.PageDown",
+            "Key.Home",
+            "Key.End",
+            "TryAlignGroupFromAnchor",
+            "AlignRowToViewportTop",
+            "rowsGrid.Items.MoveCurrentTo(row)",
+            "rowsGrid.CurrentCell = new DataGridCellInfo(row, firstVisibleColumn)",
+            "TryEnsureGroupContext",
+            "FolderCategory");
+        document.Descendants(Presentation + "Setter")
+            .Where(setter => (string?)setter.Attribute("Property") == "Margin")
+            .Select(setter => (string?)setter.Attribute("Value"))
+            .Where(margin => margin?.Contains(
+                "FolderTreeBottomScrollReserveConverter",
+                StringComparison.Ordinal) == true)
+            .Should().ContainSingle();
+        File.ReadAllText(FindRepositoryFile("Presentation/ViewModels/FolderTreePaneViewModel.cs"))
+            .Should().Contain("orderedRows[^1] = orderedRows[^1] with { HasTrailingViewportReserve = true }");
     }
 
     [Fact]

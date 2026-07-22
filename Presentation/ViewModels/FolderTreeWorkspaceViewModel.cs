@@ -10,6 +10,8 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 {
+    private const int CurrentTabDefaultsVersion = 1;
+
     private readonly AudioGenreStorageScope scope;
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
@@ -354,8 +356,15 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             DockedPanes.Add(pane);
         }
 
+        MigrateStoredTabDefaults();
         LoadStoredState();
-        SelectedPane = FindStoredSelectedPane() ?? DockedPanes.FirstOrDefault();
+        var defaultPaneKey = scope.Roots.Single(root => root.Role == AudioStorageRootRole.Curated).Key;
+        SelectedPane = FindStoredSelectedPane()
+            ?? DockedPanes.FirstOrDefault(pane => string.Equals(
+                pane.Key,
+                defaultPaneKey,
+                StringComparison.OrdinalIgnoreCase))
+            ?? DockedPanes.FirstOrDefault();
     }
 
     private IReadOnlyDictionary<string, PaneProjection> BuildProjections(
@@ -804,6 +813,44 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             StringComparison.OrdinalIgnoreCase));
     }
 
+    private void MigrateStoredTabDefaults()
+    {
+        var state = userSettingsStore.LoadUiState();
+        if (state is null || state.FolderTreeTabDefaultsVersion >= CurrentTabDefaultsVersion)
+        {
+            return;
+        }
+
+        if (state.FolderTreeSelectedTabKeys is not null)
+        {
+            foreach (var genreScope in AudioGenreStorageCatalog.Scopes)
+            {
+                if (!state.FolderTreeSelectedTabKeys.TryGetValue(genreScope.GenreFilter, out var selectedKey))
+                {
+                    continue;
+                }
+
+                var cdRipKey = genreScope.Roots.Single(root => root.Role == AudioStorageRootRole.Staging).Key;
+                if (string.Equals(selectedKey, cdRipKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    state.FolderTreeSelectedTabKeys[genreScope.GenreFilter] =
+                        genreScope.Roots.Single(root => root.Role == AudioStorageRootRole.Curated).Key;
+                }
+            }
+        }
+
+        var neoclassical = AudioGenreStorageCatalog.GetByGenreFilter("Neoclassical");
+        var legacyCdRipKey = neoclassical.Roots.Single(root => root.Role == AudioStorageRootRole.Staging).Key;
+        if (string.Equals(state.FolderTreeSelectedTabKey, legacyCdRipKey, StringComparison.OrdinalIgnoreCase))
+        {
+            state.FolderTreeSelectedTabKey =
+                neoclassical.Roots.Single(root => root.Role == AudioStorageRootRole.Curated).Key;
+        }
+
+        state.FolderTreeTabDefaultsVersion = CurrentTabDefaultsVersion;
+        userSettingsStore.SaveUiState(state);
+    }
+
     private void SaveSelectedPane()
     {
         if (SelectedPane is null)
@@ -812,6 +859,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
+        state.FolderTreeTabDefaultsVersion = CurrentTabDefaultsVersion;
         state.FolderTreeSelectedTabKeys ??= new Dictionary<string, string>(StringComparer.Ordinal);
         state.FolderTreeSelectedTabKeys[scope.GenreFilter] = SelectedPane.Key;
         if (string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase))

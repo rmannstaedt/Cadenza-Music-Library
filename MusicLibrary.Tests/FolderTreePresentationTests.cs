@@ -35,6 +35,10 @@ public sealed class FolderTreePresentationTests
             .Should().Be("MUSICAL & PLAYS");
         AudioGenreStorageCatalog.GetByGenreFilter("ClassicCompilations").FolderName
             .Should().Be("CLASSICAL COMPILATIONS");
+        string[] expectedPaneOrder = ["MUSIC", "LESS GOOD", "CD-RIP"];
+        AudioGenreStorageCatalog.Scopes.Should().OnlyContain(scope =>
+            scope.Roots.OrderBy(root => root.PaneOrder).Select(root => root.DisplayName)
+                .SequenceEqual(expectedPaneOrder));
     }
 
     [Fact]
@@ -81,7 +85,9 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("CD-RIP", "MUSIC", "LESS GOOD", "Unknown");
+            .Should().Equal("MUSIC", "LESS GOOD", "CD-RIP", "Unknown");
+        workspace.SelectedPane.Should().BeSameAs(
+            workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
             .Should().Be(@"Root: F:\MUSIC    Category: MODERN");
         workspace.AllPanes.SelectMany(pane => pane.Rows)
@@ -104,7 +110,9 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("CD-RIP", "MUSIC", "LESS GOOD", "Unknown");
+            .Should().Equal("MUSIC", "LESS GOOD", "CD-RIP", "Unknown");
+        workspace.SelectedPane.Should().BeSameAs(
+            workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
             .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
         workspace.AllPanes.Single(pane => pane.IsUnknown).ScopeText
@@ -141,8 +149,38 @@ public sealed class FolderTreePresentationTests
 
         workspace.Reattach(musicPane);
         workspace.DockedPanes.Select(pane => pane.Header)
-            .Should().Equal("CD-RIP", "MUSIC", "LESS GOOD", "Unknown");
+            .Should().Equal("MUSIC", "LESS GOOD", "CD-RIP", "Unknown");
         workspace.SelectedPane.Should().BeSameAs(musicPane);
+    }
+
+    [Fact]
+    public async Task Workspace_migrates_the_former_cd_rip_default_once_and_then_preserves_explicit_selection()
+    {
+        var fixture = CreateFixture();
+        fixture.Settings.SaveUiState(new StoredUiState
+        {
+            FolderTreeSelectedTabKey = "NeoclassicalCdRip",
+            FolderTreeSelectedTabKeys = new Dictionary<string, string>
+            {
+                ["Neoclassical"] = "NeoclassicalCdRip",
+                ["Modern"] = "ModernMusicLessGood"
+            }
+        });
+
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+
+        workspace.SelectedPane.Should().BeSameAs(
+            workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
+        fixture.Settings.State!.FolderTreeSelectedTabKeys!["Modern"]
+            .Should().Be("ModernMusicLessGood");
+
+        workspace.SelectedPane = workspace.AllPanes.Single(pane => pane.Header == "CD-RIP");
+        var reopened = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await reopened.EnsurePreparedAsync();
+
+        reopened.SelectedPane.Should().BeSameAs(
+            reopened.AllPanes.Single(pane => pane.Header == "CD-RIP"));
     }
 
     [Fact]

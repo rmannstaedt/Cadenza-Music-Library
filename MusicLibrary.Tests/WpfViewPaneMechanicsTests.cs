@@ -482,6 +482,7 @@ public sealed class WpfViewPaneMechanicsTests
 
         handler.Should().Contain("var originalSource = e.OriginalSource as DependencyObject;");
         handler.Should().Contain("IsTextEntryControl(originalSource)");
+        handler.Should().Contain("viewModel.IsCatalogViewActive");
         handler.Should().Contain("IsLibraryRowsNavigationKey(e)");
         handler.Should().Contain("HandleLibraryRowsNavigationKey(e)");
         handler.IndexOf("HandleLibraryRowsNavigationKey(e)", StringComparison.Ordinal)

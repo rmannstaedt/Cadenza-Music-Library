@@ -8,9 +8,12 @@ namespace MusicLibrary;
 
 public partial class FolderTreePane : UserControl
 {
+    private readonly FolderTreeRowsGridViewManager rowsGridViewManager;
+
     public FolderTreePane()
     {
         InitializeComponent();
+        rowsGridViewManager = new FolderTreeRowsGridViewManager(RowsGrid);
         RowsGrid.AddHandler(
             Thumb.DragCompletedEvent,
             new DragCompletedEventHandler(OnColumnResizeCompleted),
@@ -81,12 +84,17 @@ public partial class FolderTreePane : UserControl
         _ = Dispatcher.BeginInvoke(
             () =>
             {
-                RowsGrid.SelectedItems.Clear();
-                RowsGrid.SelectedItem = row;
-                RowsGrid.ScrollIntoView(row);
-                RowsGrid.Focus();
+                rowsGridViewManager.SelectAndAlignGroupAtTop(row, focusGrid: true);
             },
             DispatcherPriority.Loaded);
+    }
+
+    private void OnPanePreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (RowsGrid.IsKeyboardFocusWithin && rowsGridViewManager.HandleNavigationKey(e))
+        {
+            e.Handled = true;
+        }
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -17,6 +17,8 @@ public sealed class StoredUiState
 {
     public int? TextSizeOffset { get; set; }
 
+    public int? FolderTreeTabDefaultsVersion { get; set; }
+
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }

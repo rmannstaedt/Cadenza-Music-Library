@@ -298,6 +298,8 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
 
 internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioFileLocationRepository
 {
+    private const int DeepFolderTreeFilesPerDisc = 580;
+
     public UiTestAudioLocationState()
     {
         var roots = AudioGenreStorageCatalog.Scopes
@@ -343,7 +345,13 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             "NeoclassicalMusic", "Beethoven Symphonies #0020", 20, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 20,
             DateTime.UtcNow, DateTime.UtcNow);
-        var audioFileLocations = new[]
+        var discLocations = new List<AudioDiscLocationObservation>
+        {
+            discLocation21,
+            discLocation5,
+            discLocation20
+        };
+        var audioFileLocations = new List<AudioFileLocationObservation>
         {
             new AudioFileLocationObservation(
                 discLocation21, "01 - Moonlight Sonata.flac", 1,
@@ -355,12 +363,50 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
                 discLocation20, "01 - Symphony No. 5.flac", 1,
                 AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow)
         };
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_DEEP_FOLDER_TREE"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            foreach (var discIndex in Enumerable.Range(1, 19).Where(index => index != 5))
+            {
+                catalogTracks.Add(new AudioCatalogTrack(
+                    discIndex,
+                    discIndex,
+                    $"Deep filler disc {discIndex}",
+                    200_000 + discIndex,
+                    1,
+                    $"Deep filler track {discIndex}",
+                    "Neoclassical",
+                    "Deep Test Composer"));
+                var location = new AudioDiscLocationObservation(
+                    "NeoclassicalMusic",
+                    $"Deep filler disc {discIndex} #{discIndex:D4}",
+                    discIndex,
+                    null,
+                    AudioFolderNamingFormat.TrailingHash,
+                    AudioLocationStatus.Known,
+                    discIndex,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow);
+                discLocations.Add(location);
+                audioFileLocations.AddRange(Enumerable.Range(1, DeepFolderTreeFilesPerDisc).Select(trackIndex =>
+                    new AudioFileLocationObservation(
+                        location,
+                        $"{trackIndex:D2} - Deep filler track {discIndex}-{trackIndex}.flac",
+                        trackIndex,
+                        AudioLocationStatus.Known,
+                        DateTime.UtcNow,
+                        DateTime.UtcNow)));
+            }
+        }
+
         Current = new AudioLocationSnapshotState(
             DateTime.UtcNow,
             roots,
             catalogTracks.ToArray(),
-            [discLocation21, discLocation5, discLocation20],
-            audioFileLocations);
+            discLocations.ToArray(),
+            audioFileLocations.ToArray());
     }
 
     public AudioLocationSnapshotState Current { get; }

@@ -55,7 +55,8 @@ internal static class AudioFileLocationModelConfiguration
         foreach (var scope in AudioGenreStorageCatalog.Scopes.Where(scope =>
                      !string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase)))
         {
-            foreach (var root in scope.Roots.OrderBy(root => root.PaneOrder))
+            // Seed IDs are referenced by retained observations and must remain independent of UI pane order.
+            foreach (var root in scope.Roots.OrderBy(root => PersistenceSeedOrder(root.Role)))
             {
                 roots.Add(ToSeedEntity(nextId++, root));
             }
@@ -63,6 +64,14 @@ internal static class AudioFileLocationModelConfiguration
 
         return roots.ToArray();
     }
+
+    private static int PersistenceSeedOrder(AudioStorageRootRole role) => role switch
+    {
+        AudioStorageRootRole.Staging => 0,
+        AudioStorageRootRole.Curated => 1,
+        AudioStorageRootRole.Secondary => 2,
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported audio storage root role.")
+    };
 
     private static AudioStorageRootEntity ToSeedEntity(
         int id,

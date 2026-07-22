@@ -91,20 +91,20 @@ public static class AudioGenreStorageCatalog
                     $@"F:\CD-RIP\{folderName}",
                     AudioStorageRootRole.Staging,
                     2,
-                    0),
+                    2),
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}Music",
                     "MUSIC",
                     $@"F:\MUSIC\{folderName}",
                     AudioStorageRootRole.Curated,
                     0,
-                    1),
+                    0),
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}MusicLessGood",
                     "LESS GOOD",
                     $@"F:\MUSIC - LESS GOOD\{folderName}",
                     AudioStorageRootRole.Secondary,
                     1,
-                    2)
+                    1)
             ]);
 }

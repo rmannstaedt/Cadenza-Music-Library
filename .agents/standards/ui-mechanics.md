@@ -44,6 +44,8 @@ Keep:
 
 WPF grouped views may retain group-header order from the underlying source arrival sequence even when `ListCollectionView` item enumeration follows numeric sort descriptions. Folder Tree bulk publication therefore preorders source rows by Disc ID and relative-folder group before replacing the collection. Regression tests for grouped ordering must assert `RowsView.Groups`, not only the flattened row enumeration.
 
+Folder Tree owns a separate grouped physical-file grid. A catalog `List files` jump must align the requested Disc ID heading at the physical-row viewport top, keep the relative-folder heading directly above the selected first file, and transfer keyboard focus into that grid. Use the ordinary catalog grid's measured previous-row anchor pattern: realize the row before the requested group, align it, advance by its measured height, then focus the grid and reassert the requested selection/current cell. A distant grouped row may not be realized by the first `ScrollIntoView`; use bounded post-render retries tied to the latest positioning generation rather than treating selection state or status text alone as visible success. Preserve enough trailing scroll extent for the final group without inserting fake physical rows. Intercept Up/Down, Page Up/Page Down, Home/End on the containing pane before `DataGrid` class handling, but only while focus is inside the file grid. Clamp page targets at collection boundaries; do not reuse a negative index as an unsupported-key sentinel.
+
 Do not mutate one long-lived set of WPF `DataGridColumn` instances across views.
 
 Columns should be rebuilt per selected view to avoid stale WPF visual or column state leaking between views.
@@ -136,6 +138,8 @@ When changing result-grid, navigation, scrolling, or typed-jump mechanics, test:
 * nested grouped views such as `Music: Baroque > instrument`
 * flat views such as `Music: Modern > index`
 * category/subcategory headers remain visible after grouped jumps
+* Folder Tree `List files` aligns the Disc ID/relative-folder context at the viewport top and preserves the exact selected first file, including a distant final group
+* Folder Tree Up/Down, Page Up/Page Down, Home/End navigation remains continuous across virtualized page jumps
 * manual column resize
 * persisted column widths after restart
 * switching between views with different visible columns

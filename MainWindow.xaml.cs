@@ -572,7 +572,9 @@ namespace MusicLibrary
                 return;
             }
 
-            if (IsLibraryRowsNavigationKey(e) && HandleLibraryRowsNavigationKey(e))
+            if (viewModel.IsCatalogViewActive
+                && IsLibraryRowsNavigationKey(e)
+                && HandleLibraryRowsNavigationKey(e))
             {
                 return;
             }

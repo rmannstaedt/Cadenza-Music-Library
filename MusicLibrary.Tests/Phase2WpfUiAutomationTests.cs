@@ -124,6 +124,76 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void List_files_keeps_group_context_visible_and_folder_tree_supports_vertical_navigation()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Pressing(VirtualKeyShort.CONTROL);
+        Keyboard.Press(VirtualKeyShort.KEY_L);
+        Keyboard.Release(VirtualKeyShort.CONTROL);
+
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var discHeader = WaitForText(rows, "5: Bela Bartok");
+        var folderHeader = WaitForText(rows, "Bela Bartok #0005");
+        var firstFile = WaitForText(rows, "01 - Concerto for Orchestra.flac");
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Concerto for Orchestra.flac"));
+
+        discHeader.BoundingRectangle.Top.Should().BeLessThan(folderHeader.BoundingRectangle.Top);
+        folderHeader.BoundingRectangle.Top.Should().BeLessThan(firstFile.BoundingRectangle.Top);
+        discHeader.BoundingRectangle.Top.Should().BeGreaterThanOrEqualTo(rows.BoundingRectangle.Top);
+
+        Keyboard.Press(VirtualKeyShort.DOWN);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Symphony No. 5.flac"));
+
+        Keyboard.Press(VirtualKeyShort.UP);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Concerto for Orchestra.flac"));
+
+        Keyboard.Press(VirtualKeyShort.END);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+
+        Keyboard.Press(VirtualKeyShort.HOME);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Concerto for Orchestra.flac"));
+
+        Keyboard.Press(VirtualKeyShort.NEXT);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+
+        Keyboard.Press(VirtualKeyShort.PRIOR);
+        WaitUntil(() => !ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+    }
+
+    [Fact]
+    public void List_files_realizes_a_distant_group_and_keeps_its_context_visible()
+    {
+        using var app = LaunchApplication(deepFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Moonlight Sonata").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Pressing(VirtualKeyShort.CONTROL);
+        Keyboard.Press(VirtualKeyShort.KEY_L);
+        Keyboard.Release(VirtualKeyShort.CONTROL);
+
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var columnHeader = WaitForText(rows, "CD track");
+        var discHeader = WaitForText(rows, "21: Beethoven Piano Sonatas");
+        var folderHeader = WaitForText(rows, "Beethoven Piano Sonatas #0021");
+        var selectedFile = WaitForText(rows, "01 - Moonlight Sonata.flac");
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+
+        discHeader.BoundingRectangle.Top.Should().BeLessThan(folderHeader.BoundingRectangle.Top);
+        folderHeader.BoundingRectangle.Top.Should().BeLessThan(selectedFile.BoundingRectangle.Top);
+        discHeader.BoundingRectangle.Top.Should().BeInRange(
+            columnHeader.BoundingRectangle.Bottom,
+            columnHeader.BoundingRectangle.Bottom + 24);
+        selectedFile.BoundingRectangle.Bottom.Should().BeLessThanOrEqualTo(rows.BoundingRectangle.Bottom);
+    }
+
+    [Fact]
     public void Folder_tree_reveals_exactly_one_selected_physical_file_through_the_explicit_command()
     {
         using var app = LaunchApplication();
@@ -863,7 +933,7 @@ public sealed class Phase2WpfUiAutomationTests
             .Text.Should().Be("Bela Bartok");
     }
 
-    private static UiTestApplication LaunchApplication()
+    private static UiTestApplication LaunchApplication(bool deepFolderTree = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -874,6 +944,10 @@ public sealed class Phase2WpfUiAutomationTests
             UseShellExecute = false
         };
         startInfo.Environment["MUSICLIBRARY_UI_TEST_MODE"] = "1";
+        if (deepFolderTree)
+        {
+            startInfo.Environment["MUSICLIBRARY_UI_TEST_DEEP_FOLDER_TREE"] = "1";
+        }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));
     }
@@ -1019,7 +1093,12 @@ public sealed class Phase2WpfUiAutomationTests
     private static bool GridTextIsSelected(AutomationElement window, string text)
     {
         var grid = FindByAutomationId(window, "LibraryRowsGrid");
-        var element = grid.FindFirstDescendant(condition => condition.ByText(text));
+        return ElementTextIsSelected(grid, text);
+    }
+
+    private static bool ElementTextIsSelected(AutomationElement root, string text)
+    {
+        var element = root.FindFirstDescendant(condition => condition.ByText(text));
 
         while (element is not null)
         {

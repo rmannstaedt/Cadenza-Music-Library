@@ -19,4 +19,6 @@ public sealed record FolderTreeRowViewModel(
     AudioLocationStatus? LocationStatus = null)
 {
     public string DiscIndexText => DiscIndex > 0 ? DiscIndex.ToString("D4") : string.Empty;
+
+    public bool HasTrailingViewportReserve { get; init; }
 }

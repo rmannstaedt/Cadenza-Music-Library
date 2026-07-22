@@ -738,6 +738,7 @@ Rules:
 * Each completed typed prefix searches from the beginning of the current result set rather than from the current selection.
 * A successful jump focuses the result grid so Enter and subsequent browsing keys apply to the matched row.
 * Grouped positioning uses measured previous-row anchoring so group headers remain visible.
+* Folder Tree applies the same anchor contract to `List files`, then reasserts the exact target selection/current cell after grid focus. Its final physical row carries UI-only trailing scroll extent so a short final group can align at the viewport top without adding fake inventory rows.
 
 Rationale:
 
@@ -854,7 +855,7 @@ Related:
 
 Decision:
 
-Every canonical music genre exposes `folder tree` after `index`, backed by its own reusable four-pane workspace and three seeded storage roots. The selected pane and column widths are persisted per genre; legacy Neoclassical settings remain readable.
+Every canonical music genre exposes `folder tree` after `index`, backed by its own reusable four-pane workspace and three seeded storage roots. Panes use the canonical `MUSIC`, `LESS GOOD`, `CD-RIP`, `Unknown` order; `MUSIC` is the initial default, while later explicit selections and column widths are persisted per genre. The former `CD-RIP` default is migrated once and legacy Neoclassical settings remain readable.
 
 Rationale:
 

@@ -204,7 +204,13 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             .ThenBy(row => row.FolderCategory, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.PhysicalTrackIndex)
             .ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase)
+            .Select(row => row with { HasTrailingViewportReserve = false })
             .ToArray();
+        if (orderedRows.Length > 0)
+        {
+            orderedRows[^1] = orderedRows[^1] with { HasTrailingViewportReserve = true };
+        }
+
         using (RowsView.DeferRefresh())
         {
             // WPF creates group headers in source-arrival order even when the
