@@ -124,6 +124,40 @@ public sealed class JsonUserSettingsStoreTests
         state.Should().BeNull();
     }
 
+    [Fact]
+    public void Failed_ui_state_replacement_preserves_the_previous_complete_file()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var settingsPath = Path.Combine(currentDirectory, "ui-state.json");
+        var store = new JsonUserSettingsStore(currentDirectory);
+        store.SaveUiState(new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music: Classical", "index", "Classical"),
+            TextSizeOffset = 1
+        });
+
+        using (File.Open(settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var save = () => store.SaveUiState(new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Gregorian", "composer", "Gregorian"),
+                TextSizeOffset = 3
+            });
+
+            var exception = Record.Exception(save);
+            Assert.True(
+                exception is IOException or UnauthorizedAccessException,
+                $"Expected a filesystem replacement failure, but got {exception?.GetType().Name ?? "no exception"}.");
+        }
+
+        var state = store.LoadUiState();
+        state.Should().NotBeNull();
+        state!.SelectedView.Should().Be(new StoredSelectedView("Music: Classical", "index", "Classical"));
+        state.TextSizeOffset.Should().Be(1);
+        Directory.GetFiles(currentDirectory, ".*.tmp").Should().BeEmpty();
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

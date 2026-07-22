@@ -1,6 +1,9 @@
+using System.Data;
+using System.Data.Common;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
@@ -107,6 +110,49 @@ public sealed class MusicLibraryBackupServiceTests
             exportedTrack.FiledUnder.Should().BeNull();
             exportedTrack.PerformedBy.Should().Be("Example Performer");
             exportedTrack.NotesMarkdown.Should().Be("Track notes");
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Export_reads_every_query_inside_one_serializable_transaction()
+    {
+        var databaseName = $"MusicLibrary_BackupIsolation_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var interceptor = new ExportTransactionInterceptor();
+        var options = CreateOptions(connectionString, interceptor);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MusicLibrary-{Guid.NewGuid():N}.musiclibrary.json");
+
+        try
+        {
+            await using (var dbContext = new MusicLibraryDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
+            interceptor.Reset();
+            var service = new MusicLibraryBackupService(new TestDbContextFactory(options));
+
+            await service.ExportAsync(backupPath, cancellationToken);
+
+            interceptor.ReaderIsolationLevels.Should().NotBeEmpty();
+            interceptor.ReaderIsolationLevels.Should().OnlyContain(
+                isolationLevel => isolationLevel == IsolationLevel.Serializable);
+
+            var json = await File.ReadAllTextAsync(backupPath, cancellationToken);
+            JsonSerializer.Deserialize<MusicLibraryBackupDocument>(
+                    json,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                .Should()
+                .NotBeNull();
         }
         finally
         {
@@ -1714,11 +1760,19 @@ public sealed class MusicLibraryBackupServiceTests
             });
     }
 
-    private static DbContextOptions<MusicLibraryDbContext> CreateOptions(string connectionString)
+    private static DbContextOptions<MusicLibraryDbContext> CreateOptions(
+        string connectionString,
+        IInterceptor? interceptor = null)
     {
-        return new DbContextOptionsBuilder<MusicLibraryDbContext>()
-            .UseSqlServer(connectionString)
-            .Options;
+        var builder = new DbContextOptionsBuilder<MusicLibraryDbContext>()
+            .UseSqlServer(connectionString);
+
+        if (interceptor is not null)
+        {
+            builder.AddInterceptors(interceptor);
+        }
+
+        return builder.Options;
     }
 
     private static async Task WriteBackupAsync(
@@ -1764,6 +1818,26 @@ public sealed class MusicLibraryBackupServiceTests
         public MusicLibraryDbContext CreateDbContext()
         {
             return new MusicLibraryDbContext(options);
+        }
+    }
+
+    private sealed class ExportTransactionInterceptor : DbCommandInterceptor
+    {
+        public List<IsolationLevel?> ReaderIsolationLevels { get; } = [];
+
+        public void Reset()
+        {
+            ReaderIsolationLevels.Clear();
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            ReaderIsolationLevels.Add(command.Transaction?.IsolationLevel);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 }

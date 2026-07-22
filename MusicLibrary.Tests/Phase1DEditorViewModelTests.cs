@@ -58,6 +58,69 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Latest_genre_lookup_wins_when_an_older_request_completes_last()
+    {
+        var firstLookup = new TaskCompletionSource<EditorLookupModel>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondLookup = new TaskCompletionSource<EditorLookupModel>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookupTokens = new List<CancellationToken>();
+        var editingService = new FakeEditingService
+        {
+            LoadLookupsAsync = (genre, cancellationToken) =>
+            {
+                lookupTokens.Add(cancellationToken);
+                return genre == "Baroque" ? firstLookup.Task : secondLookup.Task;
+            }
+        };
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000);
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Selected Disc", trackId: 1000));
+
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+        await WaitUntilAsync(() => lookupTokens.Count == 1);
+        workspace.SelectedTrack!.Genre = "Classical";
+        await WaitUntilAsync(() => lookupTokens.Count == 2);
+
+        lookupTokens[0].IsCancellationRequested.Should().BeTrue();
+        secondLookup.SetResult(CreateLookups("Current Composer"));
+        await WaitUntilAsync(() => workspace.ComposerLookupValues.Any(
+            value => value.DisplayValue == "Current Composer"));
+        firstLookup.SetResult(CreateLookups("Stale Composer"));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        workspace.ComposerLookupValues.Select(value => value.DisplayValue)
+            .Should().Equal("Current Composer");
+    }
+
+    [Fact]
+    public async Task Stale_lookup_failure_does_not_clear_current_suggestions()
+    {
+        var firstLookup = new TaskCompletionSource<EditorLookupModel>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondLookup = new TaskCompletionSource<EditorLookupModel>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var editingService = new FakeEditingService
+        {
+            LoadLookupsAsync = (genre, _) => genre == "Baroque" ? firstLookup.Task : secondLookup.Task
+        };
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000);
+        var workspace = CreateWorkspace(editingService);
+        workspace.SelectRow(Row(10, 100, "Selected Disc", trackId: 1000));
+
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+        workspace.SelectedTrack!.Genre = "Classical";
+        secondLookup.SetResult(CreateLookups("Current Composer"));
+        await WaitUntilAsync(() => workspace.ComposerLookupValues.Any(
+            value => value.DisplayValue == "Current Composer"));
+        firstLookup.SetException(new IOException("stale lookup failed"));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        workspace.ComposerLookupValues.Select(value => value.DisplayValue)
+            .Should().Equal("Current Composer");
+    }
+
+    [Fact]
     public async Task Main_window_editor_launch_commands_are_disabled_while_editor_is_open()
     {
         var editingService = new FakeEditingService();
@@ -991,6 +1054,11 @@ public sealed class Phase1DEditorViewModelTests
         return disc;
     }
 
+    private static EditorLookupModel CreateLookups(string composer)
+    {
+        return new EditorLookupModel([composer], [], [], [], []);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -1028,6 +1096,8 @@ public sealed class Phase1DEditorViewModelTests
 
         public Exception? ThrowOnSave { get; set; }
 
+        public Func<string?, CancellationToken, Task<EditorLookupModel>>? LoadLookupsAsync { get; set; }
+
         public async Task<DiscEditorModel?> GetDiscForEditingAsync(
             int discId,
             CancellationToken cancellationToken = default)
@@ -1045,6 +1115,11 @@ public sealed class Phase1DEditorViewModelTests
             string? genre,
             CancellationToken cancellationToken = default)
         {
+            if (LoadLookupsAsync is not null)
+            {
+                return LoadLookupsAsync(genre, cancellationToken);
+            }
+
             return Task.FromResult(new EditorLookupModel(
                 new[] { "Gustav Mahler", "Ludwig van Beethoven" },
                 new[] { "Adam Fischer" },

@@ -30,11 +30,19 @@ public sealed class LibraryRowsLoader
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate)
     {
+        request.CancellationToken.ThrowIfCancellationRequested();
         var generation = Volatile.Read(ref cacheGeneration);
         var cacheKey = LibraryRowsCacheKey.From(request.View, request.SearchText);
 
         if (TryGetCachedRows(cacheKey, out var cachedRows))
         {
+            request.CancellationToken.ThrowIfCancellationRequested();
+
+            if (!request.IsCurrentRequest())
+            {
+                return LibraryRowsLoadResult.Superseded;
+            }
+
             applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(cachedRows));
             applyUpdate(LibraryRowsLoadUpdate.Status($"{cachedRows.Count} rows loaded"));
             return LibraryRowsLoadResult.Completed;
@@ -52,7 +60,8 @@ public sealed class LibraryRowsLoader
             request.SearchText,
             request.View.Mode,
             request.View.Name,
-            request.View.GenreFilter);
+            request.View.GenreFilter,
+            request.CancellationToken);
 
         return await AddRowsInBatchesAsync(rows, request, applyUpdate, generation, previewWasShown);
     }
@@ -108,8 +117,10 @@ public sealed class LibraryRowsLoader
         var rowBatch = new List<LibraryViewRow>(batchSize);
         var rowCount = 0;
 
-        await foreach (var row in rows)
+        await foreach (var row in rows.WithCancellation(request.CancellationToken))
         {
+            request.CancellationToken.ThrowIfCancellationRequested();
+
             if (!request.IsCurrentRequest())
             {
                 return LibraryRowsLoadResult.Superseded;
@@ -136,6 +147,7 @@ public sealed class LibraryRowsLoader
 
             applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded, still loading..."));
             await uiRenderScheduler.YieldForBackgroundAsync();
+            request.CancellationToken.ThrowIfCancellationRequested();
             batchSize = int.MaxValue;
         }
 
@@ -173,7 +185,10 @@ public sealed class LibraryRowsLoader
             request.View.Mode,
             request.View.Name,
             request.View.GenreFilter,
-            PreviewDiscCount);
+            PreviewDiscCount,
+            request.CancellationToken);
+
+        request.CancellationToken.ThrowIfCancellationRequested();
 
         if (!request.IsCurrentRequest())
         {
@@ -188,6 +203,7 @@ public sealed class LibraryRowsLoader
         applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(previewRows));
         applyUpdate(LibraryRowsLoadUpdate.Status($"{previewRows.Count} rows loaded, still loading..."));
         await uiRenderScheduler.YieldForRenderAsync();
+        request.CancellationToken.ThrowIfCancellationRequested();
         return true;
     }
 

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -233,7 +234,19 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
 
     private async Task<MusicLibraryBackupDocument> BuildDocumentAsync(CancellationToken cancellationToken)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            dbContext => BuildDocumentAttemptAsync(dbContext, cancellationToken),
+            cancellationToken);
+    }
+
+    private static async Task<MusicLibraryBackupDocument> BuildDocumentAttemptAsync(
+        MusicLibraryDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
 
         var discs = await dbContext.Discs
             .AsNoTracking()
@@ -271,7 +284,7 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
 
-        return new MusicLibraryBackupDocument(
+        var document = new MusicLibraryBackupDocument(
             CurrentFormatVersion,
             DateTime.UtcNow,
             "Music Library",
@@ -306,6 +319,9 @@ public sealed class MusicLibraryBackupService : IMusicLibraryBackupService
                     location.LastSeenUtc,
                     location.LastVerifiedUtc))
                 .ToArray());
+
+        await transaction.CommitAsync(cancellationToken);
+        return document;
     }
 
     private static async Task<int> GetNextDiscIndexAsync(

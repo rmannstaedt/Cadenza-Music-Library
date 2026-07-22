@@ -152,7 +152,22 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             value,
             new JsonSerializerOptions { WriteIndented = true });
 
-        File.WriteAllText(path, json);
+        var temporaryPath = Path.Combine(
+            directory ?? string.Empty,
+            $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            File.WriteAllText(temporaryPath, json);
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
     }
 
     private sealed class StoredColumnWidth

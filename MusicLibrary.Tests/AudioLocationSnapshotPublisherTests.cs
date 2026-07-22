@@ -50,6 +50,22 @@ public sealed class AudioLocationSnapshotPublisherTests
         result.WarningMessage.Should().Contain("catalog change was saved");
     }
 
+    [Fact]
+    public async Task Throwing_warning_subscriber_does_not_escape_or_block_other_subscribers()
+    {
+        var publisher = new AudioLocationSnapshotPublisher(
+            new StubSnapshot(new IOException("snapshot unavailable")));
+        var warnings = new List<string>();
+        publisher.PublicationWarning += (_, _) => throw new InvalidOperationException("observer failed");
+        publisher.PublicationWarning += (_, args) => warnings.Add(args.Message);
+
+        var result = await publisher.PublishAsync(TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeFalse();
+        result.WarningMessage.Should().Contain("snapshot unavailable");
+        warnings.Should().ContainSingle().Which.Should().Be(result.WarningMessage);
+    }
+
     private sealed class StubSnapshot(Exception? exception = null) : IAudioLocationSnapshot
     {
         public AudioLocationSnapshotState Current { get; } = AudioLocationSnapshotState.Empty;

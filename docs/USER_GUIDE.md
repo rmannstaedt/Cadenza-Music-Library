@@ -219,7 +219,7 @@ Use the settings button at the bottom of the view selector pane:
 Settings > Export library backup...
 ```
 
-Music Library writes a native `.musiclibrary.json` backup containing the catalog and, in corrected format version 6, the last-known SQL filepath index. The backup includes discs, catalog tracks, catalog numbering state, configured audio roots, disc folders, and physical audio-file paths. It does not copy the FLAC files themselves or include local UI settings such as window position, selected view, column widths, or search text.
+Music Library writes a native `.musiclibrary.json` backup containing the catalog and, in corrected format version 6, the last-known SQL filepath index. All backup data is read from one consistent SQL state. The backup includes discs, catalog tracks, catalog numbering state, configured audio roots, disc folders, and physical audio-file paths. It does not copy the FLAC files themselves or include local UI settings such as window position, selected view, column widths, or search text.
 
 To replace the library from a file, use:
 

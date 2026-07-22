@@ -8,6 +8,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-01.2 Common UI actions include opening the application to a usable state, selecting a view, searching within already-loaded data, opening and closing the editor, and saving ordinary edits.
 - QR-01.3 If an action cannot complete within 1 second, the application should push remaining work to a background thread and provide visible feedback that work is in progress.
 - QR-01.4 Automated tests may use a more generous regression threshold to avoid flaky results caused by normal machine load.
+- QR-01.5 A newer ordinary view, search, or editor-lookup request must cancel superseded request-specific work. Expected supersession cancellation is silent, and stale completion must not publish rows, status, lookup suggestions, or errors.
 
 ## QR-02 — Persistence tests should protect data integrity risks
 
@@ -15,6 +16,8 @@ This document describes quality and performance requirements for user-visible be
 - QR-02.2 Transaction-oriented persistence tests should use an isolated temporary database, not the live music catalog.
 - QR-02.3 Explicit retry tests should cover uncertain successful commits with fresh EF contexts where replay could duplicate or misreport catalog data.
 - QR-02.4 At least one isolated integration test should migrate representative data from an older schema through the current EF migration chain.
+- QR-02.5 Native backup export must read all payload tables inside one consistent SQL transaction and retain atomic destination-file replacement.
+- QR-02.6 Noncritical UI-state and column-width JSON writes must use same-directory staging and atomic replacement so a failed write preserves the previous complete file.
 
 ## QR-03 — Filesystem views remain responsive and non-destructive by default
 
@@ -23,6 +26,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-03.3 Preparing all genre workspaces must not delay ordinary startup. Only the selected genre workspace is proactively prepared, and prepared workspaces alone react to shared snapshot changes.
 - QR-03.4 Catalog/import persistence completes independently from read-snapshot publication. A publication failure after commit must remain a truthful nonfatal warning and must never cause the durable mutation to be retried or reported as unsaved.
 - QR-03.5 Normal interactive startup must acquire single-instance ownership before constructing the host or touching the database/filesystem. A second launch exits without initialization work.
+- QR-03.6 Snapshot warning observers must be isolated individually; one failing observer must not escape publication or prevent later observers from receiving the warning.
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 

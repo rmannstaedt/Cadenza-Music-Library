@@ -135,6 +135,7 @@ Rules:
 * Ignore widths below `LibraryGridLayout.MinimumStoredColumnWidth`.
 * Do not reapply persisted widths during every layout property change.
 * Treat view/category names as persisted keys.
+* Publish column-width and UI-state JSON through a sibling temporary file and atomic replacement; a failed replacement preserves the preceding complete file.
 
 Rationale:
 
@@ -563,6 +564,7 @@ Implications:
 
 * `IMusicLibraryBackupService` defines the Application contract.
 * `MusicLibraryBackupService` in Infrastructure owns SQL reads, JSON serialization, JSON replacement, CSV replacement dispatch, and incremental JSON import.
+* Native export reads all payload tables inside one `Serializable` transaction owned by one fresh-context retry attempt. The exported document therefore represents one SQL state without requiring database snapshot-isolation configuration.
 * Native export writes a same-directory staged file and only then replaces the selected destination, preserving an existing backup if staging or final replacement fails.
 * Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
@@ -691,6 +693,8 @@ Tradeoffs:
 * `WpfUiRenderScheduler` keeps dispatcher-priority knowledge in the WPF executable.
 * `LibraryRowsLoader` owns preview/full loading, streaming batches, cache, and preload so `LibraryBrowserViewModel` can keep navigation, search text, grouping, and selection state.
 * The ViewModel still applies row updates because it owns WPF `ICollectionView` grouping and observable presentation state.
+* A newer view, search, or reload cancels the preceding request-specific preview/query/projection work. Expected supersession cancellation is silent; current-request checks still guard every publication and cache boundary.
+* Shared catalog preload is not canceled merely because one view stops waiting for it.
 
 Related:
 
@@ -905,7 +909,7 @@ Physical paths describe the current workstation rather than catalog content. Sta
 
 Decision:
 
-Repositories and backup persistence do not refresh `AudioLocationSnapshot`. Application orchestration invokes `AudioLocationSnapshotPublisher` only after durable mutation/import completion. A failed or cancelled publication is reported as a nonfatal warning and never causes the committed operation to be retried or described as unsaved.
+Repositories and backup persistence do not refresh `AudioLocationSnapshot`. Application orchestration invokes `AudioLocationSnapshotPublisher` only after durable mutation/import completion. A failed or cancelled publication is reported as a nonfatal warning and never causes the committed operation to be retried or described as unsaved. Warning observers are invoked independently; one observer failure cannot escape publication or prevent later observers from receiving the warning.
 
 Rationale:
 

@@ -16,6 +16,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private readonly Action<string> setStatusMessage;
     private readonly Action<string> setErrorMessage;
     private readonly SynchronizationContext? uiSynchronizationContext;
+    private readonly object rowsLoadCancellationLock = new();
     private readonly Dictionary<LibraryViewSelectionKey, LibraryViewRow> selectedRowsByView = new();
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
@@ -34,6 +35,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private bool suppressSearchTextLoadRequest;
     private bool suppressNavigationSelectionChanges;
     private int searchTextLoadRequestVersion;
+    private CancellationTokenSource? rowsLoadCancellation;
 
     public LibraryBrowserViewModel(
         LibraryRowsLoader rowsLoader,
@@ -103,6 +105,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
                 if (!suppressSearchTextLoadRequest)
                 {
+                    CancelActiveRowsLoad();
                     ScheduleSearchTextLoad();
                 }
             }
@@ -179,12 +182,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     {
         if (IsFolderTreeView)
         {
+            CancelActiveRowsLoad();
             ShowFolderTreePlaceholder();
             return;
         }
 
         await runBusyAsync(async () =>
         {
+            var cancellation = StartRowsLoad();
             isLoadingRows = true;
 
             try
@@ -196,7 +201,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                     new LibraryRowsLoadRequest(
                         view,
                         search,
-                        () => SelectedView == view && SearchText == search),
+                        () => SelectedView == view && SearchText == search,
+                        cancellation.Token),
                     update => ApplyRowsLoadUpdate(update, view));
 
                 if (result == LibraryRowsLoadResult.Superseded)
@@ -207,9 +213,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
                 RestoreSelectedRowAfterRowsLoaded();
             }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
             finally
             {
                 isLoadingRows = false;
+                CompleteRowsLoad(cancellation);
             }
         });
 
@@ -227,6 +237,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task ReloadRowsAsync()
     {
+        CancelActiveRowsLoad();
         rowsLoader.Invalidate();
         await LoadRowsAsync();
         StartCatalogPreload();
@@ -352,6 +363,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return false;
         }
 
+        CancelActiveRowsLoad();
         RememberSelectedRow(previousView);
         PrepareSelectedRowRestoreForView(selectedView);
         ResetSortForView(selectedView);
@@ -428,6 +440,57 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     {
         var requestVersion = Interlocked.Increment(ref searchTextLoadRequestVersion);
         _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
+    }
+
+    private CancellationTokenSource StartRowsLoad()
+    {
+        CancellationTokenSource? previousCancellation;
+        var cancellation = new CancellationTokenSource();
+
+        lock (rowsLoadCancellationLock)
+        {
+            previousCancellation = rowsLoadCancellation;
+            rowsLoadCancellation = cancellation;
+        }
+
+        TryCancel(previousCancellation);
+        return cancellation;
+    }
+
+    private void CancelActiveRowsLoad()
+    {
+        CancellationTokenSource? cancellation;
+
+        lock (rowsLoadCancellationLock)
+        {
+            cancellation = rowsLoadCancellation;
+        }
+
+        TryCancel(cancellation);
+    }
+
+    private void CompleteRowsLoad(CancellationTokenSource cancellation)
+    {
+        lock (rowsLoadCancellationLock)
+        {
+            if (ReferenceEquals(rowsLoadCancellation, cancellation))
+            {
+                rowsLoadCancellation = null;
+            }
+        }
+
+        cancellation.Dispose();
+    }
+
+    private static void TryCancel(CancellationTokenSource? cancellation)
+    {
+        try
+        {
+            cancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private async Task LoadRowsAfterSearchTextInputAsync(int requestVersion)

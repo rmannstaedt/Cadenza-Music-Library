@@ -5,4 +5,5 @@ namespace MusicLibrary.Presentation.Services;
 public sealed record LibraryRowsLoadRequest(
     LibraryViewOption View,
     string SearchText,
-    Func<bool> IsCurrentRequest);
+    Func<bool> IsCurrentRequest,
+    CancellationToken CancellationToken = default);

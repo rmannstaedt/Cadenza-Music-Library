@@ -28,8 +28,33 @@ public sealed class AudioLocationSnapshotPublisher : IAudioLocationSnapshotPubli
         catch (Exception exception)
         {
             var message = $"{WarningPrefix} {exception.Message}";
-            PublicationWarning?.Invoke(this, new AudioLocationPublicationWarningEventArgs(message));
+            NotifyPublicationWarning(message);
             return AudioLocationPublicationResult.Warning(message);
+        }
+    }
+
+    private void NotifyPublicationWarning(string message)
+    {
+        var handlers = PublicationWarning;
+
+        if (handlers is null)
+        {
+            return;
+        }
+
+        var eventArgs = new AudioLocationPublicationWarningEventArgs(message);
+
+        foreach (EventHandler<AudioLocationPublicationWarningEventArgs> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(this, eventArgs);
+            }
+            catch (Exception)
+            {
+                // Warning observers must not turn an already-saved catalog operation into a failure
+                // or prevent other observers from receiving the warning.
+            }
         }
     }
 }

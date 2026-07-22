@@ -1030,7 +1030,9 @@ public sealed class Phase2WpfUiAutomationTests
 
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
         Keyboard.Press(VirtualKeyShort.DOWN);
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
+        var editSelectionButton = FindByAutomationId(window, "EditSelectionButton").AsButton();
+        WaitUntil(() => editSelectionButton.IsEnabled);
+        editSelectionButton.Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
             .Text.Should().Be("Bela Bartok");

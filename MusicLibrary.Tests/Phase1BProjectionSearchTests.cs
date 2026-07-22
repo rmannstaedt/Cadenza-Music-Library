@@ -957,6 +957,93 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Canceling_a_rows_load_reaches_the_preview_query_and_publishes_no_rows()
+    {
+        var previewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queryService = new FakeQueryService([Row(1, 1, "Full row", "Composer")])
+            .WithPreviewRowsOverride(async cancellationToken =>
+            {
+                previewStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return [];
+            });
+        var rowsLoader = new LibraryRowsLoader(queryService, ImmediateUiRenderScheduler.Instance);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music" && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+        using var cancellation = new CancellationTokenSource();
+
+        var loadTask = rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, string.Empty, () => true, cancellation.Token),
+            updates.Add);
+        await previewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        cancellation.Cancel();
+
+        var act = async () => await loadTask;
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        updates.Should().ContainSingle(update => update.Kind == LibraryRowsLoadUpdateKind.ClearRows);
+        updates.Should().NotContain(update =>
+            update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows
+            || update.Kind == LibraryRowsLoadUpdateKind.AddRows);
+        queryService.StreamRowsCallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Selecting_another_view_cancels_the_old_load_and_completes_the_new_view()
+    {
+        var firstPreviewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken firstPreviewToken = default;
+        var previewCall = 0;
+        var queryService = new FakeQueryService([Row(2, 2, "Current row", "Current")])
+            .WithPreviewRowsOverride(async cancellationToken =>
+            {
+                if (Interlocked.Increment(ref previewCall) == 1)
+                {
+                    firstPreviewToken = cancellationToken;
+                    firstPreviewStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+
+                return [];
+            });
+        var isBusy = false;
+        var errors = new List<string>();
+        async Task RunBusyAsync(Func<Task> action)
+        {
+            isBusy = true;
+
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                isBusy = false;
+            }
+        }
+
+        var browser = CreateBrowser(
+            queryService,
+            canRunCommand: () => !isBusy,
+            runBusyAsync: RunBusyAsync,
+            setErrorMessage: errors.Add);
+        var targetView = browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Baroque" && option.Name == "composer");
+
+        var firstLoad = browser.LoadRowsAsync();
+        await firstPreviewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        browser.SelectedView = targetView;
+        await firstLoad;
+
+        firstPreviewToken.IsCancellationRequested.Should().BeTrue();
+        browser.SelectedView.Should().Be(targetView);
+        browser.LibraryRows.Should().ContainSingle(row => row.Title == "Current row");
+        queryService.PreviewRowsCallCount.Should().Be(2);
+        queryService.StreamRowsCallCount.Should().Be(1);
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Search_load_does_not_render_unfiltered_preview_rows()
     {
         var previewRows = new[]
@@ -1043,7 +1130,9 @@ public sealed class Phase1BProjectionSearchTests
         IMusicLibraryQueryService queryService,
         Func<bool>? canRunCommand = null,
         Action<string>? setStatusMessage = null,
-        IUiRenderScheduler? uiRenderScheduler = null)
+        IUiRenderScheduler? uiRenderScheduler = null,
+        Func<Func<Task>, Task>? runBusyAsync = null,
+        Action<string>? setErrorMessage = null)
     {
         var rowsLoader = new LibraryRowsLoader(
             queryService,
@@ -1052,10 +1141,10 @@ public sealed class Phase1BProjectionSearchTests
         return new LibraryBrowserViewModel(
             rowsLoader,
             new FakeUserSettingsStore(),
-            async action => await action(),
+            runBusyAsync ?? (async action => await action()),
             canRunCommand ?? (() => true),
             setStatusMessage ?? (_ => { }),
-            _ => { });
+            setErrorMessage ?? (_ => { }));
     }
 
     private static LibraryViewRow Row(
@@ -1423,6 +1512,7 @@ public sealed class Phase1BProjectionSearchTests
         private readonly Dictionary<string, IReadOnlyCollection<LibraryViewRow>> rowsBySearch = new(StringComparer.OrdinalIgnoreCase);
         private IReadOnlyCollection<LibraryViewRow> previewRows = Array.Empty<LibraryViewRow>();
         private Func<string?, CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? searchRowsOverride;
+        private Func<CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? previewRowsOverride;
 
         public FakeQueryService(IReadOnlyCollection<LibraryViewRow> defaultRows)
         {
@@ -1446,6 +1536,13 @@ public sealed class Phase1BProjectionSearchTests
         public FakeQueryService WithPreviewRows(IEnumerable<LibraryViewRow> rows)
         {
             previewRows = rows.ToArray();
+            return this;
+        }
+
+        public FakeQueryService WithPreviewRowsOverride(
+            Func<CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>> loadPreviewRows)
+        {
+            previewRowsOverride = loadPreviewRows;
             return this;
         }
 
@@ -1488,6 +1585,12 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             PreviewRowsCallCount++;
+
+            if (previewRowsOverride is not null)
+            {
+                return previewRowsOverride(cancellationToken);
+            }
+
             return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(previewRows.Take(discCount).ToArray());
         }
 

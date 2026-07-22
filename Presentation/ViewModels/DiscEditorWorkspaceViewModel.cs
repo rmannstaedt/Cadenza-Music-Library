@@ -34,6 +34,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private int singleTrackLoadVersion;
     private int selectionEditLoadVersion;
     private int editorCloseVersion;
+    private int editorLookupLoadVersion;
+    private CancellationTokenSource? editorLookupCancellation;
     private bool isDiscEditingEnabled = true;
     private bool isDiscIndexEditingEnabled;
     private bool isEditorOpen;
@@ -392,6 +394,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         editorCloseVersion++;
         singleTrackLoadVersion++;
         selectionEditLoadVersion++;
+        CancelEditorLookupLoad();
         ClearSaveValidationFields();
         IsEditorOpen = false;
         SelectedDisc = null;
@@ -631,7 +634,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         IsEditorOpen = true;
         RefreshCommands();
         setStatusMessage($"{ModeTitle}: {disc.Title}");
-        _ = LoadEditorLookupsAsync(track.Genre);
+        StartEditorLookupLoad(track.Genre);
     }
 
     private async Task RefreshFilepathsAsync()
@@ -1133,25 +1136,78 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return disc;
     }
 
-    private async Task LoadEditorLookupsAsync(string? genre)
+    private void StartEditorLookupLoad(string? genre)
+    {
+        var cancellation = new CancellationTokenSource();
+        var previousCancellation = Interlocked.Exchange(ref editorLookupCancellation, cancellation);
+        TryCancelEditorLookupLoad(previousCancellation);
+        var loadVersion = Interlocked.Increment(ref editorLookupLoadVersion);
+        _ = LoadEditorLookupsAsync(genre, loadVersion, cancellation);
+    }
+
+    private void CancelEditorLookupLoad()
+    {
+        Interlocked.Increment(ref editorLookupLoadVersion);
+        TryCancelEditorLookupLoad(Interlocked.Exchange(ref editorLookupCancellation, null));
+    }
+
+    private static void TryCancelEditorLookupLoad(CancellationTokenSource? cancellation)
     {
         try
         {
-            var lookups = await editingService.GetEditorLookupsAsync(genre);
-            lookupSuggestions.Load(lookups);
+            cancellation?.Cancel();
         }
-        catch
+        catch (ObjectDisposedException)
         {
-            lookupSuggestions.ClearLoadedValues();
         }
     }
 
-    private async void OnSelectedTrackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private async Task LoadEditorLookupsAsync(
+        string? genre,
+        int loadVersion,
+        CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var lookups = await editingService.GetEditorLookupsAsync(genre, cancellation.Token);
+
+            if (IsCurrentEditorLookupLoad(loadVersion, cancellation))
+            {
+                lookupSuggestions.Load(lookups);
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch
+        {
+            if (IsCurrentEditorLookupLoad(loadVersion, cancellation))
+            {
+                lookupSuggestions.ClearLoadedValues();
+            }
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref editorLookupCancellation, null, cancellation);
+            cancellation.Dispose();
+        }
+    }
+
+    private bool IsCurrentEditorLookupLoad(
+        int loadVersion,
+        CancellationTokenSource cancellation)
+    {
+        return IsEditorOpen
+            && loadVersion == Volatile.Read(ref editorLookupLoadVersion)
+            && ReferenceEquals(Volatile.Read(ref editorLookupCancellation), cancellation);
+    }
+
+    private void OnSelectedTrackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TrackEditViewModel.Genre))
         {
             ClearSaveValidationField(DiscEditorValidationFields.TrackGenre);
-            await LoadEditorLookupsAsync(SelectedTrack?.Genre);
+            StartEditorLookupLoad(SelectedTrack?.Genre);
             return;
         }
 
