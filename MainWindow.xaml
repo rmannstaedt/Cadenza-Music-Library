@@ -500,6 +500,7 @@
                             AutomationProperties.Name="Folder Tree roots"
                             ItemsSource="{Binding FolderTree.DockedPanes}"
                             SelectedItem="{Binding FolderTree.SelectedPane}"
+                            PreviewKeyDown="OnFolderTreeTabsPreviewKeyDown"
                             PreviewMouseDoubleClick="OnFolderTreeTabPreviewMouseDoubleClick">
                     <TabControl.ItemTemplate>
                         <DataTemplate>

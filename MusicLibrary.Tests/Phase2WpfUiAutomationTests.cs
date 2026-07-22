@@ -194,6 +194,94 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void List_files_keeps_a_non_default_tab_target_at_the_top_after_late_pane_restore()
+    {
+        using var app = LaunchApplication(deepFolderTree: true, nonDefaultFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "LESS GOOD").Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        rows.Focus();
+        Keyboard.Press(VirtualKeyShort.END);
+        Keyboard.Press(VirtualKeyShort.PRIOR);
+
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        WaitForText(FindTreeItemByText(navigation, "Neoclassical"), "composer").Click();
+        WaitForGridText(window, "Symphony No. 5").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+        Keyboard.Pressing(VirtualKeyShort.CONTROL);
+        Keyboard.Press(VirtualKeyShort.KEY_L);
+        Keyboard.Release(VirtualKeyShort.CONTROL);
+
+        rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitUntil(() => ElementTextIsSelected(
+            WaitForAutomationId(window, "FolderTreeTabs"),
+            "LESS GOOD"));
+        var columnHeader = WaitForText(rows, "CD track");
+        var discHeader = WaitForText(rows, "20: Beethoven Symphonies");
+        var folderHeader = WaitForText(rows, "Beethoven Symphonies #0020");
+        var selectedFile = WaitForText(rows, "01 - Symphony No. 5.flac");
+        WaitUntil(() => FindByAutomationId(window, "StatusMessage").Name
+            != "Opening files for Disc ID 0020…");
+        FindByAutomationId(window, "StatusMessage").Name
+            .Should().Be("Showing files for Disc ID 0020");
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Symphony No. 5.flac"));
+
+        Thread.Sleep(750);
+        columnHeader = WaitForText(rows, "CD track");
+        discHeader = WaitForText(rows, "20: Beethoven Symphonies");
+        folderHeader = WaitForText(rows, "Beethoven Symphonies #0020");
+        selectedFile = WaitForText(rows, "01 - Symphony No. 5.flac");
+        discHeader.BoundingRectangle.Top.Should().BeInRange(
+            columnHeader.BoundingRectangle.Bottom,
+            columnHeader.BoundingRectangle.Bottom + 24);
+        discHeader.BoundingRectangle.Top.Should().BeLessThan(folderHeader.BoundingRectangle.Top);
+        folderHeader.BoundingRectangle.Top.Should().BeLessThan(selectedFile.BoundingRectangle.Top);
+        ElementTextIsSelected(rows, "01 - Symphony No. 5.flac").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Folder_tree_end_from_tab_chrome_selects_the_last_file_without_switching_tabs()
+    {
+        using var app = LaunchApplication(nonDefaultFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "LESS GOOD").Click();
+        Keyboard.Press(VirtualKeyShort.END);
+
+        WaitUntil(() => ElementTextIsSelected(tabs, "LESS GOOD"));
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Symphony No. 5.flac"));
+        ElementTextIsSelected(tabs, "Unknown").Should().BeFalse();
+    }
+
+    [Fact]
+    public void Folder_tree_navigation_keys_work_when_folder_tree_is_the_startup_view()
+    {
+        using var app = LaunchApplication(startInFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Moonlight Sonata.flac");
+
+        Keyboard.Press(VirtualKeyShort.END);
+
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+        ElementTextIsSelected(tabs, "MUSIC").Should().BeTrue();
+
+        Keyboard.Press(VirtualKeyShort.HOME);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Concerto for Orchestra.flac"));
+    }
+
+    [Fact]
     public void Folder_tree_reveals_exactly_one_selected_physical_file_through_the_explicit_command()
     {
         using var app = LaunchApplication();
@@ -276,6 +364,7 @@ public sealed class Phase2WpfUiAutomationTests
         convert.Invoke();
 
         var desktop = automation.GetDesktop();
+        Thread.Sleep(1000);
         WaitUntil(() =>
             AutomationIdExists(desktop, "FolderTransformationPreviewWindow")
             || FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
@@ -350,9 +439,21 @@ public sealed class Phase2WpfUiAutomationTests
         detach.IsEnabled.Should().BeTrue();
         detach.Invoke();
 
-        var detached = WaitForAutomationId(desktop, "DetachedFolderTreeWindow");
-        WaitForAutomationId(detached, "FolderTreeRowsGrid");
-        FindByAutomationId(detached, "ReattachFolderTreeTabButton").AsButton().Invoke();
+        Thread.Sleep(1000);
+        var detached = desktop.FindFirstDescendant(
+            condition => condition.ByAutomationId("DetachedFolderTreeWindow"));
+        var topLevelWindows = desktop
+            .FindAllChildren(condition => condition.ByControlType(ControlType.Window))
+            .Select(element =>
+                $"'{element.Properties.Name.ValueOrDefault}' "
+                + $"[{element.Properties.AutomationId.ValueOrDefault}]")
+            .ToArray();
+        detached.Should().NotBeNull(
+            "the detach command should create its peer window. MUSIC tab still docked: {0}. Top-level windows: {1}",
+            tabs.FindAllDescendants().Any(element => element.Name == "MUSIC"),
+            string.Join(", ", topLevelWindows));
+        WaitForAutomationId(detached!, "FolderTreeRowsGrid");
+        FindByAutomationId(detached!, "ReattachFolderTreeTabButton").AsButton().Invoke();
 
         WaitUntil(() => !AutomationIdExists(desktop, "DetachedFolderTreeWindow"));
         WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC");
@@ -933,7 +1034,10 @@ public sealed class Phase2WpfUiAutomationTests
             .Text.Should().Be("Bela Bartok");
     }
 
-    private static UiTestApplication LaunchApplication(bool deepFolderTree = false)
+    private static UiTestApplication LaunchApplication(
+        bool deepFolderTree = false,
+        bool nonDefaultFolderTree = false,
+        bool startInFolderTree = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -947,6 +1051,16 @@ public sealed class Phase2WpfUiAutomationTests
         if (deepFolderTree)
         {
             startInfo.Environment["MUSICLIBRARY_UI_TEST_DEEP_FOLDER_TREE"] = "1";
+        }
+
+        if (nonDefaultFolderTree)
+        {
+            startInfo.Environment["MUSICLIBRARY_UI_TEST_NON_DEFAULT_FOLDER_TREE"] = "1";
+        }
+
+        if (startInFolderTree)
+        {
+            startInfo.Environment["MUSICLIBRARY_UI_TEST_START_FOLDER_TREE"] = "1";
         }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));

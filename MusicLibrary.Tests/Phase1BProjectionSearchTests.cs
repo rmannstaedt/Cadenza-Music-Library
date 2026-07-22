@@ -90,7 +90,7 @@ public sealed class Phase1BProjectionSearchTests
             () => viewModel.Browser.IsFolderTreeView && !viewModel.ListDiscFilesCommand.CanExecute(null),
             TimeSpan.FromSeconds(1)).Should().BeTrue();
         viewModel.FolderTree!.SelectedPane!.RootKey.Should().Be(root.Key);
-        viewModel.FolderTree.SelectedPane.TryTakePendingSelection(out var selectedFile).Should().BeTrue();
+        viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out var selectedFile, out _).Should().BeTrue();
         selectedFile!.FilePath.Should().Be("01 - First.flac");
     }
 

@@ -154,6 +154,55 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public async Task File_selection_waits_for_matching_visual_completion_and_ignores_superseded_results()
+    {
+        var fixture = CreateFixture();
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
+        var row = pane.Rows.Single();
+
+        var firstRequest = workspace.SelectFileAsync(
+            pane.RootKey!,
+            row.DiscId!.Value,
+            row.Location!.DiscLocation.RelativeFolderPath,
+            row.Location.RelativeFilePath);
+        pane.TryGetPendingSelection(out var firstPending, out var firstRequestId).Should().BeTrue();
+        firstPending.Should().BeSameAs(row);
+        firstRequest.IsCompleted.Should().BeFalse(
+            "the workspace must not report success before WPF confirms final placement");
+
+        var secondRequest = pane.RequestSelectionAsync(row);
+        (await firstRequest).Should().BeFalse("a newer visual request supersedes the earlier one");
+        pane.TryGetPendingSelection(out var secondPending, out var secondRequestId).Should().BeTrue();
+        secondPending.Should().BeSameAs(row);
+        secondRequestId.Should().BeGreaterThan(firstRequestId);
+
+        pane.CompletePendingSelection(firstRequestId, success: true);
+        secondRequest.IsCompleted.Should().BeFalse("a stale callback cannot complete the newer request");
+
+        pane.CompletePendingSelection(secondRequestId, success: true);
+        (await secondRequest).Should().BeTrue();
+        pane.TryGetPendingSelection(out _, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Detach_command_requests_the_owning_workspace_pane()
+    {
+        var fixture = CreateFixture();
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        FolderTreePaneViewModel? requestedPane = null;
+        workspace.DetachRequested += (_, pane) => requestedPane = pane;
+        await workspace.EnsurePreparedAsync();
+        var musicPane = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
+
+        musicPane.DetachCommand.Execute(null);
+        await WaitUntilAsync(() => requestedPane is not null);
+
+        requestedPane.Should().BeSameAs(musicPane);
+    }
+
+    [Fact]
     public async Task Workspace_migrates_the_former_cd_rip_default_once_and_then_preserves_explicit_selection()
     {
         var fixture = CreateFixture();

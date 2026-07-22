@@ -31,6 +31,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private string activeSortColumnName = nameof(FolderTreeRowViewModel.PhysicalTrackIndex);
     private ListSortDirection activeSortDirection = ListSortDirection.Ascending;
     private FolderTreeRowViewModel? pendingSelection;
+    private TaskCompletionSource<bool>? pendingSelectionCompletion;
+    private long pendingSelectionRequestId;
 
     public FolderTreePaneViewModel(
         string key,
@@ -242,17 +244,39 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshCommands();
     }
 
-    public void RequestSelection(FolderTreeRowViewModel row)
+    public Task<bool> RequestSelectionAsync(FolderTreeRowViewModel row)
     {
+        pendingSelectionCompletion?.TrySetResult(false);
         pendingSelection = row;
+        unchecked
+        {
+            pendingSelectionRequestId++;
+        }
+
+        pendingSelectionCompletion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         SelectionRequested?.Invoke(this, EventArgs.Empty);
+        return pendingSelectionCompletion.Task;
     }
 
-    public bool TryTakePendingSelection(out FolderTreeRowViewModel? row)
+    public bool TryGetPendingSelection(out FolderTreeRowViewModel? row, out long requestId)
     {
         row = pendingSelection;
-        pendingSelection = null;
+        requestId = pendingSelectionRequestId;
         return row is not null;
+    }
+
+    public void CompletePendingSelection(long requestId, bool success)
+    {
+        if (requestId != pendingSelectionRequestId || pendingSelectionCompletion is null)
+        {
+            return;
+        }
+
+        var completion = pendingSelectionCompletion;
+        pendingSelection = null;
+        pendingSelectionCompletion = null;
+        completion.TrySetResult(success);
     }
 
     public void SetLastScanIssues(IEnumerable<AudioLocationScanIssue> issues)

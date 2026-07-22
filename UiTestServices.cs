@@ -302,6 +302,13 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
 
     public UiTestAudioLocationState()
     {
+        var useNonDefaultFolderTreePane = string.Equals(
+            Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_NON_DEFAULT_FOLDER_TREE"),
+            "1",
+            StringComparison.Ordinal);
+        var listFilesTargetRootKey = useNonDefaultFolderTreePane
+            ? "NeoclassicalMusicLessGood"
+            : "NeoclassicalMusic";
         var roots = AudioGenreStorageCatalog.Scopes
             .SelectMany(scope => scope.Roots)
             .Select(root => new AudioStorageRoot(
@@ -342,7 +349,7 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
             DateTime.UtcNow, DateTime.UtcNow);
         var discLocation20 = new AudioDiscLocationObservation(
-            "NeoclassicalMusic", "Beethoven Symphonies #0020", 20, null,
+            listFilesTargetRootKey, "Beethoven Symphonies #0020", 20, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 20,
             DateTime.UtcNow, DateTime.UtcNow);
         var discLocations = new List<AudioDiscLocationObservation>
@@ -380,7 +387,7 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
                     "Neoclassical",
                     "Deep Test Composer"));
                 var location = new AudioDiscLocationObservation(
-                    "NeoclassicalMusic",
+                    listFilesTargetRootKey,
                     $"Deep filler disc {discIndex} #{discIndex:D4}",
                     discIndex,
                     null,
@@ -571,6 +578,23 @@ internal sealed class UiTestUserSettingsStore : IUserSettingsStore
 {
     private StoredUiState? uiState;
     private Dictionary<string, Dictionary<string, DataGridLength>> columnWidths = new();
+
+    public UiTestUserSettingsStore()
+    {
+        if (string.Equals(
+            Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_START_FOLDER_TREE"),
+            "1",
+            StringComparison.Ordinal))
+        {
+            uiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView(
+                    "Music: Neoclassical",
+                    "folder tree",
+                    "Neoclassical")
+            };
+        }
+    }
 
     public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
     {

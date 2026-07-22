@@ -17,6 +17,7 @@ public sealed class FolderTreeWpfMechanicsTests
 
         ((string?)tabs.Attribute("ItemsSource")).Should().Be("{Binding FolderTree.DockedPanes}");
         ((string?)tabs.Attribute("SelectedItem")).Should().Be("{Binding FolderTree.SelectedPane}");
+        ((string?)tabs.Attribute("PreviewKeyDown")).Should().Be("OnFolderTreeTabsPreviewKeyDown");
         ((string?)tabs.Attribute("PreviewMouseDoubleClick")).Should().Be("OnFolderTreeTabPreviewMouseDoubleClick");
         tabs.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
     }
@@ -75,8 +76,18 @@ public sealed class FolderTreeWpfMechanicsTests
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
         var paneSource = File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"));
         paneSource.Should().NotContain("RefreshCurrentTabCommand.Execute")
-            .And.Contain("rowsGridViewManager.SelectAndAlignGroupAtTop(row, focusGrid: true)")
-            .And.Contain("RowsGrid.IsKeyboardFocusWithin && rowsGridViewManager.HandleNavigationKey(e)");
+            .And.Contain("rowsGridViewManager.SelectAndAlignGroupAtTopAsync(")
+            .And.Contain("viewModel.CompletePendingSelection(requestId, success)")
+            .And.Contain("DataContextChanged += OnDataContextChanged")
+            .And.Contain("ActivateViewModel(viewModel)")
+            .And.Contain("public bool TryHandleNavigationKey(")
+            .And.Contain("return rowsGridViewManager.HandleNavigationKey(e)");
+        var mainWindowSource = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        mainWindowSource.Should()
+            .Contain("pane.TryHandleNavigationKey(e)")
+            .And.Contain("viewModel.IsFolderTreeActive")
+            .And.Contain("IsFolderTreeRowsNavigationKey(e)")
+            .And.Contain("HandleFolderTreeRowsNavigationKey(e)");
 
         var gridManagerSource = File.ReadAllText(FindRepositoryFile("FolderTreeRowsGridViewManager.cs"));
         gridManagerSource.Should().ContainAll(
@@ -90,6 +101,9 @@ public sealed class FolderTreeWpfMechanicsTests
             "AlignRowToViewportTop",
             "rowsGrid.Items.MoveCurrentTo(row)",
             "rowsGrid.CurrentCell = new DataGridCellInfo(row, firstVisibleColumn)",
+            "ScheduleStableAlignmentVerification",
+            "DispatcherPriority.ContextIdle",
+            "IsStableAlignment",
             "TryEnsureGroupContext",
             "FolderCategory");
         document.Descendants(Presentation + "Setter")

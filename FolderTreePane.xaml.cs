@@ -9,6 +9,8 @@ namespace MusicLibrary;
 public partial class FolderTreePane : UserControl
 {
     private readonly FolderTreeRowsGridViewManager rowsGridViewManager;
+    private CancellationTokenSource? selectionPositioningCancellation;
+    private FolderTreePaneViewModel? subscribedViewModel;
 
     public FolderTreePane()
     {
@@ -18,6 +20,7 @@ public partial class FolderTreePane : UserControl
             Thumb.DragCompletedEvent,
             new DragCompletedEventHandler(OnColumnResizeCompleted),
             handledEventsToo: true);
+        DataContextChanged += OnDataContextChanged;
     }
 
     private FolderTreePaneViewModel? ViewModel => DataContext as FolderTreePaneViewModel;
@@ -29,8 +32,33 @@ public partial class FolderTreePane : UserControl
             return;
         }
 
-        viewModel.SelectionRequested -= OnSelectionRequested;
-        viewModel.SelectionRequested += OnSelectionRequested;
+        ActivateViewModel(viewModel);
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsLoaded || e.NewValue is not FolderTreePaneViewModel viewModel)
+        {
+            return;
+        }
+
+        CancelSelectionPositioning();
+        PersistViewState(subscribedViewModel);
+        ActivateViewModel(viewModel);
+    }
+
+    private void ActivateViewModel(FolderTreePaneViewModel viewModel)
+    {
+        if (!ReferenceEquals(subscribedViewModel, viewModel))
+        {
+            if (subscribedViewModel is not null)
+            {
+                subscribedViewModel.SelectionRequested -= OnSelectionRequested;
+            }
+
+            subscribedViewModel = viewModel;
+            subscribedViewModel.SelectionRequested += OnSelectionRequested;
+        }
 
         foreach (var column in RowsGrid.Columns)
         {
@@ -53,17 +81,36 @@ public partial class FolderTreePane : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not { } viewModel)
+        CancelSelectionPositioning();
+        PersistViewState(subscribedViewModel);
+        if (subscribedViewModel is null)
         {
             return;
         }
 
-        viewModel.SelectionRequested -= OnSelectionRequested;
+        subscribedViewModel.SelectionRequested -= OnSelectionRequested;
+        subscribedViewModel = null;
+    }
+
+    private void PersistViewState(FolderTreePaneViewModel? viewModel)
+    {
+        if (viewModel is null)
+        {
+            return;
+        }
+
         if (FindScrollViewer(RowsGrid) is { } scrollViewer)
         {
             viewModel.VerticalOffset = scrollViewer.VerticalOffset;
             viewModel.HorizontalOffset = scrollViewer.HorizontalOffset;
         }
+    }
+
+    private void CancelSelectionPositioning()
+    {
+        selectionPositioningCancellation?.Cancel();
+        selectionPositioningCancellation?.Dispose();
+        selectionPositioningCancellation = null;
     }
 
     private void OnSelectionRequested(object? sender, EventArgs e)
@@ -76,25 +123,76 @@ public partial class FolderTreePane : UserControl
 
     private void ApplyPendingSelection(FolderTreePaneViewModel viewModel)
     {
-        if (!viewModel.TryTakePendingSelection(out var row) || row is null)
+        if (!IsLoaded
+            || !viewModel.TryGetPendingSelection(out var row, out var requestId)
+            || row is null)
         {
             return;
         }
 
-        _ = Dispatcher.BeginInvoke(
-            () =>
+        selectionPositioningCancellation?.Cancel();
+        selectionPositioningCancellation?.Dispose();
+        selectionPositioningCancellation = new CancellationTokenSource();
+        _ = ApplyPendingSelectionAsync(
+            viewModel,
+            row,
+            requestId,
+            selectionPositioningCancellation);
+    }
+
+    private async Task ApplyPendingSelectionAsync(
+        FolderTreePaneViewModel viewModel,
+        FolderTreeRowViewModel row,
+        long requestId,
+        CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Dispatcher.InvokeAsync(
+                () => { },
+                DispatcherPriority.Loaded,
+                cancellation.Token);
+            var success = await rowsGridViewManager.SelectAndAlignGroupAtTopAsync(
+                row,
+                focusGrid: true,
+                cancellation.Token);
+            if (!cancellation.IsCancellationRequested)
             {
-                rowsGridViewManager.SelectAndAlignGroupAtTop(row, focusGrid: true);
-            },
-            DispatcherPriority.Loaded);
+                viewModel.CompletePendingSelection(requestId, success);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A tab unload is not a failed request. The ViewModel retains the target
+            // so the next loaded pane can complete the same visual selection.
+        }
+        finally
+        {
+            if (ReferenceEquals(selectionPositioningCancellation, cancellation))
+            {
+                selectionPositioningCancellation.Dispose();
+                selectionPositioningCancellation = null;
+            }
+        }
     }
 
     private void OnPanePreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (RowsGrid.IsKeyboardFocusWithin && rowsGridViewManager.HandleNavigationKey(e))
+        if (TryHandleNavigationKey(e))
         {
             e.Handled = true;
         }
+    }
+
+    public bool TryHandleNavigationKey(System.Windows.Input.KeyEventArgs e)
+    {
+        if (FindAncestor<TextBoxBase>(e.OriginalSource as DependencyObject) is not null
+            || FindAncestor<ComboBox>(e.OriginalSource as DependencyObject) is not null)
+        {
+            return false;
+        }
+
+        return rowsGridViewManager.HandleNavigationKey(e);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -157,6 +255,22 @@ public partial class FolderTreePane : UserControl
             {
                 return result;
             }
+        }
+
+        return null;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? dependencyObject)
+        where T : DependencyObject
+    {
+        while (dependencyObject is not null)
+        {
+            if (dependencyObject is T match)
+            {
+                return match;
+            }
+
+            dependencyObject = System.Windows.Media.VisualTreeHelper.GetParent(dependencyObject);
         }
 
         return null;

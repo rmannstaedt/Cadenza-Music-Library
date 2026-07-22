@@ -133,6 +133,15 @@ namespace MusicLibrary
             }
         }
 
+        private void OnFolderTreeTabsPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (FindVisualDescendant<FolderTreePane>(FolderTreeTabs) is { } pane
+                && pane.TryHandleNavigationKey(e))
+            {
+                e.Handled = true;
+            }
+        }
+
         private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane)
         {
             if (sender is FolderTreeWorkspaceViewModel workspace)
@@ -513,6 +522,13 @@ namespace MusicLibrary
 
         private void OnNavigationTreePreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (viewModel.IsFolderTreeActive
+                && IsFolderTreeRowsNavigationKey(e)
+                && HandleFolderTreeRowsNavigationKey(e))
+            {
+                return;
+            }
+
             if (!IsLibraryRowsNavigationKey(e))
             {
                 return;
@@ -568,6 +584,13 @@ namespace MusicLibrary
             }
 
             if (IsTextEntryControl(originalSource))
+            {
+                return;
+            }
+
+            if (viewModel.IsFolderTreeActive
+                && IsFolderTreeRowsNavigationKey(e)
+                && HandleFolderTreeRowsNavigationKey(e))
             {
                 return;
             }
@@ -904,6 +927,30 @@ namespace MusicLibrary
             return true;
         }
 
+        private bool HandleFolderTreeRowsNavigationKey(KeyEventArgs e)
+        {
+            if (FindVisualDescendant<FolderTreePane>(FolderTreeTabs) is not { } pane
+                || !pane.TryHandleNavigationKey(e))
+            {
+                return false;
+            }
+
+            e.Handled = true;
+            return true;
+        }
+
+        private static bool IsFolderTreeRowsNavigationKey(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            return key is Key.Up
+                or Key.Down
+                or Key.PageUp
+                or Key.PageDown
+                or Key.Home
+                or Key.End;
+        }
+
         private static bool IsLibraryRowsNavigationKey(KeyEventArgs e)
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1060,6 +1107,26 @@ namespace MusicLibrary
                 }
 
                 dependencyObject = VisualTreeHelper.GetParent(dependencyObject);
+            }
+
+            return null;
+        }
+
+        private static T? FindVisualDescendant<T>(DependencyObject dependencyObject)
+            where T : DependencyObject
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)
+            {
+                var child = VisualTreeHelper.GetChild(dependencyObject, index);
+                if (child is T match)
+                {
+                    return match;
+                }
+
+                if (FindVisualDescendant<T>(child) is { } descendant)
+                {
+                    return descendant;
+                }
             }
 
             return null;

@@ -141,13 +141,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         SelectedPane = pane;
-        pane.RequestSelection(row);
         if (pane.IsDetached)
         {
             PaneActivationRequested?.Invoke(this, pane);
         }
 
-        return true;
+        return await pane.RequestSelectionAsync(row);
     }
 
     private async Task PrepareCoreAsync()

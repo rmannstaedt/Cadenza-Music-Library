@@ -459,6 +459,7 @@ public sealed class MainWindowViewModel : ObservableObject
             string.Equals(option.GenreFilter, target.GenreFilter, StringComparison.OrdinalIgnoreCase)
             && LibraryViewCatalog.IsFolderTreeView(option));
         Browser.SelectedView = folderTreeView;
+        SetStatusMessage($"Opening files for Disc ID {target.DiscIndex:D4}…");
         if (target.FirstRelativeFilePath is null
             || !await workspace.SelectFileAsync(
                 target.RootKey,
@@ -466,7 +467,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 target.RelativeFolderPath,
                 target.FirstRelativeFilePath))
         {
-            SetStatusMessage("The disc's retained file list changed; select the disc again");
+            SetStatusMessage("The disc was found, but its physical file could not be positioned; select the disc and try again");
             return;
         }
 
