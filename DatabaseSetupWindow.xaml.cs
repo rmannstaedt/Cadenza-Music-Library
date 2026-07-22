@@ -18,6 +18,7 @@ public partial class DatabaseSetupWindow : Window
 
     public DatabaseSetupWindow(string? currentConnectionString, string? initialErrorMessage)
     {
+        WindowResizeHitTarget.Attach(this);
         InitializeComponent();
         LoadServerSuggestions();
         LoadCurrentConnectionString(currentConnectionString);

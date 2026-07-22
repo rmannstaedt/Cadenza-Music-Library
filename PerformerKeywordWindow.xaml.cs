@@ -7,6 +7,7 @@ public partial class PerformerKeywordWindow : Window
 {
     public PerformerKeywordWindow(PerformerKeywordSelectionViewModel viewModel)
     {
+        WindowResizeHitTarget.Attach(this);
         DataContext = viewModel;
         InitializeComponent();
     }

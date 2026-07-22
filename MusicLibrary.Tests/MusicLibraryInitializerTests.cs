@@ -4,6 +4,7 @@ using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Domain.Entities;
 
 namespace MusicLibrary.Tests;
@@ -76,18 +77,59 @@ public sealed class MusicLibraryInitializerTests
         repository.AddedDiscs.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Startup_recovers_incomplete_folder_journals_after_migration()
+    {
+        var repository = new FakeDiscRepository { HasAnyResult = true };
+        var executionService = new FakeTransformationExecutionService();
+        var initializer = CreateInitializer(
+            repository,
+            new FakeMusicLibraryBackupService(),
+            new FakeStartupImportFilePathProvider(null),
+            executionService: executionService);
+
+        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+
+        executionService.RecoveryCalls.Should().Be(1);
+    }
+
     private static MusicLibraryInitializer CreateInitializer(
         FakeDiscRepository repository,
         FakeMusicLibraryBackupService backupService,
         FakeStartupImportFilePathProvider pathProvider,
-        MusicLibraryImportOptions? options = null)
+        MusicLibraryImportOptions? options = null,
+        IAudioFolderTransformationExecutionService? executionService = null)
     {
         return new MusicLibraryInitializer(
             new FakeMusicDatabaseMigrator(),
             repository,
             backupService,
             pathProvider,
-            Options.Create(options ?? new MusicLibraryImportOptions()));
+            Options.Create(options ?? new MusicLibraryImportOptions()),
+            executionService);
+    }
+
+    private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
+    {
+        public int RecoveryCalls { get; private set; }
+
+        public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
+            AudioFolderTransformationPlan plan,
+            IReadOnlyCollection<string> approvedEntryIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
+            Guid operationId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
+            CancellationToken cancellationToken = default)
+        {
+            RecoveryCalls++;
+            return Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+        }
     }
 
     private sealed class FakeMusicDatabaseMigrator : IMusicDatabaseMigrator

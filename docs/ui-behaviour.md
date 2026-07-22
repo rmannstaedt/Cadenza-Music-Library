@@ -12,6 +12,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-01.1 The application window can be resized by the user to fit their screen and preferences.
 - UI-01.2 The application window cannot be resized smaller than a defined minimum size to ensure usability.
+- UI-01.3 Every ordinary resizable MusicLibrary window provides a stable resize cursor and drag target on each edge and corner. The target extends slightly inward without replacing the standard Windows title bar or caption buttons, and is inactive while the window is maximized.
 
 ## UI-02 — The application window state is persisted
 
@@ -32,6 +33,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-04.4 Selecting a view node selects the exact view for that node.
 - UI-04.5 The view navigation tree may include visual separator space between view families. Separator space is not a selectable category or view.
 - UI-04.6 Category labels may omit redundant display prefixes such as `Music: `, but internal category keys remain stable for view selection, saved UI state, and column widths.
+- UI-04.7 Clicking a category's expand/collapse triangle changes only that category's expanded state. It does not select the category, replace the selected child view with `index`, or change the displayed library rows.
 
 ## UI-05 — Parent navigation categories expand for the selected view
 
@@ -121,6 +123,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-14.6 Shift+Up, Shift+Down, and Shift-click extend or contract a contiguous row selection from the visibly selected row selection anchor.
 - UI-14.7 Clicking a single row without Shift or moving with an ordinary navigation key resets the range anchor to the visibly selected row.
 - UI-14.8 Main-window shortcuts work from the startup/default browsing focus state: `Ctrl+F` focuses and selects the current text in the view Search box; `Ctrl+D` starts a new disc without requiring a selected row; `Ctrl+T` starts a new track when a row is selected; and `Ctrl+E` opens the selected track for editing.
+- UI-14.9 In an ordinary catalog view, `Ctrl+P` invokes `Play disc`, `Ctrl+L` invokes `List files`, and `Ctrl+O` invokes `Open folder` for exactly one eligible selected disc. In Folder Tree, `Ctrl+P` plays the exact selected physical FLAC and `Ctrl+O` opens the selected folder or physical file's containing folder; `Ctrl+L` has no Folder Tree action.
 
 ## UI-15 — Typed jump
 
@@ -283,3 +286,57 @@ For this document, “editor window” means the separate window used to edit th
 - UI-32.2 Keyboard shortcuts are the first Quick Reference section.
 - UI-32.3 Quick Reference also summarizes browsing and search, editor use, new tracks and discs, multi-row editing, deletion, backups and data transfer, database selection, updates, and application information.
 - UI-32.4 Reopening Quick Reference activates the existing window instead of creating duplicates.
+
+## UI-33 — Folder Tree displays disc-owned physical inventory
+
+- UI-33.1 `folder tree` is a stable view immediately after `index` inside every music genre.
+- UI-33.2 Every genre uses reusable `CD-RIP`, `MUSIC`, `LESS GOOD`, and `Unknown` panes. Root panes show retained disc folders and their physical FLAC files; `Unknown` shows one entry per catalog disc in that genre with no retained scanned folder.
+- UI-33.3 Each root pane displays its root and category once above the grid. Rows are grouped first by the same `<DiscIndex>: <DiscTitle>` heading used by the genre index, then by folder path relative to the configured genre root. Disc categories remain sorted by numeric `DiscIndex`, and folder groups remain ordered within each disc even when the user sorts a visible row column.
+- UI-33.4 Physical-file rows display only the optional CD track number, relative file path, and truthful status. They do not imply a relationship to a catalog track or composition.
+- UI-33.5 Opening or switching Folder Tree panes reads the shared last-known SQL snapshot and performs no filesystem scan. `Refresh selected` and `Refresh tab` are the explicit scan actions and display progress, cancellation, completion, and issue state.
+- UI-33.6 Double-clicking a tab header detaches that pane into a peer window. Dragging it back over the main tab strip, closing the detached window, or invoking the accessible Reattach command restores the same pane and its view state without SQL or filesystem work.
+- UI-33.7 The detached catalog editor shows every retained absolute folder path for the displayed saved disc in one read-only `File locations` section above notes. It does not show a physical path for the selected catalog track.
+- UI-33.8 Editor open performs no filepath SQL query or filesystem verification. Its icon-only `Refresh filepaths` command explicitly scans the displayed saved disc across configured roots and refreshes the shared snapshot without affecting editable values, validation, dirty state, or save payloads.
+- UI-33.9 Scan issues appear only on the physical root pane to which they belong. `Unknown` remains a catalog-disc projection and does not duplicate root-specific failures. A missing genre folder beneath a reachable storage directory is displayed as an empty successfully scanned category, not an unavailable root. After refresh, the `Unknown` status reports the number of catalog discs that remain unknown; it does not present the aggregate physical-file scan count as though those files were unknown results.
+- UI-33.10 `Unknown` refresh scans only the three roots configured for the selected genre. Its rows retain the genre index's catalog subcategory and say `No scanned folder`; internal placeholder values are not repeated in the root, folder, or status fields.
+
+## UI-34 — Folder naming conversion begins with a read-only planning preview
+
+- UI-34.1 Each physical Folder Tree pane provides `Convert selected to #dddd format...` and `Convert selected to leading dddd format...`. `Unknown` cannot plan transformations.
+- UI-34.2 A conversion command is available only when at least one selected recognized folder has `known` or `unverified` typed state and does not already use the target format. Ineligible selected folders remain explicit blocked entries if they are included in a mixed preview.
+- UI-34.3 Several selected physical-file rows beneath the same folder produce one preview entry. The preview lists every physical file beneath that folder, not only the rows selected in the grid.
+- UI-34.4 The modal preview displays ready/blocked state, a clearly labeled reason for every blocked entry, suffix-aware Disc ID, storage-root role, source and target folders, stable preview entry ID, catalog association, warnings, inventory fingerprint, old/new component and longest-path lengths, and every affected physical file grouped beneath its source folder.
+- UI-34.5 Preparing a preview performs no mutation. `Perform rename` is enabled when at least one entry is ready, submits all ready entries directly to execution, and excludes every blocked entry. No additional confirmation dialog is shown.
+- UI-34.6 Planning enumerates only after an explicit conversion-preview command, runs away from blocking UI work, and leaves the last-known SQL snapshot and on-disk inventory unchanged.
+- UI-34.7 A multi-folder preview begins with no folder selected and shows the complete grouped file inventory. In that state the per-folder detail form is hidden and a neutral instruction explains how to inspect a folder; empty `Blocked because`, `Warnings`, execution, or fingerprint headings must not imply a problem. Selecting one folder row filters the file list and reveals truthful details: a ready folder says that all planning checks passed and execution is not yet performed, while a blocked folder shows its actual reason. Clicking the selected row again clears the selection and restores the neutral all-folder view.
+
+## UI-35 — Folder transformations execute from the preview and report durable outcomes
+
+- UI-35.1 The centered preview footer explains revalidation, one-at-a-time fail-fast execution, collision protection, the recovery/reversal journal, and the need to pause FreeFileSync and close tools holding folders open. `Perform rename` begins that operation directly from the preview.
+- UI-35.2 While execution is active, rename and reverse commands are disabled. Each attempted entry displays its durable completed, failed, started, or not-started result, and the pane status reflects the operation summary.
+- UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Music Library so startup recovery can inspect any in-progress journal.
+- UI-35.4 `Preview reverse...` becomes available only after every submitted entry completed and verified. The reverse is a new preview that requires the same review and explicit `Perform rename` action.
+- UI-35.5 Closing a preview never performs recovery or reversal. Startup recovery inspects incomplete journals before catalog initialization and never repeats a filesystem rename.
+
+## UI-36 — Text size is a persistent application setting
+
+- UI-36.1 Settings provides decrease, reset, and increase commands for one additive application text offset from `-2` through `+4`.
+- UI-36.2 The setting updates open application windows immediately and persists locally across restart. Relative semantic size differences remain intact.
+- UI-36.3 Button labels scale with application text. Fixed icon glyphs retain their designed sizes.
+
+## UI-37 — Retained paths support explicit file-manager and default-player actions
+
+- UI-37.1 Folder Tree exposes `Open folder` for exactly one eligible retained folder or physical file; the editor exposes the same action separately for every retained disc-folder occurrence. A folder target opens that folder through Windows; a physical-file target opens its containing folder and need not be highlighted.
+- UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
+- UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application; Music Library stores no player executable.
+- UI-37.4 Ordinary catalog views provide left-aligned `Play disc`, `List files`, and `Open folder` actions for exactly one eligible selected disc. They resolve the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `CD-RIP`; `Play disc` hands its first eligible FLAC to Windows, `List files` opens the matching Folder Tree/root pane and selects that exact file, and `Open folder` opens the occurrence's folder.
+- UI-37.5 Catalog actions remain disc-scoped: they never imply that the selected catalog work maps to the first physical file. A successful playback status means the shell-open request returned without an error, not that playback or full-disc queuing was verified. No file manager or music player launches on open, scan, selection, or double-click.
+- UI-37.6 Folder Tree places `Play`, `Open folder`, and `Notes...` to the left of its status and keeps `Refresh selected`, `Refresh tab`, and transient refresh cancellation right-aligned. Ordinary catalog views place their disc actions on the left and `New disc`, `New track`, `Editor`, and `Edit selection...` on the right.
+- UI-37.7 Every WPF button has a concise explanatory tooltip. A tooltip includes its keyboard shortcut only where that shortcut is implemented, and remains available while the button is disabled.
+
+## UI-38 — Managed notes require complete preview and explicit write
+
+- UI-38.1 Folder Tree `Notes...` aggregates selected physical rows into unique eligible disc-folder targets and opens a preview without writing.
+- UI-38.2 The preview displays create/replace/blocked status, full target path, complete generated document, blocked reason, and not-yet-performed/execution result state.
+- UI-38.3 `Write notes` submits every ready target, never a blocked target, and remains unavailable after an execution attempt in that preview.
+- UI-38.4 Summary and per-target state distinguish written, failed, and not-started outcomes; unmanaged filename collisions are explained and never overwritten.

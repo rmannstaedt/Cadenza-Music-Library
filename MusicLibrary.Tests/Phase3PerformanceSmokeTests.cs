@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.UIA3;
 using FluentAssertions;
 
@@ -67,7 +68,8 @@ public sealed class Phase3PerformanceSmokeTests
 
         var stopwatch = Stopwatch.StartNew();
         editButton.Invoke();
-        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox");
+        var editorWindow = WaitForEditorWindow(app.Application, automation);
+        WaitForAutomationId(editorWindow, "DiscTitleBox");
         stopwatch.Stop();
 
         stopwatch.Elapsed.Should().BeLessThan(
@@ -136,7 +138,41 @@ public sealed class Phase3PerformanceSmokeTests
             "selecting a view should complete within the automated regression threshold");
     }
 
-    private static UiTestApplication LaunchApplication()
+    [Fact]
+    public void Folder_tree_unknown_tab_reopens_within_regression_threshold_at_real_catalog_scale()
+    {
+        using var app = LaunchApplication(largeFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+
+        WaitForText(tabs, "Unknown").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+            "8209 catalog discs",
+            StringComparison.Ordinal));
+        var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(unknownGrid, "10001: Scale disc 1");
+        WaitForText(tabs, "MUSIC").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+            "3 last-known SQL rows",
+            StringComparison.Ordinal));
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac");
+
+        var stopwatch = Stopwatch.StartNew();
+        WaitForText(tabs, "Unknown").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+            "8209 catalog discs",
+            StringComparison.Ordinal));
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "10001: Scale disc 1");
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            UiActionRegressionThreshold,
+            "returning to the real-scale Unknown pane should virtualize grouped rows rather than realize the full catalog");
+    }
+
+    private static UiTestApplication LaunchApplication(bool largeFolderTree = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -147,13 +183,44 @@ public sealed class Phase3PerformanceSmokeTests
             UseShellExecute = false
         };
         startInfo.Environment["MUSICLIBRARY_UI_TEST_MODE"] = "1";
+        if (largeFolderTree)
+        {
+            startInfo.Environment["MUSICLIBRARY_UI_TEST_LARGE_FOLDER_TREE"] = "1";
+        }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));
+    }
+
+    private static void OpenNeoclassicalFolderTree(AutomationElement window)
+    {
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        FindTreeItemByText(navigation, "Music").Expand();
+        FindTreeItemByText(navigation, "Neoclassical").Expand();
+        WaitForText(navigation, "folder tree").Click();
+        WaitForAutomationId(window, "FolderTreeTabs");
+    }
+
+    private static TreeItem FindTreeItemByText(AutomationElement root, string text)
+    {
+        var element = WaitForText(root, text);
+        while (element is not null && element.ControlType != ControlType.TreeItem)
+        {
+            element = element.Parent;
+        }
+
+        return element?.AsTreeItem()
+            ?? throw new InvalidOperationException($"Could not find tree item '{text}'.");
     }
 
     private static Window GetMainWindow(FlaUI.Core.Application app, UIA3Automation automation)
     {
         return WaitUntilNotNull(() => app.GetMainWindow(automation));
+    }
+
+    private static Window WaitForEditorWindow(FlaUI.Core.Application app, UIA3Automation automation)
+    {
+        return WaitUntilNotNull(() => app.GetAllTopLevelWindows(automation)
+            .FirstOrDefault(window => window.Name == "Edit Music"));
     }
 
     private static AutomationElement FindByAutomationId(AutomationElement root, string automationId)

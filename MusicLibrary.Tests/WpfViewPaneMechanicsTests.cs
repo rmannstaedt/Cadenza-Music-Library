@@ -43,6 +43,55 @@ public sealed class WpfViewPaneMechanicsTests
         window.Attribute("MinHeight")?.Value.Should().Contain("WindowBoundsPlacement.MinimumHeight");
     }
 
+    [Theory]
+    [InlineData(101, 101, 13)]
+    [InlineData(499, 101, 14)]
+    [InlineData(101, 399, 16)]
+    [InlineData(499, 399, 17)]
+    [InlineData(101, 250, 10)]
+    [InlineData(499, 250, 11)]
+    [InlineData(300, 101, 12)]
+    [InlineData(300, 399, 15)]
+    [InlineData(300, 250, 0)]
+    public void Resize_hit_target_maps_edges_and_corners_to_native_results(
+        int pointerX,
+        int pointerY,
+        int expectedHitTest)
+    {
+        WindowResizeHitTarget.ResolveHitTest(
+                100,
+                100,
+                500,
+                400,
+                pointerX,
+                pointerY,
+                8,
+                8)
+            .Should().Be(expectedHitTest);
+    }
+
+    [Fact]
+    public void Standard_resizable_windows_attach_the_shared_native_resize_hit_target()
+    {
+        foreach (var fileName in new[]
+                 {
+                     "MainWindow.xaml.cs",
+                     "EditorWindow.xaml.cs",
+                     "DatabaseSetupWindow.xaml.cs",
+                     "QuickReferenceWindow.xaml.cs",
+                     "PerformerKeywordWindow.xaml.cs",
+                     "ManagedNotesPreviewWindow.xaml.cs",
+                     "FolderTransformationPreviewWindow.xaml.cs"
+                 })
+        {
+            File.ReadAllText(FindRepositoryFile(fileName))
+                .Should().Contain("WindowResizeHitTarget.Attach(this);");
+        }
+
+        File.ReadAllText(FindRepositoryFile("DetachedFolderTreeWindow.xaml.cs"))
+            .Should().NotContain("WindowResizeHitTarget.Attach(this);");
+    }
+
     [Fact]
     public void View_pane_group_templates_are_expanded_and_not_collapsible()
     {
@@ -96,6 +145,32 @@ public sealed class WpfViewPaneMechanicsTests
             .Single(element => HasAutomationId(element, "NavigationTree"));
 
         treeView.Attribute("Padding")?.Value.Should().Be("4,6,4,0");
+    }
+
+    [Fact]
+    public void Navigation_expander_click_is_excluded_before_full_row_selection()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handler = ExtractMethodSource(
+            source,
+            "private void OnNavigationTreePreviewMouseLeftButtonDown",
+            "private void OnWindowPreviewKeyDown");
+        var expanderGuard = ExtractMethodSource(
+            source,
+            "private static bool IsNavigationTreeExpanderHit",
+            "private static TreeViewItem? FindTreeViewItemAtRowPosition");
+
+        handler.Should().Contain("IsNavigationTreeExpanderHit(");
+        handler.IndexOf("IsNavigationTreeExpanderHit(", StringComparison.Ordinal)
+            .Should().BeLessThan(handler.IndexOf("treeViewItem.IsSelected = true", StringComparison.Ordinal));
+        handler.Should().Contain("ToggleNavigationCategoryExpansion(navigationItem)");
+        handler.Should().Contain("e.Handled = true");
+        expanderGuard.Should().Contain("if (!item.HasItems)");
+        expanderGuard.Should().Contain("FindAncestor<ToggleButton>(originalSource)");
+        expanderGuard.Should().Contain(".TransformToAncestor(treeView)");
+        expanderGuard.Should().Contain("position.X >= itemLeft && position.X < itemLeft + 20");
+        expanderGuard.Should().Contain("item.Template.FindName(\"Expander\", item)");
+        expanderGuard.Should().Contain("bounds.Contains(position)");
     }
 
     [Fact]
@@ -354,7 +429,7 @@ public sealed class WpfViewPaneMechanicsTests
         goToDiscButton.Attribute("HorizontalAlignment")?.Value.Should().Be("Left");
         goToDiscButton.Attribute("Margin")?.Value.Should().Be("16,4,0,0");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
-            .Single(setter => setter.Attribute("Property")?.Value == "Height")
+            .Single(setter => setter.Attribute("Property")?.Value == "MinHeight")
             .Attribute("Value")?.Value.Should().Be("19");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "Padding")
@@ -462,6 +537,73 @@ public sealed class WpfViewPaneMechanicsTests
         shortcuts.Should().Contain("viewModel.Editor.StartNewTrackCommand");
         shortcuts.Should().Contain("case Key.E:");
         shortcuts.Should().Contain("viewModel.Editor.EditSelectionCommand");
+        shortcuts.Should().Contain("case Key.P:");
+        shortcuts.Should().Contain("viewModel.PlayDiscCommand");
+        shortcuts.Should().Contain("PlayInMusicPlayerCommand");
+        shortcuts.Should().Contain("case Key.L when viewModel.IsCatalogViewActive:");
+        shortcuts.Should().Contain("viewModel.ListDiscFilesCommand");
+        shortcuts.Should().Contain("case Key.O:");
+        shortcuts.Should().Contain("viewModel.OpenDiscFolderCommand");
+        shortcuts.Should().Contain("RevealInFileManagerCommand");
+        shortcuts.Should().NotContain("case Key.V:");
+    }
+
+    [Fact]
+    public void Catalog_toolbar_separates_disc_actions_from_creation_and_editing_actions()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var play = ElementForAutomationId(document, "PlayDiscButton");
+        var list = ElementForAutomationId(document, "ListDiscFilesButton");
+        var open = ElementForAutomationId(document, "OpenDiscFolderButton");
+        var newDisc = ElementForAutomationId(document, "StartNewDiscButton");
+        var newTrack = ElementForAutomationId(document, "StartNewTrackButton");
+        var editor = ElementForAutomationId(document, "EditSelectionButton");
+        var editSelection = ElementForAutomationId(document, "EditSelectionMenu");
+
+        new[] { play, list, open }.Select(element => element.Parent).Distinct().Should().ContainSingle();
+        new[] { newDisc, newTrack, editor, editSelection }.Select(element => element.Parent).Distinct()
+            .Should().ContainSingle();
+        play.Parent!.Attribute("Grid.Column")?.Value.Should().Be("0");
+        newDisc.Parent!.Attribute("Grid.Column")?.Value.Should().Be("2");
+        new[] { play, list, open, newDisc, newTrack, editor, editSelection }
+            .Select(element => element.Attribute("Content")?.Value)
+            .Should().Equal(
+                "Play disc",
+                "List files",
+                "Open folder",
+                "New disc",
+                "New track",
+                "Editor",
+                "Edit selection...");
+        play.Attribute("Command")?.Value.Should().Be("{Binding PlayDiscCommand}");
+        list.Attribute("Command")?.Value.Should().Be("{Binding ListDiscFilesCommand}");
+        open.Attribute("Command")?.Value.Should().Be("{Binding OpenDiscFolderCommand}");
+    }
+
+    [Fact]
+    public void Every_button_has_an_explanatory_tooltip_and_disabled_buttons_can_show_it()
+    {
+        var xamlFiles = Directory.GetFiles(FindRepositoryDirectory(), "*.xaml", SearchOption.TopDirectoryOnly);
+
+        foreach (var xamlFile in xamlFiles)
+        {
+            var document = XDocument.Load(xamlFile);
+            var buttonsWithoutTooltips = document.Descendants(PresentationNamespace + "Button")
+                .Where(button => string.IsNullOrWhiteSpace(button.Attribute("ToolTip")?.Value)
+                    && button.Element(PresentationNamespace + "Button.ToolTip") is null)
+                .ToArray();
+            buttonsWithoutTooltips.Should().BeEmpty(
+                $"every button in {Path.GetFileName(xamlFile)} should explain its action");
+        }
+
+        var app = XDocument.Load(FindRepositoryFile("App.xaml"));
+        var buttonStyle = app.Descendants(PresentationNamespace + "Style")
+            .Single(style => style.Attribute("TargetType")?.Value == "{x:Type Button}");
+        var disabledTooltipSetters = buttonStyle.Descendants(PresentationNamespace + "Setter")
+            .Where(setter => setter.Attribute("Property")?.Value == "ToolTipService.ShowOnDisabled"
+                && setter.Attribute("Value")?.Value == "True")
+            .ToArray();
+        disabledTooltipSetters.Should().ContainSingle();
     }
 
     [Fact]
@@ -667,6 +809,72 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Text_size_setting_uses_live_semantic_resources_while_glyphs_remain_fixed()
+    {
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+        var typographySource = File.ReadAllText(FindRepositoryFile("TypographyResources.cs"));
+        var setting = mainWindow
+            .Descendants(PresentationNamespace + "MenuItem")
+            .Single(element => HasAutomationId(element, "TextSizeMenuItem"));
+        var settingCommands = setting.Elements(PresentationNamespace + "MenuItem").ToArray();
+
+        typographySource.Should().ContainAll(
+            "resources.MergedDictionaries.IndexOf(current)",
+            "resources.MergedDictionaries.RemoveAt(index)",
+            "resources.MergedDictionaries.Insert(index, replacement)",
+            "replacement[\"LibraryGridRowHeight\"] = 20d + offset");
+        foreach (var resourceKey in new[]
+            {
+                "TextSize.Small",
+                "TextSize.Body",
+                "TextSize.Emphasis",
+                "TextSize.Large",
+                "TextSize.Heading",
+                "TextSize.Title",
+                "LibraryGridRowHeight"
+            })
+        {
+            typographySource.Should().Contain(resourceKey);
+        }
+        mainWindow.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
+        editor.Root!.Attribute("FontSize")?.Value.Should().Be("{DynamicResource TextSize.Body}");
+        setting.Attribute("Header")?.Value.Should().Contain("TextSize.MenuHeader");
+        settingCommands.Select(GetAutomationId).Should().Equal(
+            "DecreaseTextSizeMenuItem",
+            "ResetTextSizeMenuItem",
+            "IncreaseTextSizeMenuItem");
+
+        mainWindow.Descendants(PresentationNamespace + "TextBlock")
+            .Single(element => element.Attribute("Text")?.Value == "◆")
+            .Attribute("FontSize")?.Value.Should().Be("9");
+        editor.Descendants(PresentationNamespace + "Button")
+            .Single(element => GetAutomationId(element) == "RefreshFilepathsButton")
+            .Attribute("FontSize")?.Value.Should().Be("13");
+    }
+
+    [Fact]
+    public void Folder_tree_uses_the_windows_default_music_player_without_a_player_settings_menu_or_catalog_track_command()
+    {
+        var mainWindow = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var folderTree = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
+        var editor = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
+
+        mainWindow.Descendants(PresentationNamespace + "MenuItem")
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value)
+            .Should().NotContain(value => value.Contains("Player", StringComparison.Ordinal));
+        ElementForAutomationId(folderTree, "FolderTreePlayInMusicPlayerButton")
+            .Attribute("Command")?.Value.Should().Be("{Binding PlayInMusicPlayerCommand}");
+        editor.Descendants()
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is "AutomationId" or "AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value)
+            .Should().NotContain(value => value.Contains("PlayCatalogTrack", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Editor_has_collapsible_file_audio_metadata_section()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
@@ -768,6 +976,12 @@ public sealed class WpfViewPaneMechanicsTests
         return textBoxes.Any(element =>
             (element.Attribute("Text")?.Value.Contains(bindingPath) ?? false)
             && element.Attribute("MaxLength")?.Value == maxLength);
+    }
+
+    private static string FindRepositoryDirectory()
+    {
+        var solutionPath = FindRepositoryFile("MusicLibrary.slnx");
+        return Path.GetDirectoryName(solutionPath)!;
     }
 
     private static string FindRepositoryFile(

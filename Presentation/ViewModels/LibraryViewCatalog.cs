@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 
 namespace MusicLibrary.Presentation.ViewModels;
@@ -112,6 +113,10 @@ public static class LibraryViewCatalog
             || item.Children.Any(child => ContainsView(child, viewOption));
     }
 
+    public static bool IsFolderTreeView(LibraryViewOption viewOption) =>
+        viewOption.Name == "folder tree"
+        && AudioGenreStorageCatalog.TryGetByCategoryName(viewOption.CategoryName, out _);
+
     public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
     {
         foreach (var item in items)
@@ -130,9 +135,15 @@ public static class LibraryViewCatalog
         string categoryName,
         string genreFilter)
     {
-        AddViewOptions(options, categoryName, genreFilter, new[]
+        var views = new List<(string Name, LibraryViewMode Mode)>
         {
             ("index", LibraryViewMode.AllDiscs),
+        };
+
+        views.Add(("folder tree", LibraryViewMode.AllDiscs));
+
+        views.AddRange(new[]
+        {
             ("composer", LibraryViewMode.ByComposer),
             ("conductor", LibraryViewMode.ByConductor),
             ("orchestra", LibraryViewMode.ByOrchestra),
@@ -142,6 +153,7 @@ public static class LibraryViewCatalog
             ("composer - disc title", LibraryViewMode.ByComposer),
             ("composer - track title", LibraryViewMode.ByComposerTitle)
         });
+        AddViewOptions(options, categoryName, genreFilter, views);
     }
 
     private static void AddModernViewOptions(
@@ -152,6 +164,7 @@ public static class LibraryViewCatalog
         AddViewOptions(options, categoryName, genreFilter, new[]
         {
             ("index", LibraryViewMode.AllDiscs),
+            ("folder tree", LibraryViewMode.AllDiscs),
             ("performed by", LibraryViewMode.ByPerformer)
         });
     }
@@ -189,9 +202,15 @@ public static class LibraryViewCatalog
         string genreFilter,
         bool isExpanded = false)
     {
-        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[]
+        var viewNames = new List<string>
         {
             "index",
+        };
+
+        viewNames.Add("folder tree");
+
+        viewNames.AddRange(new[]
+        {
             "composer",
             "conductor",
             "orchestra",
@@ -201,6 +220,7 @@ public static class LibraryViewCatalog
             "composer - disc title",
             "composer - track title"
         });
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, viewNames);
     }
 
     private static void AddModernCategory(
@@ -210,7 +230,7 @@ public static class LibraryViewCatalog
         string? genreFilter = null,
         bool isExpanded = false)
     {
-        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "performed by" });
+        AddCategory(rootItems, viewOptions, categoryName, genreFilter, isExpanded, new[] { "index", "folder tree", "performed by" });
     }
 
     private static void AddSeparator(ICollection<LibraryNavigationItem> rootItems)

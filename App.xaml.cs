@@ -7,10 +7,12 @@ using System.Data.Common;
 using System.IO;
 using System.Windows;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Options;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Infrastructure.Backup;
 using MusicLibrary.Infrastructure.Import;
+using MusicLibrary.Infrastructure.Filesystem;
 using MusicLibrary.Infrastructure.Persistence;
 using MusicLibrary.Presentation.Services;
 using MusicLibrary.Presentation.ViewModels;
@@ -43,6 +45,22 @@ namespace MusicLibrary
                         services.AddSingleton<IMusicLibraryQueryService, UiTestMusicLibraryQueryService>();
                         services.AddSingleton<IMusicLibraryEditingService, UiTestMusicLibraryEditingService>();
                         services.AddSingleton<IUserSettingsStore, UiTestUserSettingsStore>();
+                        services.AddSingleton<UiTestAudioLocationState>();
+                        services.AddSingleton<IAudioLocationSnapshot>(provider =>
+                            provider.GetRequiredService<UiTestAudioLocationState>());
+                        services.AddSingleton<IAudioFileLocationRepository>(provider =>
+                            provider.GetRequiredService<UiTestAudioLocationState>());
+                        services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
+                        services.AddSingleton<AudioFolderNameParser>();
+                        services.AddSingleton<AudioFolderNameFormatter>();
+                        services.AddSingleton<AudioFolderTransformationPlanner>();
+                        services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
+                        services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
+                        services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
+                        services.AddSingleton<IPathRevealService, UiTestPathRevealService>();
+                        services.AddSingleton<IExternalAudioPlayerService, UiTestExternalAudioPlayerService>();
+                        services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
+                        services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
@@ -70,6 +88,26 @@ namespace MusicLibrary
                     services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
                     services.AddSingleton<IMusicImportService, CsvMusicImportService>();
                     services.AddSingleton<IMusicLibraryBackupService, MusicLibraryBackupService>();
+                    services.AddSingleton<AudioFolderNameParser>();
+                    services.AddSingleton<AudioFolderNameFormatter>();
+                    services.AddSingleton<AudioFolderTransformationPlanner>();
+                    services.AddSingleton<AudioTrackFileNameParser>();
+                    services.AddSingleton<IAudioFileLocationRepository, AudioFileLocationRepository>();
+                    services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
+                    services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
+                    services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
+                    services.AddSingleton<IAudioFolderTransformationInspector, WindowsAudioFolderTransformationInspector>();
+                    services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
+                    services.AddSingleton<IAudioFolderMutationAdapter, WindowsAudioFolderMutationAdapter>();
+                    services.AddSingleton<IAudioFolderOperationRepository, AudioFolderOperationRepository>();
+                    services.AddSingleton<IAudioFolderTransformationExecutionService, AudioFolderTransformationExecutionService>();
+                    services.AddSingleton<IExternalProcessLauncher, WindowsExternalProcessLauncher>();
+                    services.AddSingleton<IPathRevealService, WindowsPathRevealService>();
+                    services.AddSingleton<IExternalAudioPlayerService, DefaultMusicPlayerService>();
+                    services.AddSingleton<ManagedNotesDocumentRenderer>();
+                    services.AddSingleton<IManagedNotesFileStore, WindowsManagedNotesFileStore>();
+                    services.AddSingleton<IManagedNotesService, ManagedNotesService>();
+                    services.AddSingleton<AudioLocationPresentationService>();
                     services.AddScoped<IStartupImportFilePathProvider, WpfStartupImportFilePathProvider>();
                     services.AddScoped<IMusicLibraryInitializer, MusicLibraryInitializer>();
                     services.AddSingleton<IMusicLibraryQueryService, MusicLibraryQueryService>();
@@ -98,6 +136,16 @@ namespace MusicLibrary
                 try
                 {
                     await currentHost.StartAsync();
+
+                    var textSizeState = currentHost.Services
+                        .GetRequiredService<IUserSettingsStore>()
+                        .LoadUiState();
+                    TypographyResources.Apply(
+                        Resources,
+                        Math.Clamp(
+                            textSizeState?.TextSizeOffset ?? 0,
+                            TextSizeSettingsViewModel.MinimumOffset,
+                            TextSizeSettingsViewModel.MaximumOffset));
 
                     using var scope = currentHost.Services.CreateScope();
 

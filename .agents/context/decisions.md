@@ -553,7 +553,7 @@ Related:
 
 Decision:
 
-Music Library exports complete catalog backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data only: discs, tracks, disc-level `FiledUnder`, media/file-audio metadata, `DiscIndex`, per-disc `TrackIndex`, `LastModified`, and catalog numbering state. It does not include window position, selected view, column widths, search text, or other local UI settings.
+Music Library exports complete library backups as versioned JSON files with the `.musiclibrary.json` extension. The backup contains catalog data and, from corrected format version 6, configured audio roots plus last-known disc-folder and physical-file observations. It does not copy the audio files themselves or include window position, selected view, column widths, search text, or other local UI settings.
 
 Rationale:
 
@@ -568,6 +568,9 @@ Implications:
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
 * JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
 * Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+* Corrected format version 6 is the first supported filepath payload and associates physical files only with their recognized disc folder. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
+* Incremental import applies the complete filepath inventory once for every disc participating through an added or updated catalog track; unaffected discs remain untouched. Versions 3-5 contribute an explicit empty inventory for participating discs.
+* Replacement and incremental import are SQL-only. They never enumerate, verify, move, rename, create, overwrite, or delete audio files on disk.
 
 Related:
 
@@ -575,6 +578,86 @@ Related:
 * `Application/Models/MusicLibraryBackupDocument.cs`
 * `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
 * `docs/business-rules.md`
+
+## Physical Audio Inventory Is Disc-Owned
+
+Decision:
+
+Music Library associates recognized audio folders with a catalog disc through the folder's unique `DiscIndex`. Every descendant FLAC under the nearest recognized disc folder belongs only to that disc-folder occurrence. Physical files never store or infer a relationship to a catalog `Track`, because catalog tracks represent works/compositions and one work may span several physical files.
+
+Rationale:
+
+Disc 0907 demonstrates the mismatch directly: seven catalog entries describe seven works/composers, while the ripped disc has thirteen FLAC files and Krol's single catalog work spans five of them. Filename number, ordering, title, composer text, tags, or similarity cannot provide a reliable general mapping.
+
+Implications:
+
+* SQL uses normalized storage-root, `DiscFolderLocations`, and `AudioFileLocations` tables. `AudioFileLocations` has no `TrackId` or preferred-file flag.
+* Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
+* An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
+* Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
+* `Folder Tree` root panes group physical files by catalog disc and relative folder. Each genre's `Unknown` contains one catalog disc from that genre per unscanned identity, not one row per catalog track.
+* A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by MusicLibrary. An unreachable parent or enumeration failure remains an unavailable-root result.
+* Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, which remains exclusively a catalog-disc projection.
+* The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
+* Explicit refresh is disc-scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and performs no scan.
+* The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
+
+Related:
+
+* `Application/Filesystem/AudioFilesystemModels.cs`
+* `Infrastructure/Persistence/AudioFileLocationRepository.cs`
+* `Infrastructure/Filesystem/WindowsAudioFilesystemReader.cs`
+* `Presentation/ViewModels/FolderTreeWorkspaceViewModel.cs`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
+
+## Folder Name Transformation Must Pass A Read-Only Planning Gate
+
+Decision:
+
+Folder Tree first implements selected-folder inspection and a read-only conversion preview. Application policy generates a stable plan between leading `dddd[a] <title>` and trailing `<title> #dddd[a]`; Infrastructure only inspects Windows paths; Presentation only selects, reports, and displays the plan. No executor or mutation command exists until the preview model and manual behavior are separately accepted.
+
+Rationale:
+
+The audio library is authoritative, externally synchronized data. A folder rename must not be inferred from selected file rows, stale SQL, ambiguous tokens, changed descendants, collisions, reparse points, or unsafe Windows paths. Separating planning from execution makes every rejected condition visible and gives a later journaled executor an exact entry identity and inventory fingerprint to revalidate.
+
+Implications:
+
+* Selected rows are deduplicated by physical disc folder. The preview begins with no folder selected and displays all descendant physical files grouped beneath their Disc ID/source folder. In this all-folder state, the per-folder detail form is hidden and replaced by neutral selection guidance; it must not show empty warning, blocked, execution, or fingerprint labels. Selecting a folder filters the evidence to that folder and reveals explicit ready/blocked planning state; clicking the selected folder again clears the selection and restores the complete grouped inventory.
+* Known and unverified folders may be ready. Unknown, conflict, stale, missing, ambiguous, excluded, unavailable, and already-target entries are blocked with an explicit explanation.
+* Only leading `dddd[a] <title>` and trailing `<title> #dddd[a]` are recognized. Parenthetical numbers are ordinary title text and never folder identity.
+* Stage 4's accepted preview had only Close and truthfully stated that nothing changed. Stage 5 adds journaled execution without weakening that planning gate; merely preparing or closing a preview remains read-only.
+
+Related:
+
+* `Application/Filesystem/AudioFolderTransformationPlanner.cs`
+* `Infrastructure/Filesystem/WindowsAudioFolderTransformationInspector.cs`
+* `FolderTransformationPreviewWindow.xaml`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
+
+## Folder Name Transformation Execution Is Serialized, Journaled, And Recovery Never Replays A Rename
+
+Decision:
+
+The Folder Tree selection and ready/blocked preview define the batch. Ready and blocked are system-validation outcomes, not user acceptance choices, and every blocked entry displays its reason. The preview footer explains revalidation, fail-fast behavior, collision protection, journaling/reversal, and the need to pause FreeFileSync and close programs using the folders. `Perform rename` is the single explicit execution action: it submits every ready entry directly and excludes blocked entries. No redundant per-entry checkbox or second confirmation dialog is required. Application revalidates the entire ready set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
+
+Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately reviewed preview derived only from a fully verified completed journal and targets the ordinary leading form.
+
+The former parenthetical compatibility parser and enum value were removed after the owner confirmed all such folders had already been renamed. A data-only migration removes any remaining reproducible SQL location observations carrying that obsolete format; it never accesses or changes the audio filesystem.
+
+Rationale:
+
+The filesystem is authoritative and may be changed by other tools, while SQL is last-known state. Preflight cannot make a multi-folder rename atomic, so the durable journal must truthfully distinguish completed, failed, interrupted, and not-started entries and must never turn uncertainty into automatic replay.
+
+Related:
+
+* `Application/Services/AudioFolderTransformationExecutionService.cs`
+* `Infrastructure/Filesystem/WindowsAudioFolderMutationAdapter.cs`
+* `Infrastructure/Persistence/AudioFolderOperationRepository.cs`
+* `FolderTransformationPreviewWindow.xaml`
+* `docs/business-rules.md`
+* `docs/ui-behaviour.md`
 
 ## LastModified Is Stamped By Persistence
 
@@ -680,7 +763,7 @@ Main-window command shortcuts are routed at window level before focus-specific b
 
 Rules:
 
-* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track.
+* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track. In ordinary catalog views, `Ctrl+P` plays the selected disc from its preferred retained occurrence, `Ctrl+L` lists that disc's files in Folder Tree, and `Ctrl+O` opens its folder. In Folder Tree, `Ctrl+P` plays the exact selected FLAC and `Ctrl+O` opens the selected folder/file location; `Ctrl+L` remains unassigned there.
 * Editor: `Ctrl+N` saves and starts another track, `Ctrl+D` saves and starts a new disc, `Ctrl+E` enables disc editing, `Ctrl+Enter` saves and closes, and Escape uses the prompted close workflow.
 * Plain Enter or Tab accepts the current choice in an open editable dropdown; `Ctrl+Enter` remains available to save and close.
 
@@ -766,3 +849,33 @@ Related:
 * `README.md`
 * `AGENTS.md`
 * `.agents/standards/coding-standards.md`
+
+## Folder Tree Uses One Workspace Per Canonical Genre
+
+Decision:
+
+Every canonical music genre exposes `folder tree` after `index`, backed by its own reusable four-pane workspace and three seeded storage roots. The selected pane and column widths are persisted per genre; legacy Neoclassical settings remain readable.
+
+Rationale:
+
+The disc-owned filesystem model is genre-independent. Reusing one scope catalog and one workspace implementation avoids divergent behavior while preserving each genre's independent browsing state and keeping ordinary startup responsive.
+
+## Text Size Is A Semantic Additive Offset
+
+Decision:
+
+Local UI settings persist one integer text-size offset from `-2` through `+4`. WPF applies it to semantic text resources (`Small` through `Title`) and the library row-height resource. Button labels scale; fixed icon glyphs do not.
+
+Rationale:
+
+An additive offset preserves meaningful relative differences between existing text roles and gives the owner a predictable increase/decrease control without treating WPF device-independent units as literal pixels.
+
+## External Actions And Managed Notes Remain Explicit Folder-Side Workflows
+
+Decision:
+
+File-manager reveal and external playback launch only from explicit commands on retained physical targets. Reveal shell-opens a selected disc folder or a physical file's containing folder through Windows and does not promise exact file highlighting. Folder Tree playback accepts the exact selected FLAC. An ordinary catalog row identifies its disc rather than a physical file, so `Play disc` and `List files` deterministically resolve the first eligible FLAC from the preferred retained occurrence (`MUSIC`, `LESS GOOD`, then `CD-RIP`) without claiming that the selected catalog work maps to it or that the player queues the rest. `Open folder` uses that retained occurrence. Music Library stores no file-manager or player executable and reports only each Windows handoff. Shell-open is successful when Windows returns without an exception, including when an existing application is reused and no new `Process` wrapper is returned; direct executable launches still require a process wrapper. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
+
+Rationale:
+
+SQL paths are last-known observations and catalog tracks are works rather than physical-file identities. Keeping Application policy separate from Windows adapters preserves those boundaries and prevents implicit I/O, unsafe overwrite, or a false catalog-track/file association.

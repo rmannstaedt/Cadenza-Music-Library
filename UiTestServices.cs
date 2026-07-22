@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
+using System.IO;
 using System.Windows.Controls;
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Services;
 
@@ -292,6 +294,231 @@ internal sealed class UiTestMusicLibraryEditingService : IMusicLibraryEditingSer
     {
         return Task.FromResult(new DeleteResultModel(0, 0));
     }
+}
+
+internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioFileLocationRepository
+{
+    public UiTestAudioLocationState()
+    {
+        var roots = AudioGenreStorageCatalog.Scopes
+            .SelectMany(scope => scope.Roots)
+            .Select(root => new AudioStorageRoot(
+                root.Key,
+                root.DisplayName,
+                root.RootPath,
+                root.Role,
+                root.PreferencePriority))
+            .ToArray();
+        var catalogTracks = new List<AudioCatalogTrack>
+        {
+            new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical", "Bela Bartok"),
+            new AudioCatalogTrack(20, 20, "Beethoven Symphonies", 2001, 1, "Symphony No. 5", "Neoclassical", "Ludwig Beethoven"),
+            new AudioCatalogTrack(21, 21, "Beethoven Piano Sonatas", 2101, 1, "Moonlight Sonata", "Neoclassical", "Ludwig Beethoven"),
+            new AudioCatalogTrack(30, 30, "Modern Test Disc", 3001, 1, "Modern Test Track", "Modern", PerformedBy: "Modern Artist")
+        };
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_LARGE_FOLDER_TREE"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            catalogTracks.AddRange(Enumerable.Range(1, 8209).Select(index => new AudioCatalogTrack(
+                10_000 + index,
+                10_000 + index,
+                $"Scale disc {index}",
+                100_000 + index,
+                1,
+                $"Scale track {index}",
+                "Neoclassical",
+                "Scale Composer")));
+        }
+        var discLocation21 = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Beethoven Piano Sonatas #0021", 21, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 21,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var discLocation5 = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Bela Bartok #0005", 5, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var discLocation20 = new AudioDiscLocationObservation(
+            "NeoclassicalMusic", "Beethoven Symphonies #0020", 20, null,
+            AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 20,
+            DateTime.UtcNow, DateTime.UtcNow);
+        var audioFileLocations = new[]
+        {
+            new AudioFileLocationObservation(
+                discLocation21, "01 - Moonlight Sonata.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow),
+            new AudioFileLocationObservation(
+                discLocation5, "01 - Concerto for Orchestra.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow),
+            new AudioFileLocationObservation(
+                discLocation20, "01 - Symphony No. 5.flac", 1,
+                AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow)
+        };
+        Current = new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            roots,
+            catalogTracks.ToArray(),
+            [discLocation21, discLocation5, discLocation20],
+            audioFileLocations);
+    }
+
+    public AudioLocationSnapshotState Current { get; }
+    public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Current);
+    public Task ReconcileScanAsync(
+        AudioLocationScanRequest request,
+        AudioLocationScanResult result,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
+{
+    public Task<AudioLocationScanResult> ScanAsync(
+        AudioLocationScanRequest request,
+        CancellationToken cancellationToken = default,
+        IProgress<AudioLocationScanProgress>? progress = null)
+    {
+        var now = DateTime.UtcNow;
+        return Task.FromResult(new AudioLocationScanResult(
+            request.RootKey, now, now, true, [], [], []));
+    }
+}
+
+internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTransformationInspector
+{
+    private readonly UiTestAudioLocationState state;
+
+    public UiTestAudioFolderTransformationInspector(UiTestAudioLocationState state)
+    {
+        this.state = state;
+    }
+
+    public async Task<IReadOnlyCollection<AudioFolderTransformationInspection>> InspectAsync(
+        IReadOnlyCollection<AudioFolderTransformationInspectionRequest> requests,
+        CancellationToken cancellationToken = default)
+    {
+        await Task.Yield();
+        var inspections = requests.Select(request =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var inventory = state.Current.AudioFileLocations
+                .Where(file => string.Equals(
+                        file.DiscLocation.RootKey,
+                        request.RootKey,
+                        StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        file.DiscLocation.RelativeFolderPath,
+                        request.SourceRelativePath,
+                        StringComparison.OrdinalIgnoreCase))
+                .Select(file => new AudioFolderInventoryEntry(
+                    file.RelativeFilePath,
+                    false,
+                    100,
+                    new DateTime(2026, 7, 14, 12, 0, 0, DateTimeKind.Utc)))
+                .ToArray();
+            return new AudioFolderTransformationInspection(
+                request.RootKey,
+                request.SourceRelativePath,
+                true,
+                true,
+                false,
+                [Path.GetFileName(request.SourceRelativePath)],
+                inventory);
+        }).ToArray();
+        return inspections;
+    }
+}
+
+internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
+{
+    public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
+        AudioFolderTransformationPlan plan,
+        IReadOnlyCollection<string> approvedEntryIds,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = approvedEntryIds.Select(entryId => new AudioFolderTransformationExecutionEntryResult(
+            entryId,
+            AudioFolderOperationEntryState.Completed,
+            "Completed and verified in UI test mode.")).ToArray();
+        return Task.FromResult(new AudioFolderTransformationExecutionResult(
+            Guid.NewGuid(),
+            AudioFolderOperationState.Completed,
+            entries,
+            $"UI test operation completed: {entries.Length} folders"));
+    }
+
+    public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("UI test reverse preview requires a supplied test plan.");
+
+    public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+}
+
+internal sealed class UiTestPathRevealService : IPathRevealService
+{
+    public PathRevealTarget? LastTarget { get; private set; }
+
+    public Task<PathRevealResult> RevealAsync(
+        PathRevealTarget target,
+        CancellationToken cancellationToken = default)
+    {
+        LastTarget = target;
+        return Task.FromResult(PathRevealResult.Success(
+            target.Kind == PathRevealTargetKind.File
+                ? "UI test opened the physical file's folder in the file manager"
+                : "UI test opened the disc folder in the file manager"));
+    }
+}
+
+internal sealed class UiTestExternalAudioPlayerService : IExternalAudioPlayerService
+{
+    public Task<AudioPlaybackResult> PlayFileAsync(
+        string physicalFilePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(AudioPlaybackResult.Success(
+            "UI test handed the physical file to the Windows default music player"));
+}
+
+internal sealed class UiTestManagedNotesService : IManagedNotesService
+{
+    public Task<ManagedNotesPlan> CreatePlanAsync(
+        IReadOnlyCollection<ManagedNotesTargetSelection> selections,
+        CancellationToken cancellationToken = default)
+    {
+        var entries = selections
+            .DistinctBy(selection => (selection.DiscId, selection.FolderPath))
+            .Select(selection => new ManagedNotesPlanEntry(
+                Guid.NewGuid().ToString("N"),
+                selection.DiscId,
+                selection.DiscId == 5 ? 5 : selection.DiscId,
+                selection.DiscId == 5 ? "Bela Bartok" : "UI test disc",
+                selection.FolderPath,
+                Path.Combine(selection.FolderPath, ManagedNotesContract.FileName),
+                ManagedNotesPlanDisposition.Create,
+                $"{ManagedNotesContract.Marker}\n\n# UI test disc\n\n> These sections describe MusicLibrary catalog entries. They are not mappings to individual physical audio files.\n",
+                null,
+                null))
+            .ToArray();
+        return Task.FromResult(new ManagedNotesPlan(entries));
+    }
+
+    public Task<ManagedNotesWriteBatchResult> ExecuteAsync(
+        ManagedNotesPlan plan,
+        IReadOnlyCollection<string> entryIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ManagedNotesWriteBatchResult(
+            plan.Entries
+                .Where(entry => entryIds.Contains(entry.EntryId, StringComparer.OrdinalIgnoreCase))
+                .Select(entry => new ManagedNotesWriteEntryResult(
+                    entry.EntryId,
+                    ManagedNotesWriteState.Written,
+                    "UI test wrote managed notes without touching disk"))
+                .ToArray()));
 }
 
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore

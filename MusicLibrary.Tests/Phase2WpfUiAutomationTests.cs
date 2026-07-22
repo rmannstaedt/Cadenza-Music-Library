@@ -5,12 +5,291 @@ using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
 using FluentAssertions;
+using MusicLibrary.Application.Filesystem;
 
 namespace MusicLibrary.Tests;
 
 [Collection("WPF UI automation")]
 public sealed class Phase2WpfUiAutomationTests
 {
+    [Fact]
+    public void Navigation_expander_triangle_does_not_replace_the_selected_child_view()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        var genreLabel = WaitForText(navigation, "Neoclassical");
+        var genreItem = FindTreeItemByText(navigation, "Neoclassical");
+        genreItem.Expand();
+        WaitForText(genreItem, "composer").Click();
+        const string expectedCaption = "Search in View 'Music: Neoclassical\\composer'";
+        WaitUntil(() => FindByAutomationId(window, "SearchCaption").Name == expectedCaption);
+
+        var labelBounds = genreLabel.BoundingRectangle;
+        Mouse.LeftClick(new System.Drawing.Point(
+            Convert.ToInt32(labelBounds.Left - 12),
+            Convert.ToInt32(labelBounds.Top + (labelBounds.Height / 2))));
+
+        Thread.Sleep(500);
+        var actualCaption = FindByAutomationId(window, "SearchCaption").Name;
+        genreItem.ExpandCollapseState.Should().Be(
+            ExpandCollapseState.Collapsed,
+            "a physical click immediately left of genre label bounds {0} should hit its triangle; current view is {1}",
+            labelBounds,
+            actualCaption);
+        actualCaption.Should().Be(expectedCaption);
+    }
+
+    [Fact]
+    public void Text_size_setting_updates_live_and_can_be_reset()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+        var settingsButton = FindByAutomationId(window, "SettingsButton").AsButton();
+        var sampleText = FindByAutomationId(window, "SearchCaption");
+        var defaultHeight = sampleText.BoundingRectangle.Height;
+
+        for (var offset = 0; offset < 4; offset++)
+        {
+            settingsButton.Invoke();
+            var header = offset == 0 ? "Text size (default)" : $"Text size (+{offset})";
+            WaitForText(desktop, header).AsMenuItem().Click();
+            WaitForText(desktop, "Increase").AsMenuItem().Invoke();
+        }
+
+        WaitUntil(() => sampleText.BoundingRectangle.Height > defaultHeight);
+        var increasedHeight = sampleText.BoundingRectangle.Height;
+
+        settingsButton.Invoke();
+        WaitForText(desktop, "Text size (+4)").AsMenuItem().Click();
+        WaitForText(desktop, "Reset").AsMenuItem().Invoke();
+
+        WaitUntil(() => sampleText.BoundingRectangle.Height < increasedHeight);
+        sampleText.BoundingRectangle.Height.Should().Be(defaultHeight);
+        settingsButton.Invoke();
+        WaitForText(desktop, "Text size (default)");
+    }
+
+    [Fact]
+    public void Modern_folder_tree_uses_the_same_root_tabs_and_genre_specific_unknown_projection()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenGenreFolderTree(window, "Modern");
+
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "MUSIC").Click();
+        WaitForText(tabs, "LESS GOOD");
+        WaitForText(tabs, "Unknown").Click();
+        WaitForAutomationId(window, "FolderTreeScopeText").Name
+            .Should().Be("Category: MODERN    Catalog-only view");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
+    }
+
+    [Fact]
+    public void Neoclassical_folder_tree_shows_disc_owned_physical_inventory_without_opening_an_editor()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "MUSIC").Click();
+        WaitForText(tabs, "LESS GOOD");
+        WaitForText(tabs, "Unknown");
+        WaitForAutomationId(window, "FolderTreeScopeText").Name
+            .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var disc5 = WaitForText(rows, "5: Bela Bartok");
+        var disc20 = WaitForText(rows, "20: Beethoven Symphonies");
+        var disc21 = WaitForText(rows, "21: Beethoven Piano Sonatas");
+        disc5.BoundingRectangle.Top.Should().BeLessThan(disc20.BoundingRectangle.Top);
+        disc20.BoundingRectangle.Top.Should().BeLessThan(disc21.BoundingRectangle.Top);
+        WaitForText(rows, "Bela Bartok #0005");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
+
+        var desktop = automation.GetDesktop();
+        Thread.Sleep(250);
+        AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
+            "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
+    }
+
+    [Fact]
+    public void Folder_tree_reveals_exactly_one_selected_physical_file_through_the_explicit_command()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var reveal = FindByAutomationId(window, "FolderTreeRevealInFileManagerButton").AsButton();
+
+        reveal.IsEnabled.Should().BeFalse();
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        WaitUntil(() => reveal.IsEnabled);
+        reveal.Invoke();
+
+        WaitForText(window, "UI test opened the physical file's folder in the file manager");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+    }
+
+    [Fact]
+    public void Windows_default_music_player_is_available_for_one_explicit_physical_file_without_configuration()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        var play = FindByAutomationId(window, "FolderTreePlayInMusicPlayerButton").AsButton();
+        play.IsEnabled.Should().BeFalse();
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
+
+        WaitUntil(() => play.IsEnabled);
+        play.Invoke();
+        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+    }
+
+    [Fact]
+    public void Managed_notes_require_complete_preview_before_the_fake_atomic_write()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        OpenNeoclassicalFolderTree(window);
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC").Click();
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac").Click();
+        var previewButton = FindByAutomationId(window, "FolderTreePreviewManagedNotesButton").AsButton();
+        WaitUntil(() => previewButton.IsEnabled);
+        previewButton.Invoke();
+
+        var preview = WaitForAutomationId(desktop, "ManagedNotesPreviewWindow");
+        WaitForText(preview, "1 ready, 0 blocked; no files changed");
+        var content = WaitForAutomationId(preview, "ManagedNotesPreviewContent").AsTextBox().Text;
+        content.Should().Contain(ManagedNotesContract.Marker);
+        content.Should().Contain("They are not mappings to individual physical audio files.");
+        var write = FindByAutomationId(preview, "PerformManagedNotesWriteButton").AsButton();
+        write.IsEnabled.Should().BeTrue();
+        write.Invoke();
+        WaitForText(preview, "Notes write complete: 1 written, 0 failed, 0 not started");
+        FindByAutomationId(preview, "CloseManagedNotesPreviewButton").AsButton().Invoke();
+    }
+
+    [Fact]
+    public void Folder_conversion_executes_from_the_review_preview_without_a_second_confirmation()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "MUSIC").Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        var convert = FindByAutomationId(window, "FolderTreeConvertToLeadingButton").AsButton();
+        WaitUntil(() => convert.IsEnabled);
+        convert.Invoke();
+
+        var desktop = automation.GetDesktop();
+        WaitUntil(() =>
+            AutomationIdExists(desktop, "FolderTransformationPreviewWindow")
+            || FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
+                "Could not prepare transformation preview:",
+                StringComparison.Ordinal));
+        FindByAutomationId(window, "FolderTreeStatusText").Name
+            .Should().NotStartWith("Could not prepare transformation preview:");
+        var preview = WaitForAutomationId(desktop, "FolderTransformationPreviewWindow");
+        WaitForText(preview, "1 ready, 0 blocked");
+        WaitForText(preview, "Affected physical files — all folders (1)");
+        WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
+        var previewEntries = FindByAutomationId(preview, "FolderTransformationPreviewEntriesGrid");
+        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(preview, "Affected physical files — Disc ID 0005 (1)");
+        WaitForText(preview, "Ready to rename");
+        WaitForText(preview, "All planning checks passed.");
+        WaitForText(preview, "Not yet performed");
+        WaitForText(previewEntries, @"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005").Click();
+        WaitForText(preview, "Affected physical files — all folders (1)");
+        WaitForText(preview, "All affected files are shown. Select a folder above to inspect its planning checks and execution details.");
+        WaitForText(preview, @"F:\MUSIC\NEOCLASSICAL\0005 Bela Bartok");
+        var perform = FindByAutomationId(preview, "PerformFolderTransformationButton").AsButton();
+        perform.IsEnabled.Should().BeTrue();
+        FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
+            .IsEnabled.Should().BeFalse();
+        perform.Invoke();
+        WaitForText(preview, "UI test operation completed: 1 folders");
+        FindByAutomationId(preview, "PreviewReverseFolderTransformationButton").AsButton()
+            .IsEnabled.Should().BeTrue();
+        FindByAutomationId(preview, "CloseFolderTransformationPreviewButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "FolderTransformationPreviewWindow"));
+        WaitForText(rows, "Bela Bartok #0005");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+    }
+
+    [Fact]
+    public void Editor_shows_disc_paths_from_the_shared_snapshot_without_a_physical_track_mapping()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+
+        var desktop = automation.GetDesktop();
+        WaitForWindowTitle(desktop, "Edit Music");
+        WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
+            .Should().Be(@"F:\MUSIC\NEOCLASSICAL\Bela Bartok #0005");
+        AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
+        FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
+        var reveal = FindByAutomationId(desktop, "RevealDiscLocationInFileManagerButton").AsButton();
+        reveal.IsEnabled.Should().BeTrue();
+        reveal.Invoke();
+        WaitForText(desktop, "UI test opened the disc folder in the file manager");
+    }
+
+    [Fact]
+    public void Folder_tree_tab_explicitly_detaches_to_peer_window_and_reattaches_once()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var desktop = automation.GetDesktop();
+        var musicTab = WaitForText(tabs, "MUSIC");
+        musicTab.Click();
+        musicTab.RightClick();
+        var detach = WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem();
+        detach.IsEnabled.Should().BeTrue();
+        detach.Invoke();
+
+        var detached = WaitForAutomationId(desktop, "DetachedFolderTreeWindow");
+        WaitForAutomationId(detached, "FolderTreeRowsGrid");
+        FindByAutomationId(detached, "ReattachFolderTreeTabButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "DetachedFolderTreeWindow"));
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "MUSIC");
+        desktop.FindAllDescendants(condition => condition.ByAutomationId("DetachedFolderTreeWindow"))
+            .Should().BeEmpty();
+    }
+
     [Fact]
     public void App_launches_in_ui_test_mode_and_shows_default_view_rows()
     {
@@ -199,7 +478,10 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForText(window, "New disc").Should().NotBeNull();
         WaitForText(window, "New track").Should().NotBeNull();
-        FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Open editor");
+        FindByAutomationId(window, "PlayDiscButton").AsButton().Name.Should().Be("Play disc");
+        FindByAutomationId(window, "ListDiscFilesButton").AsButton().Name.Should().Be("List files");
+        FindByAutomationId(window, "OpenDiscFolderButton").AsButton().Name.Should().Be("Open folder");
+        FindByAutomationId(window, "EditSelectionButton").AsButton().Name.Should().Be("Editor");
         FindByAutomationId(window, "EditSelectionMenu").AsButton().Name.Should().Be("Edit selection...");
     }
 
@@ -645,6 +927,33 @@ public sealed class Phase2WpfUiAutomationTests
         Keyboard.Press(VirtualKeyShort.KEY_A);
         Keyboard.Release(VirtualKeyShort.CONTROL);
         Keyboard.Type(text);
+    }
+
+    private static void OpenNeoclassicalFolderTree(AutomationElement window)
+    {
+        OpenGenreFolderTree(window, "Neoclassical");
+    }
+
+    private static void OpenGenreFolderTree(AutomationElement window, string genre)
+    {
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        FindTreeItemByText(navigation, "Music").Expand();
+        var genreItem = FindTreeItemByText(navigation, genre);
+        genreItem.Expand();
+        WaitForText(genreItem, "folder tree").Click();
+        WaitForAutomationId(window, "FolderTreeTabs");
+    }
+
+    private static TreeItem FindTreeItemByText(AutomationElement root, string text)
+    {
+        var element = WaitForText(root, text);
+        while (element is not null && element.ControlType != ControlType.TreeItem)
+        {
+            element = element.Parent;
+        }
+
+        return element?.AsTreeItem()
+            ?? throw new InvalidOperationException($"Could not find tree item '{text}'.");
     }
 
     private static void PressShiftArrow(VirtualKeyShort key)

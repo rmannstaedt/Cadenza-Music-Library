@@ -24,6 +24,7 @@ public partial class EditorWindow : Window
         DiscEditorWorkspaceViewModel viewModel,
         Func<Task<bool>> confirmExternalCloseAsync)
     {
+        WindowResizeHitTarget.Attach(this);
         this.viewModel = viewModel;
         this.confirmExternalCloseAsync = confirmExternalCloseAsync;
         DataContext = viewModel;

@@ -67,6 +67,23 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
+    public void Navigation_category_expansion_toggle_preserves_the_selected_child_view()
+    {
+        var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
+        var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
+        var composer = neoclassicalCategory.Children.Single(child => child.Name == "composer");
+        composer.IsSelected = true;
+        var selectedView = browser.SelectedView;
+
+        browser.ToggleNavigationCategoryExpansion(neoclassicalCategory);
+
+        neoclassicalCategory.IsExpanded.Should().BeFalse();
+        composer.IsSelected.Should().BeTrue();
+        browser.SelectedNavigationItem.Should().BeSameAs(composer);
+        browser.SelectedView.Should().BeSameAs(selectedView);
+    }
+
+    [Fact]
     public void Navigation_displays_category_names_without_music_prefix_while_preserving_keys()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
@@ -150,8 +167,12 @@ public sealed class Phase1CNavigationSettingsColumnTests
         var classicCategory = browser.NavigationItems.Single(item => item.Name == "Music: Classical");
         var neoclassicalCategory = browser.NavigationItems.Single(item => item.Name == "Music: Neoclassical");
 
-        neoclassicalCategory.Children.Select(child => child.Name)
-            .Should().Equal(classicCategory.Children.Select(child => child.Name));
+        neoclassicalCategory.Children.Select(child => child.Name).Should().Equal(
+            classicCategory.Children.Select(child => child.Name));
+        browser.NavigationItems
+            .Where(item => !item.IsSeparator && item.Name.StartsWith("Music:", StringComparison.Ordinal))
+            .Should().OnlyContain(category => category.Children.Select(child => child.Name)
+                .Contains("folder tree", StringComparer.Ordinal));
         LibraryViewCatalog.IsClassicalCategory("Music: Neoclassical").Should().BeTrue();
 
         var layout = new LibraryColumnLayoutViewModel(

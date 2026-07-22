@@ -2,13 +2,17 @@
 
 MusicLibrary is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
 
+The current source and installer metadata version is 2.1.0.
+
+Every music genre now has a `folder tree` view that maintains a last-known SQL index of disc folders and their physical FLAC files across `CD-RIP`, `MUSIC`, and `LESS GOOD`. Physical files are associated with the uniquely identified disc only; they are never inferred to correspond to Music Library catalog tracks or compositions. Ordinary catalog views can play a disc from its preferred retained occurrence, list that disc's files in Folder Tree, or open its folder; these remain disc-scoped actions and never claim a catalog-work/file match. Selected recognized folders can be opened through the Windows-configured file manager, individual physical FLAC files can be handed explicitly to the Windows default music player, and folders can be used to preview/write a managed disc-and-catalog-notes document or previewed and explicitly renamed between the supported Disc ID formats through fail-closed revalidation, a durable SQL operation journal, verified reconciliation, and a separately reviewed reverse preview.
+
 The project is being developed toward MVVM + Clean/Layered Architecture with clear separation between domain entities, application/use-case logic, infrastructure/persistence, presentation view models, and WPF composition.
 
 ## Repository Structure
 
 * `Domain/` / `MusicLibrary.Domain`: entities and enums.
 * `Application/` / `MusicLibrary.Application`: abstractions, use cases, validation, DTOs, edit models, and view projection.
-* `Infrastructure/` / `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, and repositories.
+* `Infrastructure/` / `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV/native backup import, Windows audio-folder scanning, and repositories.
 * `Presentation/` / `MusicLibrary.Presentation`: MVVM view models, commands, navigation/layout helpers, and UI settings storage.
 * Root WPF executable / `MusicLibrary`: `App.xaml`, `MainWindow.xaml`, composition root, and WPF-only mechanics.
 * `MusicLibrary.Tests/`: xUnit, FluentAssertions, FlaUI UI automation, and performance smoke tests.
@@ -48,10 +52,10 @@ dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ## Test
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-The excluded `Phase2WpfUiAutomationTests` send real keyboard and mouse input. Run them only when the computer is free for UI automation.
+The excluded `Phase2WpfUiAutomationTests` and `Phase3PerformanceSmokeTests` use FlaUI and may interfere with desktop input or focus. Run them only when the computer is free for UI automation.
 
 ## Run
 

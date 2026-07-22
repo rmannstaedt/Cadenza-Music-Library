@@ -7,6 +7,7 @@
         Width="540"
         MinHeight="360"
         MinWidth="420"
+        FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         Background="#F3F4F6">
     <Grid Margin="8">
@@ -44,10 +45,12 @@
                     MinWidth="72"
                     Margin="0,0,0,8"
                     Content="OK"
+                    ToolTip="Apply the selected performers and close this window."
                     Click="OnOkClick" />
             <Button AutomationProperties.AutomationId="PerformerKeywordCancelButton"
                     MinWidth="72"
                     Content="Cancel"
+                    ToolTip="Close without applying performer changes."
                     Click="OnCancelClick" />
         </StackPanel>
     </Grid>

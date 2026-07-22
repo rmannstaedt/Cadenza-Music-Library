@@ -54,7 +54,8 @@ public sealed class JsonUserSettingsStoreTests
 
         store.SaveUiState(new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian"),
+            TextSizeOffset = 2
         });
 
         File.Exists(Path.Combine(currentDirectory, "ui-state.json")).Should().BeTrue();
@@ -69,13 +70,41 @@ public sealed class JsonUserSettingsStoreTests
 
         store.SaveUiState(new StoredUiState
         {
-            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian")
+            SelectedView = new StoredSelectedView("Music: Gregorian", "index", "Gregorian"),
+            TextSizeOffset = 2
         });
 
         var state = store.LoadUiState();
 
         state.Should().NotBeNull();
         state!.SelectedView.Should().Be(new StoredSelectedView("Music: Gregorian", "index", "Gregorian"));
+        state.TextSizeOffset.Should().Be(2);
+    }
+
+    [Fact]
+    public void LoadUiState_ignores_the_removed_legacy_player_path()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        Directory.CreateDirectory(currentDirectory);
+        File.WriteAllText(
+            Path.Combine(currentDirectory, "ui-state.json"),
+            """
+            {
+              "TextSizeOffset": 1,
+              "ResonicPlayerExecutablePath": "C:\\Program Files\\Resonic\\Resonic.exe"
+            }
+            """);
+        var store = new JsonUserSettingsStore(currentDirectory);
+
+        var state = store.LoadUiState();
+
+        state.Should().NotBeNull();
+        state!.TextSizeOffset.Should().Be(1);
+
+        store.SaveUiState(state);
+        File.ReadAllText(Path.Combine(currentDirectory, "ui-state.json"))
+            .Should().NotContain("ResonicPlayerExecutablePath");
     }
 
     [Fact]

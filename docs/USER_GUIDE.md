@@ -22,7 +22,7 @@ The status line at the bottom shows the current selection.
 
 Use the view selector on the left to choose how the catalog is displayed.
 
-Selecting a music category opens its default `index` view. Selecting a child view opens that exact view.
+Selecting a music category opens its default `index` view. Selecting a child view opens that exact view. The triangle beside a category only expands or collapses its children; it does not change the selected view.
 
 Classical-style categories, such as Baroque, Classical, Gregorian, and Neoclassical, include extended grouped views. Modern-style categories use more compact views.
 
@@ -65,6 +65,9 @@ When focus is in browsing mode, the result view supports:
 - `Ctrl+D`: start a new disc; no selected row is required
 - `Ctrl+T`: start a new track from the selected row
 - `Ctrl+E`: open the selected track for editing
+- `Ctrl+P`: play the selected catalog disc, or the exact selected FLAC in Folder Tree
+- `Ctrl+L`: list the selected catalog disc's physical files in Folder Tree
+- `Ctrl+O`: open the selected disc/file location in the Windows file manager
 
 Typing letters or digits performs a typed jump:
 
@@ -82,7 +85,7 @@ Open the editor by:
 
 - double-clicking a row
 - selecting a row and pressing `Enter`
-- using `Open editor`
+- using `Editor`
 
 The editor opens in a separate window so you can keep browsing the catalog while editing.
 
@@ -173,6 +176,41 @@ Choose a native JSON backup or CSV file to import the catalog. If you cancel, Mu
 
 After import, continue editing in Music Library. The SQL database is now the live catalog.
 
+## Folder Tree And Audio Filepaths
+
+The `folder tree` view is available immediately after `index` under every music genre. Each genre has four panes:
+
+- `CD-RIP`
+- `MUSIC`
+- `LESS GOOD`
+- `Unknown`
+
+The three root panes show last-known disc folders and the physical FLAC files found beneath them for the selected genre. Entries are grouped by disc and then by the folder path below that pane's genre folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each catalog disc in the selected genre that has no retained scanned folder. It retains the genre index's catalog subcategory and says `No scanned folder` instead of displaying internal placeholder values. Each genre remembers its own selected pane and column widths.
+
+Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
+
+Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed. After an `Unknown` refresh, its completion status reports how many catalog discs remain unknown rather than the number of already-associated audio files scanned across the physical roots.
+
+If a storage location is available but currently has no folder for the selected genre, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
+
+Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
+
+Select exactly one retained folder or physical FLAC and choose `Open folder`. A retained folder opens directly; for a physical FLAC, Music Library opens its containing folder. Windows chooses the registered or replacement file manager, so alternatives such as Directory Opus may handle the request when configured to replace Explorer. The FLAC is not necessarily highlighted. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
+
+To play a physical FLAC, select exactly one physical-file row and choose `Play`. Music Library asks Windows to open that exact file with the default app associated with FLAC files; there is no player executable to configure in Music Library. A successful status means Windows accepted the handoff, not that Music Library verified playback inside the external player. If Windows cannot open the file, check the Windows default app for `.flac`. Music Library does not own the external player's queue or playback state.
+
+Ordinary catalog views provide `Play disc`, `List files`, and `Open folder` for one selected disc. Music Library prefers the retained `MUSIC` occurrence, then `LESS GOOD`, then `CD-RIP`. `Play disc` hands the first eligible FLAC from that occurrence to Windows; it does not claim that this file maps to the selected catalog work or that the player will queue the rest. `List files` opens the matching genre Folder Tree/root pane and selects that same file. `Open folder` opens the preferred occurrence's folder.
+
+Choose `Notes...` after selecting one or more retained disc-folder rows to prepare `MusicLibrary Notes.md`. The preview shows every target, whether it will be created, replaced, or blocked, and the complete generated Markdown document. The document contains disc notes and Music Library catalog-entry notes in catalog order, and explicitly says that catalog entries are not mappings to individual physical files. `Write notes` revalidates every ready target and publishes each file atomically. An existing file without the MusicLibrary managed marker is never overwritten; a batch stops at the first failure and reports later targets as not started. Previewing, scanning, importing, saving catalog data, renaming folders, startup, and close never write this file.
+
+To inspect a possible folder-name change, select one or more physical rows and choose `Convert selected to #dddd format...` or `Convert selected to leading dddd format...`. Music Library recognizes only leading `dddd[a] <title>` and trailing `<title> #dddd[a]` identities; numbers in parentheses are ordinary title text. Several selected rows from the same disc folder become one preview entry. The preview initially shows every affected physical file grouped beneath its Disc ID and source folder, with a neutral instruction instead of empty per-folder status fields. Select a folder row to show only its details and files; a ready folder says that all planning checks passed and that execution has not yet been performed, while a blocked folder shows its actual explanation under `Blocked because`. Click that selected row again to clear the selection and restore the complete grouped list. The preview also shows the proposed source and target folder, warnings, and whether each folder is `Ready` or `Blocked`. Preparing or closing a preview changes nothing. Unknown, stale, ambiguous, unavailable, or already-target folders are blocked.
+
+Review every ready entry, pause FreeFileSync, and close programs that may hold the folders open. The centered footer summarizes the safeguards. Choose `Perform rename` to begin directly from the preview; every ready entry is included and blocked entries are never submitted. Before the first rename, Music Library rechecks the complete ready set. If anything changed, no rename starts. Otherwise it renames one folder at a time, never overwrites a target, verifies the target, updates the last-known SQL paths, and stops at the first failure.
+
+Every attempt has a durable SQL journal. If an unexpected error leaves an outcome uncertain, do not immediately repeat the command: restart Music Library so startup recovery can inspect the source and target. Recovery may recognize and finalize a rename that already completed, but it never starts or repeats a rename. After a fully successful operation, `Preview reverse...` creates a new preview for restoring the ordinary leading Disc ID format through the same review and explicit execution gates.
+
+For a saved disc, the editor's read-only `File locations` section lists every retained disc-folder path. It deliberately does not show a physical filepath for the selected catalog track. The refresh icon scans that disc across configured roots; it does not edit the catalog fields or mark the editor dirty.
+
 ## Library Backups
 
 Use the settings button at the bottom of the view selector pane:
@@ -181,7 +219,7 @@ Use the settings button at the bottom of the view selector pane:
 Settings > Export library backup...
 ```
 
-Music Library writes a native `.musiclibrary.json` backup containing catalog data only. The backup includes discs, tracks, and catalog numbering state. It does not include local UI settings such as window position, selected view, column widths, or search text.
+Music Library writes a native `.musiclibrary.json` backup containing the catalog and, in corrected format version 6, the last-known SQL filepath index. The backup includes discs, catalog tracks, catalog numbering state, configured audio roots, disc folders, and physical audio-file paths. It does not copy the FLAC files themselves or include local UI settings such as window position, selected view, column widths, or search text.
 
 To replace the library from a file, use:
 
@@ -189,7 +227,7 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; if a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes.
+This is a destructive SQL replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; corrected version 6 also restores filepath observations as unverified SQL data. If a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes. No import scans, moves, renames, creates, overwrites, or deletes audio files on disk.
 
 To import only newer data from a native backup, use:
 
@@ -197,7 +235,7 @@ To import only newer data from a native backup, use:
 Settings > Import new or modified library data...
 ```
 
-This option is not destructive. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import.
+This option is not a full catalog replacement. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Music Library compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import. When any catalog track on a disc participates, that disc's complete filepath inventory is updated once in the same SQL transaction; unaffected discs remain unchanged. The operation still never accesses the audio filesystem.
 
 ## Database Setup
 
@@ -219,8 +257,10 @@ Use it to change the SQL Server instance, database name, or authentication setti
 
 After changing SQL Server settings, restart Music Library to use the new connection.
 
-## User Settings
+## Text Size And User Settings
 
-Music Library remembers window position, selected view, and column widths.
+Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
+
+Music Library also remembers window position, selected view, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

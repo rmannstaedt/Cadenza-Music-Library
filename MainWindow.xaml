@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewModels="clr-namespace:MusicLibrary.Presentation.ViewModels;assembly=MusicLibrary.Presentation"
         xmlns:services="clr-namespace:MusicLibrary.Presentation.Services;assembly=MusicLibrary.Presentation"
+        xmlns:local="clr-namespace:MusicLibrary"
         mc:Ignorable="d"
         Title="Music Library"
         Icon="Assets/Icons/MusicLibrary.ico"
@@ -12,6 +13,7 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.MinimumWidth}"
         Height="780"
         Width="1280"
+        FontSize="{DynamicResource TextSize.Body}"
         Background="White"
         PreviewKeyDown="OnWindowPreviewKeyDown"
         PreviewTextInput="OnViewNavigationPreviewTextInput">
@@ -20,7 +22,7 @@
         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#0078D7" />
         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="White" />
         <viewModels:BindingProxy x:Key="ViewModelProxy" Data="{Binding}" />
-        <Style x:Key="ToolbarButton" TargetType="Button">
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="86" />
             <Setter Property="Margin" Value="3,2" />
             <Setter Property="Padding" Value="8,3" />
@@ -28,9 +30,9 @@
             <Setter Property="BorderBrush" Value="#0878AA" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
         </Style>
-        <Style x:Key="SettingsButton" TargetType="Button">
+        <Style x:Key="SettingsButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="28" />
             <Setter Property="Margin" Value="8,6,8,8" />
@@ -42,10 +44,9 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="16" />
-            <Setter Property="ToolTip" Value="Settings" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -174,7 +175,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top"
                            Text="Music Library"
-                           FontSize="13"
+                           FontSize="{DynamicResource TextSize.Emphasis}"
                            Margin="10,6,8,2" />
 
                 <Button x:Name="SettingsButton"
@@ -182,6 +183,7 @@
                         AutomationProperties.AutomationId="SettingsButton"
                         Style="{StaticResource SettingsButton}"
                         Content="&#xE713;"
+                        ToolTip="Open the settings menu."
                         Click="OnSettingsButtonClick">
                     <Button.ContextMenu>
                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -203,6 +205,19 @@
                                       AutomationProperties.AutomationId="QuickReferenceMenuItem"
                                       Command="{Binding ShowQuickReferenceCommand}" />
                             <Separator />
+                            <MenuItem Header="{Binding TextSize.MenuHeader}"
+                                      AutomationProperties.AutomationId="TextSizeMenuItem">
+                                <MenuItem Header="Decrease"
+                                          AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
+                                          Command="{Binding TextSize.DecreaseCommand}" />
+                                <MenuItem Header="Reset"
+                                          AutomationProperties.AutomationId="ResetTextSizeMenuItem"
+                                          Command="{Binding TextSize.ResetCommand}" />
+                                <MenuItem Header="Increase"
+                                          AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
+                                          Command="{Binding TextSize.IncreaseCommand}" />
+                            </MenuItem>
+                            <Separator />
                             <MenuItem Header="Check for updates..."
                                       AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
                                       Command="{Binding CheckForUpdatesCommand}" />
@@ -216,7 +231,7 @@
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"
                           Background="#F8FAFC"
-                          FontSize="12"
+                          FontSize="{DynamicResource TextSize.Body}"
                           HorizontalContentAlignment="Stretch"
                           Padding="4,6,4,0"
                           PreviewMouseLeftButtonDown="OnNavigationTreePreviewMouseLeftButtonDown"
@@ -232,38 +247,66 @@
 
         <Grid Grid.Column="2">
             <Grid.RowDefinitions>
-                <RowDefinition Height="32" />
-                <RowDefinition Height="66" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <DockPanel Grid.Row="0"
-                       Background="Black"
-                       LastChildFill="False">
-                <Button DockPanel.Dock="Left"
-                        AutomationProperties.AutomationId="StartNewDiscButton"
-                        Style="{StaticResource ToolbarButton}"
-                        Content="New disc"
-                        Command="{Binding Editor.StartNewDiscCommand}" />
-                <Button DockPanel.Dock="Left"
-                        AutomationProperties.AutomationId="StartNewTrackButton"
-                        Style="{StaticResource ToolbarButton}"
-                        Content="New track"
-                        Command="{Binding Editor.StartNewTrackCommand}" />
-                <Button DockPanel.Dock="Left"
-                        AutomationProperties.AutomationId="EditSelectionButton"
-                        Style="{StaticResource ToolbarButton}"
-                        Command="{Binding Editor.EditSelectionCommand}"
-                        Content="Open editor" />
-                <Button DockPanel.Dock="Left"
-                        AutomationProperties.AutomationId="EditSelectionMenu"
-                        Style="{StaticResource ToolbarButton}"
-                        Command="{Binding OpenSelectionEditorCommand}"
-                        Content="Edit selection..." />
-            </DockPanel>
+            <Grid Grid.Row="0"
+                  Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
+                  Background="Black">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button AutomationProperties.AutomationId="PlayDiscButton"
+                            AutomationProperties.Name="Play disc"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="Play disc"
+                            ToolTip="Play this disc from its first file in the preferred retained folder.&#x0a;Shortcut: Ctrl+P"
+                            Command="{Binding PlayDiscCommand}" />
+                    <Button AutomationProperties.AutomationId="ListDiscFilesButton"
+                            AutomationProperties.Name="List files"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="List files"
+                            ToolTip="Show this disc in Folder Tree and select its first physical file.&#x0a;Shortcut: Ctrl+L"
+                            Command="{Binding ListDiscFilesCommand}" />
+                    <Button AutomationProperties.AutomationId="OpenDiscFolderButton"
+                            AutomationProperties.Name="Open folder"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="Open folder"
+                            ToolTip="Open this disc's folder in the Windows file manager.&#x0a;Shortcut: Ctrl+O"
+                            Command="{Binding OpenDiscFolderCommand}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button AutomationProperties.AutomationId="StartNewDiscButton"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="New disc"
+                            ToolTip="Create a new disc and its first track.&#x0a;Shortcut: Ctrl+D"
+                            Command="{Binding Editor.StartNewDiscCommand}" />
+                    <Button AutomationProperties.AutomationId="StartNewTrackButton"
+                            Style="{StaticResource ToolbarButton}"
+                            Content="New track"
+                            ToolTip="Add a new catalog track to the selected disc.&#x0a;Shortcut: Ctrl+T"
+                            Command="{Binding Editor.StartNewTrackCommand}" />
+                    <Button AutomationProperties.AutomationId="EditSelectionButton"
+                            Style="{StaticResource ToolbarButton}"
+                            Command="{Binding Editor.EditSelectionCommand}"
+                            Content="Editor"
+                            ToolTip="Open the selected track in the editor.&#x0a;Shortcut: Ctrl+E" />
+                    <Button AutomationProperties.AutomationId="EditSelectionMenu"
+                            Style="{StaticResource ToolbarButton}"
+                            Command="{Binding OpenSelectionEditorCommand}"
+                            Content="Edit selection..."
+                            ToolTip="Open the selected catalog rows for single- or multi-track editing." />
+                </StackPanel>
+            </Grid>
 
             <Grid Grid.Row="1"
+                  Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
                   Margin="8,6,8,4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -280,7 +323,7 @@
                            Grid.ColumnSpan="2"
                            AutomationProperties.AutomationId="SearchCaption"
                            FontWeight="Bold"
-                           FontSize="13"
+                           FontSize="{DynamicResource TextSize.Emphasis}"
                            Text="{Binding Browser.SelectedView.SearchCaption}" />
                 <TextBlock Grid.Row="1"
                            Grid.Column="0"
@@ -299,6 +342,7 @@
                         Command="{Binding Browser.ClearSearchCommand}"
                         Click="OnClearSearchButtonClick"
                         Content="Clear"
+                        ToolTip="Clear the current view search and return focus to the results.&#x0a;Shortcut: Esc (when Search is focused)"
                         Margin="8,0,0,0"
                         Padding="8,3" />
             </Grid>
@@ -306,6 +350,7 @@
             <DataGrid Grid.Row="2"
                       x:Name="LibraryRowsGrid"
                       Margin="8,0,8,4"
+                          Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
                           AutomationProperties.AutomationId="LibraryRowsGrid"
                           ItemsSource="{Binding Browser.LibraryRowsView}"
                           SelectedItem="{Binding Browser.SelectedRow}"
@@ -334,8 +379,8 @@
                           GridLinesVisibility="None"
                           HeadersVisibility="Column"
                           RowHeaderWidth="0"
-                          FontSize="12"
-                          RowHeight="20"
+                          FontSize="{DynamicResource TextSize.Body}"
+                          RowHeight="{DynamicResource LibraryGridRowHeight}"
                           AlternationCount="2">
                     <DataGrid.CellStyle>
                         <Style TargetType="{x:Type DataGridCell}">
@@ -372,7 +417,7 @@
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}"
-                                               FontSize="11"
+                                               FontSize="{DynamicResource TextSize.Small}"
                                                FontWeight="SemiBold"
                                                Foreground="#0046B8"
                                                Margin="18,0,0,2">
@@ -445,6 +490,57 @@
                                             MinWidth="40" />
                     </DataGrid.Columns>
                 </DataGrid>
+
+            <Grid Grid.Row="0"
+                  Grid.RowSpan="3"
+                  Visibility="{Binding IsFolderTreeActive, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TabControl x:Name="FolderTreeTabs"
+                            Margin="8,6,8,4"
+                            AutomationProperties.AutomationId="FolderTreeTabs"
+                            AutomationProperties.Name="Folder Tree roots"
+                            ItemsSource="{Binding FolderTree.DockedPanes}"
+                            SelectedItem="{Binding FolderTree.SelectedPane}"
+                            PreviewMouseDoubleClick="OnFolderTreeTabPreviewMouseDoubleClick">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Padding="8,2"
+                                       Text="{Binding Header}"
+                                       ToolTip="{Binding ToolTip}">
+                                <TextBlock.ContextMenu>
+                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="Detach"
+                                                  AutomationProperties.Name="Detach Folder Tree tab"
+                                                  Command="{Binding DetachCommand}" />
+                                    </ContextMenu>
+                                </TextBlock.ContextMenu>
+                            </TextBlock>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate>
+                        <DataTemplate>
+                            <local:FolderTreePane />
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
+                <Border Margin="8,6,8,4"
+                        Background="#F8FAFC"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        Visibility="{Binding FolderTree.IsPreparing, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                        <TextBlock HorizontalAlignment="Center"
+                                   FontSize="{DynamicResource TextSize.Large}"
+                                   FontWeight="SemiBold"
+                                   Foreground="#334155"
+                                   Text="{Binding FolderTree.PreparationStatus}" />
+                        <ProgressBar Width="260"
+                                     Height="6"
+                                     Margin="0,14,0,0"
+                                     IsIndeterminate="True" />
+                    </StackPanel>
+                </Border>
+            </Grid>
 
             <DockPanel Grid.Row="3"
                        Margin="8,0,8,6">

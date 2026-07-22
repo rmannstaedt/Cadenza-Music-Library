@@ -32,6 +32,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private bool shouldRestoreSelectionAfterViewLoad;
     private bool shouldFallbackToFirstRowAfterViewLoad;
     private bool suppressSearchTextLoadRequest;
+    private bool suppressNavigationSelectionChanges;
     private int searchTextLoadRequestVersion;
 
     public LibraryBrowserViewModel(
@@ -114,6 +115,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         set => SelectView(value, requestLoad: true);
     }
 
+    public bool IsFolderTreeView => LibraryViewCatalog.IsFolderTreeView(SelectedView);
+
     public LibraryNavigationItem? SelectedNavigationItem
     {
         get => selectedNavigationItem;
@@ -138,6 +141,34 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    public void ToggleNavigationCategoryExpansion(LibraryNavigationItem category)
+    {
+        if (category.IsView || category.Children.Count == 0)
+        {
+            return;
+        }
+
+        var selectedItem = SelectedNavigationItem;
+        suppressNavigationSelectionChanges = true;
+
+        try
+        {
+            category.IsExpanded = !category.IsExpanded;
+
+            if (selectedItem is not null)
+            {
+                foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
+                {
+                    item.IsSelected = ReferenceEquals(item, selectedItem);
+                }
+            }
+        }
+        finally
+        {
+            suppressNavigationSelectionChanges = false;
+        }
+    }
+
     public async Task InitializeAsync()
     {
         await LoadRowsAsync();
@@ -146,6 +177,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task LoadRowsAsync()
     {
+        if (IsFolderTreeView)
+        {
+            ShowFolderTreePlaceholder();
+            return;
+        }
+
         await runBusyAsync(async () =>
         {
             isLoadingRows = true;
@@ -322,13 +359,25 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SelectNavigationItemForView(selectedView);
         SaveCurrentView();
         SelectedViewChanged?.Invoke(this, selectedView);
+        OnPropertyChanged(nameof(IsFolderTreeView));
 
-        if (requestLoad)
+        if (LibraryViewCatalog.IsFolderTreeView(selectedView))
+        {
+            ShowFolderTreePlaceholder();
+        }
+        else if (requestLoad)
         {
             RequestLoadRows();
         }
 
         return true;
+    }
+
+    private void ShowFolderTreePlaceholder()
+    {
+        LibraryRows = new ObservableCollection<LibraryViewRow>();
+        LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
+        setStatusMessage("Folder Tree shows last-known SQL paths; refresh explicitly to scan");
     }
 
     private void ClearSearchTextWithoutLoadRequest()
@@ -805,7 +854,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void OnNavigationItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(LibraryNavigationItem.IsSelected)
+        if (suppressNavigationSelectionChanges
+            || e.PropertyName != nameof(LibraryNavigationItem.IsSelected)
             || sender is not LibraryNavigationItem { IsSelected: true } item)
         {
             return;

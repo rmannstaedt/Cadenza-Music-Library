@@ -8,13 +8,14 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
         Height="676"
         Width="1120"
+        FontSize="{DynamicResource TextSize.Body}"
         Background="#F3F4F6"
         PreviewKeyDown="OnEditorPreviewKeyDown">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <GridLength x:Key="FieldActionColumnWidth">22</GridLength>
         <GridLength x:Key="FieldActionGapWidth">4</GridLength>
-        <Style x:Key="ToolbarButton" TargetType="Button">
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="86" />
             <Setter Property="Margin" Value="3,2" />
             <Setter Property="Padding" Value="8,3" />
@@ -22,12 +23,12 @@
             <Setter Property="BorderBrush" Value="#0878AA" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
         </Style>
-        <Style x:Key="InlineSecondaryButton" TargetType="Button">
+        <Style x:Key="InlineSecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MaxWidth" Value="112" />
-            <Setter Property="Height" Value="19" />
+            <Setter Property="MinHeight" Value="19" />
             <Setter Property="Padding" Value="5,0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -35,10 +36,10 @@
             <Setter Property="BorderBrush" Value="#CBD5E1" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#111827" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Small}" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -47,7 +48,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="5,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                     <Setter Property="BorderBrush" Value="#DC2626" />
@@ -177,7 +178,7 @@
             <Setter Property="Padding" Value="4,2" />
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
@@ -194,7 +195,7 @@
         </Style>
         <Style x:Key="EditorStatusText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsEditorStatusWarning}" Value="True">
@@ -222,7 +223,7 @@
     <DockPanel>
         <Grid DockPanel.Dock="Top"
               Background="Black"
-              Height="34">
+              MinHeight="34">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -236,22 +237,26 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding NewDiscCommand}"
-                        Content="New disc" />
+                        Content="New disc"
+                        ToolTip="Create a new disc and its first track.&#x0a;Shortcut: Ctrl+D" />
                 <Button AutomationProperties.AutomationId="EditorNewMusicButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding NewMusicCommand}"
-                        Content="New track" />
+                        Content="New track"
+                        ToolTip="Add a new catalog track to this disc.&#x0a;Shortcut: Ctrl+N" />
                 <Button AutomationProperties.AutomationId="EditorEditDiscButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding EditDiscCommand}"
-                        Content="Edit disc" />
+                        Content="Edit disc"
+                        ToolTip="Edit the selected track's disc details.&#x0a;Shortcut: Ctrl+E" />
                 <Button AutomationProperties.AutomationId="EditorEditDiscIndexButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding EditDiscIndexCommand}"
-                        Content="Edit disc ID" />
+                        Content="Edit disc ID"
+                        ToolTip="Change the user-visible catalog ID for this disc." />
             </StackPanel>
             <StackPanel x:Name="EditorDangerToolbarGroup"
                         Grid.Column="1"
@@ -261,7 +266,8 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding DeleteTrackCommand}"
-                        Content="Delete track..." />
+                        Content="Delete track..."
+                        ToolTip="Delete the current catalog track after confirmation." />
             </StackPanel>
             <StackPanel x:Name="EditorConfirmationToolbarGroup"
                         Grid.Column="2"
@@ -271,12 +277,14 @@
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Command="{Binding SaveCommand}"
-                        Content="OK" />
+                        Content="OK"
+                        ToolTip="Save the current changes.&#x0a;Shortcut: Ctrl+Enter" />
                 <Button AutomationProperties.AutomationId="EditorCancelButton"
                         Style="{StaticResource ToolbarButton}"
                         IsTabStop="False"
                         Click="OnCloseButtonClick"
-                        Content="Close" />
+                        Content="Close"
+                        ToolTip="Close the editor. Unsaved changes require confirmation.&#x0a;Shortcut: Esc" />
             </StackPanel>
         </Grid>
 
@@ -323,7 +331,7 @@
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="24" />
+                            <RowDefinition Height="Auto" MinHeight="24" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc title" />
@@ -346,7 +354,7 @@
                                    Visibility="{Binding IsDiscIndexVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="1"
                                    Grid.Column="1"
-                                   FontSize="13"
+                                   FontSize="{DynamicResource TextSize.Emphasis}"
                                    Margin="0,4,0,0"
                                    VerticalAlignment="Center"
                                    Text="{Binding SelectedDisc.DiscIndex}"
@@ -360,6 +368,7 @@
                                 Margin="16,4,0,0"
                                 IsTabStop="False"
                                 Command="{Binding GoToDiscCommand}"
+                                ToolTip="Return to this disc in the library view."
                                 Visibility="{Binding CanGoToDisc, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center">
@@ -785,7 +794,7 @@
                                 VerticalAlignment="Top"
                                 IsTabStop="False"
                                 Content="..."
-                                ToolTip="Select performers"
+                                ToolTip="Select performers from the saved performer list."
                                 Click="OnPerformedByKeywordsClick" />
                     </Grid>
                 </Border>
@@ -793,6 +802,110 @@
                 <StackPanel Grid.Row="6"
                             Grid.Column="0"
                             Grid.ColumnSpan="3">
+                    <Border Style="{StaticResource SectionBorder}"
+                            Margin="0,0,0,16"
+                            Background="#F9FAFB">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0"
+                                       Grid.Column="0"
+                                       Grid.ColumnSpan="2"
+                                       Style="{StaticResource FieldLabel}"
+                                       Foreground="#000080"
+                                       Text="File locations" />
+                            <Button Grid.Row="0"
+                                    Grid.Column="2"
+                                    Width="24"
+                                    Height="22"
+                                    Padding="0"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="13"
+                                    AutomationProperties.AutomationId="RefreshFilepathsButton"
+                                    AutomationProperties.Name="Refresh filepaths"
+                                    ToolTip="Rescan the selected disc folders and update their last-known file information."
+                                    Command="{Binding RefreshFilepathsCommand}"
+                                    Content="&#xE72C;" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc filepaths" />
+                            <Grid Grid.Row="1"
+                                  Grid.Column="1"
+                                  Grid.ColumnSpan="2"
+                                  Margin="0,3,0,2">
+                                <TextBox AutomationProperties.AutomationId="DiscFilePathsBox"
+                                         MinHeight="44"
+                                         AcceptsReturn="True"
+                                         TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         IsReadOnly="True"
+                                         IsTabStop="False"
+                                         Text="{Binding DiscFilePaths, Mode=OneWay}">
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox" BasedOn="{StaticResource FieldBox}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DiscFileLocations.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                </TextBox>
+                                <ItemsControl ItemsSource="{Binding DiscFileLocations}">
+                                    <ItemsControl.Style>
+                                        <Style TargetType="ItemsControl">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DiscFileLocations.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ItemsControl.Style>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0"
+                                                         AutomationProperties.AutomationId="DiscFileLocationPathBox"
+                                                         AutomationProperties.Name="{Binding Path, StringFormat=Disc folder: {0}}"
+                                                         Style="{StaticResource FieldBox}"
+                                                         IsReadOnly="True"
+                                                         IsTabStop="False"
+                                                         Text="{Binding Path, Mode=OneWay}" />
+                                                <Button Grid.Column="1"
+                                                        Margin="6,0,0,0"
+                                                        Padding="8,3"
+                                                        AutomationProperties.AutomationId="RevealDiscLocationInFileManagerButton"
+                                                        AutomationProperties.Name="{Binding FileManagerAutomationName}"
+                                                        ToolTip="Open this retained disc folder in the Windows file manager."
+                                                        Command="{Binding RevealInFileManagerCommand}"
+                                                        Content="Open folder" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <StackPanel Grid.Row="0"
+                                        Grid.Column="1"
+                                        Margin="100,0,8,0"
+                                        Orientation="Horizontal"
+                                        HorizontalAlignment="Right">
+                                <TextBlock Foreground="#6B7280"
+                                           Text="{Binding FileLocationStatus}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                     <TextBlock Style="{StaticResource FieldLabel}"
                                Foreground="#000080"
                                Text="Music Notes" />

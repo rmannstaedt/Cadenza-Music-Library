@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -18,15 +19,19 @@ namespace MusicLibrary
         private readonly IUserSettingsStore userSettingsStore;
         private readonly LibraryRowsGridViewManager libraryRowsGridViewManager;
         private readonly DispatcherTimer categoryJumpTimer = new();
+        private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
         private EditorWindow? editorWindow;
         private LibraryViewRow? pendingEditorCloseSelectionRestore;
         private string categoryJumpText = string.Empty;
         private bool closeConfirmed;
+        private bool isShuttingDown;
 
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
+            WindowResizeHitTarget.Attach(this);
             this.viewModel = viewModel;
             this.userSettingsStore = userSettingsStore;
+            TypographyResources.Apply(System.Windows.Application.Current.Resources, viewModel.TextSize.Offset);
             DataContext = viewModel;
             InitializeComponent();
             libraryRowsGridViewManager = new LibraryRowsGridViewManager(
@@ -40,6 +45,15 @@ namespace MusicLibrary
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
+            viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
+            foreach (var workspace in viewModel.FolderTreeWorkspaces)
+            {
+                workspace.DetachRequested += OnFolderTreeDetachRequested;
+                workspace.ReattachRequested += OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
+                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
+            }
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -78,6 +92,17 @@ namespace MusicLibrary
             }
 
             viewModel.Editor.PropertyChanged -= OnEditorPropertyChanged;
+            viewModel.TextSize.PropertyChanged -= OnTextSizePropertyChanged;
+            isShuttingDown = true;
+            CloseDetachedFolderTreeWindows();
+            foreach (var workspace in viewModel.FolderTreeWorkspaces)
+            {
+                workspace.DetachRequested -= OnFolderTreeDetachRequested;
+                workspace.ReattachRequested -= OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
+                workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
+            }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
             SaveWindowBounds();
@@ -87,6 +112,145 @@ namespace MusicLibrary
             }
 
             CloseEditorWindowFromViewModel();
+        }
+
+        private void OnTextSizePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(TextSizeSettingsViewModel.Offset))
+            {
+                TypographyResources.Apply(System.Windows.Application.Current.Resources, viewModel.TextSize.Offset);
+            }
+        }
+
+        private void OnFolderTreeTabPreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (FindAncestor<TabItem>(e.OriginalSource as DependencyObject)?.DataContext
+                is FolderTreePaneViewModel pane
+                && viewModel.FolderTree is not null)
+            {
+                DetachFolderTreePane(viewModel.FolderTree, pane);
+                e.Handled = true;
+            }
+        }
+
+        private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (sender is FolderTreeWorkspaceViewModel workspace)
+            {
+                DetachFolderTreePane(workspace, pane);
+            }
+        }
+
+        private void OnFolderTreeReattachRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (sender is FolderTreeWorkspaceViewModel workspace)
+            {
+                ReattachFolderTreePane(workspace, pane);
+            }
+        }
+
+        private void OnFolderTreePaneActivationRequested(object? sender, FolderTreePaneViewModel pane)
+        {
+            if (detachedFolderTreeWindows.TryGetValue(pane, out var window))
+            {
+                window.Activate();
+            }
+        }
+
+        private void OnFolderTransformationPreviewRequested(
+            object? sender,
+            AudioFolderTransformationPreviewRequestedEventArgs e)
+        {
+            var previewWindow = new FolderTransformationPreviewWindow(e.Preview)
+            {
+                Owner = this
+            };
+            previewWindow.ShowDialog();
+        }
+
+        private void OnManagedNotesPreviewRequested(
+            object? sender,
+            ManagedNotesPreviewRequestedEventArgs e)
+        {
+            var previewWindow = new ManagedNotesPreviewWindow(e.Preview)
+            {
+                Owner = this
+            };
+            previewWindow.ShowDialog();
+        }
+
+        private void DetachFolderTreePane(
+            FolderTreeWorkspaceViewModel workspace,
+            FolderTreePaneViewModel pane)
+        {
+            if (detachedFolderTreeWindows.ContainsKey(pane))
+            {
+                return;
+            }
+
+            workspace.Detach(pane);
+            var window = new DetachedFolderTreeWindow(
+                pane,
+                IsPointerOverFolderTreeTabStrip,
+                SetFolderTreeDropHighlight);
+            window.ReattachRequested += (_, _) => ReattachFolderTreePane(workspace, pane);
+            detachedFolderTreeWindows.Add(pane, window);
+            window.Show();
+            window.Activate();
+        }
+
+        private void ReattachFolderTreePane(
+            FolderTreeWorkspaceViewModel workspace,
+            FolderTreePaneViewModel pane)
+        {
+            workspace.Reattach(pane);
+            if (detachedFolderTreeWindows.Remove(pane, out var window))
+            {
+                window.CloseFromCoordinator();
+            }
+        }
+
+        private void CloseDetachedFolderTreeWindows()
+        {
+            foreach (var window in detachedFolderTreeWindows.Values.ToArray())
+            {
+                window.CloseFromCoordinator();
+            }
+
+            detachedFolderTreeWindows.Clear();
+        }
+
+        private bool IsPointerOverFolderTreeTabStrip()
+        {
+            if (isShuttingDown || !viewModel.IsFolderTreeActive || !GetCursorPos(out var point))
+            {
+                return false;
+            }
+
+            var localPoint = FolderTreeTabs.PointFromScreen(new Point(point.X, point.Y));
+            return localPoint.X >= 0
+                && localPoint.Y >= 0
+                && localPoint.X <= FolderTreeTabs.ActualWidth
+                && localPoint.Y <= 36;
+        }
+
+        private void SetFolderTreeDropHighlight(bool isVisible)
+        {
+            FolderTreeTabs.BorderBrush = isVisible
+                ? new SolidColorBrush(Color.FromRgb(14, 165, 233))
+                : SystemColors.ControlDarkBrush;
+            FolderTreeTabs.BorderThickness = isVisible ? new Thickness(3) : new Thickness(1);
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetCursorPos(out NativePoint point);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X;
+            public int Y;
         }
 
         private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -359,8 +523,7 @@ namespace MusicLibrary
 
         private void OnNavigationTreePreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is not TreeView treeView
-                || FindAncestor<ToggleButton>(e.OriginalSource as DependencyObject) is not null)
+            if (sender is not TreeView treeView)
             {
                 return;
             }
@@ -370,6 +533,21 @@ namespace MusicLibrary
 
             if (treeViewItem is null)
             {
+                return;
+            }
+
+            if (IsNavigationTreeExpanderHit(
+                treeView,
+                treeViewItem,
+                e.OriginalSource as DependencyObject,
+                position))
+            {
+                e.Handled = true;
+                if (treeViewItem.DataContext is LibraryNavigationItem navigationItem)
+                {
+                    viewModel.Browser.ToggleNavigationCategoryExpansion(navigationItem);
+                }
+
                 return;
             }
 
@@ -444,14 +622,27 @@ namespace MusicLibrary
                 case Key.E:
                     ExecuteCommandIfAvailable(viewModel.Editor.EditSelectionCommand);
                     return true;
+                case Key.P:
+                    ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                        ? viewModel.FolderTree?.SelectedPane?.PlayInMusicPlayerCommand
+                        : viewModel.PlayDiscCommand);
+                    return true;
+                case Key.L when viewModel.IsCatalogViewActive:
+                    ExecuteCommandIfAvailable(viewModel.ListDiscFilesCommand);
+                    return true;
+                case Key.O:
+                    ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                        ? viewModel.FolderTree?.SelectedPane?.RevealInFileManagerCommand
+                        : viewModel.OpenDiscFolderCommand);
+                    return true;
                 default:
                     return false;
             }
         }
 
-        private static void ExecuteCommandIfAvailable(ICommand command)
+        private static void ExecuteCommandIfAvailable(ICommand? command)
         {
-            if (command.CanExecute(null))
+            if (command?.CanExecute(null) == true)
             {
                 command.Execute(null);
             }
@@ -870,6 +1061,45 @@ namespace MusicLibrary
             }
 
             return null;
+        }
+
+        private static bool IsNavigationTreeExpanderHit(
+            TreeView treeView,
+            TreeViewItem item,
+            DependencyObject? originalSource,
+            Point position)
+        {
+            if (!item.HasItems)
+            {
+                return false;
+            }
+
+            if (FindAncestor<ToggleButton>(originalSource) is not null)
+            {
+                return true;
+            }
+
+            // The Windows theme can draw the glyph outside PART_Header and report the
+            // TreeViewItem itself as the original source. The leading lane of a parent
+            // item is the stable visual location reserved for its expansion affordance.
+            var itemLeft = item
+                .TransformToAncestor(treeView)
+                .Transform(new Point(0, 0))
+                .X;
+            if (position.X >= itemLeft && position.X < itemLeft + 20)
+            {
+                return true;
+            }
+
+            if (item.Template.FindName("Expander", item) is not FrameworkElement expander
+                || !expander.IsVisible)
+            {
+                return false;
+            }
+
+            var topLeft = expander.TransformToAncestor(treeView).Transform(new Point(0, 0));
+            var bounds = new Rect(topLeft, expander.RenderSize);
+            return bounds.Contains(position);
         }
 
         private static TreeViewItem? FindTreeViewItemAtRowPosition(TreeView treeView, Point position)

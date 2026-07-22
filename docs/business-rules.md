@@ -64,10 +64,10 @@ This document describes stable application rules that should remain true even if
 - BR-10.3 File-audio metadata such as format, sample rate, bit depth, codec, and bit rate applies only when the disc media type is `File`.
 - BR-10.4 Selection edits may update disc-level metadata, but those updates are part of the same atomic save described in BR-08.
 
-## BR-11 — Native backup is the preferred complete catalog interchange format
+## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data only, not local UI settings.
-- BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, and catalog numbering state.
+- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data and, from corrected format version 6, the last-known disc-folder and physical-audio-file index. They do not contain local UI settings.
+- BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
 - BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
 - BR-11.5 Backup export completes a staged file before replacing the chosen destination, so a failed final write does not truncate an existing backup.
@@ -83,3 +83,47 @@ This document describes stable application rules that should remain true even if
 
 - BR-13.1 The user-facing and newly written genre name is `Classical`.
 - BR-13.2 Import, editor input, and EF materialization accept legacy `Classic` values and normalize them to `Classical`.
+
+## BR-14 — Physical audio files belong to discs, not catalog tracks
+
+- BR-14.1 A recognized audio folder is associated with a catalog disc only through its unique user-visible `DiscIndex`.
+- BR-14.2 Every FLAC file beneath the nearest recognized disc folder, including files in subfolders, belongs to that disc-folder occurrence.
+- BR-14.3 A physical filename number is optional display and ordering information only. It must never be matched to catalog `TrackIndex`, title, composer, performer, tags, or filename similarity.
+- BR-14.4 Several physical files may represent one catalog work, and one catalog disc may have several retained folder occurrences. Neither condition is a catalog-track conflict.
+- BR-14.5 Filepath observations are last-known SQL data. Only an explicit refresh enumerates the filesystem; opening Folder Tree or an editor does not verify paths.
+- BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
+- BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
+- BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
+
+## BR-15 — Audio folder name conversion is planned before any mutation
+
+- BR-15.1 A Folder Tree naming-conversion selection is aggregated into unique disc folders. Selecting several physical-file rows beneath one folder produces one plan entry.
+- BR-15.2 Conversion changes only the anchored Disc ID token between leading `dddd[a] <title>` and trailing `<title> #dddd[a]`. Parenthetical numbers are title text and are never a supported Disc ID form.
+- BR-15.3 Planning reads the selected folders and rejects ambiguous identity, ineligible SQL state, changed FLAC inventory, target collision, reparse points, nested selected folders, root-boundary escape, invalid Windows components, and paths beyond the Windows extended-length limit.
+- BR-15.4 A preview identifies ready and blocked entries, explains why each blocked entry cannot proceed, and shows source and target paths, inventory fingerprint, path-length effects, and every affected physical file grouped by source folder. Preview creation never renames, moves, creates, overwrites, or deletes a folder or file.
+- BR-15.5 Preview creation is read-only. Choosing `Perform rename` from the reviewed preview is the explicit execution action governed by BR-16.
+
+## BR-16 — Audio folder name conversion is journaled, verified, and fail-fast
+
+- BR-16.1 `Perform rename` submits every ready preview entry directly to the executor. Blocked entries can never enter the execution set, and no additional confirmation dialog is shown.
+- BR-16.2 Before the first rename, the complete ready set is replanned from the current SQL snapshot and filesystem state. Any changed identity, inventory, collision, path, or eligibility blocks the batch before mutation.
+- BR-16.3 Renames execute one at a time in deterministic order, never overwrite or merge a target, and stop immediately after the first failure. Later entries remain durably recorded as not started.
+- BR-16.4 SQL records a unique operation and per-entry journal before mutation. A disc-folder location and its physical-file status are reconciled to the target only after the target inventory is verified.
+- BR-16.5 Recovery may finalize a journaled started entry only when the source is absent, the target is present, and its inventory fingerprint matches. Recovery never starts or repeats a directory rename.
+- BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same preview review, explicit execution, revalidation, journaling, and post-verification gates.
+- BR-16.7 Folder execution and recovery are serialized. An incomplete operation blocks another rename until recovery has inspected it.
+
+## BR-17 — External path and audio actions are explicit and physical-target scoped
+
+- BR-17.1 Opening a file manager or music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
+- BR-17.2 File-manager reveal validates one retained disc folder or physical file, then asks Windows to open the disc folder or physical file's containing folder. It does not require or promise exact file highlighting.
+- BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
+- BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. `Play disc`, `List files`, and `Open folder` use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `CD-RIP`; `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
+
+## BR-18 — Managed notes are previewed disc-folder artifacts
+
+- BR-18.1 The managed filename is `MusicLibrary Notes.md`. A versioned marker identifies content Music Library may replace; a same-named file without that marker is never overwritten.
+- BR-18.2 Generated content contains disc notes and ordered catalog-entry notes, and must state that catalog entries are not mappings to individual physical files.
+- BR-18.3 Preparing a notes preview performs no write. `Write notes` is the explicit action and immediately revalidates the folder and prior-file evidence before same-directory atomic create or replacement.
+- BR-18.4 A multi-folder write stops after the first failure and reports completed, failed, and not-started targets truthfully.
+- BR-18.5 Managed notes are not audio-file observations, do not affect FLAC counts or rename fingerprints, are not written by import/scan/catalog save/startup/close, and are not included in native library backup data.

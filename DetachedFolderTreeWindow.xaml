@@ -1,0 +1,56 @@
+<Window x:Class="MusicLibrary.DetachedFolderTreeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MusicLibrary"
+        Title="{Binding Header, StringFormat=Folder Tree — {0}}"
+        AutomationProperties.AutomationId="DetachedFolderTreeWindow"
+        AutomationProperties.Name="Detached Folder Tree window"
+        Icon="Assets/Icons/MusicLibrary.ico"
+        Width="1100"
+        Height="680"
+        MinWidth="720"
+        MinHeight="420"
+        FontSize="{DynamicResource TextSize.Body}"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        Background="White"
+        LocationChanged="OnLocationChanged"
+        Closing="OnClosing">
+    <Border BorderBrush="#64748B" BorderThickness="1">
+        <DockPanel>
+            <Border DockPanel.Dock="Top"
+                    MinHeight="32"
+                    Background="#111827"
+                    MouseLeftButtonDown="OnTitleBarMouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="34" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Margin="10,0"
+                               VerticalAlignment="Center"
+                               Foreground="White"
+                               Text="{Binding Header, StringFormat=Folder Tree — {0}}" />
+                    <Button Grid.Column="1"
+                            Margin="4"
+                            Padding="9,1"
+                            AutomationProperties.AutomationId="ReattachFolderTreeTabButton"
+                            AutomationProperties.Name="Reattach Folder Tree tab"
+                            Command="{Binding ReattachCommand}"
+                            Content="Reattach"
+                            ToolTip="Return this Folder Tree pane to the main window." />
+                    <Button Grid.Column="2"
+                            Margin="4"
+                            Padding="0"
+                            AutomationProperties.Name="Close and reattach Folder Tree tab"
+                            Click="OnCloseClick"
+                            Content="×"
+                            ToolTip="Close this detached window and return its pane to the main window." />
+                </Grid>
+            </Border>
+            <local:FolderTreePane />
+        </DockPanel>
+    </Border>
+</Window>

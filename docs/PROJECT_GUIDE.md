@@ -27,7 +27,7 @@ Projects:
 
 - `MusicLibrary.Domain`: domain entities and enums only.
 - `MusicLibrary.Application`: use-case services, abstractions, validation, options, and application DTOs.
-- `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV import, repository implementation.
+- `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV/native backup import, filesystem enumeration, and repository implementation.
 - `MusicLibrary.Presentation`: WPF view models, commands, UI state persistence, layout helpers.
 - `MusicLibrary`: WPF executable and composition root. It wires dependencies and owns `App.xaml`, `MainWindow.xaml`, and code-behind for view-specific behavior.
 - `MusicLibrary.Tests`: automated tests using xUnit v3, FluentAssertions, FlaUI UI automation, and performance smoke tests.
@@ -234,17 +234,36 @@ Runtime database configuration:
 Native library backup:
 
 - `IMusicLibraryBackupService` is the Application export contract.
-- `MusicLibraryBackupService` in Infrastructure exports the full SQL catalog to a versioned `.musiclibrary.json` document, replaces the SQL catalog from native JSON or Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
-- Native backup export includes catalog data only, not UI settings.
+- `MusicLibraryBackupService` in Infrastructure exports the SQL catalog and supported last-known filesystem index to a versioned `.musiclibrary.json` document, replaces SQL data from native JSON or the catalog from Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
+- Native backup export includes catalog data and, in corrected format version 6, configured audio roots plus disc-owned filepath observations. It does not include UI settings.
 - Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
-- Native backup format version 5 includes disc-level media and file-audio metadata.
+- Native backup format version 5 includes disc-level media and file-audio metadata. Corrected version 6 adds storage roots, disc-folder observations, and physical audio-file observations without any catalog-track/file association.
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 - JSON replacement import validates the backup before clearing existing SQL data. CSV replacement uses the existing CSV import parser and replacement path.
 - CSV replacement import supports an optional `media` column. Explicit media wins; notes-based `download`/`FLAC` inference only applies when media is missing or blank.
 - CSV replacement import accepts both headered Lotus Notes-compatible CSV files and the headerless Music Library v1 SQL export shape. Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`, with SQL `NULL` text treated as empty.
 - Native JSON, CSV, and editor input accept both `Classic` and `Classical` genres, but new data is normalized to `Classical`.
 - Incremental import validates only rows selected for import. Rows without `LastModified` are skipped before validation.
+- If any catalog track on a disc is added or updated by incremental import, that disc's complete version-6 filesystem inventory is applied once in the same SQL transaction. Unaffected discs remain untouched; versions 3-5 supply an empty inventory for participating discs.
+- Native replacement and incremental import never enumerate or mutate the audio filesystem. Imported current-format locations begin as last-known/unverified SQL data.
+
+Disc-owned audio locations and Folder Tree:
+
+- Application contracts under `Application/Filesystem/` describe configured roots, disc identities, scans, observations, and statuses without depending on Windows, EF Core, or WPF.
+- `WindowsAudioFilesystemReader` in Infrastructure recognizes disc folders by the unique `DiscIndex` token and retains every descendant FLAC under the nearest recognized disc folder. An optional leading filename number is display/order metadata only.
+- The reader distinguishes an unavailable storage location from an absent genre directory beneath a reachable parent. The latter is a successful empty, read-only scan so an unused category does not produce a false root error.
+- `AudioFileLocationRepository` persists normalized one-to-many storage-root, disc-folder, and physical-file observations. It never stores `TrackId` on a physical file.
+- `AudioLocationSnapshot` is the shared immutable/session-safe SQL read snapshot used by Folder Tree and the editor. Ordinary startup displays the selected catalog view first and prepares Folder Tree proactively in the background.
+- `AudioGenreStorageCatalog` defines the 18 genre scopes and their three Windows roots. One `FolderTreeWorkspaceViewModel` per genre owns its reusable four-pane projection, explicit refresh commands, grouping, filtering, persisted pane state, and detach/reattach presentation state. `FolderTreePaneViewModel` keeps numeric Disc ID and folder-path grouping as leading sort keys while allowing visible-column sorting within those groups. Root scan issues stay on their matching root pane; `Unknown` contains only that genre's catalog discs without retained inventory. The WPF executable owns only peer-window, drag/drop, modal-preview, and grid-header event-routing mechanics.
+- `AudioFolderTransformationPlanner` is pure Application policy for forward/reverse naming plans. It rejects unsafe or stale entries; `WindowsAudioFolderTransformationInspector` performs the explicit read-only Windows inspection needed by that policy.
+- Folder Tree conversion commands aggregate selected rows into unique disc folders and open `FolderTransformationPreviewWindow`. The preview exposes ready/blocked entries, a labeled reason for every blocked entry, source/target paths, every affected file grouped beneath its Disc ID/source folder, stable entry/fingerprint evidence, path-length effects, and centered execution guidance. It begins unselected with all file groups visible and a neutral inspection instruction; the per-folder detail form is hidden so blank labels cannot imply warnings or prior execution. Selecting a folder filters the evidence and reveals explicit ready/blocked planning and execution state; clicking that selected folder again restores the all-folder view. `Perform rename` submits every ready entry directly to execution and excludes blocked entries; there is no additional confirmation dialog.
+- `AudioFolderTransformationExecutionService` owns serialized preflight, deterministic fail-fast execution, verified completion, startup recovery, and reverse-plan eligibility. `WindowsAudioFolderMutationAdapter` performs same-parent `Directory.Move`; `AudioFolderOperationRepository` persists `AudioFolderOperations`/`AudioFolderOperationEntries` and transactionally reconciles `DiscFolderLocations` only after verification.
+- The detached editor resolves every retained folder path by saved disc identity from the shared snapshot. It does not infer or display a physical-file path for a catalog track.
+- `CatalogDiscAudioTargetResolver` resolves ordinary catalog actions from the selected disc and the shared SQL snapshot only. It prefers `MUSIC`, then `LESS GOOD`, then `CD-RIP`, and identifies one exact first eligible FLAC without inferring any catalog-work/file relationship. `List files` routes to the matching genre Folder Tree and selects that same occurrence/file.
+- `IPathRevealService` and `IExternalAudioPlayerService` are Application-owned external-action boundaries. Windows adapters validate only after explicit invocation: file-manager reveal shell-opens the selected disc folder or a selected physical file's containing folder with no arguments, while physical-FLAC playback shell-opens the exact selected file so the workstation's default `.flac` application is respected. Catalog views, Folder Tree, and the editor never launch anything on open or selection alone.
+- `ManagedNotesService` owns deterministic document rendering, target planning, create/replace/blocked policy, and fail-fast batch truth. `WindowsManagedNotesFileStore` owns streaming inspection, same-directory staging, immediate evidence revalidation, and atomic publication. Managed note files never become SQL audio observations or catalog-track/file associations and are excluded from rename inventory fingerprints.
+- `TextSizeSettingsViewModel` persists an additive `-2` through `+4` text offset in local UI state. The WPF executable applies semantic dynamic typography resources application-wide; fixed icon glyph sizes remain outside scaling.
 
 EF migration example:
 
@@ -299,10 +318,10 @@ Current test stack:
 Run the complete non-UI suite:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
-Before running the FlaUI `Phase2WpfUiAutomationTests`, warn the project owner and wait until the computer is free because those tests send real desktop input.
+Before running the FlaUI `Phase2WpfUiAutomationTests` or `Phase3PerformanceSmokeTests`, warn the project owner and wait until the computer is free because those tests use the live desktop and may interfere with input or focus.
 
 Coverage currently includes:
 
@@ -311,7 +330,10 @@ Coverage currently includes:
 - view projection, search, selection memory, navigation, settings, and column layout behaviour
 - editor view-model behaviour, detached editor activation, and unsaved-change selection rules
 - WPF UI automation for launch, browsing, search, keyboard navigation, and detached editor workflows
-- performance smoke tests with regression thresholds for startup, view selection, cached search, editor open/close, and ordinary edit save
+- disc-owned filesystem scanning, SQL reconciliation, migration correction, native backup round trips, and the seven-catalog-entry/thirteen-physical-file Disc 0907 case
+- WPF automation for Folder Tree physical inventory, read-only editor disc paths, and detach/reattach
+- WPF automation for all-genre Folder Tree routing, live text scaling, file-manager/default-player command eligibility through fakes, and managed-notes preview/write reporting without live external actions
+- performance smoke tests with regression thresholds for startup, view selection, cached search, editor open/close, ordinary edit save, and real-scale Folder Tree tab reuse
 
 Known intentional limits:
 

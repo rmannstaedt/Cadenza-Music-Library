@@ -7,6 +7,7 @@ public partial class QuickReferenceWindow : Window
 {
     public QuickReferenceWindow()
     {
+        WindowResizeHitTarget.Attach(this);
         InitializeComponent();
     }
 

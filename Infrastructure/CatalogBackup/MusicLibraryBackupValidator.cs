@@ -1,4 +1,5 @@
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Services;
 using MusicLibrary.Domain.Entities;
 using MusicLibrary.Domain.Enums;
@@ -28,11 +29,105 @@ internal static class MusicLibraryBackupValidator
             throw new InvalidDataException("The backup does not contain a disc collection.");
         }
 
+        ValidateAudioLocations(document);
+
         if (validateReplacementRows)
         {
             ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
         }
     }
+
+    private static void ValidateAudioLocations(MusicLibraryBackupDocument document)
+    {
+        if (document.FormatVersion < 6)
+        {
+            return;
+        }
+
+        if (document.AudioStorageRoots is null
+            || document.DiscFileLocations is null
+            || document.AudioFileLocations is null)
+        {
+            throw new InvalidDataException(
+                "The current backup format requires audio storage roots and filepath collections.");
+        }
+
+        var rootsByKey = new Dictionary<string, MusicLibraryBackupStorageRoot>(
+            StringComparer.OrdinalIgnoreCase);
+        var rootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var root in document.AudioStorageRoots)
+        {
+            if (string.IsNullOrWhiteSpace(root.Key)
+                || string.IsNullOrWhiteSpace(root.DisplayName)
+                || string.IsNullOrWhiteSpace(root.RootPath)
+                || !Path.IsPathRooted(root.RootPath)
+                || !rootsByKey.TryAdd(root.Key, root)
+                || !rootPaths.Add(Path.GetFullPath(root.RootPath)))
+            {
+                throw new InvalidDataException("The backup contains an invalid or duplicate audio storage root.");
+            }
+
+            ValidateEnum<AudioStorageRootRole>(root.Role, "audio storage root role");
+        }
+
+        var discIndexes = document.Discs.Select(disc => disc.DiscIndex).ToHashSet();
+        var discLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var location in document.DiscFileLocations)
+        {
+            ValidateRelativePath(location.RelativeFolderPath, "disc folder path");
+
+            if (!rootsByKey.ContainsKey(location.RootKey)
+                || location.ObservedDiscIndex < 1
+                || (location.CatalogDiscIndex.HasValue
+                    && !discIndexes.Contains(location.CatalogDiscIndex.Value))
+                || (location.SegmentSuffix is { Length: > 0 }
+                    && (location.SegmentSuffix.Length != 1
+                        || location.SegmentSuffix[0] is < 'a' or > 'z'))
+                || !discLocationKeys.Add(LocationKey(location.RootKey, location.RelativeFolderPath)))
+            {
+                throw new InvalidDataException("The backup contains an invalid or duplicate disc filepath.");
+            }
+
+            ValidateEnum<AudioFolderNamingFormat>(location.NamingFormat, "disc filepath naming format");
+            ValidateEnum<AudioLocationStatus>(location.Status, "disc filepath status");
+        }
+
+        var audioFileLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var location in document.AudioFileLocations)
+        {
+            ValidateRelativePath(location.DiscRelativeFolderPath, "audio-file disc folder path");
+            ValidateRelativePath(location.RelativeFilePath, "audio filepath");
+            var discLocationKey = LocationKey(location.RootKey, location.DiscRelativeFolderPath);
+            var audioFileLocationKey = LocationKey(discLocationKey, location.RelativeFilePath);
+
+            if (!rootsByKey.ContainsKey(location.RootKey)
+                || !discLocationKeys.Contains(discLocationKey)
+                || location.PhysicalTrackIndex is < 1
+                || !audioFileLocationKeys.Add(audioFileLocationKey))
+            {
+                throw new InvalidDataException("The backup contains an invalid or duplicate audio filepath.");
+            }
+
+            ValidateEnum<AudioLocationStatus>(location.Status, "audio filepath status");
+        }
+    }
+
+    private static void ValidateRelativePath(string? path, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(path)
+            || Path.IsPathRooted(path)
+            || path.Split(
+                    [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                    StringSplitOptions.RemoveEmptyEntries)
+                .Any(component => component is "." or ".."))
+        {
+            throw new InvalidDataException($"The backup contains an invalid {fieldName}.");
+        }
+    }
+
+    private static string LocationKey(string first, string second) => $"{first}\0{second}";
 
     public static void ValidateImportedDiscs(IReadOnlyCollection<Disc> discs)
     {
