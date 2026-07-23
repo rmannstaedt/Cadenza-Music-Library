@@ -1221,6 +1221,42 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public void Pane_search_can_be_cleared_and_disc_id_jump_starts_from_visible_rows()
+    {
+        var pane = new FolderTreePaneViewModel(
+            "Music",
+            "MUSIC",
+            "Music",
+            "NeoclassicalMusic",
+            (_, _) => Task.CompletedTask,
+            _ => { },
+            _ => { },
+            (_, _, _) => { });
+        pane.SetRows(
+        [
+            CreateSortRow(507, "A", 1, "first.flac", "known"),
+            CreateSortRow(507, "A", 2, "second.flac", "known"),
+            CreateSortRow(709, "B", 1, "other.flac", "known")
+        ]);
+
+        pane.FindFirstDiscIdMatch("5").Should().BeSameAs(pane.Rows[0]);
+        pane.SearchText = "709";
+        pane.RowsView.Cast<FolderTreeRowViewModel>().Should().ContainSingle();
+        pane.FindFirstDiscIdMatch("5").Should().BeNull();
+        pane.ClearSearchCommand.CanExecute(null).Should().BeTrue();
+
+        pane.ClearSearchCommand.Execute(null);
+
+        pane.SearchText.Should().BeEmpty();
+        pane.RowsView.Cast<FolderTreeRowViewModel>().Should().HaveCount(3);
+        pane.ClearSearchCommand.CanExecute(null).Should().BeFalse();
+        pane.FindFirstDiscIdMatch("7")!.DiscIndex.Should().Be(709);
+        pane.FindFirstDiscIdMatch("0507").Should().BeNull(
+            "Disc ID typed jump uses the same unpadded identifiers shown in group headings");
+        pane.FindFirstDiscIdMatch("not-a-number").Should().BeNull();
+    }
+
+    [Fact]
     public async Task Background_projection_scopes_the_real_catalog_scale_without_startup_sized_delay()
     {
         var fixture = CreateFixture();

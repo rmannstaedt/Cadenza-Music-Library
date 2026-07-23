@@ -392,10 +392,103 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             existingDiscLocations,
             reconciledDiscs.Values,
             observedFileKeys);
+        var affectedDiscIds = CollectAffectedCatalogDiscIds(
+            request,
+            existingDiscLocations,
+            reconciledDiscs.Values);
         root.LastSuccessfulScanUtc = result.CompletedAtUtc;
         root.LastFailedScanUtc = null;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await ForgetRelocatedMissingFilesAsync(
+            dbContext,
+            affectedDiscIds,
+            cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static int[] CollectAffectedCatalogDiscIds(
+        AudioLocationScanRequest request,
+        IEnumerable<DiscFolderLocationEntity> existingDiscLocations,
+        IEnumerable<DiscFolderLocationEntity> reconciledDiscLocations)
+    {
+        var selectedDiscIndexes = request.SelectedDiscs
+            .Select(disc => disc.DiscIndex)
+            .ToHashSet();
+        return existingDiscLocations
+            .Where(location =>
+                request.Scope == AudioLocationScanScope.Root
+                || selectedDiscIndexes.Contains(location.ObservedDiscIndex))
+            .Concat(reconciledDiscLocations)
+            .Where(location => location.DiscId.HasValue)
+            .Select(location => location.DiscId!.Value)
+            .Distinct()
+            .ToArray();
+    }
+
+    private static async Task ForgetRelocatedMissingFilesAsync(
+        MusicLibraryDbContext dbContext,
+        IReadOnlyCollection<int> affectedDiscIds,
+        CancellationToken cancellationToken)
+    {
+        if (affectedDiscIds.Count == 0)
+        {
+            return;
+        }
+
+        var locations = await dbContext.DiscFolderLocations
+            .Where(location =>
+                location.DiscId.HasValue
+                && affectedDiscIds.Contains(location.DiscId.Value))
+            .Include(location => location.AudioFiles)
+            .ToArrayAsync(cancellationToken);
+        var knownFileNamesByDiscId = locations
+            .Where(location => location.Status == AudioLocationStatus.Known)
+            .SelectMany(location => location.AudioFiles
+                .Where(file => file.Status == AudioLocationStatus.Known)
+                .Select(file => (
+                    DiscId: location.DiscId!.Value,
+                    FileName: Path.GetFileName(file.RelativeFilePath))))
+            .ToLookup(
+                entry => entry.DiscId,
+                entry => entry.FileName);
+
+        var filesToDelete = new List<AudioFileLocationEntity>();
+        var foldersToDelete = new List<DiscFolderLocationEntity>();
+        foreach (var location in locations)
+        {
+            if (!location.DiscId.HasValue)
+            {
+                continue;
+            }
+
+            var knownFileNames = knownFileNamesByDiscId[location.DiscId.Value]
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (knownFileNames.Count == 0)
+            {
+                continue;
+            }
+
+            var matchingMissingFiles = location.AudioFiles
+                .Where(file =>
+                    file.Status == AudioLocationStatus.Missing
+                    && knownFileNames.Contains(Path.GetFileName(file.RelativeFilePath)))
+                .ToArray();
+            if (matchingMissingFiles.Length == 0)
+            {
+                continue;
+            }
+
+            filesToDelete.AddRange(matchingMissingFiles);
+            if (location.Status == AudioLocationStatus.Missing
+                && matchingMissingFiles.Length == location.AudioFiles.Count)
+            {
+                foldersToDelete.Add(location);
+            }
+        }
+
+        dbContext.AudioFileLocations.RemoveRange(filesToDelete);
+        dbContext.DiscFolderLocations.RemoveRange(foldersToDelete);
     }
 
     private static void MarkMissingLocations(

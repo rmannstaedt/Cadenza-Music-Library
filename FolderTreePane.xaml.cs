@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -9,8 +10,10 @@ namespace MusicLibrary;
 public partial class FolderTreePane : UserControl
 {
     private readonly FolderTreeRowsGridViewManager rowsGridViewManager;
+    private readonly DispatcherTimer discIdJumpTimer = new();
     private CancellationTokenSource? selectionPositioningCancellation;
     private FolderTreePaneViewModel? subscribedViewModel;
+    private string discIdJumpText = string.Empty;
 
     public FolderTreePane()
     {
@@ -20,6 +23,8 @@ public partial class FolderTreePane : UserControl
             Thumb.DragCompletedEvent,
             new DragCompletedEventHandler(OnColumnResizeCompleted),
             handledEventsToo: true);
+        discIdJumpTimer.Interval = TypedJumpTiming.BufferInterval;
+        discIdJumpTimer.Tick += OnDiscIdJumpTimerTick;
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -37,6 +42,7 @@ public partial class FolderTreePane : UserControl
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        ClearDiscIdJumpText();
         if (!IsLoaded || e.NewValue is not FolderTreePaneViewModel viewModel)
         {
             return;
@@ -81,6 +87,7 @@ public partial class FolderTreePane : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        ClearDiscIdJumpText();
         CancelSelectionPositioning();
         PersistViewState(subscribedViewModel);
         if (subscribedViewModel is null)
@@ -176,15 +183,15 @@ public partial class FolderTreePane : UserControl
         }
     }
 
-    private void OnPanePreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private void OnPanePreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (TryHandleNavigationKey(e))
+        if (TryHandleNavigationKey(e) || TryHandleDiscIdJumpKey(e))
         {
             e.Handled = true;
         }
     }
 
-    public bool TryHandleNavigationKey(System.Windows.Input.KeyEventArgs e)
+    public bool TryHandleNavigationKey(KeyEventArgs e)
     {
         if (FindAncestor<TextBoxBase>(e.OriginalSource as DependencyObject) is not null
             || FindAncestor<ComboBox>(e.OriginalSource as DependencyObject) is not null)
@@ -193,6 +200,91 @@ public partial class FolderTreePane : UserControl
         }
 
         return rowsGridViewManager.HandleNavigationKey(e);
+    }
+
+    public bool TryHandleDiscIdJumpKey(KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers is not ModifierKeys.None
+            || FindAncestor<TextBoxBase>(e.OriginalSource as DependencyObject) is not null
+            || FindAncestor<ComboBox>(e.OriginalSource as DependencyObject) is not null
+            || !TryGetDigitText(e.Key == Key.System ? e.SystemKey : e.Key, out var text))
+        {
+            return false;
+        }
+
+        discIdJumpText += text;
+        discIdJumpTimer.Stop();
+        discIdJumpTimer.Start();
+        return true;
+    }
+
+    private void OnDiscIdJumpTimerTick(object? sender, EventArgs e)
+    {
+        var prefix = discIdJumpText;
+        ClearDiscIdJumpText();
+        if (ViewModel is not { } viewModel
+            || viewModel.FindFirstDiscIdMatch(prefix) is not { } row)
+        {
+            return;
+        }
+
+        _ = viewModel.RequestSelectionAsync(row);
+    }
+
+    private void ClearDiscIdJumpText()
+    {
+        discIdJumpTimer.Stop();
+        discIdJumpText = string.Empty;
+    }
+
+    private static bool TryGetDigitText(Key key, out string text)
+    {
+        if (key is >= Key.D0 and <= Key.D9)
+        {
+            text = ((char)('0' + key - Key.D0)).ToString();
+            return true;
+        }
+
+        if (key is >= Key.NumPad0 and <= Key.NumPad9)
+        {
+            text = ((char)('0' + key - Key.NumPad0)).ToString();
+            return true;
+        }
+
+        text = string.Empty;
+        return false;
+    }
+
+    private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape)
+        {
+            return;
+        }
+
+        if (ViewModel?.ClearSearchCommand.CanExecute(null) == true)
+        {
+            ViewModel.ClearSearchCommand.Execute(null);
+        }
+
+        FocusRowsGrid();
+        e.Handled = true;
+    }
+
+    private void OnClearSearchButtonClick(object sender, RoutedEventArgs e)
+    {
+        FocusRowsGrid();
+    }
+
+    private void FocusRowsGrid()
+    {
+        if (RowsGrid.SelectedItem is FolderTreeRowViewModel row)
+        {
+            rowsGridViewManager.SelectAndPositionRow(row, focusGrid: true);
+            return;
+        }
+
+        RowsGrid.Focus();
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

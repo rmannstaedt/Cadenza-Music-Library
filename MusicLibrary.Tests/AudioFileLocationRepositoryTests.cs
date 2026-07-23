@@ -439,6 +439,178 @@ public sealed class AudioFileLocationRepositoryTests
     }
 
     [Fact]
+    public async Task Successful_scan_forgets_a_fully_relocated_missing_occurrence()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioRelocated_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac",
+                    "02 - Finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateSuccessfulEmptyScan("NeoclassicalCdRip"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - QUARTET.FLAC",
+                    "02 - Finale.flac"),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().ContainSingle()
+                .Which.Should().Match<AudioDiscLocationObservation>(location =>
+                    location.CatalogDiscId == seeded.DiscId
+                    && location.RootKey == "NeoclassicalMusic"
+                    && location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location =>
+                    location.DiscLocation.RootKey == "NeoclassicalMusic"
+                    && location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Successful_scan_keeps_only_nonmatching_files_in_a_partially_relocated_missing_occurrence()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioPartlyRelocated_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac",
+                    "02 - Old finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - QUARTET.FLAC",
+                    "02 - New finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateSuccessfulEmptyScan("NeoclassicalCdRip"),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            var incoming = snapshot.DiscLocations.Single(location =>
+                location.RootKey == "NeoclassicalCdRip");
+            incoming.Status.Should().Be(AudioLocationStatus.Missing);
+            snapshot.AudioFileLocations
+                .Where(location =>
+                    location.DiscLocation.RootKey == incoming.RootKey
+                    && location.DiscLocation.RelativeFolderPath == incoming.RelativeFolderPath)
+                .Should().ContainSingle()
+                .Which.Should().Match<AudioFileLocationObservation>(location =>
+                    location.RelativeFilePath == "02 - Old finale.flac"
+                    && location.Status == AudioLocationStatus.Missing);
+            snapshot.AudioFileLocations.Should().NotContain(location =>
+                location.DiscLocation.RootKey == "NeoclassicalCdRip"
+                && location.RelativeFilePath == "01 - Quartet.flac");
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Failed_scan_does_not_forget_a_possible_relocated_occurrence()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioRelocationUnavailable_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - Quartet.flac"),
+                cancellationToken);
+            var failedAt = DateTime.UtcNow;
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                new AudioLocationScanResult(
+                    "NeoclassicalCdRip",
+                    failedAt,
+                    failedAt,
+                    false,
+                    [],
+                    [],
+                    [new AudioLocationScanIssue(
+                        "unavailable-root",
+                        @"F:\CD-RIP\NEOCLASSICAL",
+                        AudioLocationStatus.UnavailableRoot,
+                        "unavailable")]),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Native_backup_round_trip_preserves_disc_owned_inventory_as_unverified_sql_data()
     {
         var options = CreateOptions($"MusicLibrary_AudioBackup_{Guid.NewGuid():N}");
@@ -715,6 +887,43 @@ public sealed class AudioFileLocationRepositoryTests
                 now))
             .ToArray();
         return new AudioLocationScanResult(rootKey, now, now, true, [disc], files, []);
+    }
+
+    private static AudioLocationScanResult CreateScan(
+        string rootKey,
+        string relativeFolderPath,
+        int discIndex,
+        params string[] relativeFilePaths)
+    {
+        var now = DateTime.UtcNow;
+        var disc = new AudioDiscLocationObservation(
+            rootKey,
+            relativeFolderPath,
+            discIndex,
+            null,
+            relativeFolderPath.StartsWith('0')
+                ? AudioFolderNamingFormat.Leading
+                : AudioFolderNamingFormat.TrailingHash,
+            AudioLocationStatus.Known,
+            null,
+            now,
+            now);
+        var files = relativeFilePaths
+            .Select((relativeFilePath, index) => new AudioFileLocationObservation(
+                disc,
+                relativeFilePath,
+                index + 1,
+                AudioLocationStatus.Known,
+                now,
+                now))
+            .ToArray();
+        return new AudioLocationScanResult(rootKey, now, now, true, [disc], files, []);
+    }
+
+    private static AudioLocationScanResult CreateSuccessfulEmptyScan(string rootKey)
+    {
+        var now = DateTime.UtcNow;
+        return new AudioLocationScanResult(rootKey, now, now, true, [], [], []);
     }
 
     private static async Task<SeededCatalog> SeedCatalogAndLocationAsync(

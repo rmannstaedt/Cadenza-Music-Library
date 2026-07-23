@@ -97,36 +97,48 @@
                 </Grid>
                 <Grid Grid.Row="1" Margin="0,4,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Label x:Name="FolderTreeSearchLabel"
-                           Grid.Column="1"
-                           Margin="8,0,4,0"
+                           Grid.Column="0"
+                           Margin="0,0,4,0"
                            Padding="0"
                            VerticalAlignment="Center"
                            AutomationProperties.AutomationId="FolderTreeSearchLabel"
                            Content="Search"
                            Target="{Binding ElementName=FolderTreeSearchBox}" />
                     <TextBox x:Name="FolderTreeSearchBox"
-                             Grid.Column="2"
-                             Margin="0,0,8,0"
+                             Grid.Column="1"
+                             Margin="0,0,6,0"
                              Padding="6,3"
                              AutomationProperties.AutomationId="FolderTreeSearchBox"
                              AutomationProperties.Name="Search Folder Tree"
+                             PreviewKeyDown="OnSearchBoxPreviewKeyDown"
                              ToolTip="Filter this tab"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="3"
+                    <Button Grid.Column="2"
+                            Margin="0,0,24,0"
+                            MinWidth="72"
+                            Style="{StaticResource PaneButton}"
+                            AutomationProperties.AutomationId="FolderTreeClearSearchButton"
+                            AutomationProperties.Name="Clear Folder Tree search"
+                            Click="OnClearSearchButtonClick"
+                            Command="{Binding ClearSearchCommand}"
+                            Content="Clear"
+                            ToolTip="Clear this Folder Tree search and return focus to the rows.&#x0a;Shortcut: Esc (when Search is focused)" />
+                    <Button Grid.Column="4"
                             Style="{StaticResource PaneButton}"
                             AutomationProperties.AutomationId="FolderTreeConvertToTrailingHashButton"
                             AutomationProperties.Name="Convert selected to #dddd format preview"
                             Command="{Binding ConvertToTrailingHashCommand}"
                             Content="Convert selected to #dddd format..."
                             ToolTip="Preview renaming the selected disc folders to the trailing #dddd ID format." />
-                    <Button Grid.Column="4"
+                    <Button Grid.Column="5"
                             Style="{StaticResource PaneButton}"
                             AutomationProperties.AutomationId="FolderTreeConvertToLeadingButton"
                             AutomationProperties.Name="Convert selected to leading dddd format preview"

@@ -38,7 +38,7 @@ namespace MusicLibrary
                 LibraryRowsGrid,
                 () => viewModel.Browser.SelectedRow,
                 ShouldPreserveGroupHeaders);
-            categoryJumpTimer.Interval = GetKeyboardRepeatDelay();
+            categoryJumpTimer.Interval = TypedJumpTiming.BufferInterval;
             categoryJumpTimer.Tick += OnCategoryJumpTimerTick;
             ApplyLibraryRowsGridColumnLayout();
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
@@ -611,6 +611,16 @@ namespace MusicLibrary
                 return;
             }
 
+            if (viewModel.IsFolderTreeActive)
+            {
+                if (HandleFolderTreeDiscIdJumpKey(e))
+                {
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
             if (Keyboard.Modifiers is not ModifierKeys.None
                 || !TryGetTypedJumpText(e.Key == Key.System ? e.SystemKey : e.Key, out var text))
             {
@@ -741,7 +751,8 @@ namespace MusicLibrary
 
         private void OnViewNavigationPreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            if (IsTextEntryControl(e.OriginalSource as DependencyObject))
+            if (viewModel.IsFolderTreeActive
+                || IsTextEntryControl(e.OriginalSource as DependencyObject))
             {
                 return;
             }
@@ -939,6 +950,12 @@ namespace MusicLibrary
             return true;
         }
 
+        private bool HandleFolderTreeDiscIdJumpKey(KeyEventArgs e)
+        {
+            return FindVisualDescendant<FolderTreePane>(FolderTreeSurface) is { } pane
+                && pane.TryHandleDiscIdJumpKey(e);
+        }
+
         private static bool IsFolderTreeRowsNavigationKey(KeyEventArgs e)
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1089,11 +1106,6 @@ namespace MusicLibrary
         {
             categoryJumpTimer.Stop();
             categoryJumpText = string.Empty;
-        }
-
-        private static TimeSpan GetKeyboardRepeatDelay()
-        {
-            return TimeSpan.FromMilliseconds(Math.Max(500, (SystemParameters.KeyboardDelay + 1) * 250));
         }
 
         private static T? FindAncestor<T>(DependencyObject? dependencyObject)

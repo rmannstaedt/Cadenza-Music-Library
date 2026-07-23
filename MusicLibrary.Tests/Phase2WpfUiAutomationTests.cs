@@ -121,6 +121,32 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Folder_tree_clear_search_returns_focus_and_typed_disc_id_jump_selects_the_disc()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        var searchBox = FindByAutomationId(window, "FolderTreeSearchBox").AsTextBox();
+        searchBox.Focus();
+        Keyboard.Type("moonlight");
+        WaitForText(rows, "01 - Moonlight Sonata.flac");
+        WaitUntil(() => rows.FindAllDescendants(
+            condition => condition.ByText("01 - Concerto for Orchestra.flac")).Length == 0);
+
+        FindByAutomationId(window, "FolderTreeClearSearchButton").AsButton().Invoke();
+        WaitUntil(() => searchBox.Text.Length == 0);
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+
+        Keyboard.Type("21");
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+    }
+
+    [Fact]
     public void List_files_keeps_group_context_visible_and_folder_tree_supports_vertical_navigation()
     {
         using var app = LaunchApplication();

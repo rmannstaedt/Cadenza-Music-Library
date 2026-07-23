@@ -929,11 +929,11 @@ This reduces dependency clusters without inventing a generic workspace model or 
 
 Decision:
 
-Known-role projections show only active `Known` observations. `NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, and `Missing` folder/file evidence. `Forget selected...` is an explicitly confirmed database-only cleanup limited to stale/missing rows: stale/missing folders are removed with their child file observations, while stale/missing child files beneath a known folder may be removed independently. Every mixed target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
+Known-role projections show only active `Known` observations. `NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, and `Missing` folder/file evidence. Successful scan reconciliation automatically forgets an already-missing file observation when the same catalog `Disc.Id` has a `Known` file elsewhere whose basename and extension match under case-insensitive Windows semantics. Partial matches retain every non-matching missing file, and failed or unavailable scans cannot trigger cleanup. A missing parent folder is removed only when no retained child evidence remains. `Forget selected...` remains an explicitly confirmed database-only cleanup for other stale/missing rows: stale/missing folders are removed with their child file observations, while stale/missing child files beneath a known folder may be removed independently. Every mixed manual target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
 
 Rationale:
 
-Unresolved observations must be visible where catalog/filepath reconciliation already occurs, but irrelevant history should not permanently clutter that surface. Status-gated transactional cleanup makes the destructive SQL scope explicit, preserves active inventory, and prevents the word “delete” from implying filesystem or catalog deletion. A location that still exists can be rediscovered by a later startup scan or explicit refresh.
+Unresolved observations must be visible where catalog/filepath reconciliation already occurs, but irrelevant history should not permanently clutter that surface. Same-disc exact-filename evidence is sufficient to recognize a moved file without inventing catalog-track association or fuzzy matching; requiring prior successful missing verification prevents unavailable storage from causing cleanup. Status-gated transactional cleanup preserves unmatched evidence and active inventory, and prevents the word “delete” from implying filesystem or catalog deletion. A location that still exists can be rediscovered by a later startup scan or explicit refresh.
 
 ## General Music Aggregates Folder Trees And Startup Scans Once
 
@@ -973,7 +973,8 @@ Application classifies immutable snapshot data by `Disc.Id`. Presentation applie
 to ordinary catalog and Folder Tree projections, keys caches and selection memory by scope, and
 rejects superseded publication. Folder Tree exposes direct `MUSIC`, `LESS GOOD`, and combined
 known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMING | Unknown`.
-`Unknown` retains all unverified/stale/missing evidence, even for a disc known elsewhere. Scoped
+`Unknown` retains unresolved unverified/stale/missing evidence, even for a disc known elsewhere,
+except exact same-disc filenames removed by proven-relocation reconciliation. Scoped
 catalog Play/List/Open uses only the selected storage role; `ALL` retains the established role preference. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
 global. Switching scope performs no filesystem scan.

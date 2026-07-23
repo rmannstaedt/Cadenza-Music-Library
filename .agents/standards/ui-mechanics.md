@@ -88,6 +88,7 @@ Rules:
 * Reloading an already-open detached editor from a view-pane selection change must not activate the editor or move keyboard focus away from the view pane.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.
+* Folder Tree typed jump accepts digits only, matches the unpadded `DiscIndex` from the beginning of the active pane's currently filtered rows, selects the first matching physical row, preserves its group context, and focuses the physical grid. The same pane-owned mechanic must work in direct, tabbed, and detached Folder Tree surfaces.
 * In grouped views, use measured previous-row anchoring to preserve category/subcategory headers.
 * If the matched grouped row is the first displayed row, scroll to top and select it.
 * Do not rely on `ScrollIntoView` placement; it guarantees visibility, not exact placement.
@@ -100,6 +101,7 @@ Rules:
 
 * Typing in the search box must update the visible search text before expensive result updates run.
 * The Clear button and Escape clear the search and return focus to the view pane.
+* Folder Tree follows the same Clear/Escape focus-return rule. Its search controls remain left-aligned as one group, visually separated from the folder-conversion actions.
 * Search result updates must not open, close, save, discard, or reload the editor window.
 * Startup and view changes may show preview rows before the full result set is loaded.
 * Preview rows must remain visible while the full result set is still loading; do not clear the grid to an empty state between preview and full data.

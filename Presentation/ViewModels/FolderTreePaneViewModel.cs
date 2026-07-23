@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows.Data;
 using MusicLibrary.Application.Abstractions;
@@ -94,6 +95,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         {
             ConfigureSorting();
         }
+        ClearSearchCommand = new RelayCommand(
+            () => SearchText = string.Empty,
+            () => !string.IsNullOrEmpty(SearchText));
         RefreshSelectedCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, true),
             () => !IsBusy
@@ -149,6 +153,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public bool IsUnknown => RootKeys.Count == 0;
     public ObservableCollection<FolderTreeRowViewModel> Rows { get; }
     public ListCollectionView RowsView { get; }
+    public RelayCommand ClearSearchCommand { get; }
     public AsyncRelayCommand RefreshSelectedCommand { get; }
     public AsyncRelayCommand RefreshCurrentTabCommand { get; }
     public AsyncRelayCommand CancelRefreshCommand { get; }
@@ -175,6 +180,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             if (SetProperty(ref searchText, value))
             {
                 RowsView.Refresh();
+                ClearSearchCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -343,6 +349,22 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     {
         selectedRows = rows.Distinct().ToArray();
         RefreshCommands();
+    }
+
+    public FolderTreeRowViewModel? FindFirstDiscIdMatch(string prefix)
+    {
+        if (string.IsNullOrWhiteSpace(prefix) || prefix.Any(character => !char.IsDigit(character)))
+        {
+            return null;
+        }
+
+        return RowsView
+            .Cast<FolderTreeRowViewModel>()
+            .FirstOrDefault(row =>
+                row.DiscIndex > 0
+                && row.DiscIndex
+                    .ToString(CultureInfo.InvariantCulture)
+                    .StartsWith(prefix, StringComparison.Ordinal));
     }
 
     public Task<bool> RequestSelectionAsync(FolderTreeRowViewModel row)

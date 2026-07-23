@@ -74,6 +74,7 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)scopeText.Attribute("FontSize")).Should().Be("{DynamicResource TextSize.Emphasis}");
         var searchLabel = FindByAutomationId(document, "FolderTreeSearchLabel");
         var searchBox = FindByAutomationId(document, "FolderTreeSearchBox");
+        var clearSearch = FindByAutomationId(document, "FolderTreeClearSearchButton");
         var trailingConversion = FindByAutomationId(document, "FolderTreeConvertToTrailingHashButton");
         var leadingConversion = FindByAutomationId(document, "FolderTreeConvertToLeadingButton");
         var play = FindByAutomationId(document, "FolderTreePlayInMusicPlayerButton");
@@ -85,7 +86,12 @@ public sealed class FolderTreeWpfMechanicsTests
         var refreshTab = FindByAutomationId(document, "FolderTreeRefreshTabButton");
         ((string?)searchLabel.Attribute("Content")).Should().Be("Search");
         ((string?)searchLabel.Attribute("Target")).Should().Be("{Binding ElementName=FolderTreeSearchBox}");
-        searchBox.Parent.Should().BeSameAs(trailingConversion.Parent).And.BeSameAs(leadingConversion.Parent);
+        searchBox.Parent.Should().BeSameAs(clearSearch.Parent)
+            .And.BeSameAs(trailingConversion.Parent)
+            .And.BeSameAs(leadingConversion.Parent);
+        ((string?)searchBox.Attribute("PreviewKeyDown")).Should().Be("OnSearchBoxPreviewKeyDown");
+        ((string?)clearSearch.Attribute("Command")).Should().Be("{Binding ClearSearchCommand}");
+        ((string?)clearSearch.Attribute("Click")).Should().Be("OnClearSearchButtonClick");
         play.Parent.Should().BeSameAs(reveal.Parent).And.BeSameAs(notes.Parent).And.BeSameAs(forget.Parent);
         ((string?)forget.Attribute("Visibility")).Should()
             .Be("{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}");
@@ -95,8 +101,12 @@ public sealed class FolderTreeWpfMechanicsTests
         GridColumn(status).Should().BeLessThan(GridColumn(refreshSelected.Parent!));
         ((string?)reveal.Attribute("Content")).Should().Be("Open folder");
         ((string?)reveal.Attribute("AutomationProperties.Name")).Should().Contain("file manager");
-        GridColumn(searchBox).Should().BeLessThan(GridColumn(trailingConversion));
+        GridColumn(searchLabel).Should().Be(0);
+        GridColumn(searchBox).Should().Be(1);
+        GridColumn(clearSearch).Should().Be(2);
+        GridColumn(trailingConversion).Should().Be(4);
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
+        ((string?)clearSearch.Attribute("Margin")).Should().Be("0,0,24,0");
         document.Descendants(Presentation + "Setter")
             .Where(setter => (string?)setter.Attribute("Property") == "Margin")
             .Select(setter => (string?)setter.Attribute("Value"))
