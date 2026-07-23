@@ -309,7 +309,8 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
     {
         if (libraryRowsGrid.SelectedItems.Count <= 1)
         {
-            return GetDisplayedSelectedRowIndex();
+            return TryGetDisplayedSelectedRowIndex()
+                ?? GetMissingSelectionNavigationOrigin(libraryRowsGrid.Items.Count, offset);
         }
 
         var selectedIndexes = libraryRowsGrid.SelectedItems
@@ -320,10 +321,16 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
 
         if (selectedIndexes.Length == 0)
         {
-            return GetDisplayedSelectedRowIndex();
+            return TryGetDisplayedSelectedRowIndex()
+                ?? GetMissingSelectionNavigationOrigin(libraryRowsGrid.Items.Count, offset);
         }
 
         return offset < 0 ? selectedIndexes.Min() : selectedIndexes.Max();
+    }
+
+    internal static int GetMissingSelectionNavigationOrigin(int itemCount, int offset)
+    {
+        return offset < 0 ? itemCount : -1;
     }
 
     private void SelectRowAt(int index, LibraryRowsGridRowPosition rowPosition)
@@ -347,11 +354,16 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
 
     private int GetDisplayedSelectedRowIndex()
     {
+        return TryGetDisplayedSelectedRowIndex() ?? 0;
+    }
+
+    private int? TryGetDisplayedSelectedRowIndex()
+    {
         var selectedRow = libraryRowsGrid.SelectedItem as LibraryViewRow ?? getSelectedRow();
 
         if (selectedRow is null)
         {
-            return 0;
+            return null;
         }
 
         for (var index = 0; index < libraryRowsGrid.Items.Count; index++)
@@ -363,7 +375,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             }
         }
 
-        return 0;
+        return null;
     }
 
     private void PositionRow(

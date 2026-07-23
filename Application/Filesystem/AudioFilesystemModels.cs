@@ -40,6 +40,12 @@ public enum AudioLocationScanScope
     Root
 }
 
+public enum AudioLocationSnapshotRefreshMode
+{
+    AfterScan,
+    Deferred
+}
+
 public enum AudioFolderTransformationTarget
 {
     TrailingHash,
@@ -164,6 +170,38 @@ public sealed record AudioLocationScanResult(
     IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations,
     IReadOnlyCollection<AudioLocationScanIssue> Issues);
 
+public enum AudioLocationStartupScanPhase
+{
+    NotStarted,
+    Running,
+    Completed,
+    CompletedWithIssues,
+    Cancelled,
+    Failed
+}
+
+public sealed record AudioLocationStartupScanFailure(
+    string RootKey,
+    string Message);
+
+public sealed record AudioLocationStartupScanState(
+    AudioLocationStartupScanPhase Phase,
+    int CompletedRootCount,
+    int TotalRootCount,
+    string? CurrentRootKey,
+    IReadOnlyCollection<AudioLocationScanResult> Results,
+    IReadOnlyCollection<AudioLocationStartupScanFailure> Failures,
+    string? FailureMessage)
+{
+    public static AudioLocationStartupScanState NotStarted { get; } =
+        new(AudioLocationStartupScanPhase.NotStarted, 0, 0, null, [], [], null);
+
+    public bool IsRunning => Phase == AudioLocationStartupScanPhase.Running;
+
+    public static AudioLocationStartupScanState Running(int totalRootCount) =>
+        new(AudioLocationStartupScanPhase.Running, 0, totalRootCount, null, [], [], null);
+}
+
 public sealed record AudioLocationSnapshotState(
     DateTime LoadedAtUtc,
     IReadOnlyCollection<AudioStorageRoot> Roots,
@@ -174,6 +212,21 @@ public sealed record AudioLocationSnapshotState(
     public static AudioLocationSnapshotState Empty { get; } =
         new(DateTime.MinValue, [], [], [], []);
 }
+
+public sealed record AudioLocationForgetTarget(
+    string RootKey,
+    string RelativeFolderPath,
+    int ObservedDiscIndex,
+    string? RelativeFilePath = null);
+
+public sealed record AudioLocationForgetResult(
+    int FolderObservationCount,
+    int FileObservationCount);
+
+public sealed record AudioLocationForgetOperationResult(
+    AudioLocationForgetResult Forgotten,
+    bool SnapshotPublished,
+    string? WarningMessage);
 
 public sealed record AudioFolderTransformationSelection(
     string RootKey,

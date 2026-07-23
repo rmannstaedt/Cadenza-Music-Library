@@ -81,6 +81,206 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             cancellationToken);
     }
 
+    public Task<AudioLocationForgetResult> ForgetLocationsAsync(
+        IReadOnlyCollection<AudioLocationForgetTarget> targets,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+
+        var normalizedTargets = targets
+            .Select(NormalizeForgetTarget)
+            .DistinctBy(TargetKey, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (normalizedTargets.Length == 0)
+        {
+            throw new InvalidOperationException("Select at least one stale or missing folder observation to forget.");
+        }
+
+        var selectedFolderKeys = normalizedTargets
+            .Where(target => target.RelativeFilePath is null)
+            .Select(FolderTargetKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        normalizedTargets = normalizedTargets
+            .Where(target =>
+                target.RelativeFilePath is null
+                || !selectedFolderKeys.Contains(FolderTargetKey(target)))
+            .ToArray();
+
+        AudioLocationForgetResult? validatedResult = null;
+        return DbContextRetryExecutor.ExecuteAsync(
+            dbContextFactory,
+            dbContext => ForgetLocationsAttemptAsync(
+                dbContext,
+                normalizedTargets,
+                () => validatedResult,
+                result => validatedResult = result,
+                cancellationToken),
+            cancellationToken);
+    }
+
+    private static async Task<AudioLocationForgetResult> ForgetLocationsAttemptAsync(
+        MusicLibraryDbContext dbContext,
+        IReadOnlyCollection<AudioLocationForgetTarget> targets,
+        Func<AudioLocationForgetResult?> getValidatedResult,
+        Action<AudioLocationForgetResult> setValidatedResult,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var rootKeys = targets
+            .Select(target => target.RootKey)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var roots = await dbContext.AudioStorageRoots
+            .Where(root => rootKeys.Contains(root.Key))
+            .ToArrayAsync(cancellationToken);
+        var rootsByKey = roots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
+        var missingRoot = rootKeys.FirstOrDefault(rootKey => !rootsByKey.ContainsKey(rootKey));
+        if (missingRoot is not null)
+        {
+            throw new InvalidOperationException($"Audio storage root '{missingRoot}' was not found.");
+        }
+
+        var rootIds = roots.Select(root => root.Id).ToArray();
+        var pathKeys = targets
+            .Select(target => AudioPathKey.Create(target.RelativeFolderPath))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var locations = await dbContext.DiscFolderLocations
+            .Where(location =>
+                rootIds.Contains(location.AudioStorageRootId)
+                && pathKeys.Contains(location.RelativeFolderPathKey))
+            .Include(location => location.AudioStorageRoot)
+            .Include(location => location.AudioFiles)
+            .ToArrayAsync(cancellationToken);
+        var locationsByKey = locations.ToDictionary(
+            location => FolderTargetKey(
+                location.AudioStorageRoot.Key,
+                location.RelativeFolderPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        var missingTargets = targets
+            .Where(target => !TargetExists(target, locationsByKey))
+            .ToArray();
+        if (missingTargets.Length == targets.Count
+            && getValidatedResult() is { } previouslyValidatedResult)
+        {
+            // A transient commit response can retry after the first attempt already deleted every target.
+            return previouslyValidatedResult;
+        }
+
+        if (missingTargets.FirstOrDefault() is { } missingTarget)
+        {
+            var description = missingTarget.RelativeFilePath is null
+                ? missingTarget.RelativeFolderPath
+                : Path.Combine(missingTarget.RelativeFolderPath, missingTarget.RelativeFilePath);
+            throw new InvalidOperationException(
+                $"The retained audio observation '{description}' no longer exists.");
+        }
+
+        var foldersToDelete = new List<DiscFolderLocationEntity>();
+        var filesToDelete = new List<AudioFileLocationEntity>();
+        foreach (var target in targets)
+        {
+            var location = locationsByKey[FolderTargetKey(target)];
+
+            if (location.ObservedDiscIndex != target.ObservedDiscIndex)
+            {
+                throw new InvalidOperationException(
+                    $"The retained audio observation '{target.RelativeFolderPath}' changed before it could be forgotten.");
+            }
+
+            if (target.RelativeFilePath is null)
+            {
+                if (!IsForgettable(location.Status))
+                {
+                    throw new InvalidOperationException(
+                        $"The retained folder observation '{target.RelativeFolderPath}' is now {location.Status} and cannot be forgotten.");
+                }
+
+                foldersToDelete.Add(location);
+                continue;
+            }
+
+            var filePathKey = AudioPathKey.Create(target.RelativeFilePath);
+            var file = location.AudioFiles.Single(candidate => string.Equals(
+                candidate.RelativeFilePathKey,
+                filePathKey,
+                StringComparison.OrdinalIgnoreCase));
+            if (!IsForgettable(file.Status))
+            {
+                throw new InvalidOperationException(
+                    $"The retained file observation '{target.RelativeFilePath}' is now {file.Status} and cannot be forgotten.");
+            }
+
+            filesToDelete.Add(file);
+        }
+
+        var result = new AudioLocationForgetResult(
+            foldersToDelete.Count,
+            foldersToDelete.Sum(location => location.AudioFiles.Count) + filesToDelete.Count);
+        setValidatedResult(result);
+        dbContext.AudioFileLocations.RemoveRange(filesToDelete);
+        dbContext.DiscFolderLocations.RemoveRange(foldersToDelete);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private static AudioLocationForgetTarget NormalizeForgetTarget(AudioLocationForgetTarget target)
+    {
+        if (string.IsNullOrWhiteSpace(target.RootKey))
+        {
+            throw new InvalidOperationException("A retained folder observation must identify its audio storage root.");
+        }
+
+        if (string.IsNullOrWhiteSpace(target.RelativeFolderPath))
+        {
+            throw new InvalidOperationException("A retained folder observation must identify its relative folder path.");
+        }
+
+        if (target.ObservedDiscIndex <= 0)
+        {
+            throw new InvalidOperationException("A retained folder observation must identify its observed Disc ID.");
+        }
+
+        return target with
+        {
+            RootKey = target.RootKey.Trim(),
+            RelativeFolderPath = Path.TrimEndingDirectorySeparator(target.RelativeFolderPath.Trim()),
+            RelativeFilePath = string.IsNullOrWhiteSpace(target.RelativeFilePath)
+                ? null
+                : Path.TrimEndingDirectorySeparator(target.RelativeFilePath.Trim())
+        };
+    }
+
+    private static bool IsForgettable(AudioLocationStatus status) =>
+        status is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
+
+    private static bool TargetExists(
+        AudioLocationForgetTarget target,
+        IReadOnlyDictionary<string, DiscFolderLocationEntity> locationsByKey)
+    {
+        if (!locationsByKey.TryGetValue(FolderTargetKey(target), out var location))
+        {
+            return false;
+        }
+
+        return target.RelativeFilePath is null
+            || location.AudioFiles.Any(file => string.Equals(
+                file.RelativeFilePathKey,
+                AudioPathKey.Create(target.RelativeFilePath),
+                StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string TargetKey(AudioLocationForgetTarget target) =>
+        $"{FolderTargetKey(target)}\0{(target.RelativeFilePath is null ? string.Empty : AudioPathKey.Create(target.RelativeFilePath))}";
+
+    private static string FolderTargetKey(AudioLocationForgetTarget target) =>
+        FolderTargetKey(target.RootKey, target.RelativeFolderPath);
+
+    private static string FolderTargetKey(string rootKey, string relativeFolderPath) =>
+        $"{rootKey}\0{AudioPathKey.Create(relativeFolderPath)}";
+
     private static async Task ReconcileScanAttemptAsync(
         MusicLibraryDbContext dbContext,
         AudioLocationScanRequest request,

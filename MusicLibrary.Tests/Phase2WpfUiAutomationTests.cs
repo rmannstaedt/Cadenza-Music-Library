@@ -90,7 +90,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown").Click();
         WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be("Category: MODERN    Catalog-only view");
+            .Should().Be("Category: MODERN    Catalog gaps and unresolved database observations");
         WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
     }
 
@@ -281,6 +281,27 @@ public sealed class Phase2WpfUiAutomationTests
 
         Keyboard.Press(VirtualKeyShort.HOME);
         WaitUntil(() => ElementTextIsSelected(rows, "01 - Concerto for Orchestra.flac"));
+    }
+
+    [Fact]
+    public void Folder_tree_startup_loading_does_not_block_switching_to_a_catalog_view()
+    {
+        using var app = LaunchApplication(
+            startInFolderTree: true,
+            slowFolderTreePreparation: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        WaitForAutomationId(window, "FolderTreeTabs");
+        var stopwatch = Stopwatch.StartNew();
+        FindByAutomationId(window, "Music").Click();
+        WaitUntil(() => FindByAutomationId(window, "SearchCaption").Name
+            == "Search in View 'Music\\index'");
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.Should().BeLessThan(
+            TimeSpan.FromSeconds(5),
+            "background Folder Tree preparation must not delay navigation");
     }
 
     [Fact]
@@ -1041,7 +1062,8 @@ public sealed class Phase2WpfUiAutomationTests
     private static UiTestApplication LaunchApplication(
         bool deepFolderTree = false,
         bool nonDefaultFolderTree = false,
-        bool startInFolderTree = false)
+        bool startInFolderTree = false,
+        bool slowFolderTreePreparation = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -1065,6 +1087,11 @@ public sealed class Phase2WpfUiAutomationTests
         if (startInFolderTree)
         {
             startInfo.Environment["MUSICLIBRARY_UI_TEST_START_FOLDER_TREE"] = "1";
+        }
+
+        if (slowFolderTreePreparation)
+        {
+            startInfo.Environment["MUSICLIBRARY_UI_TEST_SLOW_FOLDER_TREE_PREPARATION"] = "1";
         }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));

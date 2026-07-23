@@ -131,13 +131,13 @@ public sealed class Phase1CNavigationSettingsColumnTests
     }
 
     [Fact]
-    public void Music_navigation_view_order_is_index_conductor_orchestra_performed_by()
+    public void Music_navigation_places_folder_tree_immediately_after_index()
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
         var musicCategory = browser.NavigationItems.Single(item => item.Name == "Music");
 
         musicCategory.Children.Select(child => child.Name)
-            .Should().Equal("index", "conductor", "orchestra", "performed by");
+            .Should().Equal("index", "folder tree", "conductor", "orchestra", "performed by");
     }
 
     [Fact]

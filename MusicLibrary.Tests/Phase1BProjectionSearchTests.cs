@@ -86,9 +86,10 @@ public sealed class Phase1BProjectionSearchTests
             PathRevealTargetKind.Folder));
 
         viewModel.ListDiscFilesCommand.Execute(null);
-        SpinWait.SpinUntil(
-            () => viewModel.Browser.IsFolderTreeView && !viewModel.ListDiscFilesCommand.CanExecute(null),
-            TimeSpan.FromSeconds(1)).Should().BeTrue();
+        await WaitUntilAsync(() =>
+            viewModel.Browser.IsFolderTreeView
+            && viewModel.FolderTree?.SelectedPane?.RootKey == root.Key
+            && viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out _, out _));
         viewModel.FolderTree!.SelectedPane!.RootKey.Should().Be(root.Key);
         viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out var selectedFile, out _).Should().BeTrue();
         selectedFile!.FilePath.Should().Be("01 - First.flac");
@@ -133,14 +134,15 @@ public sealed class Phase1BProjectionSearchTests
 
         snapshot.PriorityConditionWasTrue.Should().BeTrue();
         viewModel.Browser.LibraryRows.Should().ContainSingle();
+        await WaitUntilAsync(() => viewModel.FolderTree!.IsPrepared);
         viewModel.FolderTree!.IsPrepared.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Folder_tree_startup_loads_filepath_snapshot_before_catalog_preload()
+    public async Task Folder_tree_startup_remains_navigable_while_filepath_snapshot_load_is_blocked()
     {
         var queryService = new FakeQueryService([Row(1, 1, "Track", "Composer")]);
-        var snapshot = new StartupAudioSnapshot(() => queryService.PreloadCatalogCallCount == 0);
+        var snapshot = new BlockingAudioSnapshot();
         var settings = new FakeUserSettingsStore(new StoredUiState
         {
             SelectedView = new StoredSelectedView("Music: Neoclassical", "folder tree", "Neoclassical")
@@ -151,14 +153,37 @@ public sealed class Phase1BProjectionSearchTests
             settings,
             audioLocations: CreateAudioPresentationService(snapshot));
 
-        await viewModel.InitializeAsync();
+        await viewModel.InitializeAsync().WaitAsync(
+            TimeSpan.FromSeconds(1),
+            TestContext.Current.CancellationToken);
+        await snapshot.Started.WaitAsync(
+            TimeSpan.FromSeconds(1),
+            TestContext.Current.CancellationToken);
+
+        var preparingWorkspace = viewModel.FolderTree;
+        preparingWorkspace.Should().NotBeNull();
+        preparingWorkspace!.IsPreparing.Should().BeTrue();
+        preparingWorkspace.IsActive.Should().BeTrue();
+        preparingWorkspace.PreparationStatus.Should().Contain("in the background");
+
+        viewModel.Browser.SelectedView = viewModel.Browser.ViewOptions.Single(option =>
+            option.CategoryName == "Music: Neoclassical"
+            && option.Name == "index");
+        await WaitUntilAsync(() => viewModel.Browser.LibraryRows.Count == 1);
+
+        viewModel.IsCatalogViewActive.Should().BeTrue();
+        viewModel.Browser.IsFolderTreeView.Should().BeFalse();
+        preparingWorkspace.IsActive.Should().BeFalse();
         await WaitUntilAsync(() => queryService.PreloadCatalogCallCount == 1);
 
-        snapshot.RefreshCount.Should().Be(1);
-        snapshot.PriorityConditionWasTrue.Should().BeTrue();
-        queryService.StreamRowsCallCount.Should().Be(0);
-        queryService.PreloadCatalogCallCount.Should().Be(1);
-        viewModel.FolderTree!.IsPrepared.Should().BeTrue();
+        snapshot.Release();
+        await WaitUntilAsync(() => preparingWorkspace.IsPrepared);
+
+        preparingWorkspace.IsPrepared.Should().BeTrue();
+        preparingWorkspace.AllPanes.SelectMany(pane => pane.Rows).Should().BeEmpty(
+            "an inactive Folder Tree must not publish cached rows into WPF-bound collections");
+        viewModel.IsCatalogViewActive.Should().BeTrue();
+        viewModel.Browser.SelectedView.Name.Should().Be("index");
     }
 
     [Fact]
@@ -1778,6 +1803,60 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    private sealed class BlockingAudioSnapshot : IAudioLocationSnapshot
+    {
+        private readonly TaskCompletionSource started =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource release =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public BlockingAudioSnapshot()
+        {
+            var location = new AudioDiscLocationObservation(
+                "NeoclassicalMusic",
+                @"Test\Test disc #0001",
+                1,
+                null,
+                AudioFolderNamingFormat.TrailingHash,
+                AudioLocationStatus.Known,
+                1,
+                DateTime.UtcNow,
+                DateTime.UtcNow);
+            Current = new AudioLocationSnapshotState(
+                DateTime.UtcNow,
+                [
+                    new AudioStorageRoot(
+                        "NeoclassicalMusic",
+                        "MUSIC",
+                        @"F:\MUSIC\NEOCLASSICAL",
+                        AudioStorageRootRole.Curated,
+                        0)
+                ],
+                [],
+                [location],
+                [
+                    new AudioFileLocationObservation(
+                        location,
+                        "01 - Test.flac",
+                        1,
+                        AudioLocationStatus.Known,
+                        DateTime.UtcNow,
+                        DateTime.UtcNow)
+                ]);
+        }
+
+        public AudioLocationSnapshotState Current { get; }
+        public Task Started => started.Task;
+
+        public async Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken);
+        }
+
+        public void Release() => release.TrySetResult();
+    }
+
     private sealed class FixedAudioSnapshot : IAudioLocationSnapshot
     {
         public FixedAudioSnapshot(AudioLocationSnapshotState current)
@@ -1822,7 +1901,9 @@ public sealed class Phase1BProjectionSearchTests
         public Task<AudioLocationScanResult> ScanAsync(
             AudioLocationScanRequest request,
             CancellationToken cancellationToken = default,
-            IProgress<AudioLocationScanProgress>? progress = null) =>
+            IProgress<AudioLocationScanProgress>? progress = null,
+            AudioLocationSnapshotRefreshMode snapshotRefreshMode =
+                AudioLocationSnapshotRefreshMode.AfterScan) =>
             Task.FromResult(new AudioLocationScanResult(
                 request.RootKey,
                 DateTime.UtcNow,

@@ -113,6 +113,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         if (audioLocations is not null)
         {
             audioLocations.LocationsChanged += HandleAudioLocationsChanged;
+            audioLocations.StartupScanStateChanged += HandleAudioLocationStartupScanStateChanged;
         }
     }
 
@@ -354,6 +355,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public bool CanRefreshFilepaths => IsEditorOpen
         && audioLocations is not null
+        && !audioLocations.StartupScanState.IsRunning
         && GetDisplayedDiscIds().Count == 1
         && baselineDisc is not null
         && SelectedDisc?.DiscIndexText == DiscIndexToText(baselineDisc.DiscIndex);
@@ -723,6 +725,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         {
             UpdateAudioLocationDisplay();
         }
+    }
+
+    private void HandleAudioLocationStartupScanStateChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(CanRefreshFilepaths));
+        RefreshFilepathsCommand.RaiseCanExecuteChanged();
     }
 
     private static DiscEditViewModel CreateSelectionDisc(IReadOnlyCollection<DiscEditViewModel> discs)

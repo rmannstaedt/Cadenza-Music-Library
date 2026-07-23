@@ -534,6 +534,8 @@
                     <StackPanel HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
                         <TextBlock HorizontalAlignment="Center"
+                                   AutomationProperties.AutomationId="FolderTreePreparationStatus"
+                                   AutomationProperties.LiveSetting="Polite"
                                    FontSize="{DynamicResource TextSize.Large}"
                                    FontWeight="SemiBold"
                                    Foreground="#334155"
@@ -541,6 +543,8 @@
                         <ProgressBar Width="260"
                                      Height="6"
                                      Margin="0,14,0,0"
+                                     AutomationProperties.AutomationId="FolderTreePreparationProgress"
+                                     AutomationProperties.Name="Folder Tree data is loading in the background"
                                      IsIndeterminate="True" />
                     </StackPanel>
                 </Border>

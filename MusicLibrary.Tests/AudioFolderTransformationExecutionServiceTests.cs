@@ -405,6 +405,11 @@ public sealed class AudioFolderTransformationExecutionServiceTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<AudioLocationForgetResult> ForgetLocationsAsync(
+            IReadOnlyCollection<AudioLocationForgetTarget> targets,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task CreateAsync(
             AudioFolderOperationJournal operation,
             CancellationToken cancellationToken = default)

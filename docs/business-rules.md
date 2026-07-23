@@ -90,11 +90,16 @@ This document describes stable application rules that should remain true even if
 - BR-14.2 Every FLAC file beneath the nearest recognized disc folder, including files in subfolders, belongs to that disc-folder occurrence.
 - BR-14.3 A physical filename number is optional display and ordering information only. It must never be matched to catalog `TrackIndex`, title, composer, performer, tags, or filename similarity.
 - BR-14.4 Several physical files may represent one catalog work, and one catalog disc may have several retained folder occurrences. Neither condition is a catalog-track conflict.
-- BR-14.5 Filepath observations are last-known SQL data. Only an explicit refresh enumerates the filesystem; opening Folder Tree or an editor does not verify paths.
+- BR-14.5 Filepath observations are last-known SQL data. A once-per-process startup scan or an explicit refresh may enumerate the filesystem; opening Folder Tree, switching its panes, or opening an editor does not itself verify paths.
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
 - BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
 - BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
 - BR-14.9 The three audio-storage base paths are one workstation's configuration. Startup synchronizes their stable logical root keys into SQL; backup import may restore observations through those keys but must never replace local physical paths or create multiple workstation configurations.
+- BR-14.10 `Known` and `Unverified` disc-folder observations are active filepath inventory. `Stale` and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
+- BR-14.11 A user may explicitly forget selected `Stale` or `Missing` SQL observations after confirmation. Forgetting a folder observation also removes its child file observations; forgetting a stale/missing child beneath an active folder removes only that file observation.
+- BR-14.12 Forgetting observations is one transactional database-only operation that revalidates every selected target. If any target is missing, changed, or no longer stale/missing, the complete batch fails without partial deletion.
+- BR-14.13 Forgetting observations never deletes catalog discs/tracks and never reads, changes, or deletes physical folders/files. A later startup scan or explicit refresh may rediscover a forgotten location that still exists.
+- BR-14.14 After the main window is shown, normal interactive startup scans every configured genre root once in an isolated low-priority background worker through the same read-only scan and SQL-reconciliation policy as manual refresh. It is not a watcher or continuous scan, does not delay application opening, and does not remove the manual refresh actions. Manual filepath refresh remains unavailable until the startup scan is terminal so scan batches cannot overlap.
 
 ## BR-15 — Audio folder name conversion is planned before any mutation
 

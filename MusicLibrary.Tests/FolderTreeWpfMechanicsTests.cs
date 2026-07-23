@@ -23,6 +23,20 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
+    public void Folder_tree_loading_surface_exposes_truthful_accessible_background_activity()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var status = FindByAutomationId(document, "FolderTreePreparationStatus");
+        var progress = FindByAutomationId(document, "FolderTreePreparationProgress");
+
+        ((string?)status.Attribute("Text")).Should().Be("{Binding FolderTree.PreparationStatus}");
+        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should().Be("Polite");
+        ((string?)progress.Attribute("IsIndeterminate")).Should().Be("True");
+        ((string?)progress.Attribute("AutomationProperties.Name"))
+            .Should().Contain("loading in the background");
+    }
+
+    [Fact]
     public void Reusable_pane_exposes_stable_columns_explicit_refresh_and_conversion_preview_commands()
     {
         var document = XDocument.Load(FindRepositoryFile("FolderTreePane.xaml"));
@@ -40,6 +54,7 @@ public sealed class FolderTreeWpfMechanicsTests
                 "{Binding RevealInFileManagerCommand}",
                 "{Binding PlayInMusicPlayerCommand}",
                 "{Binding PreviewManagedNotesCommand}",
+                "{Binding ForgetSelectedLocationsCommand}",
                 "{Binding ConvertToTrailingHashCommand}",
                 "{Binding ConvertToLeadingCommand}");
         document.Descendants(Presentation + "GroupStyle").Should().HaveCount(2);
@@ -60,13 +75,16 @@ public sealed class FolderTreeWpfMechanicsTests
         var play = FindByAutomationId(document, "FolderTreePlayInMusicPlayerButton");
         var reveal = FindByAutomationId(document, "FolderTreeRevealInFileManagerButton");
         var notes = FindByAutomationId(document, "FolderTreePreviewManagedNotesButton");
+        var forget = FindByAutomationId(document, "FolderTreeForgetSelectedLocationsButton");
         var status = FindByAutomationId(document, "FolderTreeStatusText");
         var refreshSelected = FindByAutomationId(document, "FolderTreeRefreshSelectedButton");
         var refreshTab = FindByAutomationId(document, "FolderTreeRefreshTabButton");
         ((string?)searchLabel.Attribute("Content")).Should().Be("Search");
         ((string?)searchLabel.Attribute("Target")).Should().Be("{Binding ElementName=FolderTreeSearchBox}");
         searchBox.Parent.Should().BeSameAs(trailingConversion.Parent).And.BeSameAs(leadingConversion.Parent);
-        play.Parent.Should().BeSameAs(reveal.Parent).And.BeSameAs(notes.Parent);
+        play.Parent.Should().BeSameAs(reveal.Parent).And.BeSameAs(notes.Parent).And.BeSameAs(forget.Parent);
+        ((string?)forget.Attribute("Visibility")).Should()
+            .Be("{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}");
         refreshSelected.Parent.Should().BeSameAs(refreshTab.Parent);
         GridColumn(play.Parent!).Should().BeLessThan(GridColumn(status));
         GridColumn(status).Should().BeLessThan(GridColumn(refreshSelected.Parent!));

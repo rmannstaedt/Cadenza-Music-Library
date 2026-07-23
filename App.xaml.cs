@@ -23,6 +23,8 @@ namespace MusicLibrary
     {
         private const string ProductionInstanceMutexName = @"Local\visualtech.dk.MusicLibrary.SingleInstance";
         private const string UiTestInstanceMutexName = @"Local\visualtech.dk.MusicLibrary.UiTest.SingleInstance";
+        private const string StartupScanWorkerMutexPrefix =
+            @"Local\visualtech.dk.MusicLibrary.StartupScanWorker.";
 
         private readonly SingleInstanceApplicationGate singleInstanceGate;
         private IHost? host;
@@ -30,7 +32,9 @@ namespace MusicLibrary
         public App()
         {
             singleInstanceGate = new SingleInstanceApplicationGate(
-                IsUiTestMode()
+                StartupAudioScanWorkerProtocol.IsWorkerProcess()
+                    ? StartupScanWorkerMutexPrefix + Environment.ProcessId
+                    : IsUiTestMode()
                     ? UiTestInstanceMutexName
                     : ProductionInstanceMutexName);
 
@@ -62,7 +66,11 @@ namespace MusicLibrary
                             provider.GetRequiredService<UiTestAudioLocationState>());
                         services.AddSingleton<IAudioFileLocationRepository>(provider =>
                             provider.GetRequiredService<UiTestAudioLocationState>());
+                        services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
+                        services.AddSingleton<IAudioLocationMaintenanceService, AudioLocationMaintenanceService>();
                         services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
+                        services.AddSingleton<IAudioLocationScanBatchGate, AudioLocationScanBatchGate>();
+                        services.AddSingleton<IAudioLocationStartupScanService, CompletedAudioLocationStartupScanService>();
                         services.AddSingleton<AudioFolderNameParser>();
                         services.AddSingleton<AudioFolderNameFormatter>();
                         services.AddSingleton<AudioFolderTransformationPlanner>();
@@ -77,6 +85,7 @@ namespace MusicLibrary
                         services.AddSingleton<LibraryRowsLoader>();
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
+                        services.AddSingleton<IAudioLocationForgetConfirmationPrompt, WpfAudioLocationForgetConfirmationPrompt>();
                         services.AddSingleton<FolderTreeWorkspaceFactory>();
                         services.AddSingleton<DiscEditorWorkspaceFactory>();
                         services.AddSingleton<MainWindowWorkspaceFactory>();
@@ -123,8 +132,20 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
                     services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
                     services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
+                    services.AddSingleton<IAudioLocationMaintenanceService, AudioLocationMaintenanceService>();
                     services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
                     services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
+                    services.AddSingleton<IAudioLocationScanBatchGate, AudioLocationScanBatchGate>();
+                    if (StartupAudioScanWorkerProtocol.IsWorkerProcess())
+                    {
+                        services.AddSingleton<IAudioLocationStartupScanService, AudioLocationStartupScanService>();
+                    }
+                    else
+                    {
+                        services.AddSingleton<
+                            IAudioLocationStartupScanService,
+                            OutOfProcessAudioLocationStartupScanService>();
+                    }
                     services.AddSingleton<IAudioFolderTransformationInspector, WindowsAudioFolderTransformationInspector>();
                     services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
                     services.AddSingleton<IAudioFolderMutationAdapter, WindowsAudioFolderMutationAdapter>();
@@ -146,6 +167,7 @@ namespace MusicLibrary
                     services.AddSingleton<LibraryRowsLoader>();
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
+                    services.AddSingleton<IAudioLocationForgetConfirmationPrompt, WpfAudioLocationForgetConfirmationPrompt>();
                     services.AddSingleton<ILibraryBackupActions, WpfLibraryBackupActions>();
                     services.AddSingleton<IWorkstationSettingsActions, WpfWorkstationSettingsActions>();
                     services.AddSingleton<IApplicationHelpActions, WpfApplicationHelpActions>();
@@ -196,6 +218,13 @@ namespace MusicLibrary
                 try
                 {
                     await currentHost.StartAsync();
+
+                    if (StartupAudioScanWorkerProtocol.IsWorkerProcess(e.Args))
+                    {
+                        await RunStartupAudioScanWorkerAsync(currentHost.Services);
+                        Shutdown();
+                        return;
+                    }
 
                     var textSizeState = currentHost.Services
                         .GetRequiredService<IUserSettingsStore>()
@@ -259,6 +288,11 @@ namespace MusicLibrary
                     MainWindow = mainWindow;
                     ShutdownMode = ShutdownMode.OnMainWindowClose;
                     mainWindow.Show();
+                    currentHost.Services
+                        .GetRequiredService<IAudioLocationStartupScanService>()
+                        .Start(currentHost.Services
+                            .GetRequiredService<IHostApplicationLifetime>()
+                            .ApplicationStopping);
                     return;
                 }
                 catch (Exception exception) when (ShouldPromptForDatabaseSetup(exception, e.Args))
@@ -344,6 +378,27 @@ namespace MusicLibrary
                 StringComparison.Ordinal);
         }
 
+        private static async Task RunStartupAudioScanWorkerAsync(IServiceProvider services)
+        {
+            var startupScan = services.GetRequiredService<IAudioLocationStartupScanService>();
+            var writeLock = new object();
+
+            void WriteState()
+            {
+                lock (writeLock)
+                {
+                    Console.Out.WriteLine(
+                        StartupAudioScanWorkerProtocol.Serialize(startupScan.Current));
+                    Console.Out.Flush();
+                }
+            }
+
+            startupScan.StateChanged += (_, _) => WriteState();
+            startupScan.Start(
+                services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+            await startupScan.Completion;
+        }
+
         private async Task StopAndDisposeHostAsync()
         {
             if (host is null)
@@ -372,7 +427,8 @@ namespace MusicLibrary
 
         private static bool IsCommandLineMode(string[] args)
         {
-            return args.Contains("--configure-database", StringComparer.OrdinalIgnoreCase)
+            return StartupAudioScanWorkerProtocol.IsWorkerProcess(args)
+                || args.Contains("--configure-database", StringComparer.OrdinalIgnoreCase)
                 || HasReplaceFromFileArgument(args)
                 || args.Contains("--verify-import-encoding", StringComparer.OrdinalIgnoreCase);
         }

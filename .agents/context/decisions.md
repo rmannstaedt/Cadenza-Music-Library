@@ -597,11 +597,11 @@ Implications:
 * Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
-* `Folder Tree` root panes group physical files by catalog disc and relative folder. Each genre's `Unknown` contains one catalog disc from that genre per unscanned identity, not one row per catalog track.
+* `Folder Tree` root panes group active `Known`/`Unverified` physical files by catalog disc and relative folder. Each genre's `Unknown` contains one catalog-gap row per identity without active inventory plus retained `Stale`/`Missing` evidence, never one row per catalog track.
 * A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by MusicLibrary. An unreachable parent or enumeration failure remains an unavailable-root result.
-* Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, which remains exclusively a catalog-disc projection.
+* Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, whose additional physical rows are limited to unresolved stale/missing SQL observations.
 * The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
-* Explicit refresh is disc-scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and performs no scan.
+* Manual refresh is disc/root scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and initiates no scan; the independent once-per-startup scan may already be running.
 * The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
 
 Related:
@@ -924,3 +924,37 @@ Use separate Folder Tree and disc-editor workspace factories, a dedicated editor
 Rationale:
 
 This reduces dependency clusters without inventing a generic workspace model or forcing distinct grid semantics into one abstraction.
+
+## Stale And Missing Audio Observations Are Reconciled In Unknown
+
+Decision:
+
+Physical root panes show only active `Known` and `Unverified` observations. `Unknown` combines catalog discs without active filepath inventory with retained `Stale` and `Missing` folder/file evidence. `Forget selected...` is an explicitly confirmed database-only cleanup: stale/missing folders are removed with their child file observations, while stale/missing child files beneath an active folder may be removed independently. Every mixed target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
+
+Rationale:
+
+Unresolved observations must be visible where catalog/filepath reconciliation already occurs, but irrelevant history should not permanently clutter that surface. Status-gated transactional cleanup makes the destructive SQL scope explicit, preserves active inventory, and prevents the word “delete” from implying filesystem or catalog deletion. A location that still exists can be rediscovered by a later startup scan or explicit refresh.
+
+## General Music Aggregates Folder Trees And Startup Scans Once
+
+Decision:
+
+General `Music` has its own stable `folder tree` view immediately after `index`. Its `MUSIC`, `LESS GOOD`, and `CD-RIP` panes aggregate all 18 concrete genre roots by storage role, while every projected row retains the concrete root key used for refresh, transformation, reveal, playback, notes, and cleanup. General `Unknown` spans the complete catalog. Its persisted pane/column state uses the new `AllMusic` key; existing genre keys are unchanged.
+
+After the main window is shown, the WPF composition root starts one hidden helper invocation of the same executable at Idle process priority. Application `AudioLocationStartupScanService` runs inside that helper and scans every configured root using the existing reconciliation service, typed lifecycle state, host-shutdown cancellation, deferred per-root snapshot publication, and per-root failure containment. The interactive process receives prefixed line-delimited state through redirected standard output and refreshes its shared SQL snapshot once after terminal worker state. Folder Tree shows last-known SQL rows plus progress while scanning. Every manual filepath refresh surface is temporarily disabled, and the Presentation refresh boundary rejects overlap. Manual refresh returns after completion for changes made during the session. This is neither a watcher nor a recurring scan.
+
+Restoring Folder Tree at startup does not make filepath preparation a startup prerequisite. Browser initialization completes first, the selected workspace is captured for contained background preparation, and snapshot loading runs outside the WPF dispatcher. Its indeterminate loading surface remains non-modal and accessible; navigation stays available, and late completion never changes the user's selected view.
+
+Rationale:
+
+The collection-wide workspace removes the need to inspect 18 genres separately without flattening concrete filesystem identity. Starting the scan after window publication keeps startup responsive while making newly missing/stale evidence appear without a required first manual refresh. A worker thread is sufficient for Folder Tree snapshot preparation, but production acceptance proved that physical enumeration and SQL reconciliation must be isolated from the WPF process itself. Idle process priority makes interaction dominant; deferred reconciliation and one parent snapshot load bound database/materialization cost. Capturing the workspace prevents delayed preparation from overriding newer navigation. Manual-refresh gating prevents duplicate reconciliation and preserves truthful command/status state.
+
+Presentation dispatches each filepath-location notification to the captured UI context at most once,
+then enters a separate contained handler. `SynchronizationContext` object identity is not a valid
+UI-thread-affinity test: WPF may provide a different context instance on the same dispatcher thread,
+and recursively redispatching on reference inequality can starve the dispatcher indefinitely.
+
+Running startup progress is distinct from filepath-location publication. It is coalesced at WPF
+`Background` dispatcher priority so input wins, applies only newly added cumulative root results,
+and never rebuilds bound Folder Tree rows. Terminal worker state causes one parent snapshot refresh
+and one location-change projection.

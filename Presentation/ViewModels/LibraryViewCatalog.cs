@@ -14,6 +14,7 @@ public static class LibraryViewCatalog
         AddViewOptions(options, "Music", null, new[]
         {
             ("index", LibraryViewMode.AllDiscs),
+            ("folder tree", LibraryViewMode.AllDiscs),
             ("conductor", LibraryViewMode.ByConductor),
             ("orchestra", LibraryViewMode.ByOrchestra),
             ("performed by", LibraryViewMode.ByPerformer)
@@ -115,7 +116,8 @@ public static class LibraryViewCatalog
 
     public static bool IsFolderTreeView(LibraryViewOption viewOption) =>
         viewOption.Name == "folder tree"
-        && AudioGenreStorageCatalog.TryGetByCategoryName(viewOption.CategoryName, out _);
+        && (string.Equals(viewOption.CategoryName, "Music", StringComparison.Ordinal)
+            || AudioGenreStorageCatalog.TryGetByCategoryName(viewOption.CategoryName, out _));
 
     public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
     {
@@ -189,6 +191,7 @@ public static class LibraryViewCatalog
         AddCategory(rootItems, viewOptions, "Music", null, isExpanded, new[]
         {
             "index",
+            "folder tree",
             "conductor",
             "orchestra",
             "performed by"

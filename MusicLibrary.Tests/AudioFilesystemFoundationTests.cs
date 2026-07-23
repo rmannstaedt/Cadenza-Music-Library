@@ -273,6 +273,37 @@ public sealed class AudioLocationSnapshotTests
     }
 
     [Fact]
+    public async Task Scan_service_can_defer_snapshot_refresh_for_batch_orchestration()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var initial = CreateState("test");
+        var repository = new FakeAudioFileLocationRepository(initial);
+        var snapshot = new AudioLocationSnapshot(repository);
+        await snapshot.RefreshAsync(cancellationToken);
+        var expected = new AudioLocationScanResult(
+            "test",
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            true,
+            [],
+            [],
+            []);
+        var reader = new FakeAudioFilesystemReader(expected);
+        var service = new AudioLocationScanService(reader, repository, snapshot);
+        var request = new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []);
+
+        var actual = await service.ScanAsync(
+            request,
+            cancellationToken,
+            snapshotRefreshMode: AudioLocationSnapshotRefreshMode.Deferred);
+
+        actual.Should().BeSameAs(expected);
+        repository.ReconciledRequest.Should().BeSameAs(request);
+        repository.LoadCount.Should().Be(1);
+        snapshot.Current.Should().BeSameAs(initial);
+    }
+
+    [Fact]
     public async Task Failed_refresh_keeps_the_last_committed_snapshot_visible()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -330,6 +361,11 @@ public sealed class AudioLocationSnapshotTests
             ReconciledRequest = request;
             return Task.CompletedTask;
         }
+
+        public Task<AudioLocationForgetResult> ForgetLocationsAsync(
+            IReadOnlyCollection<AudioLocationForgetTarget> targets,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
     }
 

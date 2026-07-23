@@ -116,6 +116,7 @@ public sealed class MainWindowViewModel : ObservableObject
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
         folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces();
         folderTree = ResolveFolderTreeWorkspace(Browser.SelectedView);
+        UpdateFolderTreeActivity(Browser.SelectedView, folderTree);
         Editor = workspaceFactory.CreateEditor(new DiscEditorWorkspaceInteractions(
             RunBusyAsync,
             CanRunCommand,
@@ -246,13 +247,6 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
-        if (IsFolderTreeActive)
-        {
-            await PrepareFolderTreeAsync();
-            await Browser.InitializeAsync();
-            return;
-        }
-
         await Browser.InitializeAsync();
         StartFolderTreePreparation();
     }
@@ -563,13 +557,15 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption viewOption)
     {
-        FolderTree = ResolveFolderTreeWorkspace(viewOption);
+        var workspace = ResolveFolderTreeWorkspace(viewOption);
+        FolderTree = workspace;
+        UpdateFolderTreeActivity(viewOption, workspace);
         if (!LibraryViewCatalog.IsFolderTreeView(viewOption))
         {
             ColumnLayout.SelectView(viewOption);
         }
 
-        if (viewOption.GenreFilter is not null)
+        if (LibraryViewCatalog.IsFolderTreeView(viewOption))
         {
             StartFolderTreePreparation();
         }
@@ -584,19 +580,18 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void StartFolderTreePreparation()
     {
-        _ = PrepareFolderTreeAsync();
+        var workspace = FolderTree;
+        if (workspace is not null)
+        {
+            _ = PrepareFolderTreeAsync(workspace);
+        }
     }
 
-    private async Task PrepareFolderTreeAsync()
+    private async Task PrepareFolderTreeAsync(FolderTreeWorkspaceViewModel workspace)
     {
-        if (FolderTree is null)
-        {
-            return;
-        }
-
         try
         {
-            await FolderTree.EnsurePreparedAsync();
+            await workspace.EnsurePreparedAsync();
         }
         catch (Exception exception)
         {
@@ -612,7 +607,20 @@ public sealed class MainWindowViewModel : ObservableObject
             return workspace;
         }
 
-        return folderTreeWorkspaces.GetValueOrDefault("Neoclassical");
+        return folderTreeWorkspaces.GetValueOrDefault(
+            FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey);
+    }
+
+    private void UpdateFolderTreeActivity(
+        LibraryViewOption viewOption,
+        FolderTreeWorkspaceViewModel? selectedWorkspace)
+    {
+        var isFolderTreeView = LibraryViewCatalog.IsFolderTreeView(viewOption);
+        foreach (var workspace in folderTreeWorkspaces.Values)
+        {
+            workspace.SetIsActive(
+                isFolderTreeView && ReferenceEquals(workspace, selectedWorkspace));
+        }
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

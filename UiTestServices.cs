@@ -415,13 +415,24 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
     }
 
     public AudioLocationSnapshotState Current { get; }
-    public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task RefreshAsync(CancellationToken cancellationToken = default) =>
+        string.Equals(
+            Environment.GetEnvironmentVariable("MUSICLIBRARY_UI_TEST_SLOW_FOLDER_TREE_PREPARATION"),
+            "1",
+            StringComparison.Ordinal)
+            ? Task.Delay(TimeSpan.FromSeconds(30), cancellationToken)
+            : Task.CompletedTask;
     public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Current);
     public Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<AudioLocationForgetResult> ForgetLocationsAsync(
+        IReadOnlyCollection<AudioLocationForgetTarget> targets,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AudioLocationForgetResult(targets.Count, 0));
 }
 
 internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
@@ -429,7 +440,9 @@ internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
     public Task<AudioLocationScanResult> ScanAsync(
         AudioLocationScanRequest request,
         CancellationToken cancellationToken = default,
-        IProgress<AudioLocationScanProgress>? progress = null)
+        IProgress<AudioLocationScanProgress>? progress = null,
+        AudioLocationSnapshotRefreshMode snapshotRefreshMode =
+            AudioLocationSnapshotRefreshMode.AfterScan)
     {
         var now = DateTime.UtcNow;
         return Task.FromResult(new AudioLocationScanResult(

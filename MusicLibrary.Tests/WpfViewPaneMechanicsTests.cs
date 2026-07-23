@@ -32,6 +32,19 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Attribute("SelectionUnit")?.Value.Should().Be("FullRow");
     }
 
+    [Theory]
+    [InlineData(4, 1, -1)]
+    [InlineData(4, -1, 4)]
+    public void Keyboard_navigation_starts_at_the_nearest_edge_when_selection_is_not_displayed(
+        int itemCount,
+        int offset,
+        int expectedOrigin)
+    {
+        LibraryRowsGridViewManager
+            .GetMissingSelectionNavigationOrigin(itemCount, offset)
+            .Should().Be(expectedOrigin);
+    }
+
     [Fact]
     public void Main_window_is_resizable_with_defined_minimum_size()
     {

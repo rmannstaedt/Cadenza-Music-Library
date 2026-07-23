@@ -15,16 +15,21 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
     private readonly Func<FolderTreePaneViewModel, Task> previewManagedNotesAsync;
+    private readonly Func<FolderTreePaneViewModel, Task> forgetLocationsAsync;
     private readonly bool canPreviewManagedNotes;
     private readonly bool canPreviewTransformations;
+    private readonly bool canForgetLocations;
     private readonly Action<FolderTreePaneViewModel> requestDetach;
     private readonly Action<FolderTreePaneViewModel> requestReattach;
     private readonly Action<FolderTreePaneViewModel, string, double> saveColumnWidth;
     private readonly BulkObservableCollection<FolderTreeRowViewModel> mutableRows;
+    private readonly bool useSourceOrdering;
     private string searchText = string.Empty;
     private string statusText = "Last-known SQL paths";
     private bool isRefreshing;
     private bool isPlanningTransformation;
+    private bool isForgettingLocations;
+    private bool isStartupScanRunning;
     private bool isDetached;
     private IReadOnlyCollection<FolderTreeRowViewModel> selectedRows = [];
     private CancellationTokenSource? refreshCancellation;
@@ -33,6 +38,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private FolderTreeRowViewModel? pendingSelection;
     private TaskCompletionSource<bool>? pendingSelectionCompletion;
     private long pendingSelectionRequestId;
+    private readonly Dictionary<string, IReadOnlyCollection<AudioLocationScanIssue>> scanIssuesByRootKey =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public FolderTreePaneViewModel(
         string key,
@@ -47,12 +54,16 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         Func<FolderTreePaneViewModel, AudioFolderTransformationTarget, Task>? previewTransformationAsync = null,
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        Func<FolderTreePaneViewModel, Task>? previewManagedNotesAsync = null)
+        Func<FolderTreePaneViewModel, Task>? previewManagedNotesAsync = null,
+        Func<FolderTreePaneViewModel, Task>? forgetLocationsAsync = null,
+        IReadOnlyCollection<string>? rootKeys = null,
+        bool useSourceOrdering = false)
     {
         Key = key;
         Header = header;
         ToolTip = toolTip;
         RootKey = rootKey;
+        RootKeys = rootKeys ?? (rootKey is null ? [] : [rootKey]);
         ScopeText = scopeText;
         this.refreshAsync = refreshAsync;
         this.previewTransformationAsync = previewTransformationAsync
@@ -62,9 +73,12 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         this.externalAudioPlayerService = externalAudioPlayerService;
         this.previewManagedNotesAsync = previewManagedNotesAsync ?? (_ => Task.CompletedTask);
         canPreviewManagedNotes = previewManagedNotesAsync is not null;
+        this.forgetLocationsAsync = forgetLocationsAsync ?? (_ => Task.CompletedTask);
+        canForgetLocations = forgetLocationsAsync is not null;
         this.requestDetach = requestDetach;
         this.requestReattach = requestReattach;
         this.saveColumnWidth = saveColumnWidth;
+        this.useSourceOrdering = useSourceOrdering;
         mutableRows = new BulkObservableCollection<FolderTreeRowViewModel>();
         Rows = mutableRows;
         RowsView = new ListCollectionView(Rows)
@@ -73,13 +87,18 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         };
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FolderTreeRowViewModel.Category)));
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FolderTreeRowViewModel.FolderCategory)));
-        ConfigureSorting();
+        if (!useSourceOrdering)
+        {
+            ConfigureSorting();
+        }
         RefreshSelectedCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, true),
-            () => !IsBusy && SelectedRows.Any(row => row.DiscId.HasValue));
+            () => !IsBusy
+                && !IsStartupScanRunning
+                && SelectedRows.Any(row => row.DiscId.HasValue));
         RefreshCurrentTabCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, false),
-            () => !IsBusy);
+            () => !IsBusy && !IsStartupScanRunning);
         CancelRefreshCommand = new AsyncRelayCommand(
             CancelRefreshAsync,
             () => IsRefreshing);
@@ -104,14 +123,18 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         PreviewManagedNotesCommand = new AsyncRelayCommand(
             () => this.previewManagedNotesAsync(this),
             CanPreviewManagedNotes);
+        ForgetSelectedLocationsCommand = new AsyncRelayCommand(
+            () => this.forgetLocationsAsync(this),
+            CanForgetSelectedLocations);
     }
 
     public string Key { get; }
     public string Header { get; }
     public string ToolTip { get; }
     public string? RootKey { get; }
+    public IReadOnlyCollection<string> RootKeys { get; }
     public string ScopeText { get; }
-    public bool IsUnknown => RootKey is null;
+    public bool IsUnknown => RootKeys.Count == 0;
     public ObservableCollection<FolderTreeRowViewModel> Rows { get; }
     public ListCollectionView RowsView { get; }
     public AsyncRelayCommand RefreshSelectedCommand { get; }
@@ -124,8 +147,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand RevealInFileManagerCommand { get; }
     public AsyncRelayCommand PlayInMusicPlayerCommand { get; }
     public AsyncRelayCommand PreviewManagedNotesCommand { get; }
+    public AsyncRelayCommand ForgetSelectedLocationsCommand { get; }
     public Dictionary<string, double> ColumnWidths { get; } = new(StringComparer.Ordinal);
     public IReadOnlyCollection<AudioLocationScanIssue> LastScanIssues { get; private set; } = [];
+    internal IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>> ScanIssuesByRootKey =>
+        scanIssuesByRootKey;
 
     public event EventHandler? SelectionRequested;
 
@@ -198,30 +224,69 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public void SetRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
+        SetPreparedRows(PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
+    }
+
+    internal void SetPreparedRows(IEnumerable<FolderTreeRowViewModel> rows)
+    {
         var selectedIdentities = SelectedRows
             .Select(row => (row.DiscId, row.Root, row.FolderPath, row.FilePath))
             .ToHashSet();
-        var orderedRows = rows
-            .OrderBy(row => row.DiscIndex)
-            .ThenBy(row => row.FolderCategory, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(row => row.PhysicalTrackIndex)
-            .ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase)
-            .Select(row => row with { HasTrailingViewportReserve = false })
-            .ToArray();
-        if (orderedRows.Length > 0)
-        {
-            orderedRows[^1] = orderedRows[^1] with { HasTrailingViewportReserve = true };
-        }
-
         using (RowsView.DeferRefresh())
         {
-            // WPF creates group headers in source-arrival order even when the
-            // ListCollectionView's visible items have numeric sort descriptions.
-            mutableRows.ReplaceAll(orderedRows);
+            mutableRows.ReplaceAll(rows);
         }
 
         SetSelectedRows(Rows.Where(row => selectedIdentities.Contains(
             (row.DiscId, row.Root, row.FolderPath, row.FilePath))));
+    }
+
+    internal static IReadOnlyCollection<FolderTreeRowViewModel> PrepareRows(
+        IEnumerable<FolderTreeRowViewModel> rows,
+        string activeSortColumnName,
+        ListSortDirection activeSortDirection)
+    {
+        IOrderedEnumerable<FolderTreeRowViewModel> orderedRows = rows
+            .OrderBy(row => row.DiscIndex)
+            .ThenBy(row => row.FolderCategory, StringComparer.OrdinalIgnoreCase);
+        orderedRows = activeSortColumnName switch
+        {
+            nameof(FolderTreeRowViewModel.Status) when activeSortDirection == ListSortDirection.Descending =>
+                orderedRows.ThenByDescending(row => row.Status, StringComparer.OrdinalIgnoreCase),
+            nameof(FolderTreeRowViewModel.Status) =>
+                orderedRows.ThenBy(row => row.Status, StringComparer.OrdinalIgnoreCase),
+            nameof(FolderTreeRowViewModel.FilePath) when activeSortDirection == ListSortDirection.Descending =>
+                orderedRows.ThenByDescending(row => row.FilePath, StringComparer.OrdinalIgnoreCase),
+            nameof(FolderTreeRowViewModel.FilePath) =>
+                orderedRows.ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase),
+            nameof(FolderTreeRowViewModel.PhysicalTrackIndex) when activeSortDirection == ListSortDirection.Descending =>
+                orderedRows.ThenByDescending(row => row.PhysicalTrackIndex),
+            _ => orderedRows.ThenBy(row => row.PhysicalTrackIndex)
+        };
+
+        var preparedRows = orderedRows
+            .ThenBy(row => row.PhysicalTrackIndex)
+            .ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase)
+            .Select(row => row with { HasTrailingViewportReserve = false })
+            .ToArray();
+        if (preparedRows.Length > 0)
+        {
+            preparedRows[^1] = preparedRows[^1] with { HasTrailingViewportReserve = true };
+        }
+
+        return preparedRows;
+    }
+
+    public bool IsStartupScanRunning
+    {
+        get => isStartupScanRunning;
+        internal set
+        {
+            if (SetProperty(ref isStartupScanRunning, value))
+            {
+                RefreshCommands();
+            }
+        }
     }
 
     public bool IsPlanningTransformation
@@ -236,7 +301,19 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
     }
 
-    public bool IsBusy => IsRefreshing || IsPlanningTransformation;
+    public bool IsForgettingLocations
+    {
+        get => isForgettingLocations;
+        internal set
+        {
+            if (SetProperty(ref isForgettingLocations, value))
+            {
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool IsBusy => IsRefreshing || IsPlanningTransformation || IsForgettingLocations;
 
     public void SetSelectedRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
@@ -281,7 +358,29 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public void SetLastScanIssues(IEnumerable<AudioLocationScanIssue> issues)
     {
-        LastScanIssues = issues.ToArray();
+        scanIssuesByRootKey.Clear();
+        var issueArray = issues.ToArray();
+        if (issueArray.Length > 0)
+        {
+            scanIssuesByRootKey[RootKey ?? string.Empty] = issueArray;
+        }
+
+        LastScanIssues = issueArray;
+    }
+
+    public void SetLastScanIssues(string rootKey, IEnumerable<AudioLocationScanIssue> issues)
+    {
+        var issueArray = issues.ToArray();
+        if (issueArray.Length == 0)
+        {
+            scanIssuesByRootKey.Remove(rootKey);
+        }
+        else
+        {
+            scanIssuesByRootKey[rootKey] = issueArray;
+        }
+
+        LastScanIssues = scanIssuesByRootKey.Values.SelectMany(value => value).ToArray();
     }
 
     public void SaveColumnWidth(string columnName, double width)
@@ -305,7 +404,14 @@ public sealed class FolderTreePaneViewModel : ObservableObject
                 ? ListSortDirection.Descending
                 : ListSortDirection.Ascending;
         activeSortColumnName = columnName;
-        ConfigureSorting();
+        if (useSourceOrdering)
+        {
+            SetRows(Rows.ToArray());
+        }
+        else
+        {
+            ConfigureSorting();
+        }
         return activeSortDirection;
     }
 
@@ -446,17 +552,53 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RevealInFileManagerCommand.RaiseCanExecuteChanged();
         PlayInMusicPlayerCommand.RaiseCanExecuteChanged();
         PreviewManagedNotesCommand.RaiseCanExecuteChanged();
+        ForgetSelectedLocationsCommand.RaiseCanExecuteChanged();
     }
+
+    private bool CanForgetSelectedLocations() =>
+        IsUnknown
+        && !IsBusy
+        && canForgetLocations
+        && SelectedRows.Any(row => CreateForgetTarget(row) is not null);
+
+    internal static AudioLocationForgetTarget? CreateForgetTarget(FolderTreeRowViewModel row)
+    {
+        var discLocation = row.DiscLocation ?? row.Location?.DiscLocation;
+        if (discLocation is null)
+        {
+            return null;
+        }
+
+        if (IsForgettableStatus(discLocation.Status))
+        {
+            return new AudioLocationForgetTarget(
+                discLocation.RootKey,
+                discLocation.RelativeFolderPath,
+                discLocation.ObservedDiscIndex);
+        }
+
+        return row.Location is { } fileLocation && IsForgettableStatus(fileLocation.Status)
+            ? new AudioLocationForgetTarget(
+                discLocation.RootKey,
+                discLocation.RelativeFolderPath,
+                discLocation.ObservedDiscIndex,
+                fileLocation.RelativeFilePath)
+            : null;
+    }
+
+    private static bool IsForgettableStatus(AudioLocationStatus status) =>
+        status is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
 
     private bool CanTransform(AudioFolderTransformationTarget target)
     {
-        if (IsBusy || RootKey is null || !canPreviewTransformations)
+        if (IsBusy || IsUnknown || !canPreviewTransformations)
         {
             return false;
         }
 
         return SelectedRows.Any(row =>
             row.DiscId.HasValue
+            && row.DiscLocation is not null
             && row.FolderNamingFormat.HasValue
             && IsEligibleStatus(row.LocationStatus)
             && !IsTargetFormat(row.FolderNamingFormat.Value, target));

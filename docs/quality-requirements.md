@@ -18,22 +18,25 @@ This document describes quality and performance requirements for user-visible be
 - QR-02.4 At least one isolated integration test should migrate representative data from an older schema through the current EF migration chain.
 - QR-02.5 Native backup export must read all payload tables inside one consistent SQL transaction and retain atomic destination-file replacement.
 - QR-02.6 Noncritical UI-state and column-width JSON writes must use same-directory staging and atomic replacement so a failed write preserves the previous complete file.
+- QR-02.7 Destructive cleanup of retained filepath observations must re-read and validate every selected root/path/Disc ID/status inside one transaction. Mixed folder/file targets either complete together or leave all observations unchanged, and integration tests must prove catalog preservation plus folder-child cascade behavior.
 
 ## QR-03 — Filesystem views remain responsive and non-destructive by default
 
-- QR-03.1 Opening Folder Tree, switching its panes, and opening an editor must use the shared last-known SQL snapshot and must not enumerate or probe the audio filesystem.
+- QR-03.1 Opening Folder Tree, switching its panes, and opening an editor must use the shared last-known SQL snapshot and must not initiate filesystem enumeration or probing. The independent once-per-startup background scan may still be running.
 - QR-03.2 Folder Tree projection and publication must run outside blocking UI work and publish pane rows in bulk. Grouped row virtualization must remain enabled for real catalog scale.
-- QR-03.3 Preparing all genre workspaces must not delay ordinary startup. Only the selected genre workspace is proactively prepared, and prepared workspaces alone react to shared snapshot changes.
+- QR-03.3 Preparing Folder Tree workspaces and scanning configured roots must not delay ordinary startup. Browser initialization never awaits Folder Tree preparation; snapshot loading runs off the WPF dispatcher even when Folder Tree is the restored startup view. Its loading surface must remain animated and non-modal, navigation must remain immediately usable, and late completion must not change the current view. Only the active Folder Tree workspace is prepared on demand, prepared workspaces alone react to shared snapshot changes, and the once-per-startup scan begins only after the main window is shown in an isolated low-priority worker process.
+- QR-03.8 Startup and manual scan batches must not overlap. Every manual filepath-refresh surface and the Presentation refresh boundary must reject refresh while startup scanning is running. Startup progress, partial root failure, cancellation, and completion must remain typed and truthful; an unavailable root must not abort independent roots. Running progress must not trigger full snapshot materialization or bound-row projection, and WPF progress delivery must be coalesced below input priority. Terminal completion refreshes the interactive process's shared SQL snapshot once.
 - QR-03.4 Catalog/import persistence completes independently from read-snapshot publication. A publication failure after commit must remain a truthful nonfatal warning and must never cause the durable mutation to be retried or reported as unsaved.
 - QR-03.5 Normal interactive startup must acquire single-instance ownership before constructing the host or touching the database/filesystem. A second launch exits without initialization work.
 - QR-03.6 Snapshot warning observers must be isolated individually; one failing observer must not escape publication or prevent later observers from receiving the warning.
+- QR-03.7 Forgetting stale/missing observations commits before snapshot publication. Publication failure is a visible nonfatal warning and must not retry or reinterpret the committed database cleanup as failed.
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 
 - QR-04.1 Automated file-manager, default-music-player, folder-transformation, and managed-notes tests must use fakes or disposable temporary roots and must never access the live audio roots.
 - QR-04.2 Managed-notes inspection must stream existing content for marker/hash evidence rather than buffering an unbounded file, and writes must use same-directory staging plus immediate evidence revalidation.
 - QR-04.3 File-manager reveal must shell-open only the validated target folder and use no process arguments; a physical-file target resolves to its containing folder. Default-player invocation must use the Windows shell-open action for the exact physical file and no process arguments. Shell-open succeeds when Windows accepts the request without throwing, even if it reuses an existing application and returns no new process wrapper; direct executable launch retains its stricter non-null process requirement.
-- QR-04.4 Only explicit refresh or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
+- QR-04.4 Only the once-per-startup scan, explicit refresh, or later explicitly approved transformation commands may access the audio filesystem. Backup import must never access or mutate it.
 - QR-04.5 Filesystem and migration integration tests must use disposable roots/databases and must not write to the live `F:` audio library.
 
 ## QR-05 — Folder transformation planning fails closed

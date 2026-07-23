@@ -16,7 +16,8 @@ public sealed record FolderTreeRowViewModel(
     string Category = "",
     string? FolderCategory = null,
     AudioFolderNamingFormat? FolderNamingFormat = null,
-    AudioLocationStatus? LocationStatus = null)
+    AudioLocationStatus? LocationStatus = null,
+    AudioDiscLocationObservation? DiscLocation = null)
 {
     public string DiscIndexText => DiscIndex > 0 ? DiscIndex.ToString("D4") : string.Empty;
 

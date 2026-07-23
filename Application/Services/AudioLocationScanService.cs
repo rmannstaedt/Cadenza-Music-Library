@@ -22,8 +22,18 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
     public async Task<AudioLocationScanResult> ScanAsync(
         AudioLocationScanRequest request,
         CancellationToken cancellationToken = default,
-        IProgress<AudioLocationScanProgress>? progress = null)
+        IProgress<AudioLocationScanProgress>? progress = null,
+        AudioLocationSnapshotRefreshMode snapshotRefreshMode =
+            AudioLocationSnapshotRefreshMode.AfterScan)
     {
+        if (!Enum.IsDefined(snapshotRefreshMode))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(snapshotRefreshMode),
+                snapshotRefreshMode,
+                "Select a supported snapshot refresh mode.");
+        }
+
         var root = snapshot.Current.Roots.SingleOrDefault(
             candidate => string.Equals(candidate.Key, request.RootKey, StringComparison.OrdinalIgnoreCase));
 
@@ -34,7 +44,11 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
 
         var result = await filesystemReader.ScanAsync(root, request, cancellationToken, progress);
         await repository.ReconcileScanAsync(request, result, cancellationToken);
-        await snapshot.RefreshAsync(cancellationToken);
+        if (snapshotRefreshMode == AudioLocationSnapshotRefreshMode.AfterScan)
+        {
+            await snapshot.RefreshAsync(cancellationToken);
+        }
+
         return result;
     }
 }

@@ -14,6 +14,224 @@ namespace MusicLibrary.Tests;
 public sealed class AudioFileLocationRepositoryTests
 {
     [Fact]
+    public async Task Forgetting_stale_and_missing_locations_deletes_only_observations_and_deduplicates_targets()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForget_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0106 Dvorak", 106, 1),
+                cancellationToken);
+
+            await using (var arrangeContext = new MusicLibraryDbContext(options))
+            {
+                var locations = await arrangeContext.DiscFolderLocations
+                    .Include(location => location.AudioStorageRoot)
+                    .Include(location => location.AudioFiles)
+                    .ToArrayAsync(cancellationToken);
+                var stale = locations.Single(location => location.AudioStorageRoot.Key == "NeoclassicalMusic");
+                stale.Status = AudioLocationStatus.Stale;
+                foreach (var file in stale.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Stale;
+                }
+
+                var missing = locations.Single(location => location.AudioStorageRoot.Key == "NeoclassicalCdRip");
+                missing.Status = AudioLocationStatus.Missing;
+                foreach (var file in missing.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Missing;
+                }
+
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var staleTarget = new AudioLocationForgetTarget(
+                "NeoclassicalMusic",
+                "Dvorak #0106",
+                106);
+            var result = await repository.ForgetLocationsAsync(
+                [
+                    staleTarget,
+                    staleTarget,
+                    new AudioLocationForgetTarget("NeoclassicalCdRip", "0106 Dvorak", 106)
+                ],
+                cancellationToken);
+
+            result.Should().Be(new AudioLocationForgetResult(2, 3));
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await verifyContext.Discs.SingleAsync(cancellationToken)).Id.Should().Be(seeded.DiscId);
+            (await verifyContext.Tracks.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_a_stale_child_file_preserves_its_active_folder_and_sibling_files()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForgetFile_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2),
+                cancellationToken);
+
+            await using (var arrangeContext = new MusicLibraryDbContext(options))
+            {
+                var staleFile = await arrangeContext.AudioFileLocations
+                    .OrderBy(location => location.PhysicalTrackIndex)
+                    .FirstAsync(cancellationToken);
+                staleFile.Status = AudioLocationStatus.Stale;
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var result = await repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget(
+                        "NeoclassicalMusic",
+                        "Dvorak #0106",
+                        106,
+                        "01 - Missa Muta physical track.flac")
+                ],
+                cancellationToken);
+
+            result.Should().Be(new AudioLocationForgetResult(0, 1));
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            var folder = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            folder.Status.Should().Be(AudioLocationStatus.Known);
+            folder.DiscId.Should().Be(seeded.DiscId);
+            var remainingFile = await verifyContext.AudioFileLocations.SingleAsync(cancellationToken);
+            remainingFile.RelativeFilePath.Should().Be("02 - Missa Muta physical track.flac");
+            remainingFile.Status.Should().Be(AudioLocationStatus.Known);
+            (await verifyContext.Discs.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_an_active_child_file_without_deleting_its_folder()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForgetActiveFile_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget(
+                        "NeoclassicalMusic",
+                        "Dvorak #0106",
+                        106,
+                        "01 - Missa Muta physical track.flac")
+                ],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*file observation*now Known*");
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_an_active_location_without_deleting_any_observation()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForgetActive_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [new AudioLocationForgetTarget("NeoclassicalMusic", "Dvorak #0106", 106)],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*now Known*");
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_a_missing_target_without_partially_deleting_valid_targets()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioForgetMissing_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            await using (var arrangeContext = new MusicLibraryDbContext(options))
+            {
+                var location = await arrangeContext.DiscFolderLocations
+                    .Include(candidate => candidate.AudioFiles)
+                    .SingleAsync(cancellationToken);
+                location.Status = AudioLocationStatus.Stale;
+                foreach (var file in location.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Stale;
+                }
+
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget("NeoclassicalMusic", "Dvorak #0106", 106),
+                    new AudioLocationForgetTarget("NeoclassicalMusic", "Not retained #0107", 107)
+                ],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*no longer exists*");
+            await using var verifyContext = new MusicLibraryDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Renumbering_a_disc_marks_its_complete_physical_inventory_stale()
     {
         var options = CreateOptions($"MusicLibrary_AudioRenumber_{Guid.NewGuid():N}");

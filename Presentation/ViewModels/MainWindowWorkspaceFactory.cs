@@ -43,6 +43,7 @@ public sealed class FolderTreeWorkspaceFactory
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
     private readonly IManagedNotesService? managedNotesService;
+    private readonly IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt;
 
     public FolderTreeWorkspaceFactory(
         IUserSettingsStore userSettingsStore,
@@ -51,7 +52,8 @@ public sealed class FolderTreeWorkspaceFactory
         IAudioFolderTransformationExecutionService? transformationExecutionService = null,
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        IManagedNotesService? managedNotesService = null)
+        IManagedNotesService? managedNotesService = null,
+        IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt = null)
     {
         this.userSettingsStore = userSettingsStore;
         this.audioLocations = audioLocations;
@@ -60,13 +62,17 @@ public sealed class FolderTreeWorkspaceFactory
         this.pathRevealService = pathRevealService;
         this.externalAudioPlayerService = externalAudioPlayerService;
         this.managedNotesService = managedNotesService;
+        this.forgetConfirmationPrompt = forgetConfirmationPrompt;
     }
 
     public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll()
     {
-        return audioLocations is null
-            ? new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase)
-            : AudioGenreStorageCatalog.Scopes.ToDictionary(
+        if (audioLocations is null)
+        {
+            return new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var workspaces = AudioGenreStorageCatalog.Scopes.ToDictionary(
                 scope => scope.GenreFilter,
                 scope => new FolderTreeWorkspaceViewModel(
                     audioLocations,
@@ -76,8 +82,22 @@ public sealed class FolderTreeWorkspaceFactory
                     scope.GenreFilter,
                     pathRevealService,
                     externalAudioPlayerService,
-                    managedNotesService),
+                    managedNotesService,
+                    forgetConfirmationPrompt),
                 StringComparer.OrdinalIgnoreCase);
+        workspaces.Add(
+            FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey,
+            new FolderTreeWorkspaceViewModel(
+                audioLocations,
+                userSettingsStore,
+                transformationPlanningService,
+                transformationExecutionService,
+                pathRevealService: pathRevealService,
+                externalAudioPlayerService: externalAudioPlayerService,
+                managedNotesService: managedNotesService,
+                forgetConfirmationPrompt: forgetConfirmationPrompt,
+                includeAllGenres: true));
+        return workspaces;
     }
 
 }

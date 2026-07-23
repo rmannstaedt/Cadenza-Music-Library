@@ -178,20 +178,26 @@ After import, continue editing in Music Library. The SQL database is now the liv
 
 ## Folder Tree And Audio Filepaths
 
-The `folder tree` view is available immediately after `index` under every music genre. Each genre has four panes:
+The `folder tree` view is available immediately after `index` under general `Music` and every music genre. Every view has four panes:
 
-- `CD-RIP`
 - `MUSIC`
 - `LESS GOOD`
+- `CD-RIP`
 - `Unknown`
 
-The three root panes show last-known disc folders and the physical FLAC files found beneath them for the selected genre. Entries are grouped by disc and then by the folder path below that pane's genre folder. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` contains one entry for each catalog disc in the selected genre that has no retained scanned folder. It retains the genre index's catalog subcategory and says `No scanned folder` instead of displaying internal placeholder values. Each genre remembers its own selected pane and column widths.
+In a genre view, the three root panes show active `Known` and `Unverified` disc folders and physical FLAC files for that genre. In general `Music`, each root pane combines the same storage role across all 18 genres; folder headings begin with the genre directory so equal subpaths remain distinct. Entries are grouped by disc and folder path. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` combines catalog discs without active filepath inventory with retained `Stale` or `Missing` folder/file evidence. General `Music > Unknown` covers the complete catalog. Catalog-only rows retain the relevant index subcategory and say `No scanned folder`; unresolved rows retain their original root, path, matched disc or `Unmatched disc`, and status. Every genre and general `Music` remember their own selected pane and column widths.
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 
-Opening Folder Tree, switching panes, or opening the editor does not scan the drive. Use `Refresh selected` or `Refresh tab` when you explicitly want Music Library to rescan. The status line reports progress, completion, cancellation, and issues; the SQL rows remain last-known information until refreshed. After an `Unknown` refresh, its completion status reports how many catalog discs remain unknown rather than the number of already-associated audio files scanned across the physical roots.
+Opening Folder Tree, switching panes, or opening the editor does not itself start a scan. If Folder Tree still needs to load its last-known filepath data, it shows an animated `Loading filepath data in the background…` indicator. This loading state is not modal: the navigation tree remains usable, you may switch to any other view immediately, and completion does not switch you back. Once the main window has opened, Music Library separately scans every configured genre root once in an isolated low-priority background worker. This is a startup task, not continuous monitoring. If Folder Tree is opened before that scan finishes, the status line warns that startup scanning is in progress and reports how many roots are complete while showing last-known SQL rows.
+
+`Refresh selected`, `Refresh tab`, and the editor's `Refresh filepaths` remain available for changes made while Music Library is already running. They are temporarily unavailable during the startup scan so two scan batches cannot overlap, then return when it finishes, is cancelled, or fails. The status line reports progress, completion, cancellation, and issues. After an `Unknown` refresh, its completion status separately reports catalog discs without active inventory and unresolved SQL rows rather than the number of already-associated audio files scanned across the physical roots.
 
 If a storage location is available but currently has no folder for the selected genre, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
+
+To remove irrelevant stale/missing history, select one or more unresolved rows in `Unknown` and choose `Forget selected...`. The confirmation lists the database observations and explains the exact scope. A stale/missing folder selection removes that SQL folder observation and its child file observations; a stale/missing file beneath an otherwise active folder removes only that file observation. The complete selection is revalidated and changed in one transaction.
+
+`Forget selected...` never deletes catalog discs/tracks and never reads, moves, changes, or deletes folders/files on disk. Cancelling changes nothing. After confirmation, catalog-only `No scanned folder` rows remain where applicable, and a later startup scan or explicit refresh can rediscover a forgotten location that still exists.
 
 Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
 

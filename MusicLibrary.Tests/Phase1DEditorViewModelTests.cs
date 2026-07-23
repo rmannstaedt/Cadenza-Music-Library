@@ -30,6 +30,41 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public async Task Editor_filepath_refresh_remains_disabled_until_startup_scan_is_terminal()
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000, title: "Selected Disc");
+        var startupScan = new MutableStartupScanService(
+            AudioLocationStartupScanState.Running(54));
+        var audio = CreateAudioLocationFixture(startupScan);
+        var workspace = CreateWorkspace(editingService, audioLocations: audio.Service);
+        workspace.SelectRow(Row(10, 100, "Selected Disc", trackId: 1000));
+
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+
+        workspace.RefreshFilepathsCommand.CanExecute(null).Should().BeFalse();
+        var refresh = () => audio.Service.RefreshAsync(
+            [new AudioCatalogDiscIdentity(10, 100)],
+            rootKeys: null,
+            AudioLocationScanScope.Selected,
+            cancellationToken: TestContext.Current.CancellationToken);
+        await refresh.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*startup scan*");
+        audio.ScanService.ScanCount.Should().Be(0);
+
+        startupScan.Publish(new AudioLocationStartupScanState(
+            AudioLocationStartupScanPhase.Completed,
+            54,
+            54,
+            null,
+            [],
+            [],
+            null));
+
+        workspace.RefreshFilepathsCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Editor_workspace_loads_selected_disc_only_when_row_selected()
     {
         var editingService = new FakeEditingService();
@@ -971,7 +1006,8 @@ public sealed class Phase1DEditorViewModelTests
             audioLocations);
     }
 
-    private static AudioLocationFixture CreateAudioLocationFixture()
+    private static AudioLocationFixture CreateAudioLocationFixture(
+        IAudioLocationStartupScanService? startupScanService = null)
     {
         var root = new AudioStorageRoot(
             "NeoclassicalMusic",
@@ -1007,7 +1043,8 @@ public sealed class Phase1DEditorViewModelTests
         return new AudioLocationFixture(
             new AudioLocationPresentationService(
                 snapshot,
-                scanService),
+                scanService,
+                startupScanService: startupScanService),
             scanService);
     }
 
@@ -1339,6 +1376,26 @@ public sealed class Phase1DEditorViewModelTests
         AudioLocationPresentationService Service,
         FakeAudioScanService ScanService);
 
+    private sealed class MutableStartupScanService(AudioLocationStartupScanState current)
+        : IAudioLocationStartupScanService
+    {
+        public AudioLocationStartupScanState Current { get; private set; } = current;
+
+        public Task Completion => Task.CompletedTask;
+
+        public event EventHandler? StateChanged;
+
+        public void Start(CancellationToken cancellationToken = default)
+        {
+        }
+
+        public void Publish(AudioLocationStartupScanState state)
+        {
+            Current = state;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private sealed class FakeAudioSnapshot : IAudioLocationSnapshot
     {
         public FakeAudioSnapshot(AudioLocationSnapshotState current)
@@ -1357,7 +1414,9 @@ public sealed class Phase1DEditorViewModelTests
         public Task<AudioLocationScanResult> ScanAsync(
             AudioLocationScanRequest request,
             CancellationToken cancellationToken = default,
-            IProgress<AudioLocationScanProgress>? progress = null)
+            IProgress<AudioLocationScanProgress>? progress = null,
+            AudioLocationSnapshotRefreshMode snapshotRefreshMode =
+                AudioLocationSnapshotRefreshMode.AfterScan)
         {
             ScanCount++;
             var now = DateTime.UtcNow;

@@ -15,4 +15,8 @@ public interface IAudioFileLocationRepository
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
         CancellationToken cancellationToken = default);
+
+    Task<AudioLocationForgetResult> ForgetLocationsAsync(
+        IReadOnlyCollection<AudioLocationForgetTarget> targets,
+        CancellationToken cancellationToken = default);
 }
