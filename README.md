@@ -2,7 +2,7 @@
 
 MusicLibrary is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
 
-The current source metadata version is 2.3.0. The latest built unsigned self-contained x64 installer remains `artifacts/installer/MusicLibrarySetup-2.2.2.exe` until a 2.3.0 installer is produced.
+The current source metadata version is 2.3.2. The latest built installer is recorded in `.agents/context/progress.md`.
 
 The main-window `PRIME | NEW | 2nd SORT | ALL` selector restricts every ordinary catalog and Folder Tree view through the shared last-known SQL filepath snapshot. `PRIME` means `MUSIC`, `NEW` means `INCOMING` plus catalog discs without a known location, `2nd SORT` means `LESS GOOD`, and `ALL` preserves the complete catalog. Folder Tree shows one direct tree in `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone shows `INCOMING | Unknown`. The selection is remembered; switching never scans the filesystem. Editing, lookup, backup, import, settings, and editor file-location details remain global.
 

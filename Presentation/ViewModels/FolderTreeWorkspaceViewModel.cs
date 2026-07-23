@@ -906,7 +906,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             BuildFolderCategory(
                 root,
                 RelativePathForDisplay(root.RootPath, issue.Path),
-                includeStorageRole));
+                includeStorageRole),
+            LocationStatus: issue.Status);
 
     private CatalogDiscProjection BuildCatalogDisc(IReadOnlyCollection<AudioCatalogTrack> tracks)
     {

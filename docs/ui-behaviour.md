@@ -306,6 +306,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.15 The confirmation reports folder/file observation counts, lists affected root/path/status evidence, and explicitly states that catalog data and physical folders/files are unchanged. Cancelling makes no change.
 - UI-33.16 A stale/missing folder selection is deduplicated at the folder boundary and includes its child file observations. A stale/missing child beneath an active folder is independently forgettable. Successful cleanup republishes the shared snapshot; post-commit publication failure is reported as a nonfatal warning.
 - UI-33.17 `Refresh selected`, `Refresh view` on direct trees, and `Refresh tab` under `NEW` remain available for changes made while the application is running. They are temporarily disabled while the isolated startup scan is running, then re-enabled after completion, cancellation, or failure.
+- UI-33.18 Every Folder Tree filepath status exposes a plain-language mouseover and matching accessibility help text. The `Status` header points users to those explanations. In particular, `missing` means the database retains an earlier path observation but the most recent completed scan that checked it did not find it on disk; the folder or file may have been moved, renamed, or deleted.
 
 ## UI-34 — Folder naming conversion begins with a read-only planning preview
 

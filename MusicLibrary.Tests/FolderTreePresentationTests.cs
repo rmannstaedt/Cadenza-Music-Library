@@ -829,6 +829,36 @@ public sealed class FolderTreePresentationTests
             "1 catalog disc without active filepath inventory; 2 unresolved SQL rows");
     }
 
+    [Theory]
+    [InlineData(AudioLocationStatus.Unknown, "no usable classification")]
+    [InlineData(AudioLocationStatus.Unverified, "not yet been confirmed")]
+    [InlineData(AudioLocationStatus.Known, "found during a successful filesystem scan")]
+    [InlineData(AudioLocationStatus.Conflict, "conflicts with other identity evidence")]
+    [InlineData(AudioLocationStatus.Stale, "path may still exist")]
+    [InlineData(AudioLocationStatus.Missing, "did not find it on disk")]
+    [InlineData(AudioLocationStatus.Ambiguous, "one unambiguous Disc ID")]
+    [InlineData(AudioLocationStatus.Excluded, "intentionally outside the scanned inventory")]
+    [InlineData(AudioLocationStatus.UnavailableRoot, "does not prove")]
+    public void Every_folder_tree_status_has_a_plain_language_explanation(
+        AudioLocationStatus status,
+        string expectedText)
+    {
+        var row = new FolderTreeRowViewModel(
+            1,
+            1,
+            1,
+            "Disc",
+            "Disc",
+            "MUSIC",
+            "Folder",
+            "File.flac",
+            status.ToString().ToLowerInvariant(),
+            null,
+            LocationStatus: status);
+
+        row.StatusExplanation.Should().Contain(expectedText);
+    }
+
     [Fact]
     public async Task Unverified_observation_stays_in_new_unknown_even_when_the_disc_is_known_elsewhere()
     {
