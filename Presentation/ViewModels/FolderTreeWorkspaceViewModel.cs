@@ -32,7 +32,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private readonly bool useDemandDrivenPublication;
     private FolderTreePaneViewModel? selectedPane;
     private IReadOnlyDictionary<string, PaneProjection>? latestProjections;
+    private LibraryDataScope? latestProjectionDataScope;
     private Task? preparationTask;
+    private LibraryDataScope dataScope = LibraryDataScope.All;
     private bool isActive = true;
     private bool isPreparing;
     private bool isPrepared;
@@ -87,6 +89,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public string GenreFilter => workspaceKey;
     public string CategoryName => scope?.CategoryName ?? "Music";
     public bool IncludesAllGenres => scope is null;
+    public LibraryDataScope DataScope => dataScope;
 
     public FolderTreePaneViewModel? SelectedPane
     {
@@ -152,12 +155,43 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         ApplyStartupScanProgress();
-        PublishVisibleProjections();
+        if (latestProjectionDataScope == dataScope)
+        {
+            PublishVisibleProjections();
+        }
+
         if (IsPrepared
-            && locations.ChangeVersion != Volatile.Read(ref lastProjectedLocationVersion))
+            && (latestProjectionDataScope != dataScope
+                || locations.ChangeVersion != Volatile.Read(ref lastProjectedLocationVersion)))
         {
             _ = ReloadRowsCoreAsync();
         }
+    }
+
+    public Task SetDataScopeAsync(LibraryDataScope value)
+    {
+        if (dataScope == value)
+        {
+            return Task.CompletedTask;
+        }
+
+        dataScope = value;
+        OnPropertyChanged(nameof(DataScope));
+        Interlocked.Increment(ref projectionGeneration);
+        latestProjections = null;
+        latestProjectionDataScope = null;
+
+        foreach (var pane in canonicalPanes.Where(pane =>
+                     pane.IsDetached || (IsActive && ReferenceEquals(pane, SelectedPane))))
+        {
+            pane.SetPreparedRows([]);
+            pane.StatusText = "Updating the selected data set…";
+        }
+
+        return IsPrepared
+            && (IsActive || canonicalPanes.Any(pane => pane.IsDetached))
+                ? ReloadRowsCoreAsync()
+                : Task.CompletedTask;
     }
 
     public async Task<bool> SelectFileAsync(
@@ -244,6 +278,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     {
         var locationVersion = locations.ChangeVersion;
         var state = locations.Current;
+        var requestedDataScope = dataScope;
+        var membership = LibraryDataScopeClassifier.Classify(state, requestedDataScope);
         EnsurePanes(state);
         ApplyStartupScanState();
         var generation = Interlocked.Increment(ref projectionGeneration);
@@ -256,15 +292,17 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                     StringComparer.OrdinalIgnoreCase),
             StringComparer.OrdinalIgnoreCase);
         var projections = uiSynchronizationContext is null
-            ? BuildProjections(state, issuesByPaneKey)
-            : await Task.Run(() => BuildProjections(state, issuesByPaneKey));
+            ? BuildProjections(state, membership, issuesByPaneKey)
+            : await Task.Run(() => BuildProjections(state, membership, issuesByPaneKey));
 
-        if (generation != Volatile.Read(ref projectionGeneration))
+        if (generation != Volatile.Read(ref projectionGeneration)
+            || requestedDataScope != dataScope)
         {
             return;
         }
 
         latestProjections = projections;
+        latestProjectionDataScope = requestedDataScope;
         PublishVisibleProjections();
         Volatile.Write(ref lastProjectedLocationVersion, locationVersion);
     }
@@ -342,6 +380,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         try
         {
             var state = locations.Current;
+            var membership = LibraryDataScopeClassifier.Classify(state, dataScope);
             var selectedDiscIds = selectedOnly
                 ? pane.SelectedRows
                     .Where(row => row.DiscId.HasValue)
@@ -350,6 +389,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 : null;
             var discs = state.CatalogTracks
                 .Where(IsCatalogTrackInScope)
+                .Where(track => membership.IncludesCatalogDisc(track.DiscId))
                 .Where(track => selectedDiscIds is null || selectedDiscIds.Contains(track.DiscId))
                 .DistinctBy(track => track.DiscId)
                 .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
@@ -477,17 +517,20 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private IReadOnlyDictionary<string, PaneProjection> BuildProjections(
         AudioLocationSnapshotState state,
+        LibraryDataScopeMembership membership,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>>> issuesByPaneKey)
     {
         var rootKeys = WorkspaceRootKeys();
         var catalogDiscs = state.CatalogTracks
             .Where(IsCatalogTrackInScope)
+            .Where(track => membership.IncludesCatalogDisc(track.DiscId))
             .GroupBy(track => track.DiscId)
             .Select(group => BuildCatalogDisc(group.ToArray()))
             .ToDictionary(disc => disc.DiscId);
         var activeFileLocations = state.AudioFileLocations
             .Where(location => IsActiveStatus(location.DiscLocation.Status))
             .Where(location => IsActiveStatus(location.Status))
+            .Where(membership.IncludesLocationEvidence)
             .ToArray();
         var discPathsWithActiveFiles = activeFileLocations
             .Select(location => DiscPathKey(
@@ -509,7 +552,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                         root.Key,
                         StringComparison.OrdinalIgnoreCase))
                     .Select(location => BuildFileRow(root, location, catalogDiscs))
-                    .Concat(BuildDiscOnlyRows(state, root, discPathsWithActiveFiles, catalogDiscs)))
+                    .Concat(BuildDiscOnlyRows(
+                        state,
+                        root,
+                        membership,
+                        discPathsWithActiveFiles,
+                        catalogDiscs)))
                 .Concat(issuesByPaneKey.GetValueOrDefault(
                         pane.Key,
                         new Dictionary<string, IReadOnlyCollection<AudioLocationScanIssue>>())
@@ -530,6 +578,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         var activeDiscIds = state.DiscLocations
             .Where(location => rootKeys.Contains(location.RootKey))
             .Where(location => IsActiveStatus(location.Status))
+            .Where(membership.IncludesLocationEvidence)
             .Where(location => location.CatalogDiscId.HasValue)
             .Select(location => location.CatalogDiscId!.Value)
             .ToHashSet();
@@ -545,6 +594,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             .Where(location => rootKeys.Contains(location.DiscLocation.RootKey))
             .Where(location => IsUnresolvedStatus(location.DiscLocation.Status)
                 || IsUnresolvedStatus(location.Status))
+            .Where(membership.IncludesLocationEvidence)
             .ToArray();
         var discPathsWithUnresolvedFiles = unresolvedFiles
             .Select(location => DiscPathKey(
@@ -560,6 +610,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             .Concat(state.DiscLocations
                 .Where(location => rootKeys.Contains(location.RootKey))
                 .Where(location => IsUnresolvedStatus(location.Status))
+                .Where(membership.IncludesLocationEvidence)
                 .Where(location => !discPathsWithUnresolvedFiles.Contains(
                     DiscPathKey(location.RootKey, location.RelativeFolderPath)))
                 .Where(location => rootsByKey.ContainsKey(location.RootKey))
@@ -635,6 +686,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
         AudioLocationSnapshotState state,
         AudioStorageRoot root,
+        LibraryDataScopeMembership membership,
         IReadOnlySet<string> discPathsWithFiles,
         IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId)
     {
@@ -642,7 +694,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                      location.RootKey,
                      root.Key,
                      StringComparison.OrdinalIgnoreCase)
-                 && IsActiveStatus(location.Status)))
+                 && IsActiveStatus(location.Status)
+                 && membership.IncludesLocationEvidence(location)))
         {
             if (discPathsWithFiles.Contains(DiscPathKey(root.Key, discLocation.RelativeFolderPath)))
             {
@@ -832,7 +885,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         {
             AudioStorageRootRole.Curated => "MUSIC",
             AudioStorageRootRole.Secondary => "LESS GOOD",
-            AudioStorageRootRole.Staging => "CD-RIP",
+            AudioStorageRootRole.Staging => "INCOMING",
             _ => role.ToString()
         };
         var basePath = basePaths.Length switch

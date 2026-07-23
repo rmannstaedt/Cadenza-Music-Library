@@ -85,7 +85,9 @@ internal static class AudioFileLocationModelConfiguration
         {
             Id = id,
             Key = root.Key,
-            DisplayName = root.DisplayName,
+            // Preserve historical seed data so a Presentation label change does not require a schema migration.
+            // Startup synchronization applies the current configured display name to live roots.
+            DisplayName = root.Role == AudioStorageRootRole.Staging ? "CD-RIP" : root.DisplayName,
             RootPath = root.RootPath,
             Role = root.Role,
             PreferencePriority = root.PreferencePriority,

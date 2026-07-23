@@ -161,6 +161,54 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Library_data_selector_is_an_accessible_four_option_single_choice_group()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var selector = document
+            .Descendants(PresentationNamespace + "UniformGrid")
+            .Single(element =>
+                element.Attribute(XamlNamespace + "Name")?.Value == "LibraryDataScopeSelector");
+        selector.Attribute("Columns")?.Value.Should().Be("4");
+        selector.Attributes().Should().Contain(attribute =>
+            attribute.Name.LocalName == "AutomationProperties.Name"
+            && attribute.Value == "Library data selector");
+        var buttons = selector
+            .Elements(PresentationNamespace + "RadioButton")
+            .ToArray();
+
+        buttons.Select(button => button.Attribute("Content")?.Value)
+            .Should().Equal("PRIME", "NEW", "2nd SORT", "ALL");
+        foreach (var button in buttons)
+        {
+            button.Attribute("GroupName")?.Value.Should().Be("LibraryDataScope");
+            button.Attributes().Should().Contain(attribute =>
+                attribute.Name.LocalName == "AutomationProperties.AutomationId");
+            button.Attributes().Should().Contain(attribute =>
+                attribute.Name.LocalName == "AutomationProperties.Name");
+            button.Attribute("Command")?.Value.Should().Contain("DataScopeCommand");
+            button.Attribute("IsChecked")?.Value.Should().Contain("DataScopeSelected");
+        }
+    }
+
+    [Fact]
+    public void Audio_storage_settings_uses_incoming_as_the_staging_display_label()
+    {
+        var document = XDocument.Load(FindRepositoryFile("AudioStorageSettingsWindow.xaml"));
+
+        document.Descendants()
+            .Where(element => element.Attributes().Any(attribute =>
+                attribute.Name.LocalName is
+                    "Text" or "AutomationProperties.Name" or "ToolTip"))
+            .SelectMany(element => element.Attributes())
+            .Where(attribute => attribute.Name.LocalName is
+                "Text" or "AutomationProperties.Name" or "ToolTip")
+            .Select(attribute => attribute.Value)
+            .Should()
+            .Contain(value => value.Contains("INCOMING", StringComparison.Ordinal))
+            .And.NotContain(value => value.Contains("CD-RIP", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void View_pane_enables_header_sorting_but_not_column_visibility_or_order_changes()
     {
         var dataGrid = LoadLibraryRowsGrid();

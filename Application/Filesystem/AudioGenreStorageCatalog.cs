@@ -83,7 +83,7 @@ public static class AudioGenreStorageCatalog
         {
             [AudioStorageRootRole.Curated] = NormalizeBasePath(options.CuratedBasePath, "MUSIC"),
             [AudioStorageRootRole.Secondary] = NormalizeBasePath(options.SecondaryBasePath, "LESS GOOD"),
-            [AudioStorageRootRole.Staging] = NormalizeBasePath(options.StagingBasePath, "CD-RIP")
+            [AudioStorageRootRole.Staging] = NormalizeBasePath(options.StagingBasePath, "INCOMING")
         };
 
         if (basePaths.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != basePaths.Count)
@@ -124,7 +124,7 @@ public static class AudioGenreStorageCatalog
             [
                 new AudioGenreStorageRootDefinition(
                     $"{genreFilter}CdRip",
-                    "CD-RIP",
+                    "INCOMING",
                     AudioStorageRootRole.Staging,
                     2,
                     2),

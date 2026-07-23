@@ -85,7 +85,7 @@ public sealed class Phase2WpfUiAutomationTests
         OpenGenreFolderTree(window, "Modern");
 
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
-        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "INCOMING");
         WaitForText(tabs, "MUSIC").Click();
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown").Click();
@@ -104,7 +104,7 @@ public sealed class Phase2WpfUiAutomationTests
         OpenNeoclassicalFolderTree(window);
 
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
-        WaitForText(tabs, "CD-RIP");
+        WaitForText(tabs, "INCOMING");
         WaitForText(tabs, "MUSIC").Click();
         WaitForText(tabs, "LESS GOOD");
         WaitForText(tabs, "Unknown");

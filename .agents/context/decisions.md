@@ -958,3 +958,28 @@ Running startup progress is distinct from filepath-location publication. It is c
 `Background` dispatcher priority so input wins, applies only newly added cumulative root results,
 and never rebuilds bound Folder Tree rows. Terminal worker state causes one parent snapshot refresh
 and one location-change projection.
+
+## Library Browsing Uses A Persistent SQL-Snapshot Data Scope
+
+Decision:
+
+The main-window selector is `PRIME | NEW | 2nd SORT | ALL`. `PRIME` means active
+`Known`/`Unverified` `MUSIC` membership; `2nd SORT` means active `LESS GOOD`; `NEW` means active
+staging plus catalog discs with no active location anywhere; and `ALL` means the complete catalog.
+Staging is displayed as `INCOMING`, while internal `CD-RIP` identities, stable keys, configuration,
+backup compatibility, migrations, and physical paths remain unchanged.
+
+Application classifies immutable snapshot data by `Disc.Id`. Presentation applies membership only
+to ordinary catalog and Folder Tree projections, keys caches and selection memory by scope, and
+rejects superseded publication. All Folder Tree panes remain visible. Scoped catalog Play/List/Open
+uses only the selected storage role; `ALL` retains the established role preference. Backup,
+restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
+global. Switching scope performs no filesystem scan.
+
+Rationale:
+
+The SQL filepath snapshot already provides a stable shared source for role membership without
+turning navigation into filesystem I/O. Keeping global query services unchanged protects editing
+and transfer workflows, while a single pure classifier prevents browser, Folder Tree, and command
+semantics from drifting. The `NEW` fallback keeps unfiled and unresolved catalog material visible
+for sorting and cleanup without misclassifying a disc that still has any active role.

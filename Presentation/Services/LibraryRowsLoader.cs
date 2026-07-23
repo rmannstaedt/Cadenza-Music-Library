@@ -1,4 +1,5 @@
 using MusicLibrary.Application.Abstractions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.ViewModels;
 
@@ -12,6 +13,7 @@ public sealed class LibraryRowsLoader
 
     private readonly IMusicLibraryQueryService queryService;
     private readonly IUiRenderScheduler uiRenderScheduler;
+    private readonly Func<AudioLocationSnapshotState> getAudioLocationSnapshot;
     private readonly object rowsCacheLock = new();
     private readonly object preloadLock = new();
     private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
@@ -20,10 +22,13 @@ public sealed class LibraryRowsLoader
 
     public LibraryRowsLoader(
         IMusicLibraryQueryService queryService,
-        IUiRenderScheduler uiRenderScheduler)
+        IUiRenderScheduler uiRenderScheduler,
+        Func<AudioLocationSnapshotState>? getAudioLocationSnapshot = null)
     {
         this.queryService = queryService;
         this.uiRenderScheduler = uiRenderScheduler;
+        this.getAudioLocationSnapshot = getAudioLocationSnapshot
+            ?? (() => AudioLocationSnapshotState.Empty);
     }
 
     public async Task<LibraryRowsLoadResult> LoadRowsAsync(
@@ -32,7 +37,17 @@ public sealed class LibraryRowsLoader
     {
         request.CancellationToken.ThrowIfCancellationRequested();
         var generation = Volatile.Read(ref cacheGeneration);
-        var cacheKey = LibraryRowsCacheKey.From(request.View, request.SearchText);
+        var cacheKey = LibraryRowsCacheKey.From(
+            request.View,
+            request.SearchText,
+            request.DataScope);
+        if (!TryResolveMembership(request.DataScope, out var membership))
+        {
+            applyUpdate(LibraryRowsLoadUpdate.ClearRows());
+            applyUpdate(LibraryRowsLoadUpdate.Status(
+                "Loading filepath data in the background…"));
+            return LibraryRowsLoadResult.Completed;
+        }
 
         if (TryGetCachedRows(cacheKey, out var cachedRows))
         {
@@ -49,7 +64,7 @@ public sealed class LibraryRowsLoader
         }
 
         applyUpdate(LibraryRowsLoadUpdate.ClearRows());
-        var previewWasShown = await TryLoadPreviewRowsAsync(request, applyUpdate);
+        var previewWasShown = await TryLoadPreviewRowsAsync(request, membership, applyUpdate);
 
         if (!request.IsCurrentRequest())
         {
@@ -63,18 +78,32 @@ public sealed class LibraryRowsLoader
             request.View.GenreFilter,
             request.CancellationToken);
 
-        return await AddRowsInBatchesAsync(rows, request, applyUpdate, generation, previewWasShown);
+        return await AddRowsInBatchesAsync(
+            rows,
+            request,
+            membership,
+            applyUpdate,
+            generation,
+            previewWasShown);
     }
 
     public void Invalidate()
     {
+        InvalidateScopeMembership();
+        queryService.InvalidateCatalog();
+    }
+
+    public void InvalidateScopeMembership()
+    {
         CancelCurrentPreload();
         Interlocked.Increment(ref cacheGeneration);
-        queryService.InvalidateCatalog();
         ClearCache();
     }
 
-    public void StartPreload(IEnumerable<LibraryViewOption> views, Action<string> setErrorMessage)
+    public void StartPreload(
+        IEnumerable<LibraryViewOption> views,
+        Action<string> setErrorMessage,
+        LibraryDataScope dataScope = LibraryDataScope.All)
     {
         var viewList = views.ToArray();
         var cancellationToken = StartNewPreload();
@@ -89,7 +118,12 @@ public sealed class LibraryRowsLoader
                 foreach (var view in viewList)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    await PreloadRowsCacheAsync(view, string.Empty, generation, cancellationToken);
+                    await PreloadRowsCacheAsync(
+                        view,
+                        string.Empty,
+                        dataScope,
+                        generation,
+                        cancellationToken);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -105,6 +139,7 @@ public sealed class LibraryRowsLoader
     private async Task<LibraryRowsLoadResult> AddRowsInBatchesAsync(
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
+        LibraryDataScopeMembership? membership,
         Action<LibraryRowsLoadUpdate> applyUpdate,
         int generation,
         bool previewWasShown)
@@ -124,6 +159,11 @@ public sealed class LibraryRowsLoader
             if (!request.IsCurrentRequest())
             {
                 return LibraryRowsLoadResult.Superseded;
+            }
+
+            if (membership is not null && !membership.IncludesCatalogDisc(row.DiscId))
+            {
+                continue;
             }
 
             loadedRows.Add(row);
@@ -168,12 +208,16 @@ public sealed class LibraryRowsLoader
         }
 
         applyUpdate(LibraryRowsLoadUpdate.Status($"{rowCount} rows loaded"));
-        CacheRows(LibraryRowsCacheKey.From(request.View, request.SearchText), loadedRows, generation);
+        CacheRows(
+            LibraryRowsCacheKey.From(request.View, request.SearchText, request.DataScope),
+            loadedRows,
+            generation);
         return LibraryRowsLoadResult.Completed;
     }
 
     private async Task<bool> TryLoadPreviewRowsAsync(
         LibraryRowsLoadRequest request,
+        LibraryDataScopeMembership? membership,
         Action<LibraryRowsLoadUpdate> applyUpdate)
     {
         if (!string.IsNullOrWhiteSpace(request.SearchText))
@@ -195,13 +239,19 @@ public sealed class LibraryRowsLoader
             return false;
         }
 
-        if (previewRows.Count == 0)
+        var scopedPreviewRows = membership is null
+            ? previewRows
+            : previewRows
+                .Where(row => membership.IncludesCatalogDisc(row.DiscId))
+                .ToArray();
+
+        if (scopedPreviewRows.Count == 0)
         {
             return false;
         }
 
-        applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(previewRows));
-        applyUpdate(LibraryRowsLoadUpdate.Status($"{previewRows.Count} rows loaded, still loading..."));
+        applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(scopedPreviewRows));
+        applyUpdate(LibraryRowsLoadUpdate.Status($"{scopedPreviewRows.Count} rows loaded, still loading..."));
         await uiRenderScheduler.YieldForRenderAsync();
         request.CancellationToken.ThrowIfCancellationRequested();
         return true;
@@ -210,12 +260,18 @@ public sealed class LibraryRowsLoader
     private async Task PreloadRowsCacheAsync(
         LibraryViewOption view,
         string search,
+        LibraryDataScope dataScope,
         int generation,
         CancellationToken cancellationToken)
     {
-        var cacheKey = LibraryRowsCacheKey.From(view, search);
+        var cacheKey = LibraryRowsCacheKey.From(view, search, dataScope);
 
         if (TryGetCachedRows(cacheKey, out _))
+        {
+            return;
+        }
+
+        if (!TryResolveMembership(dataScope, out var membership))
         {
             return;
         }
@@ -227,7 +283,31 @@ public sealed class LibraryRowsLoader
             view.GenreFilter,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        CacheRows(cacheKey, rows.ToArray(), generation);
+        var scopedRows = membership is null
+            ? rows.ToArray()
+            : rows.Where(row => membership.IncludesCatalogDisc(row.DiscId)).ToArray();
+        CacheRows(cacheKey, scopedRows, generation);
+    }
+
+    private bool TryResolveMembership(
+        LibraryDataScope dataScope,
+        out LibraryDataScopeMembership? membership)
+    {
+        if (dataScope == LibraryDataScope.All)
+        {
+            membership = null;
+            return true;
+        }
+
+        var snapshot = getAudioLocationSnapshot();
+        if (snapshot.LoadedAtUtc == DateTime.MinValue)
+        {
+            membership = null;
+            return false;
+        }
+
+        membership = LibraryDataScopeClassifier.Classify(snapshot, dataScope);
+        return true;
     }
 
     private bool TryGetCachedRows(LibraryRowsCacheKey cacheKey, out IReadOnlyList<LibraryViewRow> rows)
@@ -284,14 +364,19 @@ public sealed class LibraryRowsLoader
     }
 
     private sealed record LibraryRowsCacheKey(
+        LibraryDataScope DataScope,
         string CategoryName,
         string ViewName,
         string? GenreFilter,
         string SearchText)
     {
-        public static LibraryRowsCacheKey From(LibraryViewOption view, string? searchText)
+        public static LibraryRowsCacheKey From(
+            LibraryViewOption view,
+            string? searchText,
+            LibraryDataScope dataScope)
         {
             return new LibraryRowsCacheKey(
+                dataScope,
                 view.CategoryName,
                 view.Name,
                 view.GenreFilter,

@@ -118,7 +118,7 @@ Music Library normally stores database configuration and local UI settings in:
 %APPDATA%\visualtech.dk\MusicLibrary
 ```
 
-The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's `MUSIC`, `LESS GOOD`, and `CD-RIP` base paths to the same file. Window state and column width settings are stored in the same folder.
+The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's `MUSIC`, `LESS GOOD`, and `INCOMING` base paths to the same file. The existing staging configuration identity and a physical path named `CD-RIP` remain compatible. Window state, selected library data scope, and column width settings are stored in the same folder.
 
 The installer does not ship an `appsettings.json` file. On first startup, Music Library prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Music Library does not automatically connect to LocalDB when no connection has been configured.
 

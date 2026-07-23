@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using MusicLibrary.Application.Filesystem;
 
 namespace MusicLibrary.Presentation.Services;
 
@@ -19,6 +20,8 @@ public sealed class StoredUiState
 
     public int? FolderTreeTabDefaultsVersion { get; set; }
 
+    public string? SelectedDataScope { get; set; }
+
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }
@@ -32,6 +35,27 @@ public sealed class StoredUiState
     public Dictionary<string, string>? FolderTreeSelectedTabKeys { get; set; }
 
     public Dictionary<string, Dictionary<string, Dictionary<string, double>>>? FolderTreeColumnWidthsByGenre { get; set; }
+}
+
+public static class LibraryDataScopeSettings
+{
+    public static LibraryDataScope Resolve(StoredUiState? state)
+    {
+        return Enum.TryParse<LibraryDataScope>(
+                state?.SelectedDataScope,
+                ignoreCase: true,
+                out var scope)
+            && Enum.IsDefined(scope)
+                ? scope
+                : LibraryDataScope.All;
+    }
+
+    public static void Store(StoredUiState state, LibraryDataScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        state.SelectedDataScope = scope.ToString();
+    }
 }
 
 public sealed record StoredSelectedView(string CategoryName, string Name, string? GenreFilter);

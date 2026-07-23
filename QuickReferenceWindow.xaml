@@ -256,7 +256,7 @@
                 <TextBlock Text="Playing and locating physical files"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Catalog tracks identify the disc, not an individual FLAC. Play disc therefore starts the first retained FLAC for that disc, preferring MUSIC, then LESS GOOD, then CD-RIP. Whether later files are queued is controlled by the Windows default music player." />
+                           Text="Catalog tracks identify the disc, not an individual FLAC. The top selector limits catalog actions to MUSIC (PRIME), INCOMING (NEW), or LESS GOOD (2nd SORT); ALL retains the MUSIC, LESS GOOD, then INCOMING preference. Whether later files are queued is controlled by the Windows default music player." />
                 <TextBlock Style="{StaticResource BodyText}"
                            Text="List files opens the matching Folder Tree view and selects the disc's first retained physical file. Open folder uses the Windows-configured file manager. In Folder Tree, Play acts on the exact selected FLAC." />
 

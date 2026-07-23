@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using FluentAssertions;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Presentation.Services;
 
 namespace MusicLibrary.Tests;
@@ -79,6 +80,34 @@ public sealed class JsonUserSettingsStoreTests
         state.Should().NotBeNull();
         state!.SelectedView.Should().Be(new StoredSelectedView("Music: Gregorian", "index", "Gregorian"));
         state.TextSizeOffset.Should().Be(2);
+    }
+
+    [Fact]
+    public void Data_scope_round_trips_as_a_stable_name()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+        var state = new StoredUiState();
+        LibraryDataScopeSettings.Store(state, LibraryDataScope.SecondSort);
+
+        store.SaveUiState(state);
+
+        var loaded = store.LoadUiState();
+        loaded!.SelectedDataScope.Should().Be("SecondSort");
+        LibraryDataScopeSettings.Resolve(loaded).Should().Be(LibraryDataScope.SecondSort);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("FutureScope")]
+    [InlineData("999")]
+    public void Missing_or_unknown_data_scope_defaults_to_all(string? storedValue)
+    {
+        var state = new StoredUiState { SelectedDataScope = storedValue };
+
+        LibraryDataScopeSettings.Resolve(state).Should().Be(LibraryDataScope.All);
     }
 
     [Fact]

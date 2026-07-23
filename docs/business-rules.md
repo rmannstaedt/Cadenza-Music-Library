@@ -124,7 +124,7 @@ This document describes stable application rules that should remain true even if
 - BR-17.1 Opening a file manager or music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
 - BR-17.2 File-manager reveal validates one retained disc folder or physical file, then asks Windows to open the disc folder or physical file's containing folder. It does not require or promise exact file highlighting.
 - BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
-- BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. `Play disc`, `List files`, and `Open folder` use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `CD-RIP`; `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
+- BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. In a scoped data set, `Play disc`, `List files`, and `Open folder` use only the selected `MUSIC`, `INCOMING`, or `LESS GOOD` role without fallback. Under `ALL`, they use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `INCOMING`. `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 
@@ -133,3 +133,13 @@ This document describes stable application rules that should remain true even if
 - BR-18.3 Preparing a notes preview performs no write. `Write notes` is the explicit action and immediately revalidates the folder and prior-file evidence before same-directory atomic create or replacement.
 - BR-18.4 A multi-folder write stops after the first failure and reports completed, failed, and not-started targets truthfully.
 - BR-18.5 Managed notes are not audio-file observations, do not affect FLAC counts or rename fingerprints, are not written by import/scan/catalog save/startup/close, and are not included in native library backup data.
+
+## BR-19 — Library data scope is derived from last-known SQL locations
+
+- BR-19.1 `PRIME` includes catalog discs with an active `Known` or `Unverified` location in the curated `MUSIC` role. `2nd SORT` includes those with an active location in the secondary `LESS GOOD` role.
+- BR-19.2 `NEW` includes catalog discs with an active location in the staging role displayed as `INCOMING`, plus catalog discs with no active location in any role. Stale-only, missing-only, and no-location catalog discs therefore use this fallback.
+- BR-19.3 A disc with active locations in several roles belongs to every applicable scope. Stale or missing evidence does not create fallback `NEW` membership when the disc has any active location.
+- BR-19.4 `ALL` includes every catalog disc, including discs without filepath data. Membership relationships use `Disc.Id`, never the user-visible `DiscIndex`.
+- BR-19.5 `NEW` retains orphan stale/missing evidence for cleanup; `ALL` retains all unresolved evidence. Orphan unresolved evidence cannot be assigned to `PRIME` or `2nd SORT`.
+- BR-19.6 Scope changes classify the shared last-known SQL snapshot and never enumerate the filesystem. Startup scan and explicit refresh remain the only reconciliation mechanisms.
+- BR-19.7 Ordinary browsing and Folder Tree are scoped. Backup/restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global.

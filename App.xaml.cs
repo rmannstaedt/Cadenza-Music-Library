@@ -82,7 +82,10 @@ namespace MusicLibrary
                         services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
                         services.AddSingleton<AudioLocationPresentationService>();
                         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
-                        services.AddSingleton<LibraryRowsLoader>();
+                        services.AddSingleton(provider => new LibraryRowsLoader(
+                            provider.GetRequiredService<IMusicLibraryQueryService>(),
+                            provider.GetRequiredService<IUiRenderScheduler>(),
+                            () => provider.GetRequiredService<AudioLocationPresentationService>().Current));
                         services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                         services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
                         services.AddSingleton<IAudioLocationForgetConfirmationPrompt, WpfAudioLocationForgetConfirmationPrompt>();
@@ -164,7 +167,10 @@ namespace MusicLibrary
                     services.AddSingleton<IMusicLibraryEditingService, MusicLibraryEditingService>();
                     services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
                     services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
-                    services.AddSingleton<LibraryRowsLoader>();
+                    services.AddSingleton(provider => new LibraryRowsLoader(
+                        provider.GetRequiredService<IMusicLibraryQueryService>(),
+                        provider.GetRequiredService<IUiRenderScheduler>(),
+                        () => provider.GetRequiredService<AudioLocationPresentationService>().Current));
                     services.AddSingleton<IEditorSelectionChangePrompt, WpfEditorSelectionChangePrompt>();
                     services.AddSingleton<IDeleteConfirmationPrompt, WpfDeleteConfirmationPrompt>();
                     services.AddSingleton<IAudioLocationForgetConfirmationPrompt, WpfAudioLocationForgetConfirmationPrompt>();

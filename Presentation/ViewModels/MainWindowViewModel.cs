@@ -12,6 +12,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private string statusMessage = "Ready";
     private string? errorMessage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
+    private readonly IUserSettingsStore userSettingsStore;
     private readonly ILibraryBackupActions? backupActions;
     private readonly IWorkstationSettingsActions? workstationSettingsActions;
     private readonly IApplicationHelpActions? helpActions;
@@ -22,9 +23,10 @@ public sealed class MainWindowViewModel : ObservableObject
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
     private int selectedRowChangeVersion;
-    private bool isRestoringSelection;
+    private int selectionRestoreDepth;
     private bool isSelectingEditorDiscForNavigation;
     private bool isSelectingSavedEditorRow;
+    private LibraryDataScope selectedDataScope;
     private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
     private FolderTreeWorkspaceViewModel? folderTree;
 
@@ -91,6 +93,7 @@ public sealed class MainWindowViewModel : ObservableObject
         IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
+        this.userSettingsStore = userSettingsStore;
         this.backupActions = backupActions;
         this.workstationSettingsActions = workstationSettingsActions;
         this.helpActions = helpActions;
@@ -103,18 +106,25 @@ public sealed class MainWindowViewModel : ObservableObject
             audioLocationSnapshotPublisher.PublicationWarning += (_, args) => SetErrorMessage(args.Message);
         }
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
+        selectedDataScope = LoadSelectedDataScope(userSettingsStore);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
-            uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance);
+            uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance,
+            () => audioLocations?.Current ?? AudioLocationSnapshotState.Empty);
         Browser = new LibraryBrowserViewModel(
             rowsLoader,
             userSettingsStore,
             RunBusyAsync,
             CanRunCommand,
             SetStatusMessage,
-            SetErrorMessage);
+            SetErrorMessage,
+            selectedDataScope);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
         folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces();
+        foreach (var workspace in folderTreeWorkspaces.Values)
+        {
+            _ = workspace.SetDataScopeAsync(selectedDataScope);
+        }
         folderTree = ResolveFolderTreeWorkspace(Browser.SelectedView);
         UpdateFolderTreeActivity(Browser.SelectedView, folderTree);
         Editor = workspaceFactory.CreateEditor(new DiscEditorWorkspaceInteractions(
@@ -128,6 +138,10 @@ public sealed class MainWindowViewModel : ObservableObject
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
+        SelectPrimeDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.Prime);
+        SelectNewDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.New);
+        SelectSecondSortDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.SecondSort);
+        SelectAllDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.All);
         PlayDiscCommand = new AsyncRelayCommand(PlayDiscAsync, CanPlayDisc);
         ListDiscFilesCommand = new AsyncRelayCommand(ListDiscFilesAsync, CanListDiscFiles);
         OpenDiscFolderCommand = new AsyncRelayCommand(OpenDiscFolderAsync, CanOpenDiscFolder);
@@ -167,6 +181,31 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public LibraryBrowserViewModel Browser { get; }
 
+    public LibraryDataScope SelectedDataScope
+    {
+        get => selectedDataScope;
+        private set
+        {
+            if (!SetProperty(ref selectedDataScope, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(IsPrimeDataScopeSelected));
+            OnPropertyChanged(nameof(IsNewDataScopeSelected));
+            OnPropertyChanged(nameof(IsSecondSortDataScopeSelected));
+            OnPropertyChanged(nameof(IsAllDataScopeSelected));
+        }
+    }
+
+    public bool IsPrimeDataScopeSelected => SelectedDataScope == LibraryDataScope.Prime;
+
+    public bool IsNewDataScopeSelected => SelectedDataScope == LibraryDataScope.New;
+
+    public bool IsSecondSortDataScopeSelected => SelectedDataScope == LibraryDataScope.SecondSort;
+
+    public bool IsAllDataScopeSelected => SelectedDataScope == LibraryDataScope.All;
+
     public TextSizeSettingsViewModel TextSize { get; }
 
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
@@ -187,6 +226,14 @@ public sealed class MainWindowViewModel : ObservableObject
     public DiscEditorWorkspaceViewModel Editor { get; }
 
     public AsyncRelayCommand OpenSelectionEditorCommand { get; }
+
+    public AsyncRelayCommand SelectPrimeDataScopeCommand { get; }
+
+    public AsyncRelayCommand SelectNewDataScopeCommand { get; }
+
+    public AsyncRelayCommand SelectSecondSortDataScopeCommand { get; }
+
+    public AsyncRelayCommand SelectAllDataScopeCommand { get; }
 
     public AsyncRelayCommand PlayDiscCommand { get; }
 
@@ -220,6 +267,10 @@ public sealed class MainWindowViewModel : ObservableObject
                 Browser.RefreshCommands();
                 Editor.RefreshCommands();
                 OpenSelectionEditorCommand.RaiseCanExecuteChanged();
+                SelectPrimeDataScopeCommand.RaiseCanExecuteChanged();
+                SelectNewDataScopeCommand.RaiseCanExecuteChanged();
+                SelectSecondSortDataScopeCommand.RaiseCanExecuteChanged();
+                SelectAllDataScopeCommand.RaiseCanExecuteChanged();
                 RefreshCatalogAudioCommands();
                 ExportLibraryBackupCommand.RaiseCanExecuteChanged();
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
@@ -248,8 +299,46 @@ public sealed class MainWindowViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         await Browser.InitializeAsync();
+        StartInitialDataScopeSnapshotLoad();
         StartFolderTreePreparation();
     }
+
+    public async Task SelectDataScopeAsync(LibraryDataScope scope)
+    {
+        if (SelectedDataScope == scope)
+        {
+            return;
+        }
+
+        SelectedDataScope = scope;
+        SaveSelectedDataScope();
+
+        BeginSelectionRestore();
+        try
+        {
+            var folderTreeTasks = folderTreeWorkspaces.Values
+                .Select(workspace => workspace.SetDataScopeAsync(scope));
+            await Task.WhenAll(
+                folderTreeTasks.Append(Browser.SetDataScopeAsync(scope)));
+        }
+        finally
+        {
+            EndSelectionRestore();
+        }
+
+        acceptedSelectedRow = Browser.SelectedRow;
+        SetAcceptedSelectedRows(
+            Browser.SelectedRow is null
+                ? Array.Empty<LibraryViewRow>()
+                : [Browser.SelectedRow]);
+        RefreshCatalogAudioCommands();
+    }
+
+    private AsyncRelayCommand CreateDataScopeCommand(LibraryDataScope scope) =>
+        new(
+            () => SelectDataScopeAsync(scope),
+            CanRunCommand,
+            exception => SetErrorMessage($"Could not select the data set: {exception.Message}"));
 
     public void SelectRows(IReadOnlyCollection<LibraryViewRow> rows)
     {
@@ -525,12 +614,18 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private CatalogDiscAudioTarget? ResolveDiscFolderTarget() =>
         audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
-            ? CatalogDiscAudioTargetResolver.ResolveFolder(audioLocations.Current, row.DiscId)
+            ? CatalogDiscAudioTargetResolver.ResolveFolder(
+                audioLocations.Current,
+                row.DiscId,
+                SelectedDataScope)
             : null;
 
     private CatalogDiscAudioTarget? ResolvePlayableDiscTarget() =>
         audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
-            ? CatalogDiscAudioTargetResolver.ResolvePlayable(audioLocations.Current, row.DiscId)
+            ? CatalogDiscAudioTargetResolver.ResolvePlayable(
+                audioLocations.Current,
+                row.DiscId,
+                SelectedDataScope)
             : null;
 
     private LibraryViewRow? GetSingleSelectedCatalogRow() =>
@@ -575,8 +670,61 @@ public sealed class MainWindowViewModel : ObservableObject
         RefreshCatalogAudioCommands();
     }
 
-    private void OnAudioLocationsChanged(object? sender, EventArgs e) =>
+    private static LibraryDataScope LoadSelectedDataScope(IUserSettingsStore userSettingsStore)
+    {
+        try
+        {
+            return LibraryDataScopeSettings.Resolve(userSettingsStore.LoadUiState());
+        }
+        catch (Exception)
+        {
+            return LibraryDataScope.All;
+        }
+    }
+
+    private void SaveSelectedDataScope()
+    {
+        try
+        {
+            var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
+            LibraryDataScopeSettings.Store(state, SelectedDataScope);
+            userSettingsStore.SaveUiState(state);
+        }
+        catch (Exception exception)
+        {
+            SetErrorMessage($"Could not save selected data scope: {exception.Message}");
+        }
+    }
+
+    private async void OnAudioLocationsChanged(object? sender, EventArgs e)
+    {
         RefreshCatalogAudioCommands();
+        if (SelectedDataScope == LibraryDataScope.All)
+        {
+            return;
+        }
+
+        BeginSelectionRestore();
+        try
+        {
+            await Browser.RefreshDataScopeMembershipAsync();
+        }
+        catch (Exception exception)
+        {
+            SetErrorMessage($"Could not refresh the selected data scope: {exception.Message}");
+        }
+        finally
+        {
+            EndSelectionRestore();
+        }
+
+        acceptedSelectedRow = Browser.SelectedRow;
+        SetAcceptedSelectedRows(
+            Browser.SelectedRow is null
+                ? Array.Empty<LibraryViewRow>()
+                : [Browser.SelectedRow]);
+        RefreshCatalogAudioCommands();
+    }
 
     private void StartFolderTreePreparation()
     {
@@ -584,6 +732,31 @@ public sealed class MainWindowViewModel : ObservableObject
         if (workspace is not null)
         {
             _ = PrepareFolderTreeAsync(workspace);
+        }
+    }
+
+    private void StartInitialDataScopeSnapshotLoad()
+    {
+        if (SelectedDataScope == LibraryDataScope.All
+            || Browser.IsFolderTreeView
+            || audioLocations is null
+            || audioLocations.Current.LoadedAtUtc != DateTime.MinValue)
+        {
+            return;
+        }
+
+        _ = LoadInitialDataScopeSnapshotAsync();
+    }
+
+    private async Task LoadInitialDataScopeSnapshotAsync()
+    {
+        try
+        {
+            await Task.Run(() => audioLocations!.LoadSnapshotAsync());
+        }
+        catch (Exception exception)
+        {
+            SetErrorMessage($"Could not load filepath data for the selected data set: {exception.Message}");
         }
     }
 
@@ -635,7 +808,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async void OnBrowserSelectedRowChanged(object? sender, LibraryViewRow? row)
     {
-        if (isRestoringSelection)
+        if (IsRestoringSelection)
         {
             return;
         }
@@ -752,7 +925,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void RestoreAcceptedSelection()
     {
-        isRestoringSelection = true;
+        BeginSelectionRestore();
 
         try
         {
@@ -761,7 +934,19 @@ public sealed class MainWindowViewModel : ObservableObject
         }
         finally
         {
-            isRestoringSelection = false;
+            EndSelectionRestore();
+        }
+    }
+
+    private bool IsRestoringSelection => selectionRestoreDepth > 0;
+
+    private void BeginSelectionRestore() => selectionRestoreDepth++;
+
+    private void EndSelectionRestore()
+    {
+        if (selectionRestoreDepth > 0)
+        {
+            selectionRestoreDepth--;
         }
     }
 

@@ -17,19 +17,23 @@ public static class CatalogDiscAudioTargetResolver
 {
     public static CatalogDiscAudioTarget? ResolveFolder(
         AudioLocationSnapshotState state,
-        int discId) =>
-        Resolve(state, discId, requirePhysicalFile: false);
+        int discId,
+        LibraryDataScope dataScope = LibraryDataScope.All) =>
+        Resolve(state, discId, dataScope, requirePhysicalFile: false);
 
     public static CatalogDiscAudioTarget? ResolvePlayable(
         AudioLocationSnapshotState state,
-        int discId) =>
-        Resolve(state, discId, requirePhysicalFile: true);
+        int discId,
+        LibraryDataScope dataScope = LibraryDataScope.All) =>
+        Resolve(state, discId, dataScope, requirePhysicalFile: true);
 
     private static CatalogDiscAudioTarget? Resolve(
         AudioLocationSnapshotState state,
         int discId,
+        LibraryDataScope dataScope,
         bool requirePhysicalFile)
     {
+        var selectedRootRole = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
         var rootsByKey = state.Roots.ToDictionary(
             root => root.Key,
             StringComparer.OrdinalIgnoreCase);
@@ -37,6 +41,10 @@ public static class CatalogDiscAudioTargetResolver
             .Where(location => location.CatalogDiscId == discId)
             .Where(location => PathRevealEligibility.CanReveal(location.Status))
             .Where(location => rootsByKey.ContainsKey(location.RootKey))
+            .Where(location => !selectedRootRole.HasValue
+                || rootsByKey[location.RootKey].Role == selectedRootRole.Value)
+            .Where(location => !selectedRootRole.HasValue
+                || LibraryDataScopeClassifier.IsActive(location.Status))
             .OrderBy(location => rootsByKey[location.RootKey].PreferencePriority)
             .ThenBy(location => location.RelativeFolderPath, StringComparer.OrdinalIgnoreCase);
 
@@ -59,6 +67,8 @@ public static class CatalogDiscAudioTargetResolver
                     location.RelativeFolderPath,
                     StringComparison.OrdinalIgnoreCase))
                 .Where(file => PathRevealEligibility.CanReveal(file.Status))
+                .Where(file => !selectedRootRole.HasValue
+                    || LibraryDataScopeClassifier.IsActive(file.Status))
                 .OrderBy(file => file.PhysicalTrackIndex)
                 .ThenBy(file => file.RelativeFilePath, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();

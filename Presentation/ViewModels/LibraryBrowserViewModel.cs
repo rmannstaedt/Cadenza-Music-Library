@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
+using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
 using MusicLibrary.Presentation.Commands;
 using MusicLibrary.Presentation.Services;
@@ -18,6 +19,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private readonly SynchronizationContext? uiSynchronizationContext;
     private readonly object rowsLoadCancellationLock = new();
     private readonly Dictionary<LibraryViewSelectionKey, LibraryViewRow> selectedRowsByView = new();
+    private LibraryDataScope dataScope;
     private string searchText = string.Empty;
     private LibraryViewOption selectedView;
     private string activeSortColumnName;
@@ -43,7 +45,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         Func<Func<Task>, Task> runBusyAsync,
         Func<bool> canRunCommand,
         Action<string> setStatusMessage,
-        Action<string> setErrorMessage)
+        Action<string> setErrorMessage,
+        LibraryDataScope dataScope = LibraryDataScope.All)
     {
         this.rowsLoader = rowsLoader;
         this.userSettingsStore = userSettingsStore;
@@ -51,6 +54,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.canRunCommand = canRunCommand;
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
+        this.dataScope = dataScope;
         uiSynchronizationContext = SynchronizationContext.Current;
 
         ViewOptions = LibraryViewCatalog.BuildViewOptions();
@@ -119,6 +123,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     }
 
     public bool IsFolderTreeView => LibraryViewCatalog.IsFolderTreeView(SelectedView);
+
+    public LibraryDataScope DataScope => dataScope;
 
     public LibraryNavigationItem? SelectedNavigationItem
     {
@@ -197,12 +203,16 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 isLoadRowsRequested = false;
                 var view = SelectedView;
                 var search = SearchText;
+                var scope = DataScope;
                 var result = await rowsLoader.LoadRowsAsync(
                     new LibraryRowsLoadRequest(
                         view,
                         search,
-                        () => SelectedView == view && SearchText == search,
-                        cancellation.Token),
+                        () => SelectedView == view
+                            && SearchText == search
+                            && DataScope == scope,
+                        cancellation.Token,
+                        scope),
                     update => ApplyRowsLoadUpdate(update, view));
 
                 if (result == LibraryRowsLoadResult.Superseded)
@@ -442,6 +452,45 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
     }
 
+    public async Task SetDataScopeAsync(LibraryDataScope scope)
+    {
+        if (dataScope == scope)
+        {
+            return;
+        }
+
+        CancelActiveRowsLoad();
+        RememberSelectedRow(SelectedView, dataScope);
+        dataScope = scope;
+        OnPropertyChanged(nameof(DataScope));
+        PrepareSelectedRowRestoreForView(SelectedView);
+        ClearSelectedRow();
+        rowsLoader.InvalidateScopeMembership();
+
+        if (IsFolderTreeView)
+        {
+            ShowFolderTreePlaceholder();
+            return;
+        }
+
+        await LoadRowsAsync();
+        StartCatalogPreload();
+    }
+
+    public async Task RefreshDataScopeMembershipAsync()
+    {
+        CancelActiveRowsLoad();
+        rowsLoader.InvalidateScopeMembership();
+
+        if (IsFolderTreeView)
+        {
+            return;
+        }
+
+        await LoadRowsAsync();
+        StartCatalogPreload();
+    }
+
     private CancellationTokenSource StartRowsLoad()
     {
         CancellationTokenSource? previousCancellation;
@@ -674,14 +723,24 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return;
         }
 
-        selectedRowsByView[LibraryViewSelectionKey.From(view)] = selectedRow;
+        selectedRowsByView[LibraryViewSelectionKey.From(view, dataScope)] = selectedRow;
+    }
+
+    private void RememberSelectedRow(LibraryViewOption view, LibraryDataScope scope)
+    {
+        if (selectedRow is null)
+        {
+            return;
+        }
+
+        selectedRowsByView[LibraryViewSelectionKey.From(view, scope)] = selectedRow;
     }
 
     private void PrepareSelectedRowRestoreForView(LibraryViewOption view)
     {
         shouldRestoreSelectionAfterViewLoad = true;
         shouldFallbackToFirstRowAfterViewLoad = selectedRowsByView.TryGetValue(
-            LibraryViewSelectionKey.From(view),
+            LibraryViewSelectionKey.From(view, dataScope),
             out rowToRestoreAfterViewLoad);
     }
 
@@ -857,7 +916,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             .ThenBy(option => option.Name, StringComparer.Ordinal)
             .ToArray();
 
-        rowsLoader.StartPreload(views, SetErrorMessageOnUiContext);
+        rowsLoader.StartPreload(views, SetErrorMessageOnUiContext, DataScope);
     }
 
     private void SetErrorMessageOnUiContext(string message)
@@ -957,13 +1016,17 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     }
 
     private sealed record LibraryViewSelectionKey(
+        LibraryDataScope DataScope,
         string CategoryName,
         string ViewName,
         string? GenreFilter)
     {
-        public static LibraryViewSelectionKey From(LibraryViewOption view)
+        public static LibraryViewSelectionKey From(
+            LibraryViewOption view,
+            LibraryDataScope dataScope)
         {
             return new LibraryViewSelectionKey(
+                dataScope,
                 view.CategoryName,
                 view.Name,
                 view.GenreFilter);

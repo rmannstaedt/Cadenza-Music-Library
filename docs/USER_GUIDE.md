@@ -176,13 +176,26 @@ Choose a native JSON backup or CSV file to import the catalog. If you cancel, Mu
 
 After import, continue editing in Music Library. The SQL database is now the live catalog.
 
+## Choosing The Library Data Set
+
+The four buttons above the navigation tree select the data shown by every ordinary catalog and Folder Tree view:
+
+- `PRIME` shows discs with an active `Known` or `Unverified` location under `MUSIC`.
+- `NEW` shows discs with an active location under `INCOMING`, plus catalog discs that have no active location anywhere. Discs with only stale/missing evidence and discs without filepath evidence therefore appear here.
+- `2nd SORT` shows discs with an active location under `LESS GOOD`.
+- `ALL` shows the complete catalog, including discs without filepath information.
+
+A disc stored in several roles appears in every applicable data set. Additional stale or missing evidence does not put a disc into fallback `NEW` when that disc has an active location elsewhere. The selection is remembered across restarts; older or invalid settings safely open in `ALL`.
+
+Changing the data set uses the last-known SQL filepath snapshot and never scans the filesystem. Search, result counts, typed jump, catalog selection, and Folder Tree all follow the current selection. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
+
 ## Folder Tree And Audio Filepaths
 
 The `folder tree` view is available immediately after `index` under general `Music` and every music genre. Every view has four panes:
 
 - `MUSIC`
 - `LESS GOOD`
-- `CD-RIP`
+- `INCOMING`
 - `Unknown`
 
 In a genre view, the three root panes show active `Known` and `Unverified` disc folders and physical FLAC files for that genre. In general `Music`, each root pane combines the same storage role across all 18 genres; folder headings begin with the genre directory so equal subpaths remain distinct. Entries are grouped by disc and folder path. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` combines catalog discs without active filepath inventory with retained `Stale` or `Missing` folder/file evidence. General `Music > Unknown` covers the complete catalog. Catalog-only rows retain the relevant index subcategory and say `No scanned folder`; unresolved rows retain their original root, path, matched disc or `Unmatched disc`, and status. Every genre and general `Music` remember their own selected pane and column widths.
@@ -205,7 +218,7 @@ Select exactly one retained folder or physical FLAC and choose `Open folder`. A 
 
 To play a physical FLAC, select exactly one physical-file row and choose `Play`. Music Library asks Windows to open that exact file with the default app associated with FLAC files; there is no player executable to configure in Music Library. A successful status means Windows accepted the handoff, not that Music Library verified playback inside the external player. If Windows cannot open the file, check the Windows default app for `.flac`. Music Library does not own the external player's queue or playback state.
 
-Ordinary catalog views provide `Play disc`, `List files`, and `Open folder` for one selected disc. Music Library prefers the retained `MUSIC` occurrence, then `LESS GOOD`, then `CD-RIP`. `Play disc` hands the first eligible FLAC from that occurrence to Windows; it does not claim that this file maps to the selected catalog work or that the player will queue the rest. `List files` opens the matching genre Folder Tree/root pane and selects that same file. `Open folder` opens the preferred occurrence's folder.
+Ordinary catalog views provide `Play disc`, `List files`, and `Open folder` for one selected disc. Under `PRIME`, `NEW`, and `2nd SORT`, these commands use only the selected role (`MUSIC`, `INCOMING`, or `LESS GOOD`) and never fall back to another role. A fallback `NEW` disc without an active `INCOMING` occurrence remains visible but has no catalog file/folder target. Under `ALL`, Music Library prefers the retained `MUSIC` occurrence, then `LESS GOOD`, then `INCOMING`. `Play disc` hands the first eligible FLAC from that occurrence to Windows; it does not claim that this file maps to the selected catalog work or that the player will queue the rest. `List files` opens the matching genre Folder Tree/root pane and selects that same file. `Open folder` opens the resolved occurrence's folder.
 
 Choose `Notes...` after selecting one or more retained disc-folder rows to prepare `MusicLibrary Notes.md`. The preview shows every target, whether it will be created, replaced, or blocked, and the complete generated Markdown document. The document contains disc notes and Music Library catalog-entry notes in catalog order, and explicitly says that catalog entries are not mappings to individual physical files. `Write notes` revalidates every ready target and publishes each file atomically. An existing file without the MusicLibrary managed marker is never overwritten; a batch stops at the first failure and reports later targets as not started. Previewing, scanning, importing, saving catalog data, renaming folders, startup, and close never write this file.
 
@@ -267,8 +280,8 @@ After changing SQL Server settings, restart Music Library to use the new connect
 
 Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
 
-Use `Settings > Audio storage folders...` to view or change this workstation's three base folders: `MUSIC`, `LESS GOOD`, and `CD-RIP`. Music Library adds the genre directory beneath each base path. Saving does not create or scan folders and requires a restart before the new paths are synchronized into the SQL root records. This is one local configuration, not a set of transferable workstation profiles.
+Use `Settings > Audio storage folders...` to view or change this workstation's three base folders: `MUSIC`, `LESS GOOD`, and `INCOMING`. The configured physical folder may retain an existing name such as `CD-RIP`; only the application label changed. Music Library adds the genre directory beneath each base path. Saving does not create or scan folders and requires a restart before the new paths are synchronized into the SQL root records. This is one local configuration, not a set of transferable workstation profiles.
 
-Music Library also remembers window position, selected view, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
+Music Library also remembers window position, selected view, selected library data set, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

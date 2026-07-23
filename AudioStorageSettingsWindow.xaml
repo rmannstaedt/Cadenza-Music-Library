@@ -57,13 +57,13 @@
                     ToolTip="Choose the LESS GOOD base folder."
                     Click="BrowseSecondary_Click" />
 
-            <TextBlock Grid.Row="2" Text="CD-RIP" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <TextBlock Grid.Row="2" Text="INCOMING" VerticalAlignment="Center" Margin="0,0,12,0" />
             <TextBox x:Name="StagingPathTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,8,0"
-                     AutomationProperties.Name="CD-RIP base folder"
+                     AutomationProperties.Name="INCOMING base folder"
                      AutomationProperties.AutomationId="StagingAudioStoragePath" />
             <Button Grid.Row="2" Grid.Column="2" Content="Browse..." Width="88"
-                    AutomationProperties.Name="Browse for CD-RIP base folder"
-                    ToolTip="Choose the CD-RIP base folder."
+                    AutomationProperties.Name="Browse for INCOMING base folder"
+                    ToolTip="Choose the INCOMING base folder."
                     Click="BrowseStaging_Click" />
         </Grid>
 

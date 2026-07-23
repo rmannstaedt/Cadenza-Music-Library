@@ -1109,6 +1109,158 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Scoped_load_filters_preview_stream_and_count_by_catalog_disc_id()
+    {
+        var primeRow = Row(41, 9001, "Prime", "Composer");
+        var incomingRow = Row(42, 9002, "Incoming", "Composer");
+        var rows = new[] { primeRow, incomingRow };
+        var snapshot = ScopeSnapshot(
+            rows,
+            [
+                ScopeLocation("Music", primeRow.DiscId),
+                ScopeLocation("Incoming", incomingRow.DiscId)
+            ]);
+        var queryService = new FakeQueryService(rows).WithPreviewRows(rows);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music" && option.Name == "index");
+        var updates = new List<LibraryRowsLoadUpdate>();
+
+        var result = await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(
+                view,
+                string.Empty,
+                () => true,
+                DataScope: LibraryDataScope.Prime),
+            updates.Add);
+
+        result.Should().Be(LibraryRowsLoadResult.Completed);
+        updates
+            .Where(update => update.Kind is LibraryRowsLoadUpdateKind.ReplaceRows or LibraryRowsLoadUpdateKind.AddRows)
+            .SelectMany(update => update.Rows)
+            .Should()
+            .OnlyContain(row => row.DiscId == primeRow.DiscId);
+        updates.Last(update => update.Kind == LibraryRowsLoadUpdateKind.Status)
+            .Message.Should().Be("1 rows loaded");
+    }
+
+    [Fact]
+    public async Task Rows_cache_is_partitioned_by_data_scope()
+    {
+        var primeRow = Row(1, 101, "Prime", "Composer");
+        var incomingRow = Row(2, 102, "Incoming", "Composer");
+        var rows = new[] { primeRow, incomingRow };
+        var snapshot = ScopeSnapshot(
+            rows,
+            [
+                ScopeLocation("Music", primeRow.DiscId),
+                ScopeLocation("Incoming", incomingRow.DiscId)
+            ]);
+        var queryService = new FakeQueryService(rows);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music" && option.Name == "index");
+        var allUpdates = new List<LibraryRowsLoadUpdate>();
+        var primeUpdates = new List<LibraryRowsLoadUpdate>();
+
+        await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(view, string.Empty, () => true),
+            allUpdates.Add);
+        await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(
+                view,
+                string.Empty,
+                () => true,
+                DataScope: LibraryDataScope.Prime),
+            primeUpdates.Add);
+
+        queryService.StreamRowsCallCount.Should().Be(2);
+        allUpdates.SelectMany(update => update.Rows).Should().Contain(row => row.DiscId == incomingRow.DiscId);
+        primeUpdates.SelectMany(update => update.Rows).Should().OnlyContain(row => row.DiscId == primeRow.DiscId);
+    }
+
+    [Fact]
+    public async Task Scoped_load_reports_filepath_loading_without_querying_or_caching_an_empty_snapshot()
+    {
+        var queryService = new FakeQueryService([Row(1, 101, "Prime", "Composer")]);
+        var snapshot = AudioLocationSnapshotState.Empty;
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music" && option.Name == "index");
+        var pendingUpdates = new List<LibraryRowsLoadUpdate>();
+
+        await rowsLoader.LoadRowsAsync(
+            new LibraryRowsLoadRequest(
+                view,
+                string.Empty,
+                () => true,
+                DataScope: LibraryDataScope.Prime),
+            pendingUpdates.Add);
+
+        pendingUpdates.Last().Message.Should().Be("Loading filepath data in the background…");
+        queryService.PreviewRowsCallCount.Should().Be(0);
+        queryService.StreamRowsCallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Changing_data_scope_cancels_an_older_load_and_only_publishes_the_new_scope()
+    {
+        var primeRow = Row(1, 101, "Prime", "Composer");
+        var incomingRow = Row(2, 102, "Incoming", "Composer");
+        var rows = new[] { primeRow, incomingRow };
+        var snapshot = ScopeSnapshot(
+            rows,
+            [
+                ScopeLocation("Music", primeRow.DiscId),
+                ScopeLocation("Incoming", incomingRow.DiscId)
+            ]);
+        var firstPreviewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken firstPreviewToken = default;
+        var previewCall = 0;
+        var queryService = new FakeQueryService(rows)
+            .WithPreviewRowsOverride(async cancellationToken =>
+            {
+                if (Interlocked.Increment(ref previewCall) == 1)
+                {
+                    firstPreviewToken = cancellationToken;
+                    firstPreviewStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+
+                return rows;
+            });
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                queryService,
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { });
+
+        var oldLoad = browser.LoadRowsAsync();
+        await firstPreviewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await browser.SetDataScopeAsync(LibraryDataScope.Prime);
+        await oldLoad;
+
+        firstPreviewToken.IsCancellationRequested.Should().BeTrue();
+        browser.DataScope.Should().Be(LibraryDataScope.Prime);
+        browser.LibraryRows.Should().ContainSingle(row => row.DiscId == primeRow.DiscId);
+        browser.LibraryRows.Should().NotContain(row => row.DiscId == incomingRow.DiscId);
+    }
+
+    [Fact]
     public async Task Invalidate_prevents_in_flight_preload_from_repopulating_rows_cache()
     {
         var staleRows = new[] { Row(1, 100, "Stale cached row", "Old") };
@@ -1171,6 +1323,49 @@ public sealed class Phase1BProjectionSearchTests
             setStatusMessage ?? (_ => { }),
             setErrorMessage ?? (_ => { }));
     }
+
+    private static AudioLocationSnapshotState ScopeSnapshot(
+        IReadOnlyCollection<LibraryViewRow> rows,
+        IReadOnlyCollection<AudioDiscLocationObservation> locations) =>
+        new(
+            DateTime.UtcNow,
+            [
+                new AudioStorageRoot(
+                    "Music",
+                    "MUSIC",
+                    @"F:\MUSIC",
+                    AudioStorageRootRole.Curated,
+                    0),
+                new AudioStorageRoot(
+                    "Incoming",
+                    "INCOMING",
+                    @"F:\CD-RIP",
+                    AudioStorageRootRole.Staging,
+                    2)
+            ],
+            rows.Select(row => new AudioCatalogTrack(
+                    row.DiscId,
+                    row.DiscIndex,
+                    row.DiscTitle,
+                    row.TrackId ?? row.DiscId * 10,
+                    1,
+                    row.Title,
+                    row.Genre ?? "Classical"))
+                .ToArray(),
+            locations,
+            []);
+
+    private static AudioDiscLocationObservation ScopeLocation(string rootKey, int catalogDiscId) =>
+        new(
+            rootKey,
+            $"Disc {catalogDiscId}",
+            catalogDiscId,
+            null,
+            AudioFolderNamingFormat.TrailingHash,
+            AudioLocationStatus.Known,
+            catalogDiscId,
+            DateTime.UtcNow,
+            DateTime.UtcNow);
 
     private static LibraryViewRow Row(
         int discId,

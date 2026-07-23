@@ -9,6 +9,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-01.3 If an action cannot complete within 1 second, the application should push remaining work to a background thread and provide visible feedback that work is in progress.
 - QR-01.4 Automated tests may use a more generous regression threshold to avoid flaky results caused by normal machine load.
 - QR-01.5 A newer ordinary view, search, or editor-lookup request must cancel superseded request-specific work. Expected supersession cancellation is silent, and stale completion must not publish rows, status, lookup suggestions, or errors.
+- QR-01.6 A newer library data-scope request must prevent cached, preview, streamed, preloaded, or background Folder Tree results from an older scope from publishing. Scope changes use in-memory/SQL snapshot data and must not start filesystem work.
 
 ## QR-02 — Persistence tests should protect data integrity risks
 
@@ -30,6 +31,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-03.5 Normal interactive startup must acquire single-instance ownership before constructing the host or touching the database/filesystem. A second launch exits without initialization work.
 - QR-03.6 Snapshot warning observers must be isolated individually; one failing observer must not escape publication or prevent later observers from receiving the warning.
 - QR-03.7 Forgetting stale/missing observations commits before snapshot publication. Publication failure is a visible nonfatal warning and must not retry or reinterpret the committed database cleanup as failed.
+- QR-03.9 A persisted non-`ALL` startup scope must not display unfiltered catalog rows while filepath membership is unavailable. Snapshot loading remains off the WPF dispatcher, its status is non-modal, and ordinary navigation remains usable.
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 
