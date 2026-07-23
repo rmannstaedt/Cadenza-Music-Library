@@ -6,7 +6,7 @@ namespace MusicLibrary.Tests;
 public sealed class LibraryDataScopeClassifierTests
 {
     [Fact]
-    public void Role_scopes_include_known_and_unverified_locations_in_their_configured_role()
+    public void Role_scopes_include_only_known_locations_in_their_configured_role()
     {
         var snapshot = Snapshot(
             [
@@ -39,7 +39,7 @@ public sealed class LibraryDataScopeClassifierTests
             [
                 Location("Music", 10, AudioLocationStatus.Known),
                 Location("Incoming", 10, AudioLocationStatus.Known),
-                Location("Secondary", 10, AudioLocationStatus.Unverified)
+                Location("Secondary", 10, AudioLocationStatus.Known)
             ],
             10);
 
@@ -66,7 +66,7 @@ public sealed class LibraryDataScopeClassifierTests
     }
 
     [Fact]
-    public void Stale_evidence_does_not_add_new_fallback_when_an_active_location_exists()
+    public void Unresolved_evidence_remains_visible_in_new_when_an_active_location_exists_elsewhere()
     {
         var snapshot = Snapshot(
             [
@@ -82,7 +82,7 @@ public sealed class LibraryDataScopeClassifierTests
         Classify(snapshot, LibraryDataScope.Prime).IncludesCatalogDisc(8).Should().BeTrue();
         var newMembership = Classify(snapshot, LibraryDataScope.New);
         newMembership.IncludesCatalogDisc(8).Should().BeFalse();
-        newMembership.IncludesLocationEvidence(snapshot.DiscLocations.Last()).Should().BeFalse();
+        newMembership.IncludesLocationEvidence(snapshot.DiscLocations.Last()).Should().BeTrue();
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class LibraryDataScopeClassifierTests
     [InlineData(AudioLocationStatus.Stale, true)]
     [InlineData(AudioLocationStatus.Missing, true)]
     [InlineData(AudioLocationStatus.Known, false)]
-    [InlineData(AudioLocationStatus.Unverified, false)]
+    [InlineData(AudioLocationStatus.Unverified, true)]
     [InlineData(AudioLocationStatus.Unknown, false)]
     public void New_includes_only_unresolved_orphan_evidence(
         AudioLocationStatus status,
@@ -119,6 +119,21 @@ public sealed class LibraryDataScopeClassifierTests
             .IncludesLocationEvidence(location)
             .Should()
             .BeTrue();
+    }
+
+    [Fact]
+    public void Unverified_location_is_new_fallback_and_not_active_in_its_storage_role()
+    {
+        var location = Location("Music", 6, AudioLocationStatus.Unverified);
+        var snapshot = Snapshot(
+            [Root("Music", AudioStorageRootRole.Curated)],
+            [location],
+            6);
+
+        Classify(snapshot, LibraryDataScope.Prime).IncludesCatalogDisc(6).Should().BeFalse();
+        var newMembership = Classify(snapshot, LibraryDataScope.New);
+        newMembership.IncludesCatalogDisc(6).Should().BeTrue();
+        newMembership.IncludesLocationEvidence(location).Should().BeTrue();
     }
 
     [Fact]

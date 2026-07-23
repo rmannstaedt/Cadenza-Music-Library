@@ -576,7 +576,8 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-            <Grid Grid.Row="0"
+            <Grid x:Name="FolderTreeSurface"
+                  Grid.Row="0"
                   Grid.RowSpan="3"
                   Visibility="{Binding IsFolderTreeActive, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <TabControl x:Name="FolderTreeTabs"
@@ -587,6 +588,16 @@
                             SelectedItem="{Binding FolderTree.SelectedPane}"
                             PreviewKeyDown="OnFolderTreeTabsPreviewKeyDown"
                             PreviewMouseDoubleClick="OnFolderTreeTabPreviewMouseDoubleClick">
+                    <TabControl.Style>
+                        <Style TargetType="TabControl">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding FolderTree.ShowsPaneTabs}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TabControl.Style>
                     <TabControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Padding="8,2"
@@ -608,6 +619,26 @@
                         </DataTemplate>
                     </TabControl.ContentTemplate>
                 </TabControl>
+                <ContentControl Margin="8,6,8,4"
+                                AutomationProperties.AutomationId="FolderTreeDirectPane"
+                                AutomationProperties.Name="Folder Tree"
+                                Content="{Binding FolderTree.SelectedPane}">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding FolderTree.ShowsPaneTabs}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <local:FolderTreePane />
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
                 <Border Margin="8,6,8,4"
                         Background="#F8FAFC"
                         BorderBrush="#CBD5E1"

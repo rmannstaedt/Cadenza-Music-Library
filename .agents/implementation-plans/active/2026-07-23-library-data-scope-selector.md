@@ -73,10 +73,10 @@ storage label `CD-RIP` throughout the application and documentation.
 
 ### Qualifying locations
 
-- Only `Known` and `Unverified` disc-folder locations are active qualifying locations.
+- Only `Known` disc-folder locations are active qualifying locations.
 - Their configured storage-root role determines normal selector membership.
 - A disc with qualifying locations in more than one role appears in every applicable selector.
-- A catalog disc with no active `Known` or `Unverified` location in any role belongs to `NEW`.
+- A catalog disc with no active `Known` location in any role belongs to `NEW`.
   This includes a disc with only `Stale` or `Missing` evidence and a disc with no filepath evidence.
 - A disc that has at least one active qualifying location is classified only by its active
   location roles. Additional stale or missing records do not also place it into the fallback
@@ -87,24 +87,37 @@ storage label `CD-RIP` throughout the application and documentation.
 
 ### Unresolved physical evidence
 
-- In `NEW`, Folder Tree's `Unknown` pane includes stale/missing unresolved evidence whose associated
-  catalog disc has no active qualifying location.
-- Orphan stale/missing evidence with no current catalog `Disc.Id` is also included in `NEW` so it
-  remains visible for the existing cleanup workflow.
+- In `NEW`, Folder Tree's `Unknown` pane includes all `Unverified`, `Stale`, and `Missing`
+  unresolved evidence, even when the associated catalog disc has a known location elsewhere.
+- Orphan unresolved evidence with no current catalog `Disc.Id` is also included in `NEW` so it
+  remains visible for review and the existing stale/missing cleanup workflow.
 - In `PRIME` and `2nd SORT`, orphan unresolved evidence is excluded because it cannot be assigned to
   those scopes.
 - In `ALL`, unresolved evidence remains exactly as visible today.
 
 ### Folder Tree behavior
 
-- All existing Folder Tree panes remain present under every selector. The selector filters the set
-  of participating discs; it does not hide panes.
-- A selected disc that has physical occurrences in more than one storage role may therefore appear
-  in more than one Folder Tree pane, even when the disc entered the selected data set through one
-  qualifying role.
+- `PRIME` directly displays the `MUSIC` tree without a Folder Tree tab strip.
+- `2nd SORT` directly displays the `LESS GOOD` tree without a Folder Tree tab strip.
+- `ALL` directly displays one combined collection tree of every known physical role without a
+  Folder Tree tab strip. Storage role remains explicit in folder grouping so equal relative paths
+  cannot merge.
+- `NEW` alone displays Folder Tree tabs, and only `INCOMING` and `Unknown`.
+- `INCOMING` contains known staging observations. `Unknown` contains catalog discs without a known
+  location plus `Unverified`, `Stale`, and `Missing` folder/file evidence.
 - The staging pane header and all related user-visible copy become `INCOMING`.
-- Existing pane selection, grouping, search, refresh, stale cleanup, notes, and exact-row commands
-  remain unchanged apart from the data-scope filter.
+- Existing grouping, search, refresh, stale cleanup, notes, and exact-row commands remain unchanged
+  where applicable. Single-tree surfaces label the full-root action `Refresh view`.
+
+### Location status meaning
+
+- `Known` is the only active qualifying location status.
+- `Unverified` is imported backup evidence mapped to this workstation but not yet confirmed by a
+  local filesystem scan. It belongs in `NEW > Unknown` until scanning promotes it to `Known` or
+  marks it `Missing`.
+- `Stale` and `Missing` remain unresolved evidence in `NEW > Unknown`.
+- `Forget selected...` remains limited to `Stale`/`Missing`; an `Unverified` row is reviewable and
+  refreshable but is not silently made deletable.
 
 ### Command targeting
 
@@ -166,7 +179,8 @@ disc leaves the ordinary browser result set.
 1. The selected scope is always visibly apparent and changes with one click.
 2. Every ordinary catalog view, its search results, visible count, typed jump, and restored
    selection contain only discs in the selected data set.
-3. Folder Tree uses the same selected disc set while retaining all current panes and behaviors.
+3. Folder Tree exposes one direct tree in `PRIME`, `2nd SORT`, and `ALL`; `NEW` exposes only
+   `INCOMING` and `Unknown`.
 4. Scope changes publish only results for the newest scope and never flash cached/out-of-scope rows.
 5. Startup scan completion and manual refresh can move discs between scopes without blocking the UI
    or publishing stale projections.
@@ -191,7 +205,7 @@ disc leaves the ordinary browser result set.
    - the included catalog `Disc.Id` set;
    - the selected storage role, when one exists;
    - the unresolved-evidence inclusion rule required by Folder Tree.
-3. Centralize the definition of an active qualifying location as `Known` or `Unverified` so the
+3. Centralize the definition of an active qualifying location as `Known` so the
    ordinary browser, Folder Tree, and command behavior cannot drift.
 4. Add a membership matrix covering:
    - one active occurrence in each role;
@@ -211,7 +225,7 @@ disc leaves the ordinary browser result set.
 - Scope calculation performs no I/O.
 - `ALL` produces the full catalog set.
 - Fallback `NEW` membership occurs only when no active qualifying location exists.
-- Orphan stale/missing evidence is explicitly available to Folder Tree only for `NEW` and `ALL`.
+- Orphan unresolved evidence is explicitly available to Folder Tree only for `NEW` and `ALL`.
 
 ### Stage result
 
@@ -361,8 +375,10 @@ or stale asynchronous results can overwrite current scope.
    `FolderTreeWorkspaceViewModel` projection requests.
 2. Filter catalog-backed projection input by the shared included `Disc.Id` set before building pane
    rows.
-3. Retain every existing pane under every selector.
-4. Preserve multiple physical occurrences of an included disc in their relevant panes.
+3. Expose one direct physical tree for `PRIME`, `2nd SORT`, and `ALL`; expose only `INCOMING` and
+   `Unknown` tabs for `NEW`.
+4. Preserve multiple physical occurrences within the selected role. Combine all known roles under
+   `ALL` while keeping storage role explicit in grouping.
 5. Scope `Unknown` so it includes:
    - selected catalog discs without a scannable active filepath row;
    - stale/missing evidence for selected fallback discs;
@@ -381,7 +397,7 @@ or stale asynchronous results can overwrite current scope.
 
 ### Acceptance criteria
 
-- The selector filters participating discs but never removes a pane.
+- The selector exposes only the Folder Tree surface appropriate to its scope.
 - `NEW` provides the requested cleanup visibility for stale/no-location material.
 - Manual refresh remains a supplement to the once-per-startup scan.
 - Folder Tree opening and selector changes remain responsive with production-scale data.
@@ -393,9 +409,9 @@ or stale asynchronous results can overwrite current scope.
 - Folder Tree workspaces now accept explicit data scope, capture it with each background projection,
   reject late results from older scopes, and avoid publishing stale projections when reactivated.
 - Catalog rows, physical rows, disc-only rows, and unresolved rows share the Application membership
-  result; all panes remain present and every physical occurrence of an included disc remains
-  visible.
-- `NEW` retains stale/missing orphan evidence in `Unknown`, and scoped manual refresh passes only
+  result. Scoped modes expose one role-specific tree, `ALL` exposes one combined known tree, and
+  `NEW` exposes only `INCOMING` and `Unknown`.
+- `NEW` retains all `Unverified`/stale/missing evidence in `Unknown`, and scoped manual refresh passes only
   participating catalog discs while retaining existing root-scan semantics.
 - Main-window scope changes propagate to all workspaces; only active or detached prepared panes
   rebuild, preserving demand-driven inactive workspaces.
@@ -444,7 +460,7 @@ existing stale cleanup workflow becomes inaccessible.
 ### Stage result
 
 - `CatalogDiscAudioTargetResolver` now accepts explicit data scope.
-- Scoped resolution filters by the selected storage role and active `Known`/`Unverified` state,
+- Scoped resolution filters by the selected storage role and active `Known` state,
   retains deterministic root/folder/file ordering, and prohibits cross-role fallback.
 - `ALL` retains the previous reveal eligibility and preference ordering.
 - Main-window catalog Play/List/Open command resolution passes the selected scope; Folder Tree
@@ -608,6 +624,35 @@ desktop availability and production-data acceptance remain explicit gates.
   - `git diff --check` passed (line-ending conversion warnings only).
 - Remaining gates: owner-confirmed desktop availability for Phase 2/Phase 3, then production-data
   acceptance instructions.
+- Owner production review then exposed a Stage 4 behavior error: a scoped Folder Tree projected
+  nonselected-role occurrences of an included disc. Stage 4 was corrected so scoped physical panes
+  are role-local and nonmatching panes are empty; `ALL` remains unchanged. The focused Folder Tree
+  suite passes (31 tests). Source and installer metadata were bumped to 2.3.0 before the correction,
+  as requested. Combined Folder Tree/WPF/version coverage passes (75 tests), the complete non-UI
+  suite passes (472 tests), and a lock-isolated solution build passes with 0 warnings and 0 errors.
+- The owner then removed the redundant physical tab layer: direct `MUSIC`, direct `LESS GOOD`, and
+  one combined `ALL` tree have no tab strip; only `NEW` keeps `INCOMING | Unknown`. `Unverified`
+  was confirmed as imported-but-not-locally-checked evidence and is reclassified from active to
+  `NEW > Unknown`, including evidence for a disc known elsewhere; it remains non-forgettable.
+- The correction builds only the visible projection for each scope so the combined `ALL` tree does
+  not duplicate hidden role/Unknown row construction during startup. Direct trees use
+  `Refresh view`; the two `NEW` tabs retain `Refresh tab` and detach/reattach behavior.
+- Fresh review found and corrected the hidden-projection performance duplication and a brief
+  old-scope publication window during scope switching. No High/Critical code, architecture, or UI
+  review findings remain.
+- Fresh verification:
+  - focused classifier/Folder Tree/target/selection coverage passed (53 tests);
+  - required complete non-UI suite passed (474 tests);
+  - required solution build passed with 0 warnings and 0 errors;
+  - `git diff --check` passed (line-ending conversion warnings only).
+- The owner confirmed desktop availability. The complete Phase 2 WPF automation suite passed
+  (41 tests), and the Phase 3 performance smoke suite passed (7 tests). Verification corrected
+  stale automation assumptions rather than product behavior: direct Folder Tree surfaces
+  synchronize on their published grid/loading controls, combined `ALL` folder headings include
+  the storage role, the navigation-tree test establishes its starting selection/focus, and the
+  real-scale `Unknown` measurement selects `NEW` before switching between `INCOMING` and
+  `Unknown`. No test-created `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained.
+- Remaining gate: owner production-data acceptance using the matrix below.
 
 ## Verification Strategy
 
@@ -626,18 +671,19 @@ desktop availability and production-data acceptance remain explicit gates.
 ### Manual production-data acceptance
 
 1. Start from an existing settings file with no scope value and confirm `ALL` is selected.
-2. Establish an `ALL` baseline for representative views, searches, counts, and Folder Tree panes.
+2. Establish an `ALL` baseline for representative views, searches, counts, and the combined Folder
+   Tree.
 3. Select each scope and confirm representative catalog discs and counts:
    - curated-only material under `PRIME`;
    - active staging material under `NEW`;
    - secondary material under `2nd SORT`;
    - the full baseline under `ALL`.
-4. Confirm stale-only, missing-only, no-location, and orphan stale evidence appear in the
-   appropriate `NEW`/`Unknown` cleanup surface.
-5. Confirm a disc with an active role plus stale evidence does not gain fallback `NEW` membership
-   unless it also has an active staging occurrence.
-6. Confirm a disc stored in multiple roles appears in every applicable selector and in all
-   relevant Folder Tree panes.
+4. Confirm unverified, stale-only, missing-only, no-location, and orphan unresolved evidence appear
+   under `NEW > Unknown`; confirm only stale/missing rows can be forgotten.
+5. Confirm unresolved evidence from a disc known elsewhere remains visible in `NEW > Unknown`
+   without making that disc a fallback `NEW` catalog result.
+6. Confirm a disc stored in multiple roles appears in every applicable selector, but each scoped
+   Folder Tree shows only the occurrence(s) from its selected role; `ALL` shows one combined tree.
 7. For a multi-role disc, verify catalog Play/List/Open uses the selected scope's role and `ALL`
    retains its existing preference.
 8. Verify a fallback `NEW` disc with no staging target has disabled file/folder commands.
@@ -649,11 +695,72 @@ desktop availability and production-data acceptance remain explicit gates.
     fall back to `ALL`.
 12. Launch while Folder Tree is restored, switch scopes and views during startup scanning, and
     confirm the UI stays responsive and publishes only current results.
-13. Reorganize test files while the app is open, run manual `Refresh tab`, and confirm membership
-    and command targets update once reconciliation completes.
+13. Reorganize test files while the app is open, run manual `Refresh view` (or `Refresh tab` in
+    `NEW`), and confirm membership and command targets update once reconciliation completes.
 14. Confirm Settings and Folder Tree say `INCOMING`, while the configured staging path and existing
     state remain intact.
 15. Return to `ALL` and confirm the original baseline is restored.
+
+## Final User Test Instructions
+
+**Prerequisites/setup**
+
+- Close any older Music Library instance.
+- Launch the current build at
+  `bin\Debug\net10.0-windows\MusicLibrary.exe` against the normal workstation database and audio
+  storage settings.
+- Let the one startup filepath scan finish for the most conclusive status checks; navigation and
+  selector switching must remain responsive while it runs.
+- Choose a few known examples from `MUSIC`, `LESS GOOD`, and `CD-RIP`/INCOMING, plus one stale,
+  missing, unverified, or location-less catalog entry when available.
+
+**Actions and expected success**
+
+1. In `ALL`, note a representative catalog count/search and open `Music\folder tree`. Expect the
+   complete catalog and one combined known-location tree whose folder headings preserve the
+   storage role.
+2. Select `PRIME`. Expect every ordinary view/search and the direct Folder Tree to contain only
+   catalog discs/physical rows with known `MUSIC` evidence.
+3. Select `2nd SORT`. Expect the same role-local behavior for `LESS GOOD`, with no `MUSIC` or
+   INCOMING physical occurrence leaking into Folder Tree.
+4. Select `NEW`. Expect Folder Tree to show exactly `INCOMING | Unknown`: known staging evidence
+   under `INCOMING`, and location-less plus unverified/stale/missing evidence under `Unknown`.
+   `Forget selected...` must enable only for stale/missing evidence, never for unverified evidence.
+5. For a disc present in more than one role, confirm it appears in every applicable selector and
+   that Play/List/Open uses only the selected role. In `ALL`, expect the established
+   `MUSIC` → `LESS GOOD` → staging preference.
+6. Choose a fallback `NEW` catalog disc with no known staging occurrence. Expect its catalog
+   file/folder commands to remain disabled rather than falling back to another role.
+7. Open an editor, switch to a scope that excludes its disc, and verify the editor stays open with
+   global lookup suggestions and all retained file locations.
+8. Restart once and verify the selected scope is restored. Return to `ALL` and confirm the original
+   count/search baseline is restored.
+9. In Settings and Folder Tree, expect the staging role to read `INCOMING`; the configured physical
+   path may still be named `CD-RIP`, and no stable root/configuration identity should change.
+10. During startup scanning, rapidly switch scopes and ordinary views. Expect immediate input
+    response, no old-scope row flash, and only the newest selection to remain visible.
+
+**Expected failure/safety result**
+
+- A scoped Folder Tree must never show a physical occurrence from another storage role.
+- Unverified evidence must remain visible and refreshable under `NEW > Unknown` but not deletable.
+- Fallback `NEW` catalog entries must not acquire Play/List/Open targets from `MUSIC` or
+  `LESS GOOD`.
+- No selector change should scan, move, rename, create, or delete physical audio files.
+
+**Where to inspect**
+
+- The selected top-left scope button, ordinary result rows/count, Folder Tree heading/status and
+  tabs, command enabled state, Settings audio-root labels, and the detached editor's file-location
+  list.
+
+**Cleanup/reset**
+
+- Leave the selector on the preferred persisted scope, or return it to `ALL`.
+- No filesystem cleanup is required. Use manual `Refresh view`/`Refresh tab` only if files were
+  deliberately reorganized during the test.
+
+Post-completion user test: mandatory.
 
 ## Risks And Mitigations
 
@@ -663,7 +770,7 @@ desktop availability and production-data acceptance remain explicit gates.
   the newest scope may publish.
 - **Startup responsiveness regression:** preserve worker-process scanning, terminal-only location
   change notification, background projection, and demand-driven inactive workspaces.
-- **Incorrect fallback membership:** centralize and test the exact `Known`/`Unverified` active rule;
+- **Incorrect fallback membership:** centralize and test the exact `Known`-only active rule;
   mixed active-plus-stale evidence must not trigger fallback.
 - **Wrong command root:** make scope explicit in the resolver and prohibit cross-role fallback
   outside `ALL`.
@@ -676,7 +783,7 @@ desktop availability and production-data acceptance remain explicit gates.
 - **Selection confusion:** key selection memory by scope and clear invalid current selections.
 - **Duplicate-disc misunderstanding:** model membership as a set of catalog IDs while deliberately
   retaining multiple physical occurrences in Folder Tree.
-- **Unresolved evidence lost from cleanup:** explicitly include stale/missing orphan evidence in
+- **Unresolved evidence lost from cleanup:** explicitly include all unresolved evidence in
   `NEW` and preserve all evidence in `ALL`.
 - **Excess memory/CPU from four scope caches:** avoid eager all-scope preloading and invalidate
   bounded caches when filepath membership changes.
@@ -691,7 +798,7 @@ assumptions:
 
 - the top button is `NEW`, while the underlying user-visible storage/pane label is `INCOMING`;
 - editor lookup suggestions and the editor file-location list both remain global;
-- stale/missing orphan evidence belongs in `NEW` for cleanup even though it has no catalog
+- unresolved orphan evidence belongs in `NEW` for review/cleanup even though it has no catalog
   `Disc.Id`;
 - a fallback `NEW` disc without an active staging occurrence has disabled catalog file/folder
   commands rather than cross-role fallback.

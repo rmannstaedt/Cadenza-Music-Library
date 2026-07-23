@@ -31,6 +31,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private bool isForgettingLocations;
     private bool isStartupScanRunning;
     private bool isDetached;
+    private bool isDockedAsTab;
     private IReadOnlyCollection<FolderTreeRowViewModel> selectedRows = [];
     private CancellationTokenSource? refreshCancellation;
     private string activeSortColumnName = nameof(FolderTreeRowViewModel.PhysicalTrackIndex);
@@ -57,7 +58,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         Func<FolderTreePaneViewModel, Task>? previewManagedNotesAsync = null,
         Func<FolderTreePaneViewModel, Task>? forgetLocationsAsync = null,
         IReadOnlyCollection<string>? rootKeys = null,
-        bool useSourceOrdering = false)
+        bool useSourceOrdering = false,
+        string refreshAllLabel = "Refresh tab")
     {
         Key = key;
         Header = header;
@@ -65,6 +67,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RootKey = rootKey;
         RootKeys = rootKeys ?? (rootKey is null ? [] : [rootKey]);
         ScopeText = scopeText;
+        RefreshAllLabel = refreshAllLabel;
         this.refreshAsync = refreshAsync;
         this.previewTransformationAsync = previewTransformationAsync
             ?? ((_, _) => Task.CompletedTask);
@@ -110,7 +113,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             () => CanTransform(AudioFolderTransformationTarget.Leading));
         DetachCommand = new AsyncRelayCommand(
             RequestDetachAsync,
-            () => !IsDetached);
+            () => !IsDetached && IsDockedAsTab);
         ReattachCommand = new AsyncRelayCommand(
             RequestReattachAsync,
             () => IsDetached);
@@ -134,6 +137,15 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public string? RootKey { get; }
     public IReadOnlyCollection<string> RootKeys { get; }
     public string ScopeText { get; }
+    public string RefreshAllLabel { get; }
+    public string RefreshAllAutomationName =>
+        string.Equals(RefreshAllLabel, "Refresh view", StringComparison.Ordinal)
+            ? "Refresh current view"
+            : "Refresh current tab";
+    public string RefreshAllToolTip =>
+        string.Equals(RefreshAllLabel, "Refresh view", StringComparison.Ordinal)
+            ? "Rescan this complete storage view and update its last-known SQL file information."
+            : "Rescan this complete storage-root tab and update its last-known SQL file information.";
     public bool IsUnknown => RootKeys.Count == 0;
     public ObservableCollection<FolderTreeRowViewModel> Rows { get; }
     public ListCollectionView RowsView { get; }
@@ -225,6 +237,18 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public void SetRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
         SetPreparedRows(PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
+    }
+
+    public bool IsDockedAsTab
+    {
+        get => isDockedAsTab;
+        internal set
+        {
+            if (SetProperty(ref isDockedAsTab, value))
+            {
+                RefreshCommands();
+            }
+        }
     }
 
     internal void SetPreparedRows(IEnumerable<FolderTreeRowViewModel> rows)

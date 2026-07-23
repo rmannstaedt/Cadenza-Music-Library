@@ -144,6 +144,7 @@ public sealed class Phase3PerformanceSmokeTests
         using var app = LaunchApplication(largeFolderTree: true);
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
+        FindByAutomationId(window, "NewDataScopeButton").Click();
         OpenNeoclassicalFolderTree(window);
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
 
@@ -153,11 +154,10 @@ public sealed class Phase3PerformanceSmokeTests
             StringComparison.Ordinal));
         var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
         WaitForText(unknownGrid, "10001: Scale disc 1");
-        WaitForText(tabs, "MUSIC").Click();
+        WaitForText(tabs, "INCOMING").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "3 last-known SQL rows",
+            "0 last-known SQL rows",
             StringComparison.Ordinal));
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 - Concerto for Orchestra.flac");
 
         var stopwatch = Stopwatch.StartNew();
         WaitForText(tabs, "Unknown").Click();

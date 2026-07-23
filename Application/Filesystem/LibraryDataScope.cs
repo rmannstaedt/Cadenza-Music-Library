@@ -64,6 +64,11 @@ public sealed class LibraryDataScopeMembership
             return true;
         }
 
+        if (Scope == LibraryDataScope.New && isUnresolved)
+        {
+            return true;
+        }
+
         if (catalogDiscId is int discId)
         {
             if (CatalogDiscIds.Contains(discId))
@@ -134,10 +139,12 @@ public static class LibraryDataScopeClassifier
     }
 
     public static bool IsActive(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Known or AudioLocationStatus.Unverified;
+        status is AudioLocationStatus.Known;
 
     public static bool IsUnresolved(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
+        status is AudioLocationStatus.Unverified
+            or AudioLocationStatus.Stale
+            or AudioLocationStatus.Missing;
 
     public static AudioStorageRootRole? GetSelectedRootRole(LibraryDataScope scope) => scope switch
     {

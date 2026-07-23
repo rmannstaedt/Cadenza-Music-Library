@@ -180,31 +180,26 @@ After import, continue editing in Music Library. The SQL database is now the liv
 
 The four buttons above the navigation tree select the data shown by every ordinary catalog and Folder Tree view:
 
-- `PRIME` shows discs with an active `Known` or `Unverified` location under `MUSIC`.
+- `PRIME` shows discs with an active `Known` location under `MUSIC`.
 - `NEW` shows discs with an active location under `INCOMING`, plus catalog discs that have no active location anywhere. Discs with only stale/missing evidence and discs without filepath evidence therefore appear here.
 - `2nd SORT` shows discs with an active location under `LESS GOOD`.
 - `ALL` shows the complete catalog, including discs without filepath information.
 
-A disc stored in several roles appears in every applicable data set. Additional stale or missing evidence does not put a disc into fallback `NEW` when that disc has an active location elsewhere. The selection is remembered across restarts; older or invalid settings safely open in `ALL`.
+A disc stored in several known roles appears in every applicable data set. Folder Tree shows one direct `MUSIC` tree in `PRIME`, one direct `LESS GOOD` tree in `2nd SORT`, and one combined known-role tree in `ALL`. `NEW` alone has `INCOMING` and `Unknown` tabs. Additional stale, missing, or unverified evidence does not make a known-elsewhere disc a fallback `NEW` catalog disc, but that evidence remains visible under `NEW > Unknown`. The selection is remembered across restarts; older or invalid settings safely open in `ALL`.
 
 Changing the data set uses the last-known SQL filepath snapshot and never scans the filesystem. Search, result counts, typed jump, catalog selection, and Folder Tree all follow the current selection. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
 
 ## Folder Tree And Audio Filepaths
 
-The `folder tree` view is available immediately after `index` under general `Music` and every music genre. Every view has four panes:
+The `folder tree` view is available immediately after `index` under general `Music` and every music genre. In a genre view, the selected direct tree shows known disc folders and physical FLAC files for that genre. General `Music` combines all 18 genres; genre directories keep equal subpaths distinct. Under `ALL`, the storage role is also part of each folder heading so equal paths from different roots cannot merge. Entries are grouped by disc and folder path. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories.
 
-- `MUSIC`
-- `LESS GOOD`
-- `INCOMING`
-- `Unknown`
-
-In a genre view, the three root panes show active `Known` and `Unverified` disc folders and physical FLAC files for that genre. In general `Music`, each root pane combines the same storage role across all 18 genres; folder headings begin with the genre directory so equal subpaths remain distinct. Entries are grouped by disc and folder path. Disc groups remain ordered by numeric Disc ID, followed by their folder paths. Clicking `CD track`, `File path`, or `Status` sorts rows within those stable groups without rearranging the disc categories. `Unknown` combines catalog discs without active filepath inventory with retained `Stale` or `Missing` folder/file evidence. General `Music > Unknown` covers the complete catalog. Catalog-only rows retain the relevant index subcategory and say `No scanned folder`; unresolved rows retain their original root, path, matched disc or `Unmatched disc`, and status. Every genre and general `Music` remember their own selected pane and column widths.
+`NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, or `Missing` folder/file evidence. `Unverified` means imported backup evidence mapped to this workstation but not yet confirmed by a local scan; refresh promotes it to `Known` when found or marks it `Missing` when absent. Catalog-only rows say `No scanned folder`; unresolved rows retain their original root, path, matched disc or `Unmatched disc`, and status. `Forget selected...` remains limited to stale/missing rows.
 
 Music Library does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
 
 Opening Folder Tree, switching panes, or opening the editor does not itself start a scan. If Folder Tree still needs to load its last-known filepath data, it shows an animated `Loading filepath data in the background…` indicator. This loading state is not modal: the navigation tree remains usable, you may switch to any other view immediately, and completion does not switch you back. Once the main window has opened, Music Library separately scans every configured genre root once in an isolated low-priority background worker. This is a startup task, not continuous monitoring. If Folder Tree is opened before that scan finishes, the status line warns that startup scanning is in progress and reports how many roots are complete while showing last-known SQL rows.
 
-`Refresh selected`, `Refresh tab`, and the editor's `Refresh filepaths` remain available for changes made while Music Library is already running. They are temporarily unavailable during the startup scan so two scan batches cannot overlap, then return when it finishes, is cancelled, or fails. The status line reports progress, completion, cancellation, and issues. After an `Unknown` refresh, its completion status separately reports catalog discs without active inventory and unresolved SQL rows rather than the number of already-associated audio files scanned across the physical roots.
+`Refresh selected`, `Refresh view` on direct trees, `Refresh tab` under `NEW`, and the editor's `Refresh filepaths` remain available for changes made while Music Library is already running. They are temporarily unavailable during the startup scan so two scan batches cannot overlap, then return when it finishes, is cancelled, or fails. The status line reports progress, completion, cancellation, and issues. After an `Unknown` refresh, its completion status separately reports catalog discs without active inventory and unresolved SQL rows rather than the number of already-associated audio files scanned across the physical roots.
 
 If a storage location is available but currently has no folder for the selected genre, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
 
@@ -212,7 +207,7 @@ To remove irrelevant stale/missing history, select one or more unresolved rows i
 
 `Forget selected...` never deletes catalog discs/tracks and never reads, moves, changes, or deletes folders/files on disk. Cancelling changes nothing. After confirmation, catalog-only `No scanned folder` rows remain where applicable, and a later startup scan or explicit refresh can rediscover a forgotten location that still exists.
 
-Double-click a Folder Tree tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
+Under `NEW`, double-click an `INCOMING` or `Unknown` tab header to detach that pane into a separate window for comparison. Drag the detached window back over the main tab strip, close it, or use its Reattach command to return the same pane.
 
 Select exactly one retained folder or physical FLAC and choose `Open folder`. A retained folder opens directly; for a physical FLAC, Music Library opens its containing folder. Windows chooses the registered or replacement file manager, so alternatives such as Directory Opus may handle the request when configured to replace Explorer. The FLAC is not necessarily highlighted. Existence is checked only after this explicit command; an old SQL path remains visible if the target is missing.
 

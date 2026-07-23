@@ -597,9 +597,9 @@ Implications:
 * Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
-* `Folder Tree` root panes group active `Known`/`Unverified` physical files by catalog disc and relative folder. Each genre's `Unknown` contains one catalog-gap row per identity without active inventory plus retained `Stale`/`Missing` evidence, never one row per catalog track.
+* `Folder Tree` known-role projections group `Known` physical files by catalog disc and relative folder. `NEW > Unknown` contains one catalog-gap row per identity without known inventory plus retained `Unverified`/`Stale`/`Missing` evidence, never one row per catalog track.
 * A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by MusicLibrary. An unreachable parent or enumeration failure remains an unavailable-root result.
-* Scan issues belong to the affected physical root pane. They are not duplicated into `Unknown`, whose additional physical rows are limited to unresolved stale/missing SQL observations.
+* Scan issues belong to every affected role/combined projection. They are not duplicated into `Unknown`, whose additional physical rows are limited to unresolved `Unverified`/`Stale`/`Missing` SQL observations.
 * The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
 * Manual refresh is disc/root scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and initiates no scan; the independent once-per-startup scan may already be running.
 * The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
@@ -929,7 +929,7 @@ This reduces dependency clusters without inventing a generic workspace model or 
 
 Decision:
 
-Physical root panes show only active `Known` and `Unverified` observations. `Unknown` combines catalog discs without active filepath inventory with retained `Stale` and `Missing` folder/file evidence. `Forget selected...` is an explicitly confirmed database-only cleanup: stale/missing folders are removed with their child file observations, while stale/missing child files beneath an active folder may be removed independently. Every mixed target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
+Known-role projections show only active `Known` observations. `NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, and `Missing` folder/file evidence. `Forget selected...` is an explicitly confirmed database-only cleanup limited to stale/missing rows: stale/missing folders are removed with their child file observations, while stale/missing child files beneath a known folder may be removed independently. Every mixed target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
 
 Rationale:
 
@@ -964,15 +964,17 @@ and one location-change projection.
 Decision:
 
 The main-window selector is `PRIME | NEW | 2nd SORT | ALL`. `PRIME` means active
-`Known`/`Unverified` `MUSIC` membership; `2nd SORT` means active `LESS GOOD`; `NEW` means active
+`Known` `MUSIC` membership; `2nd SORT` means active `LESS GOOD`; `NEW` means active
 staging plus catalog discs with no active location anywhere; and `ALL` means the complete catalog.
 Staging is displayed as `INCOMING`, while internal `CD-RIP` identities, stable keys, configuration,
 backup compatibility, migrations, and physical paths remain unchanged.
 
 Application classifies immutable snapshot data by `Disc.Id`. Presentation applies membership only
 to ordinary catalog and Folder Tree projections, keys caches and selection memory by scope, and
-rejects superseded publication. All Folder Tree panes remain visible. Scoped catalog Play/List/Open
-uses only the selected storage role; `ALL` retains the established role preference. Backup,
+rejects superseded publication. Folder Tree exposes direct `MUSIC`, `LESS GOOD`, and combined
+known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMING | Unknown`.
+`Unknown` retains all unverified/stale/missing evidence, even for a disc known elsewhere. Scoped
+catalog Play/List/Open uses only the selected storage role; `ALL` retains the established role preference. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
 global. Switching scope performs no filesystem scan.
 

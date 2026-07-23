@@ -32,6 +32,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-03.6 Snapshot warning observers must be isolated individually; one failing observer must not escape publication or prevent later observers from receiving the warning.
 - QR-03.7 Forgetting stale/missing observations commits before snapshot publication. Publication failure is a visible nonfatal warning and must not retry or reinterpret the committed database cleanup as failed.
 - QR-03.9 A persisted non-`ALL` startup scope must not display unfiltered catalog rows while filepath membership is unavailable. Snapshot loading remains off the WPF dispatcher, its status is non-modal, and ordinary navigation remains usable.
+- QR-03.10 Scoped Folder Tree projection must not leak active rows from another storage role merely because the same catalog disc participates in the selected data set. `ALL` remains the only mode that projects every physical role together.
 
 ## QR-04 — Explicit filesystem and process actions fail safely
 

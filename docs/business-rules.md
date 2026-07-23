@@ -95,7 +95,7 @@ This document describes stable application rules that should remain true even if
 - BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
 - BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
 - BR-14.9 The three audio-storage base paths are one workstation's configuration. Startup synchronizes their stable logical root keys into SQL; backup import may restore observations through those keys but must never replace local physical paths or create multiple workstation configurations.
-- BR-14.10 `Known` and `Unverified` disc-folder observations are active filepath inventory. `Stale` and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
+- BR-14.10 Only `Known` disc-folder observations are active filepath inventory. `Unverified` is imported-but-not-locally-confirmed evidence; `Unverified`, `Stale`, and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
 - BR-14.11 A user may explicitly forget selected `Stale` or `Missing` SQL observations after confirmation. Forgetting a folder observation also removes its child file observations; forgetting a stale/missing child beneath an active folder removes only that file observation.
 - BR-14.12 Forgetting observations is one transactional database-only operation that revalidates every selected target. If any target is missing, changed, or no longer stale/missing, the complete batch fails without partial deletion.
 - BR-14.13 Forgetting observations never deletes catalog discs/tracks and never reads, changes, or deletes physical folders/files. A later startup scan or explicit refresh may rediscover a forgotten location that still exists.
@@ -136,10 +136,11 @@ This document describes stable application rules that should remain true even if
 
 ## BR-19 — Library data scope is derived from last-known SQL locations
 
-- BR-19.1 `PRIME` includes catalog discs with an active `Known` or `Unverified` location in the curated `MUSIC` role. `2nd SORT` includes those with an active location in the secondary `LESS GOOD` role.
+- BR-19.1 `PRIME` includes catalog discs with an active `Known` location in the curated `MUSIC` role. `2nd SORT` includes those with an active `Known` location in the secondary `LESS GOOD` role.
 - BR-19.2 `NEW` includes catalog discs with an active location in the staging role displayed as `INCOMING`, plus catalog discs with no active location in any role. Stale-only, missing-only, and no-location catalog discs therefore use this fallback.
 - BR-19.3 A disc with active locations in several roles belongs to every applicable scope. Stale or missing evidence does not create fallback `NEW` membership when the disc has any active location.
 - BR-19.4 `ALL` includes every catalog disc, including discs without filepath data. Membership relationships use `Disc.Id`, never the user-visible `DiscIndex`.
-- BR-19.5 `NEW` retains orphan stale/missing evidence for cleanup; `ALL` retains all unresolved evidence. Orphan unresolved evidence cannot be assigned to `PRIME` or `2nd SORT`.
+- BR-19.5 `NEW > Unknown` retains all `Unverified`, `Stale`, and `Missing` evidence, including evidence for a disc known elsewhere and orphan evidence without a catalog disc. `ALL` retains unresolved evidence in SQL but exposes only its combined known tree. Unresolved evidence cannot be assigned to `PRIME` or `2nd SORT`.
 - BR-19.6 Scope changes classify the shared last-known SQL snapshot and never enumerate the filesystem. Startup scan and explicit refresh remain the only reconciliation mechanisms.
 - BR-19.7 Ordinary browsing and Folder Tree are scoped. Backup/restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global.
+- BR-19.8 Folder Tree exposes a direct `MUSIC` tree for `PRIME`, a direct `LESS GOOD` tree for `2nd SORT`, and one combined known-role tree for `ALL`, with storage role included in grouping. `NEW` alone exposes `INCOMING` and `Unknown` tabs.

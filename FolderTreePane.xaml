@@ -77,10 +77,10 @@
                                 ToolTip="Rescan the selected discs and update their last-known SQL file information." />
                         <Button Style="{StaticResource PaneButton}"
                                 AutomationProperties.AutomationId="FolderTreeRefreshTabButton"
-                                AutomationProperties.Name="Refresh current tab"
+                                AutomationProperties.Name="{Binding RefreshAllAutomationName}"
                                 Command="{Binding RefreshCurrentTabCommand}"
-                                Content="Refresh tab"
-                                ToolTip="Rescan this complete storage-root tab and update its last-known SQL file information." />
+                                Content="{Binding RefreshAllLabel}"
+                                ToolTip="{Binding RefreshAllToolTip}" />
                         <Button Style="{StaticResource PaneButton}"
                                 AutomationProperties.AutomationId="FolderTreeCancelRefreshButton"
                                 AutomationProperties.Name="Cancel filepath refresh"

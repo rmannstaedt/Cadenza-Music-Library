@@ -929,7 +929,7 @@ namespace MusicLibrary
 
         private bool HandleFolderTreeRowsNavigationKey(KeyEventArgs e)
         {
-            if (FindVisualDescendant<FolderTreePane>(FolderTreeTabs) is not { } pane
+            if (FindVisualDescendant<FolderTreePane>(FolderTreeSurface) is not { } pane
                 || !pane.TryHandleNavigationKey(e))
             {
                 return false;

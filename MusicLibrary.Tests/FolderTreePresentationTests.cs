@@ -94,18 +94,22 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             genreFilter: "Modern");
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("MUSIC", "LESS GOOD", "INCOMING", "Unknown");
+            .Should().Equal("ALL", "MUSIC", "LESS GOOD", "INCOMING", "Unknown");
         workspace.SelectedPane.Should().BeSameAs(
             workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
+        workspace.DockedPanes.Should().ContainSingle()
+            .Which.Header.Should().Be("MUSIC");
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
             .Should().Be(@"Root: C:\Music    Category: MODERN");
         workspace.AllPanes.SelectMany(pane => pane.Rows)
             .Should().NotContain(row => row.DiscId == 10 || row.DiscId == 20);
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
             .Should().ContainSingle(row => row.DiscId == 40);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
             .Should().ContainSingle(row => row.DiscId == 50);
     }
@@ -147,16 +151,22 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("MUSIC", "LESS GOOD", "INCOMING", "Unknown");
-        workspace.AllPanes.Where(pane => !pane.IsUnknown)
+            .Should().Equal("ALL", "MUSIC", "LESS GOOD", "INCOMING", "Unknown");
+        workspace.AllPanes.Where(pane => !pane.IsUnknown && pane.Header != "ALL")
             .Should().OnlyContain(pane => pane.RootKeys.Count == 18 && pane.RootKey == null);
-        var musicPane = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
-        musicPane.ScopeText.Should().Be(@"Root: C:\Music    Category: ALL MUSIC");
+        workspace.SelectedPane.Should().BeSameAs(
+            workspace.AllPanes.Single(pane => pane.Header == "ALL"));
+        workspace.SelectedPane!.Rows.Should().Contain(row =>
+            row.DiscId == 10
+            && row.FolderCategory == @"MUSIC\NEOCLASSICAL\Composer\First #0100");
+        var musicPane = workspace.AllPanes.Single(pane => pane.Header == "ALL");
+        musicPane.ScopeText.Should().Be("Category: ALL MUSIC    All known audio locations");
         musicPane.Rows.Should().Contain(row =>
             row.DiscId == 10
-            && row.FolderCategory == @"NEOCLASSICAL\Composer\First #0100");
+            && row.FolderCategory == @"MUSIC\NEOCLASSICAL\Composer\First #0100");
         var modernRow = musicPane.Rows.Should().ContainSingle(row => row.DiscId == 40).Subject;
-        modernRow.FolderCategory.Should().Be(@"MODERN\Artist\Modern #0400");
+        modernRow.FolderCategory.Should().Be(@"MUSIC\MODERN\Artist\Modern #0400");
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
             .Should().Contain(row => row.DiscId == 20)
             .And.Contain(row => row.DiscId == 30);
@@ -167,13 +177,14 @@ public sealed class FolderTreePresentationTests
         planning.Selections.Should().ContainSingle().Which.Should().Be(
             new AudioFolderTransformationSelection("ModernMusic", @"Artist\Modern #0400"));
 
-        workspace.SelectedPane = workspace.AllPanes.Single(pane => pane.Header == "LESS GOOD");
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
+        workspace.SelectedPane = workspace.AllPanes.Single(pane => pane.Header == "INCOMING");
         fixture.Settings.State!.FolderTreeSelectedTabKeys![FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey]
-            .Should().Be("AllMusicLessGood");
+            .Should().Be("AllMusicCdRip");
     }
 
     [Fact]
-    public async Task Scoped_workspace_keeps_all_panes_and_all_occurrences_of_selected_discs()
+    public async Task Scoped_workspace_exposes_only_the_selected_tree_and_new_unresolved_tabs()
     {
         var fixture = CreateFixture(includeMultipleOccurrence: true);
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
@@ -182,22 +193,34 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("MUSIC", "LESS GOOD", "INCOMING", "Unknown");
+            .Should().Equal("ALL", "MUSIC", "LESS GOOD", "INCOMING", "Unknown");
+        workspace.ShowsPaneTabs.Should().BeFalse();
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("MUSIC");
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
             .Should().ContainSingle(row => row.DiscId == 10);
         workspace.AllPanes.Single(pane => pane.Header == "INCOMING").Rows
-            .Should().ContainSingle(row => row.DiscId == 10);
+            .Should().BeEmpty();
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
             .Should().NotContain(row => row.DiscId == 20);
 
         await workspace.SetDataScopeAsync(LibraryDataScope.New);
 
+        workspace.ShowsPaneTabs.Should().BeTrue();
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("INCOMING", "Unknown");
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
-            .Should().ContainSingle(row => row.DiscId == 10);
+            .Should().BeEmpty();
         workspace.AllPanes.Single(pane => pane.Header == "INCOMING").Rows
             .Should().ContainSingle(row => row.DiscId == 10);
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
             .Should().ContainSingle(row => row.DiscId == 20);
+
+        await workspace.SetDataScopeAsync(LibraryDataScope.All);
+
+        workspace.ShowsPaneTabs.Should().BeFalse();
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("ALL");
+        workspace.SelectedPane!.Rows
+            .Should().Contain(row => row.DiscId == 10 && row.Root == "MUSIC")
+            .And.Contain(row => row.DiscId == 10 && row.Root == "INCOMING");
     }
 
     [Fact]
@@ -269,20 +292,21 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Select(pane => pane.Header)
-            .Should().Equal("MUSIC", "LESS GOOD", "INCOMING", "Unknown");
+            .Should().Equal("ALL", "MUSIC", "LESS GOOD", "INCOMING", "Unknown");
         workspace.SelectedPane.Should().BeSameAs(
-            workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
+            workspace.AllPanes.Single(pane => pane.Header == "ALL"));
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").ScopeText
             .Should().Be(@"Root: F:\MUSIC    Category: NEOCLASSICAL");
         workspace.AllPanes.Single(pane => pane.IsUnknown).ScopeText
             .Should().Be("Category: NEOCLASSICAL    Catalog gaps and unresolved database observations");
-        workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
+        workspace.AllPanes.Single(pane => pane.Header == "ALL").Rows
             .Should().ContainSingle(row => row.DiscId == 10 && row.Status == "known")
             .Which.Should().Match<FolderTreeRowViewModel>(row =>
                 row.Category == "100: First disc"
-                && row.FolderCategory == @"Composer\First #0100"
+                && row.FolderCategory == @"MUSIC\Composer\First #0100"
                 && row.PhysicalTrackIndex == 1
                 && row.FilePath == "01 - First.flac");
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
             .Should().ContainSingle(row => row.DiscId == 20 && row.Status == string.Empty)
             .Which.Should().Match<FolderTreeRowViewModel>(row =>
@@ -293,23 +317,23 @@ public sealed class FolderTreePresentationTests
         fixture.Snapshot.RefreshCount.Should().Be(1);
         fixture.ScanService.ScanCount.Should().Be(0);
 
-        var musicPane = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
-        musicPane.SearchText = "First";
-        musicPane.VerticalOffset = 73;
-        workspace.SelectedPane = musicPane;
-        workspace.Detach(musicPane);
+        var incomingPane = workspace.AllPanes.Single(pane => pane.Header == "INCOMING");
+        incomingPane.SearchText = "First";
+        incomingPane.VerticalOffset = 73;
+        workspace.SelectedPane = incomingPane;
+        workspace.Detach(incomingPane);
 
-        workspace.DockedPanes.Should().NotContain(musicPane);
-        musicPane.IsDetached.Should().BeTrue();
-        workspace.SelectedPane.Should().NotBeSameAs(musicPane);
-        musicPane.SearchText.Should().Be("First");
-        musicPane.VerticalOffset.Should().Be(73);
+        workspace.DockedPanes.Should().NotContain(incomingPane);
+        incomingPane.IsDetached.Should().BeTrue();
+        workspace.SelectedPane.Should().NotBeSameAs(incomingPane);
+        incomingPane.SearchText.Should().Be("First");
+        incomingPane.VerticalOffset.Should().Be(73);
         fixture.ScanService.ScanCount.Should().Be(0);
 
-        workspace.Reattach(musicPane);
+        workspace.Reattach(incomingPane);
         workspace.DockedPanes.Select(pane => pane.Header)
-            .Should().Equal("MUSIC", "LESS GOOD", "INCOMING", "Unknown");
-        workspace.SelectedPane.Should().BeSameAs(musicPane);
+            .Should().Equal("INCOMING", "Unknown");
+        workspace.SelectedPane.Should().BeSameAs(incomingPane);
     }
 
     [Fact]
@@ -326,7 +350,7 @@ public sealed class FolderTreePresentationTests
 
         await workspace.EnsurePreparedAsync();
 
-        var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
+        var pane = workspace.SelectedPane!;
         pane.Rows.Should().ContainSingle();
         pane.StatusText.Should().Be(
             "Startup scan in progress — 0 of 54 roots scanned; showing last-known SQL rows");
@@ -494,11 +518,11 @@ public sealed class FolderTreePresentationTests
         var fixture = CreateFixture();
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
         await workspace.EnsurePreparedAsync();
-        var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
+        var pane = workspace.SelectedPane!;
         var row = pane.Rows.Single();
 
         var firstRequest = workspace.SelectFileAsync(
-            pane.RootKey!,
+            row.Location!.DiscLocation.RootKey,
             row.DiscId!.Value,
             row.Location!.DiscLocation.RelativeFolderPath,
             row.Location.RelativeFilePath);
@@ -528,13 +552,14 @@ public sealed class FolderTreePresentationTests
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
         FolderTreePaneViewModel? requestedPane = null;
         workspace.DetachRequested += (_, pane) => requestedPane = pane;
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
-        var musicPane = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
+        var incomingPane = workspace.AllPanes.Single(pane => pane.Header == "INCOMING");
 
-        musicPane.DetachCommand.Execute(null);
+        incomingPane.DetachCommand.Execute(null);
         await WaitUntilAsync(() => requestedPane is not null);
 
-        requestedPane.Should().BeSameAs(musicPane);
+        requestedPane.Should().BeSameAs(incomingPane);
     }
 
     [Fact]
@@ -552,15 +577,17 @@ public sealed class FolderTreePresentationTests
         });
 
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
 
         workspace.SelectedPane.Should().BeSameAs(
-            workspace.AllPanes.Single(pane => pane.Header == "MUSIC"));
+            workspace.AllPanes.Single(pane => pane.Header == "INCOMING"));
         fixture.Settings.State!.FolderTreeSelectedTabKeys!["Modern"]
             .Should().Be("ModernMusicLessGood");
 
         workspace.SelectedPane = workspace.AllPanes.Single(pane => pane.Header == "INCOMING");
         var reopened = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await reopened.SetDataScopeAsync(LibraryDataScope.New);
         await reopened.EnsurePreparedAsync();
 
         reopened.SelectedPane.Should().BeSameAs(
@@ -629,17 +656,19 @@ public sealed class FolderTreePresentationTests
                 issues);
         };
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
         var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
 
         unknownPane.RefreshCurrentTabCommand.Execute(null);
         await WaitUntilAsync(() => !unknownPane.IsRefreshing);
 
-        workspace.AllPanes.Single(pane => pane.Header == "LESS GOOD").Rows
-            .Should().ContainSingle(row => row.Category == "Scan issues");
         unknownPane.Rows.Should().NotContain(row => row.Category == "Scan issues");
         unknownPane.StatusText.Should().Be(
             "1 catalog disc without active filepath inventory; 0 unresolved SQL rows; 1 issue in root tabs");
+        await workspace.SetDataScopeAsync(LibraryDataScope.SecondSort);
+        workspace.AllPanes.Single(pane => pane.Header == "LESS GOOD").Rows
+            .Should().ContainSingle(row => row.Category == "Scan issues");
     }
 
     [Fact]
@@ -654,6 +683,7 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             genreFilter: "Baroque");
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
         var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
 
@@ -717,6 +747,7 @@ public sealed class FolderTreePresentationTests
                 []);
         };
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
         var unknownPane = workspace.AllPanes.Single(pane => pane.IsUnknown);
 
@@ -771,6 +802,7 @@ public sealed class FolderTreePresentationTests
         };
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
 
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
 
         workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
@@ -798,6 +830,53 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public async Task Unverified_observation_stays_in_new_unknown_even_when_the_disc_is_known_elsewhere()
+    {
+        var fixture = CreateFixture();
+        var knownMusicDisc = fixture.Snapshot.Current.DiscLocations.Single();
+        var unverifiedIncomingDisc = knownMusicDisc with
+        {
+            RootKey = "NeoclassicalCdRip",
+            RelativeFolderPath = @"Imported\First #0100",
+            Status = AudioLocationStatus.Unverified
+        };
+        fixture.Snapshot.Current = fixture.Snapshot.Current with
+        {
+            DiscLocations = [knownMusicDisc, unverifiedIncomingDisc],
+            AudioFileLocations =
+            [
+                .. fixture.Snapshot.Current.AudioFileLocations,
+                new AudioFileLocationObservation(
+                    unverifiedIncomingDisc,
+                    "01 - Imported.flac",
+                    1,
+                    AudioLocationStatus.Unverified,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
+
+        await workspace.EnsurePreparedAsync();
+
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("INCOMING", "Unknown");
+        workspace.AllPanes.Single(pane => pane.Header == "INCOMING").Rows
+            .Should().NotContain(row => row.DiscId == 10);
+        var unverifiedRow = workspace.AllPanes.Single(pane => pane.IsUnknown).Rows
+            .Should().ContainSingle(row =>
+                row.DiscId == 10
+                && row.FilePath == "01 - Imported.flac"
+                && row.Status == "unverified")
+            .Subject;
+        workspace.AllPanes.Single(pane => pane.IsUnknown).SetSelectedRows([unverifiedRow]);
+        workspace.AllPanes.Single(pane => pane.IsUnknown).ForgetSelectedLocationsCommand
+            .CanExecute(null)
+            .Should()
+            .BeFalse();
+    }
+
+    [Fact]
     public async Task Forgetting_a_stale_folder_is_confirmed_once_deletes_its_child_observations_and_preserves_catalog()
     {
         var fixture = CreateFixture();
@@ -819,6 +898,7 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             forgetConfirmationPrompt: prompt);
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
         var unknown = workspace.AllPanes.Single(pane => pane.IsUnknown);
         unknown.SetSelectedRows([unknown.Rows.Single(row => row.FilePath == "01 - First.flac")]);
@@ -859,6 +939,7 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             forgetConfirmationPrompt: cancelPrompt);
+        await cancelledWorkspace.SetDataScopeAsync(LibraryDataScope.New);
         await cancelledWorkspace.EnsurePreparedAsync();
         var cancelledUnknown = cancelledWorkspace.AllPanes.Single(pane => pane.IsUnknown);
         cancelledUnknown.SetSelectedRows([cancelledUnknown.Rows.Single(row => row.Status == "stale")]);
@@ -874,6 +955,7 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             forgetConfirmationPrompt: confirmPrompt);
+        await confirmedWorkspace.SetDataScopeAsync(LibraryDataScope.New);
         await confirmedWorkspace.EnsurePreparedAsync();
         var confirmedUnknown = confirmedWorkspace.AllPanes.Single(pane => pane.IsUnknown);
         confirmedUnknown.SetSelectedRows([confirmedUnknown.Rows.Single(row => row.Status == "stale")]);
@@ -909,7 +991,7 @@ public sealed class FolderTreePresentationTests
             AudioLocationScanScope.Selected,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        workspace.AllPanes.Single(pane => pane.Header == "MUSIC").Rows
+        workspace.AllPanes.Single(pane => pane.Header == "ALL").Rows
             .Should().ContainSingle(row => row.FilePath == "01 - Renamed.flac");
     }
 
@@ -924,6 +1006,7 @@ public sealed class FolderTreePresentationTests
             planningService);
         AudioFolderTransformationPreviewViewModel? preview = null;
         workspace.TransformationPreviewRequested += (_, eventArgs) => preview = eventArgs.Preview;
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
         await workspace.EnsurePreparedAsync();
         var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
         var row = pane.Rows.Single();
@@ -975,6 +1058,7 @@ public sealed class FolderTreePresentationTests
             executionService);
         AudioFolderTransformationPreviewViewModel? preview = null;
         workspace.TransformationPreviewRequested += (_, eventArgs) => preview = eventArgs.Preview;
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
         await workspace.EnsurePreparedAsync();
         var pane = workspace.AllPanes.Single(candidate => candidate.Header == "MUSIC");
         pane.SetSelectedRows([pane.Rows.Single()]);
@@ -996,17 +1080,20 @@ public sealed class FolderTreePresentationTests
             fixture.Service,
             fixture.Settings,
             new FakeTransformationPlanningService());
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
         await workspace.EnsurePreparedAsync();
-        var unknown = workspace.AllPanes.Single(pane => pane.IsUnknown);
-        unknown.SetSelectedRows(unknown.Rows);
         var music = workspace.AllPanes.Single(pane => pane.Header == "MUSIC");
         var row = music.Rows.Single();
 
-        unknown.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
         music.SetSelectedRows([row with { Status = "stale", LocationStatus = AudioLocationStatus.Stale }]);
         music.ConvertToLeadingCommand.CanExecute(null).Should().BeFalse();
         music.SetSelectedRows([row]);
         music.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
+
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
+        var unknown = workspace.AllPanes.Single(pane => pane.IsUnknown);
+        unknown.SetSelectedRows(unknown.Rows);
+        unknown.ConvertToTrailingHashCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -1125,6 +1212,7 @@ public sealed class FolderTreePresentationTests
         var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
         await workspace.EnsurePreparedAsync();
 
         stopwatch.Stop();

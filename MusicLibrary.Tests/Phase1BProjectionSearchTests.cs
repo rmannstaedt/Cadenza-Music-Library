@@ -88,11 +88,12 @@ public sealed class Phase1BProjectionSearchTests
         viewModel.ListDiscFilesCommand.Execute(null);
         await WaitUntilAsync(() =>
             viewModel.Browser.IsFolderTreeView
-            && viewModel.FolderTree?.SelectedPane?.RootKey == root.Key
+            && viewModel.FolderTree?.SelectedPane?.RootKeys.Contains(root.Key) == true
             && viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out _, out _));
-        viewModel.FolderTree!.SelectedPane!.RootKey.Should().Be(root.Key);
+        viewModel.FolderTree!.SelectedPane!.RootKeys.Should().Contain(root.Key);
         viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out var selectedFile, out _).Should().BeTrue();
         selectedFile!.FilePath.Should().Be("01 - First.flac");
+        selectedFile.Location!.DiscLocation.RootKey.Should().Be(root.Key);
     }
 
     [Fact]
