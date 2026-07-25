@@ -10,11 +10,11 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
 {
     private const double SingleGroupedHeaderReserve = 22;
     private const double NestedGroupedHeaderReserve = 38;
+    private const double FallbackRowHeight = 22;
     private readonly DataGrid libraryRowsGrid;
     private readonly Func<LibraryViewRow?> getSelectedRow;
     private readonly Func<bool> shouldPreserveGroupHeaders;
     private DispatcherOperation? pendingViewportReset;
-    private int positioningGeneration;
     private int? rangeSelectionAnchorIndex;
     private int? rangeSelectionEndIndex;
     private bool isApplyingRangeSelection;
@@ -75,70 +75,62 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             return false;
         }
 
-        var isKeyboardRangeSelection = (e.KeyboardDevice.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+        var isKeyboardRangeSelection = e.KeyboardDevice.Modifiers == ModifierKeys.Shift
             && (key is Key.Up or Key.Down);
 
-        if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
+        if (isKeyboardRangeSelection)
+        {
+            CancelPendingViewportReset();
+            SelectKeyboardRange(key == Key.Up ? -1 : 1);
+            return true;
+        }
+
+        if (TryGetVerticalNavigationRequest(
+            e,
+            GetVerticalNavigationOriginIndex(key),
+            FallbackRowHeight,
+            out var request))
+        {
+            CancelPendingViewportReset();
+            ResetRangeSelection();
+            if (libraryRowsGrid.Items[request.TargetIndex] is not LibraryViewRow row)
+            {
+                return false;
+            }
+
+            if (request.Boundary == DataGridRowViewportBoundary.None)
+            {
+                SelectRowAt(
+                    request.TargetIndex,
+                    LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
+            }
+            else
+            {
+                SelectAndPositionBoundaryRow(
+                    row,
+                    request.Boundary,
+                    focusGrid: false,
+                    resetHorizontalOffset: request.ResetHorizontalOffset);
+            }
+
+            return true;
+        }
+
+        if (e.KeyboardDevice.Modifiers != ModifierKeys.None
+            || FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
+        {
+            return false;
+        }
+
+        if (key is not Key.Left and not Key.Right)
         {
             return false;
         }
 
         CancelPendingViewportReset();
-
-        if (isKeyboardRangeSelection)
-        {
-            SelectKeyboardRange(key == Key.Up ? -1 : 1);
-            return true;
-        }
-
         ResetRangeSelection();
-
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            if (key == Key.Home)
-            {
-                SelectRowAt(0, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                scrollViewer.ScrollToLeftEnd();
-                return true;
-            }
-
-            if (key == Key.End)
-            {
-                SelectRowAt(libraryRowsGrid.Items.Count - 1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                scrollViewer.ScrollToLeftEnd();
-                return true;
-            }
-        }
-
-        switch (key)
-        {
-            case Key.Up:
-                SelectAdjacentRow(-1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            case Key.Down:
-                SelectAdjacentRow(1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            case Key.Home:
-                SelectRowAt(0, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            case Key.End:
-                SelectRowAt(libraryRowsGrid.Items.Count - 1, LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            case Key.Left:
-                ScrollHorizontally(scrollViewer, -1);
-                return true;
-            case Key.Right:
-                ScrollHorizontally(scrollViewer, 1);
-                return true;
-            case Key.PageUp:
-                SelectAdjacentRow(-GetVisibleRowPageSize(scrollViewer), LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            case Key.PageDown:
-                SelectAdjacentRow(GetVisibleRowPageSize(scrollViewer), LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext);
-                return true;
-            default:
-                return false;
-        }
+        ScrollHorizontally(scrollViewer, key == Key.Left ? -1 : 1);
+        return true;
     }
 
     public void NotifySelectionChanged()
@@ -233,19 +225,6 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         scrollViewer.ScrollToTop();
     }
 
-    private void SelectAdjacentRow(int offset, LibraryRowsGridRowPosition rowPosition)
-    {
-        if (libraryRowsGrid.Items.Count == 0)
-        {
-            return;
-        }
-
-        var currentIndex = GetAdjacentNavigationOriginIndex(offset);
-        var nextIndex = Math.Clamp(currentIndex + offset, 0, libraryRowsGrid.Items.Count - 1);
-
-        SelectRowAt(nextIndex, rowPosition);
-    }
-
     private void SelectKeyboardRange(int offset)
     {
         if (libraryRowsGrid.Items.Count == 0)
@@ -305,12 +284,11 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             selectAfterPosition: false);
     }
 
-    private int GetAdjacentNavigationOriginIndex(int offset)
+    private int GetVerticalNavigationOriginIndex(Key key)
     {
         if (libraryRowsGrid.SelectedItems.Count <= 1)
         {
-            return TryGetDisplayedSelectedRowIndex()
-                ?? GetMissingSelectionNavigationOrigin(libraryRowsGrid.Items.Count, offset);
+            return TryGetDisplayedSelectedRowIndex() ?? -1;
         }
 
         var selectedIndexes = libraryRowsGrid.SelectedItems
@@ -321,16 +299,12 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
 
         if (selectedIndexes.Length == 0)
         {
-            return TryGetDisplayedSelectedRowIndex()
-                ?? GetMissingSelectionNavigationOrigin(libraryRowsGrid.Items.Count, offset);
+            return TryGetDisplayedSelectedRowIndex() ?? -1;
         }
 
-        return offset < 0 ? selectedIndexes.Min() : selectedIndexes.Max();
-    }
-
-    internal static int GetMissingSelectionNavigationOrigin(int itemCount, int offset)
-    {
-        return offset < 0 ? itemCount : -1;
+        return key is Key.Up or Key.PageUp
+            ? selectedIndexes.Min()
+            : selectedIndexes.Max();
     }
 
     private void SelectRowAt(int index, LibraryRowsGridRowPosition rowPosition)
@@ -451,7 +425,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         int generation,
         bool selectAfterPosition)
     {
-        if (generation != positioningGeneration)
+        if (!IsCurrentPositionOperation(generation))
         {
             return;
         }
@@ -506,7 +480,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         int generation,
         bool selectAfterPosition)
     {
-        if (generation != positioningGeneration)
+        if (!IsCurrentPositionOperation(generation))
         {
             return;
         }
@@ -525,28 +499,19 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         }
     }
 
-    private int BeginPositionOperation()
-    {
-        unchecked
-        {
-            positioningGeneration++;
-        }
-
-        return positioningGeneration;
-    }
-
     private void PositionFlatRowAtTop(LibraryViewRow row)
     {
         libraryRowsGrid.ScrollIntoView(row);
         libraryRowsGrid.UpdateLayout();
 
-        if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
+        if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer
+            || libraryRowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
         {
             libraryRowsGrid.SelectedItem = row;
             return;
         }
 
-        AlignRowToTop(scrollViewer, row);
+        AlignRowToViewportTop(scrollViewer, dataGridRow);
         libraryRowsGrid.UpdateLayout();
         libraryRowsGrid.SelectedItem = row;
     }
@@ -624,24 +589,6 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         return string.IsNullOrWhiteSpace(row.Subcategory)
             ? SingleGroupedHeaderReserve
             : NestedGroupedHeaderReserve;
-    }
-
-    private void AlignRowToTop(ScrollViewer scrollViewer, LibraryViewRow row)
-    {
-        if (libraryRowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
-        {
-            return;
-        }
-
-        var rowTop = dataGridRow.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
-        var targetOffset = scrollViewer.VerticalOffset + rowTop - GetRowsViewportTop(scrollViewer);
-
-        scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
-    }
-
-    private int GetVisibleRowPageSize(ScrollViewer scrollViewer)
-    {
-        return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / Math.Max(1, libraryRowsGrid.RowHeight)));
     }
 
     private void ScrollHorizontally(ScrollViewer scrollViewer, int direction)

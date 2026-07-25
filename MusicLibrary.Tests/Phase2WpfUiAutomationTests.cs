@@ -217,6 +217,69 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Folder_tree_home_and_end_reach_visible_boundaries_in_a_deep_virtualized_view()
+    {
+        using var app = LaunchApplication(deepFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Deep filler track 1-1.flac").Click();
+        rows.Focus();
+
+        Keyboard.Press(VirtualKeyShort.END);
+
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+        Thread.Sleep(500);
+        var finalRow = WaitForText(rows, "01 - Moonlight Sonata.flac");
+        ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac").Should().BeTrue(
+            "the final selection must survive delayed DataGrid bring-into-view work");
+        finalRow.BoundingRectangle.Top.Should().BeGreaterThanOrEqualTo(rows.BoundingRectangle.Top);
+        finalRow.BoundingRectangle.Bottom.Should().BeLessThanOrEqualTo(rows.BoundingRectangle.Bottom);
+        finalRow.BoundingRectangle.Bottom.Should().BeGreaterThanOrEqualTo(
+            rows.BoundingRectangle.Bottom - 48,
+            "End should place the final physical row at the bottom, not above a trailing blank viewport");
+
+        Keyboard.Press(VirtualKeyShort.HOME);
+
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Deep filler track 1-1.flac"));
+        var firstRow = WaitForText(rows, "01 - Deep filler track 1-1.flac");
+        firstRow.BoundingRectangle.Top.Should().BeGreaterThanOrEqualTo(rows.BoundingRectangle.Top);
+        firstRow.BoundingRectangle.Bottom.Should().BeLessThanOrEqualTo(rows.BoundingRectangle.Bottom);
+    }
+
+    [Fact]
+    public void Shared_navigation_uses_the_topmost_filtered_row_when_selection_is_not_displayed()
+    {
+        using var app = LaunchApplication(deepFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var navigation = FindByAutomationId(window, "NavigationTree");
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        var catalogSearch = FindByAutomationId(window, "SearchBox").AsTextBox();
+        catalogSearch.Text = "Beethoven";
+        WaitForGridText(window, "Symphony No. 5");
+        WaitForGridText(window, "Moonlight Sonata");
+        navigation.Focus();
+        Keyboard.Press(VirtualKeyShort.UP);
+        WaitUntil(() => GridTextIsSelected(window, "Symphony No. 5"));
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Moonlight Sonata.flac").Click();
+        var folderTreeSearch = FindByAutomationId(window, "FolderTreeSearchBox").AsTextBox();
+        folderTreeSearch.Text = "Deep filler";
+        WaitForText(rows, "01 - Deep filler track 1-1.flac");
+        navigation.Focus();
+        Keyboard.Press(VirtualKeyShort.UP);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Deep filler track 1-1.flac"));
+    }
+
+    [Fact]
     public void List_files_keeps_the_second_sort_target_at_the_top_after_late_view_restore()
     {
         using var app = LaunchApplication(deepFolderTree: true, nonDefaultFolderTree: true);
@@ -1031,7 +1094,9 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "EditSelectionButton").AsButton().Invoke();
 
         WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Beethoven Symphonies");
+            .Text.Should().Be(
+                "Beethoven Piano Sonatas",
+                "a missing displayed selection acts as the topmost displayed row before Down moves to the next row");
     }
 
     [Fact]

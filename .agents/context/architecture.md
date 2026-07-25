@@ -35,7 +35,7 @@ Normal WPF startup acquires a session-local named mutex before host construction
 
 `App.xaml.cs` is the composition root. Presentation construction is divided into `FolderTreeWorkspaceFactory` and `DiscEditorWorkspaceFactory`; `MainWindowWorkspaceFactory` composes only those two roles for `MainWindowViewModel`. Editor lookup filtering belongs to `EditorLookupSuggestionsViewModel`. WPF backup, workstation-settings, help/about, and update-check actions implement separate narrow Presentation contracts.
 
-The WPF root's `DataGridRowsViewManagerBase<TRow>` contains only stable shared selection, viewport, realized-row alignment, and visual-tree mechanics. `LibraryRowsGridViewManager` and `FolderTreeRowsGridViewManager` retain distinct grouping, range-selection, navigation, and retry policy.
+The WPF root's `DataGridRowsViewManagerBase<TRow>` owns stable mechanics shared by the ordinary and Folder Tree result grids: single-row/current-cell completion, viewport measurement, topmost-visible-row discovery, page sizing, positioning generations, and bounded first/last-row placement. The composed pure `DataGridVerticalNavigation` resolver defines the common Up/Down/Page Up/Page Down/Home/End and Ctrl boundary contract. `LibraryRowsGridViewManager` retains catalog range selection, horizontal scrolling, and flat/grouped context policy; `FolderTreeRowsGridViewManager` retains nested physical grouping and the separately verified group-at-top `List files` operation.
 * inward-pointing dependencies
 * WPF code-behind only for WPF-specific mechanics
 

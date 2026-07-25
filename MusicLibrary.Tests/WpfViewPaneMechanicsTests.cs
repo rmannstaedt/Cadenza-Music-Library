@@ -1,11 +1,15 @@
 using System.Xml.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
 using FluentAssertions;
 
 namespace MusicLibrary.Tests;
 
 public sealed class WpfViewPaneMechanicsTests
 {
+    private const int NoViewportBoundary = (int)DataGridRowViewportBoundary.None;
+    private const int StartViewportBoundary = (int)DataGridRowViewportBoundary.Start;
+    private const int EndViewportBoundary = (int)DataGridRowViewportBoundary.End;
     private static readonly XNamespace PresentationNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
@@ -33,16 +37,65 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Theory]
-    [InlineData(4, 1, -1)]
-    [InlineData(4, -1, 4)]
-    public void Keyboard_navigation_starts_at_the_nearest_edge_when_selection_is_not_displayed(
-        int itemCount,
-        int offset,
-        int expectedOrigin)
+    [InlineData(Key.Up, ModifierKeys.None, 2, 2, 1, NoViewportBoundary, false)]
+    [InlineData(Key.Down, ModifierKeys.None, 2, 2, 3, NoViewportBoundary, false)]
+    [InlineData(Key.Up, ModifierKeys.None, 0, 2, 0, StartViewportBoundary, false)]
+    [InlineData(Key.Down, ModifierKeys.None, 4, 2, 4, EndViewportBoundary, false)]
+    [InlineData(Key.PageUp, ModifierKeys.None, 2, 2, 0, StartViewportBoundary, false)]
+    [InlineData(Key.PageDown, ModifierKeys.None, 2, 2, 4, EndViewportBoundary, false)]
+    [InlineData(Key.Home, ModifierKeys.None, 2, 2, 0, StartViewportBoundary, false)]
+    [InlineData(Key.End, ModifierKeys.None, 2, 2, 4, EndViewportBoundary, false)]
+    [InlineData(Key.Home, ModifierKeys.Control, 2, 2, 0, StartViewportBoundary, true)]
+    [InlineData(Key.End, ModifierKeys.Control, 2, 2, 4, EndViewportBoundary, true)]
+    [InlineData(Key.Up, ModifierKeys.None, -1, 2, 1, NoViewportBoundary, false)]
+    [InlineData(Key.Down, ModifierKeys.None, -1, 2, 3, NoViewportBoundary, false)]
+    [InlineData(Key.PageUp, ModifierKeys.None, -1, 2, 0, StartViewportBoundary, false)]
+    [InlineData(Key.PageDown, ModifierKeys.None, -1, 2, 4, EndViewportBoundary, false)]
+    public void Shared_vertical_navigation_resolves_targets_from_the_current_or_topmost_visible_row(
+        Key key,
+        ModifierKeys modifiers,
+        int currentIndex,
+        int missingSelectionOriginIndex,
+        int expectedTargetIndex,
+        int expectedBoundary,
+        bool expectedHorizontalReset)
     {
-        LibraryRowsGridViewManager
-            .GetMissingSelectionNavigationOrigin(itemCount, offset)
-            .Should().Be(expectedOrigin);
+        var handled = DataGridVerticalNavigation.TryResolve(
+            key,
+            modifiers,
+            itemCount: 5,
+            currentIndex,
+            missingSelectionOriginIndex,
+            pageSize: 2,
+            out var request);
+
+        handled.Should().BeTrue();
+        request.Should().Be(new DataGridVerticalNavigationRequest(
+            expectedTargetIndex,
+            (DataGridRowViewportBoundary)expectedBoundary,
+            expectedHorizontalReset));
+    }
+
+    [Theory]
+    [InlineData(Key.Left, ModifierKeys.None, 5)]
+    [InlineData(Key.Up, ModifierKeys.Shift, 5)]
+    [InlineData(Key.Home, ModifierKeys.Alt, 5)]
+    [InlineData(Key.Home, ModifierKeys.None, 0)]
+    public void Shared_vertical_navigation_rejects_unsupported_keys_modifiers_and_empty_results(
+        Key key,
+        ModifierKeys modifiers,
+        int itemCount)
+    {
+        DataGridVerticalNavigation.TryResolve(
+                key,
+                modifiers,
+                itemCount,
+                currentIndex: 0,
+                missingSelectionOriginIndex: 0,
+                pageSize: 2,
+                out _)
+            .Should()
+            .BeFalse();
     }
 
     [Fact]

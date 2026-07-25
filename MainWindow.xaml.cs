@@ -522,14 +522,13 @@ namespace MusicLibrary
 
         private void OnNavigationTreePreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (viewModel.IsFolderTreeActive
-                && IsFolderTreeRowsNavigationKey(e)
-                && HandleFolderTreeRowsNavigationKey(e))
+            if (viewModel.IsFolderTreeActive)
             {
+                HandleFolderTreeRowsNavigationKey(e);
                 return;
             }
 
-            if (!IsLibraryRowsNavigationKey(e))
+            if (!viewModel.IsCatalogViewActive)
             {
                 return;
             }
@@ -589,14 +588,12 @@ namespace MusicLibrary
             }
 
             if (viewModel.IsFolderTreeActive
-                && IsFolderTreeRowsNavigationKey(e)
                 && HandleFolderTreeRowsNavigationKey(e))
             {
                 return;
             }
 
             if (viewModel.IsCatalogViewActive
-                && IsLibraryRowsNavigationKey(e)
                 && HandleLibraryRowsNavigationKey(e))
             {
                 return;
@@ -954,32 +951,6 @@ namespace MusicLibrary
         {
             return FindVisualDescendant<FolderTreePane>(FolderTreeSurface) is { } pane
                 && pane.TryHandleDiscIdJumpKey(e);
-        }
-
-        private static bool IsFolderTreeRowsNavigationKey(KeyEventArgs e)
-        {
-            var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-            return key is Key.Up
-                or Key.Down
-                or Key.PageUp
-                or Key.PageDown
-                or Key.Home
-                or Key.End;
-        }
-
-        private static bool IsLibraryRowsNavigationKey(KeyEventArgs e)
-        {
-            var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-            return key is Key.Up
-                or Key.Down
-                or Key.Left
-                or Key.Right
-                or Key.PageUp
-                or Key.PageDown
-                or Key.Home
-                or Key.End;
         }
 
         private bool ExecuteEditSelectionCommand()

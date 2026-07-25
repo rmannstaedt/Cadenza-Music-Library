@@ -919,11 +919,11 @@ The snapshot is a derived read model. Treating its refresh as part of persistenc
 
 Decision:
 
-Use separate Folder Tree and disc-editor workspace factories, a dedicated editor lookup-suggestion collaborator, and separate WPF action roles for backup, workstation settings, help/about, and update checking. Share only stable WPF grid primitives through `DataGridRowsViewManagerBase<TRow>`; derived managers retain their different behavior.
+Use separate Folder Tree and disc-editor workspace factories, a dedicated editor lookup-suggestion collaborator, and separate WPF action roles for backup, workstation settings, help/about, and update checking. Share stable result-grid browsing mechanics through `DataGridRowsViewManagerBase<TRow>` and its composed pure `DataGridVerticalNavigation` resolver: standard vertical targets, missing-selection origin, page clamping, positioning generations, current-cell completion, viewport measurement, and first/last-row placement have one owner. Derived managers retain only genuine differences such as catalog range/horizontal behavior, catalog grouping policy, Folder Tree nested grouping, and the command-specific verified group-at-top `List files` workflow.
 
 Rationale:
 
-This reduces dependency clusters without inventing a generic workspace model or forcing distinct grid semantics into one abstraction.
+This reduces dependency clusters and prevents ordinary and Folder Tree keyboard behavior from drifting without inventing a generic workspace model or forcing distinct grid semantics into one abstraction. Command-specific trailing scroll extent may support `List files`, but shared End/PageDown/Down boundary placement must compensate for it and leave the final row at the viewport bottom.
 
 ## Stale And Missing Audio Observations Are Reconciled In Unknown
 

@@ -16,7 +16,6 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
     private const int MaximumPositionAttempts = 6;
     private readonly DataGrid rowsGrid;
     private TaskCompletionSource<bool>? pendingAlignmentCompletion;
-    private int positioningGeneration;
 
     public FolderTreeRowsGridViewManager(DataGrid rowsGrid)
         : base(rowsGrid)
@@ -62,7 +61,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
                 scrollViewer.ScrollToTop();
             }
 
-            CompleteSelection(row, focusGrid);
+            CompleteSingleRowSelection(row, focusGrid);
             ScheduleStableAlignmentVerification(
                 row,
                 anchorRow: null,
@@ -96,41 +95,33 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
 
     public bool HandleNavigationKey(KeyEventArgs e)
     {
-        if (Keyboard.Modifiers is not ModifierKeys.None || rowsGrid.Items.Count == 0)
+        if (rowsGrid.Items.Count == 0
+            || !TryGetVerticalNavigationRequest(
+                e,
+                GetSelectedIndex(),
+                FallbackRowHeight,
+                out var request))
         {
             return false;
         }
 
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var currentIndex = GetSelectedIndex();
-        int? targetIndex = key switch
-        {
-            Key.Up => currentIndex < 0 ? rowsGrid.Items.Count - 1 : currentIndex - 1,
-            Key.Down => currentIndex < 0 ? 0 : currentIndex + 1,
-            Key.PageUp => currentIndex < 0 ? 0 : currentIndex - GetVisiblePageSize(),
-            Key.PageDown => currentIndex < 0
-                ? GetVisiblePageSize() - 1
-                : currentIndex + GetVisiblePageSize(),
-            Key.Home => 0,
-            Key.End => rowsGrid.Items.Count - 1,
-            _ => null
-        };
-
-        if (targetIndex is null)
+        if (rowsGrid.Items[request.TargetIndex] is not FolderTreeRowViewModel row)
         {
             return false;
         }
 
-        SelectRowAt(Math.Clamp(targetIndex.Value, 0, rowsGrid.Items.Count - 1));
+        if (request.Boundary != DataGridRowViewportBoundary.None)
+        {
+            SelectAndPositionBoundaryRow(
+                row,
+                request.Boundary,
+                focusGrid: true,
+                resetHorizontalOffset: request.ResetHorizontalOffset);
+            return true;
+        }
+
+        SelectAndPositionRow(row, focusGrid: true);
         return true;
-    }
-
-    private void SelectRowAt(int index)
-    {
-        if (rowsGrid.Items[index] is FolderTreeRowViewModel row)
-        {
-            SelectAndPositionRow(row, focusGrid: true);
-        }
     }
 
     private void TryEnsureRowVisibleWithGroupContext(
@@ -139,7 +130,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         bool focusGrid,
         int attempt)
     {
-        if (generation != positioningGeneration)
+        if (!IsCurrentPositionOperation(generation))
         {
             return;
         }
@@ -151,13 +142,13 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         if (TryEnsureGroupContext(row))
         {
             rowsGrid.UpdateLayout();
-            CompleteSelection(row, focusGrid);
+            CompleteSingleRowSelection(row, focusGrid);
             return;
         }
 
         if (attempt >= MaximumPositionAttempts)
         {
-            CompleteSelection(row, focusGrid);
+            CompleteSingleRowSelection(row, focusGrid);
             return;
         }
 
@@ -179,7 +170,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         TaskCompletionSource<bool> completion,
         CancellationToken cancellationToken)
     {
-        if (generation != positioningGeneration
+        if (!IsCurrentPositionOperation(generation)
             || cancellationToken.IsCancellationRequested
             || completion.Task.IsCompleted)
         {
@@ -249,7 +240,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
                 return;
             }
 
-            CompleteSelection(targetRow, focusGrid);
+            CompleteSingleRowSelection(targetRow, focusGrid);
             ScheduleStableAlignmentVerification(
                 targetRow,
                 anchorRow,
@@ -284,7 +275,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
     {
         if (attempt >= MaximumPositionAttempts)
         {
-            CompleteSelection(targetRow, focusGrid);
+            CompleteSingleRowSelection(targetRow, focusGrid);
             rowsGrid.ScrollIntoView(targetRow);
             CompleteAlignment(completion, success: false);
             return;
@@ -315,7 +306,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         rowsGrid.Dispatcher.InvokeAsync(
             () =>
             {
-                if (generation != positioningGeneration
+                if (!IsCurrentPositionOperation(generation)
                     || cancellationToken.IsCancellationRequested
                     || completion.Task.IsCompleted)
                 {
@@ -380,7 +371,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
     {
         if (anchorRow is null || attempt >= MaximumPositionAttempts)
         {
-            CompleteSelection(targetRow, focusGrid);
+            CompleteSingleRowSelection(targetRow, focusGrid);
             rowsGrid.ScrollIntoView(targetRow);
             CompleteAlignment(completion, success: false);
             return;
@@ -419,7 +410,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
 
         return Math.Abs(firstRowTop - expectedFirstRowTop) <= 2
             && targetTop >= GetRowsViewportTop(scrollViewer) - 1
-            && targetBottom <= scrollViewer.ActualHeight + 1;
+            && targetBottom <= GetRowsViewportBottom(scrollViewer) + 1;
     }
 
     private void CompleteAlignment(TaskCompletionSource<bool> completion, bool success)
@@ -430,28 +421,6 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         }
 
         completion.TrySetResult(success);
-    }
-
-    private void CompleteSelection(FolderTreeRowViewModel row, bool focusGrid)
-    {
-        if (focusGrid)
-        {
-            // Focus the DataGrid itself so its established keyboard route owns the
-            // following navigation key. WPF may restore a former current cell while
-            // focus changes, so the requested row is deliberately reasserted below.
-            rowsGrid.Focus();
-        }
-
-        SelectSingleRow(row);
-        rowsGrid.Items.MoveCurrentTo(row);
-
-        var firstVisibleColumn = rowsGrid.Columns.FirstOrDefault(column => column.Visibility == Visibility.Visible);
-        if (firstVisibleColumn is not null)
-        {
-            rowsGrid.CurrentCell = new DataGridCellInfo(row, firstVisibleColumn);
-        }
-
-        rowsGrid.UpdateLayout();
     }
 
     private bool TryEnsureGroupContext(FolderTreeRowViewModel row)
@@ -515,22 +484,10 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         return firstGroupRow;
     }
 
-    private int GetVisiblePageSize()
-    {
-        return GetVisiblePageSize(FallbackRowHeight);
-    }
-
-    private int BeginPositionOperation()
+    protected override void OnPositionOperationStarting()
     {
         pendingAlignmentCompletion?.TrySetResult(false);
         pendingAlignmentCompletion = null;
-
-        unchecked
-        {
-            positioningGeneration++;
-        }
-
-        return positioningGeneration;
     }
 
     private static double GetGroupHeaderReserve(FolderTreeRowViewModel row) =>
