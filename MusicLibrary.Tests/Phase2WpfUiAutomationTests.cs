@@ -33,7 +33,8 @@ public sealed class Phase2WpfUiAutomationTests
             Convert.ToInt32(labelBounds.Left - 12),
             Convert.ToInt32(labelBounds.Top + (labelBounds.Height / 2))));
 
-        Thread.Sleep(500);
+        Wait.UntilInputIsProcessed();
+        WaitUntil(() => genreItem.ExpandCollapseState == ExpandCollapseState.Collapsed);
         var actualCaption = FindByAutomationId(window, "SearchCaption").Name;
         genreItem.ExpandCollapseState.Should().Be(
             ExpandCollapseState.Collapsed,
@@ -115,7 +116,8 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
 
         var desktop = automation.GetDesktop();
-        Thread.Sleep(250);
+        Wait.UntilInputIsProcessed();
+        Wait.UntilResponsive(window);
         AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
             "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
     }
@@ -207,7 +209,13 @@ public sealed class Phase2WpfUiAutomationTests
         var folderHeader = WaitForText(rows, Path.Combine("MUSIC", "Beethoven Piano Sonatas #0021"));
         var selectedFile = WaitForText(rows, "01 - Moonlight Sonata.flac");
         WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
+        WaitUntil(() => FindByAutomationId(window, "StatusMessage").Name
+            == "Showing files for Disc ID 0021");
 
+        columnHeader = WaitForText(rows, "CD track");
+        discHeader = WaitForText(rows, "21: Beethoven Piano Sonatas");
+        folderHeader = WaitForText(rows, Path.Combine("MUSIC", "Beethoven Piano Sonatas #0021"));
+        selectedFile = WaitForText(rows, "01 - Moonlight Sonata.flac");
         discHeader.BoundingRectangle.Top.Should().BeLessThan(folderHeader.BoundingRectangle.Top);
         folderHeader.BoundingRectangle.Top.Should().BeLessThan(selectedFile.BoundingRectangle.Top);
         discHeader.BoundingRectangle.Top.Should().BeInRange(
@@ -229,10 +237,14 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(rows, "01 - Deep filler track 1-1.flac").Click();
         rows.Focus();
 
+        var initialPositionStatus = rows.Properties.ItemStatus.ValueOrDefault;
         Keyboard.Press(VirtualKeyShort.END);
 
         WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
-        Thread.Sleep(500);
+        WaitUntil(() => rows.Properties.ItemStatus.ValueOrDefault?.StartsWith(
+                "Rows positioned",
+                StringComparison.Ordinal) == true
+            && rows.Properties.ItemStatus.ValueOrDefault != initialPositionStatus);
         var finalRow = WaitForText(rows, "01 - Moonlight Sonata.flac");
         ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac").Should().BeTrue(
             "the final selection must survive delayed DataGrid bring-into-view work");
@@ -263,18 +275,21 @@ public sealed class Phase2WpfUiAutomationTests
         catalogSearch.Text = "Beethoven";
         WaitForGridText(window, "Symphony No. 5");
         WaitForGridText(window, "Moonlight Sonata");
-        navigation.Focus();
+        FindByAutomationId(window, "ClearSearchButton").Focus();
+        Wait.UntilInputIsProcessed();
         Keyboard.Press(VirtualKeyShort.UP);
         WaitUntil(() => GridTextIsSelected(window, "Symphony No. 5"));
 
         FindByAutomationId(window, "PrimeDataScopeButton").Click();
         OpenNeoclassicalFolderTree(window);
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        WaitForText(rows, "01 - Moonlight Sonata.flac").Click();
+        rows.Focus();
+        Keyboard.Press(VirtualKeyShort.END);
+        WaitUntil(() => ElementTextIsSelected(rows, "01 - Moonlight Sonata.flac"));
         var folderTreeSearch = FindByAutomationId(window, "FolderTreeSearchBox").AsTextBox();
         folderTreeSearch.Text = "Deep filler";
-        WaitForText(rows, "01 - Deep filler track 1-1.flac");
-        navigation.Focus();
+        FindByAutomationId(window, "FolderTreeClearSearchButton").Focus();
+        Wait.UntilInputIsProcessed();
         Keyboard.Press(VirtualKeyShort.UP);
         WaitUntil(() => ElementTextIsSelected(rows, "01 - Deep filler track 1-1.flac"));
     }
@@ -312,7 +327,9 @@ public sealed class Phase2WpfUiAutomationTests
             .Should().Be("Showing files for Disc ID 0020");
         WaitUntil(() => ElementTextIsSelected(rows, "01 - Symphony No. 5.flac"));
 
-        Thread.Sleep(750);
+        WaitUntil(() => rows.Properties.ItemStatus.ValueOrDefault?.StartsWith(
+            "Rows positioned",
+            StringComparison.Ordinal) == true);
         columnHeader = WaitForText(rows, "CD track");
         discHeader = WaitForText(rows, "20: Beethoven Symphonies");
         folderHeader = WaitForText(rows, "Beethoven Symphonies #0020");
@@ -461,7 +478,6 @@ public sealed class Phase2WpfUiAutomationTests
         convert.Invoke();
 
         var desktop = automation.GetDesktop();
-        Thread.Sleep(1000);
         WaitUntil(() =>
             AutomationIdExists(desktop, "FolderTransformationPreviewWindow")
             || FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
@@ -537,9 +553,8 @@ public sealed class Phase2WpfUiAutomationTests
         detach.IsEnabled.Should().BeTrue();
         detach.Invoke();
 
-        Thread.Sleep(1000);
-        var detached = desktop.FindFirstDescendant(
-            condition => condition.ByAutomationId("DetachedFolderTreeWindow"));
+        var detached = WaitUntilNotNull(() => desktop.FindFirstDescendant(
+            condition => condition.ByAutomationId("DetachedFolderTreeWindow")));
         var topLevelWindows = desktop
             .FindAllChildren(condition => condition.ByControlType(ControlType.Window))
             .Select(element =>
@@ -1267,12 +1282,12 @@ public sealed class Phase2WpfUiAutomationTests
     {
         using (Keyboard.Pressing(VirtualKeyShort.LSHIFT))
         {
-            Thread.Sleep(200);
+            Wait.UntilInputIsProcessed();
             element.Click();
-            Thread.Sleep(200);
+            Wait.UntilInputIsProcessed();
         }
 
-        Thread.Sleep(200);
+        Wait.UntilInputIsProcessed();
     }
 
     private static void PressArrow(VirtualKeyShort key)
@@ -1290,7 +1305,7 @@ public sealed class Phase2WpfUiAutomationTests
         };
 
         System.Windows.Forms.SendKeys.SendWait(shift ? $"+{keys}" : keys);
-        Thread.Sleep(200);
+        Wait.UntilInputIsProcessed();
     }
 
     private static AutomationElement WaitForWindowTitle(AutomationElement root, string title)
@@ -1345,23 +1360,24 @@ public sealed class Phase2WpfUiAutomationTests
         AutomationElement window,
         params (string Text, bool IsSelected)[] expectedRows)
     {
-        var timeout = DateTime.UtcNow.AddSeconds(10);
-
-        while (DateTime.UtcNow < timeout)
+        try
         {
-            if (expectedRows.All(row => GridTextIsSelected(window, row.Text) == row.IsSelected))
-            {
-                return;
-            }
-
-            Thread.Sleep(100);
+            TestWait.Until(
+                () => expectedRows.All(
+                    row => GridTextIsSelected(window, row.Text) == row.IsSelected),
+                "The expected grid selection was not reached.");
+            return;
         }
+        catch (TimeoutException exception)
+        {
+            var actualSelection = string.Join(
+                ", ",
+                expectedRows.Select(row => $"{row.Text}={GridTextIsSelected(window, row.Text)}"));
 
-        var actualSelection = string.Join(
-            ", ",
-            expectedRows.Select(row => $"{row.Text}={GridTextIsSelected(window, row.Text)}"));
-
-        throw new TimeoutException($"The expected grid selection was not reached. Actual: {actualSelection}.");
+            throw new TimeoutException(
+                $"The expected grid selection was not reached. Actual: {actualSelection}.",
+                exception);
+        }
     }
 
     private static bool AutomationIdExists(AutomationElement root, string automationId)
@@ -1382,30 +1398,8 @@ public sealed class Phase2WpfUiAutomationTests
         return result!;
     }
 
-    private static void WaitUntil(Func<bool> condition)
-    {
-        var timeout = DateTime.UtcNow.AddSeconds(10);
-        Exception? lastException = null;
-
-        while (DateTime.UtcNow < timeout)
-        {
-            try
-            {
-                if (condition())
-                {
-                    return;
-                }
-            }
-            catch (Exception exception)
-            {
-                lastException = exception;
-            }
-
-            Thread.Sleep(100);
-        }
-
-        throw new TimeoutException("The expected UI state was not reached.", lastException);
-    }
+    private static void WaitUntil(Func<bool> condition) =>
+        TestWait.Until(condition, "The expected UI state was not reached.");
 
     private sealed class UiTestApplication : IDisposable
     {

@@ -167,7 +167,9 @@ public sealed class MusicLibraryDbContext : DbContext
             }
             else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
-                entry.Entity.LastModified = now;
+                entry.Entity.LastModified = GetNextLastModified(
+                    now,
+                    entry.Entity.LastModified);
             }
         }
 
@@ -179,8 +181,26 @@ public sealed class MusicLibraryDbContext : DbContext
             }
             else if (entry.State == EntityState.Modified && !PreserveSuppliedLastModified)
             {
-                entry.Entity.LastModified = now;
+                entry.Entity.LastModified = GetNextLastModified(
+                    now,
+                    entry.Entity.LastModified);
             }
         }
+    }
+
+    private static DateTime GetNextLastModified(DateTime now, DateTime previous)
+    {
+        if (now > previous)
+        {
+            return now;
+        }
+
+        if (previous == DateTime.MaxValue)
+        {
+            throw new InvalidOperationException(
+                "LastModified cannot advance beyond DateTime.MaxValue.");
+        }
+
+        return previous.AddTicks(1);
     }
 }

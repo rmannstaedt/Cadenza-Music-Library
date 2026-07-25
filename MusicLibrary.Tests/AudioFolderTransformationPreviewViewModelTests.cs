@@ -157,12 +157,6 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
             [],
             rejectionReasons);
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        while (!condition())
-        {
-            await Task.Delay(10, cancellation.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 }

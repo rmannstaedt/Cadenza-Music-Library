@@ -376,10 +376,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             pendingSelectionRequestId++;
         }
 
-        pendingSelectionCompletion = new TaskCompletionSource<bool>(
+        var completion = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
+        pendingSelectionCompletion = completion;
         SelectionRequested?.Invoke(this, EventArgs.Empty);
-        return pendingSelectionCompletion.Task;
+        return completion.Task;
     }
 
     public bool TryGetPendingSelection(out FolderTreeRowViewModel? row, out long requestId)

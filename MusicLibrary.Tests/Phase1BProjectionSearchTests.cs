@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -75,12 +74,12 @@ public sealed class Phase1BProjectionSearchTests
         viewModel.ListDiscFilesCommand.CanExecute(null).Should().BeTrue();
 
         viewModel.PlayDiscCommand.Execute(null);
-        SpinWait.SpinUntil(() => player.Files.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
         player.Files.Single().Should().Be(
             @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\01 - First.flac");
 
         viewModel.OpenDiscFolderCommand.Execute(null);
-        SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => reveal.Targets.Count == 1, timeout: TimeSpan.FromSeconds(1));
         reveal.Targets.Single().Should().Be(new PathRevealTarget(
             @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008",
             PathRevealTargetKind.Folder));
@@ -898,13 +897,13 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task First_row_batch_is_not_cleared_before_full_rows_arrive()
+    public async Task Full_rows_are_published_once_after_loading_completes()
     {
         var fullRows = Enumerable.Range(1, 6000)
             .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
             .ToArray();
         var statusMessages = new List<string>();
-        var emptyCountsAfterFirstBatch = new List<int>();
+        var publishedRowCounts = new List<int>();
         var queryService = new FakeQueryService(fullRows);
         LibraryBrowserViewModel? browser = null;
         browser = CreateBrowser(
@@ -914,12 +913,12 @@ public sealed class Phase1BProjectionSearchTests
                 onRender: () => { },
                 onBackground: () =>
                 {
-                    browser!.LibraryRows.Count.Should().Be(150);
-                    browser.LibraryRows.CollectionChanged += (_, args) =>
+                    browser!.LibraryRows.Should().BeEmpty();
+                    browser.PropertyChanged += (_, args) =>
                     {
-                        if (args.Action == NotifyCollectionChangedAction.Reset || browser.LibraryRows.Count == 0)
+                        if (args.PropertyName == nameof(LibraryBrowserViewModel.LibraryRows))
                         {
-                            emptyCountsAfterFirstBatch.Add(browser.LibraryRows.Count);
+                            publishedRowCounts.Add(browser.LibraryRows.Count);
                         }
                     };
                 }));
@@ -929,16 +928,15 @@ public sealed class Phase1BProjectionSearchTests
         statusMessages
             .Where(message => message.EndsWith("still loading...", StringComparison.Ordinal))
             .Should()
-            .ContainSingle("only the first streamed batch should render before the final result");
-        statusMessages.Should().Contain("150 rows loaded, still loading...");
+            .BeEmpty("incomplete catalog rows must not be published");
         statusMessages.Last().Should().Be($"{fullRows.Length} rows loaded");
-        emptyCountsAfterFirstBatch.Should().BeEmpty(
-            "the first streamed batch should remain visible until the final rows are added");
+        publishedRowCounts.Should().ContainSingle()
+            .Which.Should().Be(fullRows.Length);
         browser.LibraryRows.Should().HaveCount(fullRows.Length);
     }
 
     [Fact]
-    public async Task Initial_view_load_renders_preview_rows_before_full_rows()
+    public async Task Initial_view_load_waits_for_complete_rows_without_querying_preview_rows()
     {
         var previewRows = new[]
         {
@@ -966,33 +964,25 @@ public sealed class Phase1BProjectionSearchTests
             updates.Add);
 
         result.Should().Be(LibraryRowsLoadResult.Completed);
-        queryService.PreviewRowsCallCount.Should().Be(1);
+        queryService.PreviewRowsCallCount.Should().Be(0);
         queryService.StreamRowsCallCount.Should().Be(1);
-        renderYieldCount.Should().Be(1);
-        backgroundYieldCount.Should().Be(0);
+        renderYieldCount.Should().Be(0);
+        backgroundYieldCount.Should().Be(1);
         updates.Select(update => update.Kind).Should().Equal(
             LibraryRowsLoadUpdateKind.ClearRows,
             LibraryRowsLoadUpdateKind.ReplaceRows,
-            LibraryRowsLoadUpdateKind.Status,
-            LibraryRowsLoadUpdateKind.ReplaceRows,
             LibraryRowsLoadUpdateKind.Status);
-        updates[1].Rows.Should().Equal(previewRows);
-        updates[3].Rows.Should().Equal(fullRows);
-        updates[2].Message.Should().Be("1 rows loaded, still loading...");
-        updates[4].Message.Should().Be($"{fullRows.Length} rows loaded");
+        updates[1].Rows.Should().Equal(fullRows);
+        updates[2].Message.Should().Be($"{fullRows.Length} rows loaded");
     }
 
     [Fact]
-    public async Task Canceling_a_rows_load_reaches_the_preview_query_and_publishes_no_rows()
+    public async Task Canceling_a_rows_load_reaches_the_stream_and_publishes_no_rows()
     {
-        var previewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var streamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var queryService = new FakeQueryService([Row(1, 1, "Full row", "Composer")])
-            .WithPreviewRowsOverride(async cancellationToken =>
-            {
-                previewStarted.TrySetResult();
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                return [];
-            });
+            .WithStreamRowsOverride((_, cancellationToken) =>
+                WaitForRowsAsync(streamStarted, cancellationToken));
         var rowsLoader = new LibraryRowsLoader(queryService, ImmediateUiRenderScheduler.Instance);
         var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
             option.CategoryName == "Music" && option.Name == "index");
@@ -1002,7 +992,7 @@ public sealed class Phase1BProjectionSearchTests
         var loadTask = rowsLoader.LoadRowsAsync(
             new LibraryRowsLoadRequest(view, string.Empty, () => true, cancellation.Token),
             updates.Add);
-        await previewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await streamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         cancellation.Cancel();
 
         var act = async () => await loadTask;
@@ -1011,26 +1001,25 @@ public sealed class Phase1BProjectionSearchTests
         updates.Should().NotContain(update =>
             update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows
             || update.Kind == LibraryRowsLoadUpdateKind.AddRows);
-        queryService.StreamRowsCallCount.Should().Be(0);
+        queryService.StreamRowsCallCount.Should().Be(1);
     }
 
     [Fact]
     public async Task Selecting_another_view_cancels_the_old_load_and_completes_the_new_view()
     {
-        var firstPreviewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationToken firstPreviewToken = default;
-        var previewCall = 0;
+        var firstStreamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken firstStreamToken = default;
+        var streamCall = 0;
         var queryService = new FakeQueryService([Row(2, 2, "Current row", "Current")])
-            .WithPreviewRowsOverride(async cancellationToken =>
+            .WithStreamRowsOverride((_, cancellationToken) =>
             {
-                if (Interlocked.Increment(ref previewCall) == 1)
+                if (Interlocked.Increment(ref streamCall) == 1)
                 {
-                    firstPreviewToken = cancellationToken;
-                    firstPreviewStarted.TrySetResult();
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    firstStreamToken = cancellationToken;
+                    return WaitForRowsAsync(firstStreamStarted, cancellationToken);
                 }
 
-                return [];
+                return RowsAsync([Row(2, 2, "Current row", "Current")], cancellationToken);
             });
         var isBusy = false;
         var errors = new List<string>();
@@ -1057,15 +1046,15 @@ public sealed class Phase1BProjectionSearchTests
             option.CategoryName == "Music: Baroque" && option.Name == "composer");
 
         var firstLoad = browser.LoadRowsAsync();
-        await firstPreviewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await firstStreamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         browser.SelectedView = targetView;
         await firstLoad;
 
-        firstPreviewToken.IsCancellationRequested.Should().BeTrue();
+        firstStreamToken.IsCancellationRequested.Should().BeTrue();
         browser.SelectedView.Should().Be(targetView);
         browser.LibraryRows.Should().ContainSingle(row => row.Title == "Current row");
-        queryService.PreviewRowsCallCount.Should().Be(2);
-        queryService.StreamRowsCallCount.Should().Be(1);
+        queryService.PreviewRowsCallCount.Should().Be(0);
+        queryService.StreamRowsCallCount.Should().Be(2);
         errors.Should().BeEmpty();
     }
 
@@ -1224,20 +1213,19 @@ public sealed class Phase1BProjectionSearchTests
                 ScopeLocation("Music", primeRow.DiscId),
                 ScopeLocation("Incoming", incomingRow.DiscId)
             ]);
-        var firstPreviewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationToken firstPreviewToken = default;
-        var previewCall = 0;
+        var firstStreamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken firstStreamToken = default;
+        var streamCall = 0;
         var queryService = new FakeQueryService(rows)
-            .WithPreviewRowsOverride(async cancellationToken =>
+            .WithStreamRowsOverride((_, cancellationToken) =>
             {
-                if (Interlocked.Increment(ref previewCall) == 1)
+                if (Interlocked.Increment(ref streamCall) == 1)
                 {
-                    firstPreviewToken = cancellationToken;
-                    firstPreviewStarted.TrySetResult();
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    firstStreamToken = cancellationToken;
+                    return WaitForRowsAsync(firstStreamStarted, cancellationToken);
                 }
 
-                return rows;
+                return RowsAsync(rows, cancellationToken);
             });
         var browser = new LibraryBrowserViewModel(
             new LibraryRowsLoader(
@@ -1251,14 +1239,146 @@ public sealed class Phase1BProjectionSearchTests
             _ => { });
 
         var oldLoad = browser.LoadRowsAsync();
-        await firstPreviewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await firstStreamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         await browser.SetDataScopeAsync(LibraryDataScope.Prime);
         await oldLoad;
 
-        firstPreviewToken.IsCancellationRequested.Should().BeTrue();
+        firstStreamToken.IsCancellationRequested.Should().BeTrue();
         browser.DataScope.Should().Be(LibraryDataScope.Prime);
         browser.LibraryRows.Should().ContainSingle(row => row.DiscId == primeRow.DiscId);
         browser.LibraryRows.Should().NotContain(row => row.DiscId == incomingRow.DiscId);
+    }
+
+    [Fact]
+    public async Task Unchanged_scope_membership_does_not_reload_visible_rows()
+    {
+        var primeRow = Row(1, 101, "Prime", "Composer");
+        var incomingRow = Row(2, 102, "Incoming", "Composer");
+        var rows = new[] { primeRow, incomingRow };
+        var snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", primeRow.DiscId)]);
+        var queryService = new FakeQueryService(rows);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var browser = new LibraryBrowserViewModel(
+            rowsLoader,
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+
+        await browser.LoadRowsAsync();
+        var visibleRows = browser.LibraryRows;
+
+        await browser.RefreshDataScopeMembershipAsync();
+
+        queryService.StreamRowsCallCount.Should().Be(1);
+        browser.LibraryRows.Should().BeSameAs(visibleRows);
+        browser.LibraryRows.Should().ContainSingle()
+            .Which.Should().Be(primeRow);
+    }
+
+    [Fact]
+    public async Task Unchanged_scope_notification_does_not_cancel_an_in_flight_load()
+    {
+        var primeRow = Row(1, 101, "Prime", "Composer");
+        var snapshot = ScopeSnapshot([primeRow], [ScopeLocation("Music", primeRow.DiscId)]);
+        var streamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStream = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken streamToken = default;
+        var queryService = new FakeQueryService([primeRow])
+            .WithStreamRowsOverride((_, cancellationToken) =>
+            {
+                streamToken = cancellationToken;
+                return WaitThenReturnRowsAsync(
+                    streamStarted,
+                    releaseStream,
+                    [primeRow],
+                    cancellationToken);
+            });
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                queryService,
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+
+        var load = browser.LoadRowsAsync();
+        await streamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        await browser.RefreshDataScopeMembershipAsync();
+
+        streamToken.IsCancellationRequested.Should().BeFalse();
+        queryService.StreamRowsCallCount.Should().Be(1);
+        releaseStream.TrySetResult();
+        await load;
+        browser.LibraryRows.Should().ContainSingle()
+            .Which.Should().Be(primeRow);
+    }
+
+    [Fact]
+    public async Task Changed_scope_membership_reloads_visible_rows()
+    {
+        var firstPrimeRow = Row(1, 101, "First prime", "Composer");
+        var secondPrimeRow = Row(2, 102, "Second prime", "Composer");
+        var rows = new[] { firstPrimeRow, secondPrimeRow };
+        var snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", firstPrimeRow.DiscId)]);
+        var queryService = new FakeQueryService(rows);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var browser = new LibraryBrowserViewModel(
+            rowsLoader,
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+        await browser.LoadRowsAsync();
+
+        snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", secondPrimeRow.DiscId)]);
+        await browser.RefreshDataScopeMembershipAsync();
+
+        queryService.StreamRowsCallCount.Should().Be(2);
+        browser.LibraryRows.Should().ContainSingle()
+            .Which.Should().Be(secondPrimeRow);
+    }
+
+    [Fact]
+    public async Task Background_preload_does_not_establish_visible_scope_membership()
+    {
+        var primeRow = Row(1, 101, "Prime", "Composer");
+        var snapshot = ScopeSnapshot([primeRow], [ScopeLocation("Music", primeRow.DiscId)]);
+        var preloadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queryService = new FakeQueryService([primeRow])
+            .WithSearchRowsOverride((_, _) =>
+            {
+                preloadCompleted.TrySetResult();
+                return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>([primeRow]);
+            });
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option =>
+            option.CategoryName == "Music"
+            && option.Name == "index");
+
+        rowsLoader.StartPreload([view], _ => { }, LibraryDataScope.Prime);
+        await preloadCompleted.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        rowsLoader.HasScopeMembershipChanged(LibraryDataScope.Prime).Should().BeTrue(
+            "only a visible load request may establish the membership used to suppress a redraw");
     }
 
     [Fact]
@@ -1267,7 +1387,7 @@ public sealed class Phase1BProjectionSearchTests
         var staleRows = new[] { Row(1, 100, "Stale cached row", "Old") };
         var freshRows = new[] { Row(2, 200, "Fresh streamed row", "New") };
         var preloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releasePreload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePreload = new TaskCompletionSource();
         var preloadReturnedRows = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var queryService = new FakeQueryService(freshRows)
             .WithSearchRowsOverride(async (_, _) =>
@@ -1289,7 +1409,6 @@ public sealed class Phase1BProjectionSearchTests
         rowsLoader.Invalidate();
         releasePreload.TrySetResult();
         await preloadReturnedRows.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         var result = await rowsLoader.LoadRowsAsync(
             new LibraryRowsLoadRequest(view, string.Empty, () => true),
@@ -1500,16 +1619,8 @@ public sealed class Phase1BProjectionSearchTests
         return new[] { disc };
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-
-        while (!condition())
-        {
-            cancellationTokenSource.Token.ThrowIfCancellationRequested();
-            await Task.Delay(10, cancellationTokenSource.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
     private static async Task<IReadOnlyCollection<LibraryViewRow>> ToArrayAsync(
         IAsyncEnumerable<LibraryViewRow> rows)
@@ -1727,6 +1838,44 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    private static async IAsyncEnumerable<LibraryViewRow> WaitForRowsAsync(
+        TaskCompletionSource started,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        started.TrySetResult();
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        yield break;
+    }
+
+    private static async IAsyncEnumerable<LibraryViewRow> RowsAsync(
+        IEnumerable<LibraryViewRow> rows,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return row;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LibraryViewRow> WaitThenReturnRowsAsync(
+        TaskCompletionSource started,
+        TaskCompletionSource release,
+        IEnumerable<LibraryViewRow> rows,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        started.TrySetResult();
+        await release.Task.WaitAsync(cancellationToken);
+
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return row;
+        }
+    }
+
     private sealed class FakeQueryService : IMusicLibraryQueryService
     {
         private readonly IReadOnlyCollection<LibraryViewRow> defaultRows;
@@ -1734,6 +1883,7 @@ public sealed class Phase1BProjectionSearchTests
         private IReadOnlyCollection<LibraryViewRow> previewRows = Array.Empty<LibraryViewRow>();
         private Func<string?, CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? searchRowsOverride;
         private Func<CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? previewRowsOverride;
+        private Func<string?, CancellationToken, IAsyncEnumerable<LibraryViewRow>>? streamRowsOverride;
 
         public FakeQueryService(IReadOnlyCollection<LibraryViewRow> defaultRows)
         {
@@ -1771,6 +1921,13 @@ public sealed class Phase1BProjectionSearchTests
             Func<string?, CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>> searchRows)
         {
             searchRowsOverride = searchRows;
+            return this;
+        }
+
+        public FakeQueryService WithStreamRowsOverride(
+            Func<string?, CancellationToken, IAsyncEnumerable<LibraryViewRow>> streamRows)
+        {
+            streamRowsOverride = streamRows;
             return this;
         }
 
@@ -1824,6 +1981,17 @@ public sealed class Phase1BProjectionSearchTests
         {
             StreamRowsCallCount++;
             BeforeStreamRows?.Invoke(searchText);
+
+            if (streamRowsOverride is not null)
+            {
+                await foreach (var row in streamRowsOverride(searchText, cancellationToken)
+                    .WithCancellation(cancellationToken))
+                {
+                    yield return row;
+                }
+
+                yield break;
+            }
 
             foreach (var row in GetRows(searchText))
             {

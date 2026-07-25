@@ -3,20 +3,18 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace MusicLibrary;
 
 internal abstract class DataGridRowsViewManagerBase<TRow>
     where TRow : class
 {
-    private const int MaximumBoundaryPositionAttempts = 6;
-    private const int RequiredDelayedBoundaryStablePasses = 2;
-    private int positioningGeneration;
+    private readonly DataGridPositioningCoordinator<TRow> positioningCoordinator;
 
     protected DataGridRowsViewManagerBase(DataGrid rowsGrid)
     {
         RowsGrid = rowsGrid;
+        positioningCoordinator = new DataGridPositioningCoordinator<TRow>(rowsGrid);
     }
 
     protected DataGrid RowsGrid { get; }
@@ -65,8 +63,8 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         var configuredRowHeight = !double.IsNaN(RowsGrid.RowHeight) && RowsGrid.RowHeight > 0
             ? RowsGrid.RowHeight
             : fallbackRowHeight;
-        var rowHeight = RowsGrid.SelectedItem is not null
-            && RowsGrid.ItemContainerGenerator.ContainerFromItem(RowsGrid.SelectedItem) is DataGridRow selectedRow
+        var rowHeight = RowsGrid.SelectedItem is TRow selectedItem
+            && TryGetRealizedRow(selectedItem, out var selectedRow)
             && selectedRow.ActualHeight > 0
                 ? selectedRow.ActualHeight
                 : configuredRowHeight;
@@ -74,20 +72,27 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / Math.Max(1, rowHeight)));
     }
 
-    protected int BeginPositionOperation()
+    protected Task<bool> StartPositionOperation(
+        TRow row,
+        Action prepare,
+        Func<bool> tryPosition,
+        bool retainBringIntoViewGuard = true,
+        CancellationToken cancellationToken = default)
     {
         OnPositionOperationStarting();
-
-        unchecked
-        {
-            positioningGeneration++;
-        }
-
-        return positioningGeneration;
+        return positioningCoordinator.Start(
+            row,
+            prepare,
+            tryPosition,
+            retainBringIntoViewGuard,
+            cancellationToken);
     }
 
-    protected bool IsCurrentPositionOperation(int generation) =>
-        generation == positioningGeneration;
+    protected void CancelPositionOperation()
+    {
+        OnPositionOperationStarting();
+        positioningCoordinator.CancelCurrent();
+    }
 
     protected virtual void OnPositionOperationStarting()
     {
@@ -99,18 +104,15 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         bool focusGrid,
         bool resetHorizontalOffset)
     {
-        var generation = BeginPositionOperation();
         var currentHorizontalOffset = FindDescendant<ScrollViewer>(RowsGrid)?.HorizontalOffset ?? 0;
         var targetHorizontalOffset = resetHorizontalOffset ? 0 : currentHorizontalOffset;
-        CompleteSingleRowSelection(row, focusGrid);
-        TryPositionBoundaryRow(
+        _ = StartPositionOperation(
             row,
-            boundary,
-            focusGrid,
-            targetHorizontalOffset,
-            generation,
-            attempt: 1,
-            delayedStablePass: 0);
+            () => CompleteSingleRowSelection(row, focusGrid),
+            () => TryPositionBoundaryRow(
+                row,
+                boundary,
+                targetHorizontalOffset));
     }
 
     protected void CompleteSingleRowSelection(TRow row, bool focusGrid)
@@ -135,6 +137,11 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
 
     protected double GetRowsViewportTop(ScrollViewer scrollViewer)
     {
+        if (FindDescendant<ScrollContentPresenter>(RowsGrid) is FrameworkElement scrollContent)
+        {
+            return scrollContent.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+        }
+
         if (FindDescendant<DataGridColumnHeadersPresenter>(RowsGrid) is FrameworkElement headersPresenter)
         {
             var headerTop = headersPresenter.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
@@ -160,6 +167,11 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         var rowTop = row.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
         var targetOffset = scrollViewer.VerticalOffset + rowTop - GetRowsViewportTop(scrollViewer);
         scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
+    }
+
+    protected bool TryGetRealizedRow(TRow item, out DataGridRow row)
+    {
+        return DataGridRowRealization.TryGet(RowsGrid, item, out row);
     }
 
     private int GetTopmostVisibleItemIndex()
@@ -193,140 +205,45 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         return topmostIndex >= 0 ? topmostIndex : 0;
     }
 
-    private void TryPositionBoundaryRow(
+    private bool TryPositionBoundaryRow(
         TRow row,
         DataGridRowViewportBoundary boundary,
-        bool focusGrid,
-        double targetHorizontalOffset,
-        int generation,
-        int attempt,
-        int delayedStablePass)
+        double targetHorizontalOffset)
     {
-        if (!IsCurrentPositionOperation(generation)
-            || (attempt > 1 && (!RowsGrid.IsLoaded || !RowsGrid.IsVisible)))
+        RowsGrid.UpdateLayout();
+        if (FindDescendant<ScrollViewer>(RowsGrid) is not { } scrollViewer)
         {
-            return;
-        }
-
-        try
-        {
-            RowsGrid.UpdateLayout();
-            if (FindDescendant<ScrollViewer>(RowsGrid) is not { } scrollViewer)
-            {
-                RowsGrid.ScrollIntoView(row);
-                CompleteSingleRowSelection(row, focusGrid);
-                return;
-            }
-
-            if (delayedStablePass > 0
-                && IsBoundaryPositionStable(
-                    scrollViewer,
-                    row,
-                    boundary,
-                    targetHorizontalOffset))
-            {
-                if (delayedStablePass >= RequiredDelayedBoundaryStablePasses)
-                {
-                    return;
-                }
-
-                ScheduleBoundaryPositionPass(
-                    row,
-                    boundary,
-                    focusGrid,
-                    targetHorizontalOffset,
-                    generation,
-                    attempt + 1,
-                    delayedStablePass + 1);
-                return;
-            }
-
-            if (!Equals(RowsGrid.SelectedItem, row)
-                || !Equals(RowsGrid.CurrentCell.Item, row))
-            {
-                CompleteSingleRowSelection(row, focusGrid);
-            }
-
-            if (boundary == DataGridRowViewportBoundary.Start)
-            {
-                scrollViewer.ScrollToTop();
-            }
-            else
-            {
-                scrollViewer.ScrollToBottom();
-            }
-
-            RowsGrid.UpdateLayout();
             RowsGrid.ScrollIntoView(row);
-            RowsGrid.UpdateLayout();
-
-            if (boundary == DataGridRowViewportBoundary.End)
-            {
-                AlignRowToViewportBottom(scrollViewer, row);
-                RowsGrid.UpdateLayout();
-            }
-
-            scrollViewer.ScrollToHorizontalOffset(targetHorizontalOffset);
-            RowsGrid.UpdateLayout();
-            if (IsBoundaryPositionStable(
-                scrollViewer,
-                row,
-                boundary,
-                targetHorizontalOffset))
-            {
-                delayedStablePass = 1;
-            }
-            else
-            {
-                delayedStablePass = 0;
-            }
+            return false;
         }
-        catch (InvalidOperationException)
+
+        if (boundary == DataGridRowViewportBoundary.Start)
         {
-            // Pixel virtualization can recycle a realized row between layout and
-            // coordinate measurement. The next bounded pass realizes it again.
-            delayedStablePass = 0;
+            scrollViewer.ScrollToTop();
         }
-
-        if (attempt >= MaximumBoundaryPositionAttempts)
+        else
         {
-            return;
+            scrollViewer.ScrollToBottom();
         }
 
-        ScheduleBoundaryPositionPass(
+        RowsGrid.ScrollIntoView(row);
+        if (boundary == DataGridRowViewportBoundary.End)
+        {
+            AlignRowToViewportBottom(scrollViewer, row);
+        }
+
+        scrollViewer.ScrollToHorizontalOffset(targetHorizontalOffset);
+        RowsGrid.UpdateLayout();
+        return IsBoundaryPositionStable(
+            scrollViewer,
             row,
             boundary,
-            focusGrid,
-            targetHorizontalOffset,
-            generation,
-            attempt + 1,
-            delayedStablePass);
-    }
-
-    private void ScheduleBoundaryPositionPass(
-        TRow row,
-        DataGridRowViewportBoundary boundary,
-        bool focusGrid,
-        double targetHorizontalOffset,
-        int generation,
-        int attempt,
-        int delayedStablePass)
-    {
-        RowsGrid.Dispatcher.InvokeAsync(
-            () => TryPositionBoundaryRow(
-                row,
-                boundary,
-                focusGrid,
-                targetHorizontalOffset,
-                generation,
-                attempt,
-                delayedStablePass),
-            DispatcherPriority.ContextIdle);
+            targetHorizontalOffset);
     }
 
     private void AlignRowToViewportBottom(ScrollViewer scrollViewer, TRow row)
     {
-        if (RowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
+        if (!TryGetRealizedRow(row, out var dataGridRow))
         {
             return;
         }
@@ -345,9 +262,9 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         DataGridRowViewportBoundary boundary,
         double targetHorizontalOffset)
     {
-        if (!Equals(RowsGrid.SelectedItem, row)
-            || !Equals(RowsGrid.CurrentCell.Item, row)
-            || RowsGrid.ItemContainerGenerator.ContainerFromItem(row) is not DataGridRow dataGridRow)
+        if (!ReferenceEquals(RowsGrid.SelectedItem, row)
+            || !ReferenceEquals(RowsGrid.CurrentCell.Item, row)
+            || !TryGetRealizedRow(row, out var dataGridRow))
         {
             return false;
         }

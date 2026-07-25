@@ -153,7 +153,7 @@ public sealed class DefaultMusicPlayerTests
         player.Files.Should().BeEmpty();
         pane.PlayInMusicPlayerCommand.CanExecute(null).Should().BeTrue();
         pane.PlayInMusicPlayerCommand.Execute(null);
-        SpinWait.SpinUntil(() => player.Files.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
 
         pane.SetSelectedRows([folderRow]);
         pane.PlayInMusicPlayerCommand.CanExecute(null).Should().BeFalse(

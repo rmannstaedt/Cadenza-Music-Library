@@ -73,7 +73,6 @@ public sealed class Phase1DEditorViewModelTests
 
         workspace.EditSelectionCommand.CanExecute(null).Should().BeFalse();
         workspace.EditSelectionCommand.Execute(null);
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         workspace.IsEditorOpen.Should().BeFalse();
         workspace.SelectedDisc.Should().BeNull();
@@ -95,8 +94,7 @@ public sealed class Phase1DEditorViewModelTests
     [Fact]
     public async Task Latest_genre_lookup_wins_when_an_older_request_completes_last()
     {
-        var firstLookup = new TaskCompletionSource<EditorLookupModel>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLookup = new TaskCompletionSource<EditorLookupModel>();
         var secondLookup = new TaskCompletionSource<EditorLookupModel>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var lookupTokens = new List<CancellationToken>();
@@ -122,7 +120,6 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.ComposerLookupValues.Any(
             value => value.DisplayValue == "Current Composer"));
         firstLookup.SetResult(CreateLookups("Stale Composer"));
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         workspace.ComposerLookupValues.Select(value => value.DisplayValue)
             .Should().Equal("Current Composer");
@@ -131,8 +128,7 @@ public sealed class Phase1DEditorViewModelTests
     [Fact]
     public async Task Stale_lookup_failure_does_not_clear_current_suggestions()
     {
-        var firstLookup = new TaskCompletionSource<EditorLookupModel>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLookup = new TaskCompletionSource<EditorLookupModel>();
         var secondLookup = new TaskCompletionSource<EditorLookupModel>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var editingService = new FakeEditingService
@@ -149,7 +145,6 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.ComposerLookupValues.Any(
             value => value.DisplayValue == "Current Composer"));
         firstLookup.SetException(new IOException("stale lookup failed"));
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         workspace.ComposerLookupValues.Select(value => value.DisplayValue)
             .Should().Equal("Current Composer");
@@ -1096,16 +1091,8 @@ public sealed class Phase1DEditorViewModelTests
         return new EditorLookupModel([composer], [], [], [], []);
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-
-        while (!condition())
-        {
-            cancellationTokenSource.Token.ThrowIfCancellationRequested();
-            await Task.Delay(10, cancellationTokenSource.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
     private sealed class FakeEditingService : IMusicLibraryEditingService
     {

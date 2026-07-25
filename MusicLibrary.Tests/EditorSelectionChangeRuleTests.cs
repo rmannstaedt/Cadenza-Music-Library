@@ -113,6 +113,7 @@ public sealed class EditorSelectionChangeRuleTests
             trackTitle: "Latest Track");
         var firstSecondDiscLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstSecondDiscLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstSecondDiscLoadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blockSecondDiscLoad = true;
         fixture.EditingService.BeforeLoadDiscAsync = async discId =>
         {
@@ -124,6 +125,7 @@ public sealed class EditorSelectionChangeRuleTests
             blockSecondDiscLoad = false;
             firstSecondDiscLoadStarted.TrySetResult();
             await releaseFirstSecondDiscLoad.Task.WaitAsync(TestContext.Current.CancellationToken);
+            firstSecondDiscLoadCompleted.TrySetResult();
         };
 
         fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
@@ -135,7 +137,9 @@ public sealed class EditorSelectionChangeRuleTests
         await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == thirdRow.DiscId);
 
         releaseFirstSecondDiscLoad.TrySetResult();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await firstSecondDiscLoadCompleted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2),
+            TestContext.Current.CancellationToken);
 
         fixture.ViewModel.Browser.SelectedRow = fixture.SecondRow;
         await WaitUntilAsync(() => fixture.ViewModel.Editor.SelectedDisc?.Id == fixture.SecondRow.DiscId);
@@ -407,16 +411,15 @@ public sealed class EditorSelectionChangeRuleTests
         fixture.ViewModel.Editor.NewMusicCommand.Execute(null);
         await firstLoadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
-        var competingLoad = await Task.WhenAny(
-            secondLoadStarted.Task,
-            Task.Delay(100, TestContext.Current.CancellationToken));
+        await Task.Yield();
+        secondLoadStarted.Task.IsCompleted.Should().BeFalse(
+            "selecting the row saved by Ctrl+N must not reopen that row in the editor");
         releaseFirstLoad.TrySetResult();
 
         await WaitUntilAsync(() => fixture.ViewModel.Editor.ModeTitle == "New Music"
             && fixture.ViewModel.Editor.SelectedTrack?.Id == 0);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.NewMusicCommand.CanExecute(null));
 
-        competingLoad.Should().NotBe(secondLoadStarted.Task,
-            "selecting the row saved by Ctrl+N must not reopen that row in the editor");
         fixture.EditingService.AddedTracks.Should().ContainSingle()
             .Which.Title.Should().Be("Symphony no. 2");
         fixture.EditingService.UpdatedTracks.Should().BeEmpty();
@@ -587,16 +590,8 @@ public sealed class EditorSelectionChangeRuleTests
         return disc;
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-
-        while (!condition())
-        {
-            cancellationTokenSource.Token.ThrowIfCancellationRequested();
-            await Task.Delay(10, cancellationTokenSource.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
     private sealed class FakePrompt : IEditorSelectionChangePrompt
     {

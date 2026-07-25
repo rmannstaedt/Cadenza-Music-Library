@@ -665,7 +665,7 @@ Related:
 
 Decision:
 
-`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps it with UTC time for modified disc/track entities and for added entities whose timestamp has not already been set. Native backup restore and incremental import may set the timestamp explicitly so restored catalog metadata is preserved.
+`Disc` and `Track` have a `LastModified` date/time field. `MusicLibraryDbContext` stamps added entities whose timestamp has not already been set with UTC time. For normal modified entities it uses UTC time when that is later than the retained value, otherwise the retained value plus one tick, guaranteeing strict per-entity advancement without a clock-resolution delay. Native backup restore and incremental import may set the timestamp explicitly so restored catalog metadata is preserved.
 
 Rationale:
 
@@ -706,6 +706,46 @@ Related:
 * `.agents/standards/ui-mechanics.md`
 * `docs/quality-requirements.md`
 
+## Complete Catalog Results Supersede Visible Preview And Partial Batches
+
+Decision:
+
+Ordinary catalog loads now publish one complete current result after loading finishes. The former
+visible preview query and first streamed batch are no longer part of the UI path. Background
+catalog/cache preload remains because it does not publish rows. For non-`ALL` views,
+`LibraryRowsLoader` remembers the catalog-disc membership used by each visible load request; a later
+filepath snapshot notification reloads the grid only when that membership set changed.
+
+Rationale:
+
+With current startup and query performance, the preview and partial batch were visible for only a
+fraction of a second between the filepath-loading surface and the complete result. They no longer
+made the application meaningfully usable sooner and instead created visual noise. Startup scan
+completion also produced a second redraw after roughly one scan duration even when its SQL
+reconciliation did not change the selected scope.
+
+Tradeoffs:
+
+* A very slow catalog query leaves the truthful loading/previous surface visible longer before any
+  new rows appear.
+* Scope membership comparison is set-based and happens only over the immutable SQL snapshot; it
+  does not inspect the filesystem.
+* A genuine PRIME/NEW/2nd SORT membership change still invalidates caches and reloads the current
+  catalog view.
+* A redundant notification does not cancel an in-flight current load.
+
+This decision supersedes the visible-publication behavior in `Progressive Row Loading Keeps
+Preview Rows Visible`; the older entry remains as design history.
+
+Related:
+
+* `LibraryRowsLoader`
+* `LibraryBrowserViewModel.RefreshDataScopeMembershipAsync`
+* `Phase1BProjectionSearchTests`
+* `.agents/standards/ui-mechanics.md`
+* `docs/ui-behaviour.md`
+* `docs/quality-requirements.md`
+
 ## Navigation Category Opens Default Index View
 
 Decision:
@@ -742,7 +782,7 @@ Rules:
 * Each completed typed prefix searches from the beginning of the current result set rather than from the current selection.
 * A successful jump focuses the result grid so Enter and subsequent browsing keys apply to the matched row.
 * Grouped positioning uses measured previous-row anchoring so group headers remain visible.
-* Folder Tree applies the same anchor contract to `List files`, then reasserts the exact target selection/current cell after grid focus. Its final physical row carries UI-only trailing scroll extent so a short final group can align at the viewport top without adding fake inventory rows.
+* Folder Tree applies the same anchor contract to `List files`, establishes the exact target selection/current cell before final placement, and adds UI-only trailing extent to the virtualizing items panel only for that command so a short final group can align at the viewport top without adding fake inventory rows. A data-row margin is not sufficient because WPF's virtualizing panel does not include it in the usable scroll extent.
 
 Rationale:
 
@@ -802,7 +842,9 @@ Rationale:
 
 Implications:
 
-* Downward jumps may require a delayed dispatcher pass because virtualization/realization may not have completed.
+* Downward jumps continue from actual layout and item-container generation events because virtualization/realization may not have completed.
+* Fixed dispatcher-pass counts or elapsed delays are not accepted as proof of placement.
+* Exact-target `RequestBringIntoView` suppression may retain a completed measured placement until a newer selection, positioning operation, unload, cancellation, or direct pointer interaction supersedes it.
 * Hardcoded header heights should be avoided when measured visuals are available.
 * Changes to scrolling should be manually tested in grouped and flat views.
 

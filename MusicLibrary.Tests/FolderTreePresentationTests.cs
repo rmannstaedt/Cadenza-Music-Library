@@ -546,6 +546,26 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
+    public async Task File_selection_can_complete_synchronously_from_the_selection_request_handler()
+    {
+        var fixture = CreateFixture();
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.SelectedPane!;
+        var row = pane.Rows.Single();
+        pane.SelectionRequested += (_, _) =>
+        {
+            pane.TryGetPendingSelection(out _, out var requestId).Should().BeTrue();
+            pane.CompletePendingSelection(requestId, success: true);
+        };
+
+        var result = await pane.RequestSelectionAsync(row);
+
+        result.Should().BeTrue();
+        pane.TryGetPendingSelection(out _, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Detach_command_requests_the_owning_workspace_pane()
     {
         var fixture = CreateFixture();
@@ -1374,14 +1394,8 @@ public sealed class FolderTreePresentationTests
             $"{discIndex}: Disc {discIndex}",
             folderCategory);
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        while (!condition())
-        {
-            await Task.Delay(10, cancellation.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
     private sealed record Fixture(
         AudioLocationPresentationService Service,

@@ -117,7 +117,8 @@ public sealed class AudioLocationStartupScanTests
             },
             TestContext.Current.CancellationToken);
 
-        await Task.Delay(25, TestContext.Current.CancellationToken);
+        second.IsCompleted.Should().BeFalse(
+            "the gate must not start manual work while startup work owns it");
         order.Should().Equal("startup-start");
         releaseFirst.SetResult();
         await Task.WhenAll(first, second);
@@ -217,14 +218,8 @@ public sealed class AudioLocationStartupScanTests
         return new AudioLocationScanResult(rootKey, now, now, true, [], [], []);
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        while (!condition())
-        {
-            await Task.Delay(10, cancellation.Token);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
     private sealed class FakeSnapshot(AudioLocationSnapshotState current) : IAudioLocationSnapshot
     {

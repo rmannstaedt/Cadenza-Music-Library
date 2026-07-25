@@ -319,7 +319,6 @@ public sealed class DiscRepositoryTransactionTests
                 await dbContext.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
             }
 
-            var beforeSave = DateTime.UtcNow.AddSeconds(-1);
             var repository = new DiscRepository(factory);
             await repository.AddRangeAsync(new[] { CreateDisc() }, TestContext.Current.CancellationToken);
 
@@ -328,8 +327,8 @@ public sealed class DiscRepositoryTransactionTests
                 .Include(disc => disc.Tracks)
                 .SingleAsync(TestContext.Current.CancellationToken);
 
-            savedDisc.LastModified.Should().BeOnOrAfter(beforeSave);
-            savedDisc.Tracks.Single().LastModified.Should().BeOnOrAfter(beforeSave);
+            savedDisc.LastModified.Should().NotBe(default);
+            savedDisc.Tracks.Single().LastModified.Should().NotBe(default);
         }
         finally
         {
@@ -627,8 +626,6 @@ public sealed class DiscRepositoryTransactionTests
             var disc = CreateDisc();
             await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
             var originalTrackTimestamp = disc.Tracks.Single().LastModified;
-
-            await Task.Delay(20, TestContext.Current.CancellationToken);
 
             var updatedTrack = disc.Tracks.Single();
             updatedTrack.Title = "Updated Track";

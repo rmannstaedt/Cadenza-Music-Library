@@ -68,9 +68,6 @@ namespace MusicLibrary
             Loaded -= OnLoaded;
             await viewModel.InitializeAsync();
             ApplyLibraryRowsGridColumnLayout();
-            await Dispatcher.InvokeAsync(
-                ApplyLibraryRowsGridColumnLayout,
-                DispatcherPriority.ContextIdle);
         }
 
         private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -409,12 +406,10 @@ namespace MusicLibrary
             }
         }
 
-        private async void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
+        private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
         {
             ClearCategoryJumpText();
-            await Dispatcher.InvokeAsync(
-                ApplyLibraryRowsGridColumnLayout,
-                DispatcherPriority.ContextIdle);
+            ApplyLibraryRowsGridColumnLayout();
         }
 
         private void OnBrowserSelectedRowRestored(object? sender, LibraryViewRow row)
@@ -429,20 +424,15 @@ namespace MusicLibrary
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
         }
 
-        private async void OnBrowserSelectedRowAlignedToTopRequested(object? sender, LibraryViewRow row)
+        private void OnBrowserSelectedRowAlignedToTopRequested(object? sender, LibraryViewRow row)
         {
             if (viewModel.Editor.IsEditorOpen)
             {
                 pendingEditorCloseSelectionRestore = row;
             }
 
-            await Dispatcher.InvokeAsync(
-                () =>
-                {
-                    libraryRowsGridViewManager.CancelPendingViewportReset();
-                    SelectLibraryRow(row);
-                },
-                DispatcherPriority.ContextIdle);
+            libraryRowsGridViewManager.CancelPendingViewportReset();
+            SelectLibraryRow(row);
         }
 
         private void RestoreWindowBounds()
@@ -794,11 +784,9 @@ namespace MusicLibrary
             }
         }
 
-        private async void OnLibraryRowsGridColumnResizeCompleted(object sender, DragCompletedEventArgs e)
+        private void OnLibraryRowsGridColumnResizeCompleted(object sender, DragCompletedEventArgs e)
         {
-            await Dispatcher.InvokeAsync(
-                SaveVisibleColumnWidths,
-                DispatcherPriority.ContextIdle);
+            SaveVisibleColumnWidths();
         }
 
         private void OnLibraryRowsGridSorting(object sender, DataGridSortingEventArgs e)

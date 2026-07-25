@@ -118,6 +118,7 @@ public partial class FolderTreePane : UserControl
         selectionPositioningCancellation?.Cancel();
         selectionPositioningCancellation?.Dispose();
         selectionPositioningCancellation = null;
+        rowsGridViewManager.CancelCurrentPositioning();
     }
 
     private void OnSelectionRequested(object? sender, EventArgs e)
@@ -155,10 +156,6 @@ public partial class FolderTreePane : UserControl
     {
         try
         {
-            await Dispatcher.InvokeAsync(
-                () => { },
-                DispatcherPriority.Loaded,
-                cancellation.Token);
             var success = await rowsGridViewManager.SelectAndAlignGroupAtTopAsync(
                 row,
                 focusGrid: true,
@@ -257,6 +254,8 @@ public partial class FolderTreePane : UserControl
 
     private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        rowsGridViewManager.CancelCurrentPositioning();
+
         if (e.Key != Key.Escape)
         {
             return;

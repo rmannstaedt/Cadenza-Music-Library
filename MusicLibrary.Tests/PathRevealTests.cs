@@ -89,7 +89,7 @@ public sealed class PathRevealTests
         reveal.Targets.Should().BeEmpty();
         pane.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
         pane.RevealInFileManagerCommand.Execute(null);
-        SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => reveal.Targets.Count == 1, timeout: TimeSpan.FromSeconds(1));
         reveal.Targets.Single().Should().Be(new PathRevealTarget(
             Path.Combine(file.FolderPath, file.FilePath),
             PathRevealTargetKind.File));
@@ -97,7 +97,7 @@ public sealed class PathRevealTests
         pane.SetSelectedRows([folder]);
         pane.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
         pane.RevealInFileManagerCommand.Execute(null);
-        SpinWait.SpinUntil(() => reveal.Targets.Count == 2, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => reveal.Targets.Count == 2, timeout: TimeSpan.FromSeconds(1));
         reveal.Targets.Last().Should().Be(new PathRevealTarget(folder.FolderPath, PathRevealTargetKind.Folder));
 
         pane.SetSelectedRows([file, folder]);
@@ -117,7 +117,7 @@ public sealed class PathRevealTests
         reveal.Targets.Should().BeEmpty();
         location.RevealInFileManagerCommand.CanExecute(null).Should().BeTrue();
         location.RevealInFileManagerCommand.Execute(null);
-        SpinWait.SpinUntil(() => reveal.Targets.Count == 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        TestWait.Until(() => reveal.Targets.Count == 1, timeout: TimeSpan.FromSeconds(1));
 
         reveal.Targets.Single().Should().Be(new PathRevealTarget(
             @"C:\Music\Björk & Friends",

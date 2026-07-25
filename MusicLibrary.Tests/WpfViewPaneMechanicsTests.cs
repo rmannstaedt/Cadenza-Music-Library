@@ -25,6 +25,8 @@ public sealed class WpfViewPaneMechanicsTests
         trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
         codeBehind.Should().Contain("ReadBoolean(builder, \"Encrypt\", true)");
         codeBehind.Should().Contain("ReadBoolean(builder, \"TrustServerCertificate\", true)");
+        codeBehind.Should().Contain("SqlConnectionTimeoutSeconds = 15");
+        codeBehind.Should().Contain("ConnectTimeout = SqlConnectionTimeoutSeconds");
     }
 
     [Fact]

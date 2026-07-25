@@ -2,7 +2,7 @@
 
 **Status:** Active  
 **Created:** 2026-07-23  
-**Last updated:** 2026-07-23  
+**Last updated:** 2026-07-26
 **Owner/context:** Ruben / global catalog data-scope selection
 
 ## Related Guidance
@@ -158,7 +158,8 @@ disc leaves the ordinary browser result set.
 
 - Application query services currently return global SQL catalog results. They must remain global
   because editing and lookup consumers intentionally operate as `ALL`.
-- `LibraryRowsLoader` owns ordinary browser loading, preview/stream behavior, and row caching. It is
+- `LibraryRowsLoader` owns ordinary browser complete-result loading, atomic publication,
+  scope-membership comparison, and row caching. It is
   the Presentation boundary at which catalog rows can be restricted to the selected set of
   `Disc.Id` values without contaminating repositories or editor query APIs.
 - `LibraryBrowserViewModel` owns the current catalog view, search, typed jump, selection, counts,
@@ -316,12 +317,12 @@ state, or the startup scanner again drives repeated full projections.
 2. Filter ordinary catalog rows by allowed `Disc.Id` at the Presentation loading boundary while
    leaving `MusicLibraryQueryService` and repository results global for non-browser consumers.
 3. Apply identical filtering to:
-   - cached preview rows;
+   - cached rows;
    - streamed rows;
    - final rows;
    - search results;
    - visible counts.
-4. Ensure preview publication cannot briefly expose rows from another scope.
+4. Ensure visible publication cannot briefly expose rows from another scope.
 5. Include scope and filepath-membership generation in cache validity, or invalidate the affected
    cache deterministically when membership changes.
 6. Version and cancel requests so a slow result from an earlier scope/search/view cannot overwrite
@@ -330,8 +331,8 @@ state, or the startup scanner again drives repeated full projections.
    scopes.
 8. Verify typed jump, keyboard routing, row selection, scrolling, column rebuilding, and persisted
    column widths operate on the filtered displayed collection without changing their stable keys.
-9. Add focused tests for rapid scope switching, scope change during an in-flight stream, preview
-   correctness, search/count correctness, scoped selection memory, and latest-request-wins
+9. Add focused tests for rapid scope switching, scope change during an in-flight stream, atomic
+   complete-result publication, search/count correctness, scoped selection memory, and latest-request-wins
    publication.
 
 ### Acceptance criteria
@@ -345,14 +346,15 @@ state, or the startup scanner again drives repeated full projections.
 ### Stage result
 
 - Added scope to `LibraryRowsLoadRequest` and the row-cache identity.
-- `LibraryRowsLoader` now filters preview, streamed, final, search, and preloaded rows through the
-  pure `Disc.Id` membership set while leaving `IMusicLibraryQueryService` global.
+- `LibraryRowsLoader` now filters streamed, final, search, and preloaded rows through the pure
+  `Disc.Id` membership set while leaving `IMusicLibraryQueryService` global. Acceptance polish
+  replaced transient preview/partial publication with one complete visible result.
 - Split filepath-membership invalidation from catalog invalidation so selector and snapshot changes
   do not unnecessarily discard the global SQL catalog cache.
 - Browser current-request checks now include scope, preloading is limited to the current scope, and
   terminal/manual filepath changes reload a non-`ALL` browser once.
-- Added tests proving preview/stream/count filtering, cache partitioning, and cancellation of a
-  superseded scope load.
+- Added tests proving stream/count filtering, atomic complete-result publication, cache
+  partitioning, and cancellation of a superseded scope load.
 - Verification:
   - combined classifier/settings/browser run passed (57 tests);
   - complete `Phase1BProjectionSearchTests` run passed (34 tests).
@@ -622,8 +624,8 @@ desktop availability and production-data acceptance remain explicit gates.
   - complete non-UI suite passed (472 tests);
   - required solution build passed with 0 warnings and 0 errors;
   - `git diff --check` passed (line-ending conversion warnings only).
-- Remaining gates: owner-confirmed desktop availability for Phase 2/Phase 3, then production-data
-  acceptance instructions.
+- The owner later confirmed desktop availability; current Phase 2/Phase 3 results are recorded
+  below. Production-data acceptance remains the final gate.
 - Owner production review then exposed a Stage 4 behavior error: a scoped Folder Tree projected
   nonselected-role occurrences of an included disc. Stage 4 was corrected so scoped physical panes
   are role-local and nonmatching panes are empty; `ALL` remains unchanged. The focused Folder Tree
@@ -653,6 +655,15 @@ desktop availability and production-data acceptance remain explicit gates.
   real-scale `Unknown` measurement selects `NEW` before switching between `INCOMING` and
   `Unknown`. No test-created `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained.
 - Remaining gate: owner production-data acceptance using the matrix below.
+- Owner acceptance then identified two ordinary-grid startup redraws. The first was visible preview
+  plus partial-batch publication immediately before the complete result. The later redraw was the
+  terminal startup-scan snapshot event unconditionally reloading every scoped catalog view.
+  `LibraryRowsLoader` now publishes one complete result, remembers visible-request per-scope Disc-ID
+  membership, and lets `LibraryBrowserViewModel` ignore an unchanged snapshot notification before
+  cancelling any current work. A real membership change still invalidates and reloads.
+- Acceptance-polish verification passes: focused browser/loader coverage 39/39, complete non-UI
+  508/508, solution build with 0 warnings/errors, complete Phase 2 WPF 44/44, and Phase 3
+  performance 7/7. Final production-data confirmation of the two removed flashes remains required.
 
 ## Verification Strategy
 
@@ -661,7 +672,8 @@ desktop availability and production-data acceptance remain explicit gates.
 - New pure data-scope classifier tests.
 - `CatalogDiscAudioTargetResolverTests`.
 - `JsonUserSettingsStore`/stored UI state compatibility tests.
-- `LibraryRowsLoader` preview, streaming, cache, search, cancellation, and latest-result tests.
+- `LibraryRowsLoader` complete-result publication, streaming, membership comparison, cache,
+  search, cancellation, and latest-result tests.
 - `LibraryBrowserViewModel` selection-memory, typed-jump, and scope-switch tests.
 - `FolderTreePresentationTests`, including scoped `Unknown` and stale cleanup.
 - Main-window coordination and command-availability tests.
@@ -764,7 +776,7 @@ Post-completion user test: mandatory.
 
 ## Risks And Mitigations
 
-- **Transient data leak through previews or caches:** include scope and filepath generation in load
+- **Transient data leak through visible or cached results:** include scope and filepath generation in load
   identity and apply the same filter before every publication path.
 - **Late asynchronous overwrite:** cancel and generation-check ordinary and Folder Tree work; only
   the newest scope may publish.

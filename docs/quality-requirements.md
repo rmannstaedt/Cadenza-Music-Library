@@ -9,7 +9,9 @@ This document describes quality and performance requirements for user-visible be
 - QR-01.3 If an action cannot complete within 1 second, the application should push remaining work to a background thread and provide visible feedback that work is in progress.
 - QR-01.4 Automated tests may use a more generous regression threshold to avoid flaky results caused by normal machine load.
 - QR-01.5 A newer ordinary view, search, or editor-lookup request must cancel superseded request-specific work. Expected supersession cancellation is silent, and stale completion must not publish rows, status, lookup suggestions, or errors.
-- QR-01.6 A newer library data-scope request must prevent cached, preview, streamed, preloaded, or background Folder Tree results from an older scope from publishing. Scope changes use in-memory/SQL snapshot data and must not start filesystem work.
+- QR-01.6 A newer library data-scope request must prevent cached, streamed, preloaded, or background Folder Tree results from an older scope from publishing. Scope changes use in-memory/SQL snapshot data and must not start filesystem work.
+- QR-01.7 Functional correctness must not depend on a fixed elapsed delay, dispatcher-pass count, scheduler turn, or wall-clock resolution. Asynchronous UI and test workflows must use observable state, explicit completion/generation signals, or event-driven predicates; timeouts remain diagnostic/cancellation boundaries. Shared test polling uses a monotonic clock and may scale its circuit-breaker timeout through `MUSICLIBRARY_TEST_TIMEOUT_MULTIPLIER`. Deliberate debounce intervals, artificial test-mode work, process-cleanup limits, and Phase 3 performance budgets remain separately classified.
+- QR-01.8 Ordinary catalog loads publish one complete current result rather than transient preview or partial batches. A filepath snapshot notification must reload a scoped catalog grid only when classified catalog-disc membership changed, and a redundant notification must not cancel an in-flight current load.
 
 ## QR-02 — Persistence tests should protect data integrity risks
 
@@ -20,6 +22,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-02.5 Native backup export must read all payload tables inside one consistent SQL transaction and retain atomic destination-file replacement.
 - QR-02.6 Noncritical UI-state and column-width JSON writes must use same-directory staging and atomic replacement so a failed write preserves the previous complete file.
 - QR-02.7 Destructive cleanup of retained filepath observations must re-read and validate every selected root/path/Disc ID/status inside one transaction. Mixed folder/file targets either complete together or leave all observations unchanged, and integration tests must prove catalog preservation plus folder-child cascade behavior.
+- QR-02.8 Normal modified `Disc` and `Track` persistence stamps must advance strictly beyond the entity's retained `LastModified`, even when consecutive writes observe the same UTC clock value or the clock moves backward. Backup restore and incremental import continue to preserve explicitly supplied timestamps.
 
 ## QR-03 — Filesystem views remain responsive and non-destructive by default
 

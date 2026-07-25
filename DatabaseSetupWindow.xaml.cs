@@ -6,6 +6,8 @@ namespace MusicLibrary;
 
 public partial class DatabaseSetupWindow : Window
 {
+    private const int SqlConnectionTimeoutSeconds = 15;
+
     private static readonly string[] DefaultServerSuggestions =
     [
         "(localdb)\\MSSQLLocalDB",
@@ -219,7 +221,7 @@ public partial class DatabaseSetupWindow : Window
             DataSource = server,
             InitialCatalog = initialCatalog ?? database,
             TrustServerCertificate = TrustServerCertificateCheckBox.IsChecked == true,
-            ConnectTimeout = 5
+            ConnectTimeout = SqlConnectionTimeoutSeconds
         };
 
         builder["Encrypt"] = EncryptCheckBox.IsChecked == true;

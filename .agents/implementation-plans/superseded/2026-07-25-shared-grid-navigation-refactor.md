@@ -1,6 +1,6 @@
 # Shared Grid Navigation Refactor
 
-- Status: Active
+- Status: Superseded
 - Created: 2026-07-25
 - Last updated: 2026-07-25
 - Owner/context: Music Library 2.3.3 production use; Folder Tree boundary navigation exposed duplicated ordinary/catalog grid mechanics and command-specific scroll extent leaking into normal browsing
@@ -9,6 +9,7 @@
 - Related decisions: `.agents/context/decisions.md` section `Presentation Construction And Shared Grid Mechanics Stay Narrow`
 - Skills: `architecture-review`, `refactor-planning`, `code-review`, `ui-review`, `documentation-refresh`
 - Supersedes: `.agents/implementation-plans/superseded/2026-07-25-folder-tree-boundary-navigation.md`
+- Superseded by: `.agents/implementation-plans/active/2026-07-25-timing-correctness-hardening.md`
 
 ## Refactor Verdict
 
@@ -256,3 +257,4 @@ Cleanup/reset: None.
 - 2026-07-25: Deep review found no second command-specific viewport reserve or independent standard vertical-key implementation. Preview-window grids use native WPF navigation and do not participate in main browsing semantics. Catalog range/horizontal behavior, Folder Tree nested/group-at-top retry, detached-pane numeric jump, and pane scroll-offset persistence remain separate by design. The pane-local ScrollViewer traversal and redundant WPF preview routes are low-risk mechanics, not competing navigation policy, so they were not broadened into this refactor.
 - 2026-07-25: Stage 4 automated gates are green: normal solution build and isolated app build have zero warnings/errors; focused mechanics/architecture passes 70/70; complete non-UI passes 503/503; `git diff --check` is clean; no test-created process remains. Focused Phase 2 UI automation and owner acceptance remain gated.
 - 2026-07-25: Production owner testing caught a delayed regression the original automation still allowed: End placed the final Folder Tree row correctly for roughly 0.1 seconds, then WPF moved it back to the top above the trailing reserve. Root cause is delayed `DataGrid` bring-into-view work queued by selection/current-cell completion after alignment, not target calculation or startup-scan progress. Boundary selection now completes before final alignment and requires two stable ContextIdle passes; the deep UI assertion waits another 500 ms before accepting the geometry. The normal build and complete 503-test non-UI suite remain green; focused Phase 2 rerun is required.
+- 2026-07-25: Superseded before final acceptance. The repository-wide timing audit showed that bounded dispatcher passes and the 500 ms automation observation window still use timing as proof of correctness. The replacement timing-hardening plan preserves Stages 1–3 and replaces the remaining verification stage with event/state-driven positioning plus repository-wide timing remediation.

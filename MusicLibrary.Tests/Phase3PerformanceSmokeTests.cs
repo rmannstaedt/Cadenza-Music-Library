@@ -301,30 +301,8 @@ public sealed class Phase3PerformanceSmokeTests
         return result!;
     }
 
-    private static void WaitUntil(Func<bool> condition)
-    {
-        var timeout = DateTime.UtcNow.AddSeconds(10);
-        Exception? lastException = null;
-
-        while (DateTime.UtcNow < timeout)
-        {
-            try
-            {
-                if (condition())
-                {
-                    return;
-                }
-            }
-            catch (Exception exception)
-            {
-                lastException = exception;
-            }
-
-            Thread.Sleep(100);
-        }
-
-        throw new TimeoutException("The expected UI state was not reached.", lastException);
-    }
+    private static void WaitUntil(Func<bool> condition) =>
+        TestWait.Until(condition, "The expected UI state was not reached.");
 
     private sealed class UiTestApplication : IDisposable
     {

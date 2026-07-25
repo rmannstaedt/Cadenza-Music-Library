@@ -187,7 +187,7 @@ The four buttons above the navigation tree select the data shown by every ordina
 
 A disc stored in several known roles appears in every applicable data set. Folder Tree shows one direct `MUSIC` tree in `PRIME`, one direct `LESS GOOD` tree in `2nd SORT`, and one combined known-role tree in `ALL`. `NEW` alone has `INCOMING` and `Unknown` tabs. Additional stale, missing, or unverified evidence does not make a known-elsewhere disc a fallback `NEW` catalog disc, but that evidence remains visible under `NEW > Unknown`. The selection is remembered across restarts; older or invalid settings safely open in `ALL`.
 
-Changing the data set uses the last-known SQL filepath snapshot and never scans the filesystem. Search, result counts, typed jump, catalog selection, and Folder Tree all follow the current selection. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
+Changing the data set uses the last-known SQL filepath snapshot and never scans the filesystem. Search, result counts, typed jump, catalog selection, and Folder Tree all follow the current selection. On startup, a scoped catalog view may briefly show `Loading filepath data in the background…`; it then publishes the complete result directly rather than flashing preview or partially loaded rows. Completion of the separate startup scan redraws that catalog view only if the scan actually changed which discs belong to the selected data set. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
 
 ## Folder Tree And Audio Filepaths
 

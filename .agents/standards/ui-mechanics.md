@@ -12,7 +12,7 @@ Use this file when changing:
 * live search behaviour
 * keyboard routing
 * scrolling
-* progressive row loading
+* result-row loading and publication
 * column rebuilding
 * column-width persistence
 * layout mechanics involving WPF visuals
@@ -44,9 +44,9 @@ Keep:
 
 WPF grouped views may retain group-header order from the underlying source arrival sequence even when `ListCollectionView` item enumeration follows numeric sort descriptions. Folder Tree bulk publication therefore preorders source rows by Disc ID and relative-folder group before replacing the collection. Regression tests for grouped ordering must assert `RowsView.Groups`, not only the flattened row enumeration.
 
-Folder Tree owns a separate grouped physical-file grid. A catalog `List files` jump must align the requested Disc ID heading at the physical-row viewport top, keep the relative-folder heading directly above the selected first file, and transfer keyboard focus into that grid. Use the ordinary catalog grid's measured previous-row anchor pattern: realize the row before the requested group, align it, advance by its measured height, then focus the grid and reassert the requested selection/current cell. A distant grouped row may not be realized by the first `ScrollIntoView`; use bounded post-render retries tied to the latest positioning generation rather than treating selection state or status text alone as visible success. The pending ViewModel request is versioned and remains pending until WPF confirms stable success or bounded failure; unload cancels only the current visual attempt, not the request. A loaded reusable pane may change `DataContext` without another `Loaded` event, so persist the former pane state, replace the selection-event subscription, restore the new pane state, and replay its pending selection when `DataContext` changes. Only then may the command report `Showing files...`. Preserve enough trailing scroll extent for the final group without inserting fake physical rows. Intercept Up/Down, Page Up/Page Down, Home/End on the containing pane before `DataGrid` class handling. When Folder Tree is active, the main window must also route those six keys into the selected physical-file grid from startup/window, navigation-tree, tab-strip, and command-chrome focus. Do not intercept them from text-entry controls, and do not include Left/Right in this global route. Clamp page targets at collection boundaries; do not reuse a negative index as an unsupported-key sentinel.
+Folder Tree owns a separate grouped physical-file grid. A catalog `List files` jump must align the requested Disc ID heading at the physical-row viewport top, keep the relative-folder heading directly above the selected first file, and transfer keyboard focus into that grid. Use the ordinary catalog grid's measured previous-row anchor pattern: realize the row before the requested group, align it, advance by its measured height, then focus the grid and establish the requested selection/current cell before final placement. A distant grouped row may not be realized by the first `ScrollIntoView`; continue from actual layout and container-generation events while the newest positioning request remains current. Never use a fixed dispatcher-pass count as proof of success. The pending ViewModel request is versioned and remains pending until WPF confirms the exact measured invariant; unload cancels only the current visual attempt, not the request. A loaded reusable pane may change `DataContext` without another `Loaded` event, so persist the former pane state, replace the selection-event subscription, restore the new pane state, and replay its pending selection when `DataContext` changes. Only then may the command report `Showing files...`. Enable trailing scroll extent only for the `List files` operation that needs final-group top alignment, and release it before ordinary navigation or a superseding interaction. Intercept Up/Down, Page Up/Page Down, Home/End on the containing pane before `DataGrid` class handling. When Folder Tree is active, the main window must also route those six keys into the selected physical-file grid from startup/window, navigation-tree, tab-strip, and command-chrome focus. Do not intercept them from text-entry controls, and do not include Left/Right in this global route. Clamp page targets at collection boundaries; do not reuse a negative index as an unsupported-key sentinel.
 
-Standard vertical browsing belongs to one shared grid-navigation contract. Both ordinary and Folder Tree grids must resolve Up/Down/Page Up/Page Down/Home/End and Ctrl+Home/Ctrl+End through the same target calculation, page clamping, topmost-visible fallback when the remembered selection is absent, positioning generation, and boundary realization. Selecting the first/last item and calling `ScrollIntoView` is not sufficient in a large grouped grid with pixel virtualization: complete selection/current-cell state before final alignment, use bounded generation-guarded passes, and require stability across delayed dispatcher turns before accepting first-row or final-row placement. Reasserting the current cell after final alignment can queue a later WPF `BringIntoView` and silently undo the correct result. Folder Tree's trailing viewport reserve exists only to support explicit `List files` group-at-top positioning; it must not leave blank space beneath the final row during ordinary End, Down, or PageDown navigation.
+Standard vertical browsing belongs to one shared grid-navigation contract. Both ordinary and Folder Tree grids must resolve Up/Down/Page Up/Page Down/Home/End and Ctrl+Home/Ctrl+End through the same target calculation, page clamping, topmost-visible fallback when the remembered selection is absent, positioning generation, and boundary realization. Selecting the first/last item and calling `ScrollIntoView` is not sufficient in a large grouped grid with pixel virtualization: complete selection/current-cell state before final alignment, advance from observable layout/container state, and accept completion only when measured geometry satisfies the requested invariant. A narrowly scoped exact-target `RequestBringIntoView` guard must prevent late framework work from undoing completed placement, and must clear on a superseding request, changed selection, unload, cancellation, or direct pointer interaction. Folder Tree's trailing viewport reserve exists only to support explicit `List files` group-at-top positioning; it must not leave blank space beneath the final row during ordinary End, Down, or PageDown navigation.
 
 Do not mutate one long-lived set of WPF `DataGridColumn` instances across views.
 
@@ -95,7 +95,7 @@ Rules:
 * If the matched grouped row is the first displayed row, scroll to top and select it.
 * Do not rely on `ScrollIntoView` placement; it guarantees visibility, not exact placement.
 
-## Search And Progressive Loading
+## Search And Complete-Result Publication
 
 Live search is expected to feel responsive while still updating the displayed rows.
 
@@ -105,14 +105,14 @@ Rules:
 * The Clear button and Escape clear the search and return focus to the view pane.
 * Folder Tree follows the same Clear/Escape focus-return rule. Its search controls remain left-aligned as one group, visually separated from the folder-conversion actions.
 * Search result updates must not open, close, save, discard, or reload the editor window.
-* Startup and view changes may show preview rows before the full result set is loaded.
-* Preview rows must remain visible while the full result set is still loading; do not clear the grid to an empty state between preview and full data.
-* The first full-load batch should be small enough to render quickly. Later batches should be large enough to avoid many incremental UI refreshes.
-* While loading is incomplete, status text should explicitly say that loading is still in progress.
+* Startup and view changes must not publish preview rows or an incomplete first batch before the complete current result is available.
+* A scoped startup may show truthful non-modal filepath-loading status while SQL membership is unavailable, followed directly by the complete result.
+* Background catalog/cache preload must not publish rows into the visible grid.
+* A filepath snapshot notification must reload a scoped catalog view only when the selected scope's catalog-disc membership changed. A redundant notification must not cancel an in-flight current load.
 
-Be careful with dispatcher priority changes. A render-yield may be necessary before starting a heavier full-result update so WPF can paint preview rows.
-View models should use `IUiRenderScheduler` for this coordination; WPF dispatcher-priority details belong in the WPF executable implementation.
-`LibraryRowsLoader` owns preview/full row batching, caching, and preload coordination; keep `LibraryBrowserViewModel` focused on navigation, search text, grouping, and selection state.
+Be careful with dispatcher priority changes. The final publication may yield at background priority first so already-queued input and truthful loading state can render before the complete collection replacement.
+View models should use `IUiRenderScheduler` for render/background coordination; WPF dispatcher-priority details belong in the WPF executable implementation.
+`LibraryRowsLoader` owns complete-result loading, atomic publication, scope-membership comparison, caching, and preload coordination; keep `LibraryBrowserViewModel` focused on navigation, search text, grouping, and selection state.
 
 ## Scrolling And Realization
 
@@ -122,10 +122,11 @@ Important lessons:
 
 * `ScrollIntoView` may not place a row where expected.
 * A row may need to be realized before it can be measured.
-* Downward jumps may need a delayed dispatcher pass because realization/layout may not have completed.
+* Downward jumps must remain pending while realization/layout is incomplete. Advance from container/layout state and confirm the measured invariant at dispatcher idle; do not treat an elapsed delay or fixed dispatcher-pass count as proof.
 * Avoid hardcoded header heights when measured WPF visuals are available.
 * Prefer measuring realized visuals over guessing layout offsets.
 * After scroll or realization changes, update layout before relying on visual measurements.
+* Under recycling virtualization, a margin on the final `DataGridRow` does not create reliable usable scroll extent. If a command needs temporary trailing range, apply it to the virtualizing items panel and clear it before ordinary navigation.
 
 ## Manual Test Checklist
 
@@ -155,7 +156,8 @@ When changing result-grid, navigation, scrolling, or typed-jump mechanics, test:
 * clicking a single row resets the Shift+Up/Down anchor to that row
 * ordinary Up/Down navigation resets the Shift+Up/Down anchor to the newly selected row
 * live search text remains responsive while results update
-* startup/view switching never flashes from preview rows to an empty grid while loading
+* startup/view switching publishes no transient preview or partial result set
+* terminal startup-scan notification does not redraw a scoped catalog view when membership is unchanged
 
 ## Comments Near WPF Traps
 

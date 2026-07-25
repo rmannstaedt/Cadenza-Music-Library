@@ -107,13 +107,9 @@ public sealed class FolderTreeWpfMechanicsTests
         GridColumn(trailingConversion).Should().Be(4);
         GridColumn(trailingConversion).Should().BeLessThan(GridColumn(leadingConversion));
         ((string?)clearSearch.Attribute("Margin")).Should().Be("0,0,24,0");
-        document.Descendants(Presentation + "Setter")
-            .Where(setter => (string?)setter.Attribute("Property") == "Margin")
-            .Select(setter => (string?)setter.Attribute("Value"))
-            .Where(margin => margin?.Contains(
-                "FolderTreeBottomScrollReserveConverter",
-                StringComparison.Ordinal) == true)
-            .Should().ContainSingle();
+        File.ReadAllText(FindRepositoryFile("FolderTreeBottomScrollReserve.cs"))
+            .Should().Contain("FindDescendant<VirtualizingStackPanel>")
+            .And.Contain("panel.Margin");
     }
 
     [Fact]

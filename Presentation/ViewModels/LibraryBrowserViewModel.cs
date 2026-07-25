@@ -479,6 +479,11 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task RefreshDataScopeMembershipAsync()
     {
+        if (!rowsLoader.HasScopeMembershipChanged(DataScope))
+        {
+            return;
+        }
+
         CancelActiveRowsLoad();
         rowsLoader.InvalidateScopeMembership();
 
