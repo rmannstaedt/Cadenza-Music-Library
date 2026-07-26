@@ -59,6 +59,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-08.3 If a disc or track does not match the selected view definition or filters, it is not included in the view pane.
 - UI-08.4 In track-based views, if only some tracks on a disc match the selected view definition or filters, only those matching tracks are included.
 - UI-08.5 In disc-based views, a disc is included if at least one of its tracks matches the selected view definition or filters.
+- UI-08.6 In ordinary `index` and `performed by` views beneath the navigation divider, a blank stored `performed by` is projected from `composer` for display and grouping. Explicit performer text wins, and no catalog field is changed. Classical-side and general `Music` views retain their existing projection.
 
 ## UI-09 — Sorting is controlled by the application
 
@@ -340,9 +341,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
 - UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application; Music Library stores no player executable.
 - UI-37.4 Ordinary catalog views provide left-aligned `Play disc`, `List files`, and `Open folder` actions for exactly one eligible selected disc. Under `PRIME`, `NEW`, and `2nd SORT`, they resolve only an active occurrence in `MUSIC`, `INCOMING`, or `LESS GOOD`, respectively, without cross-role fallback. Under `ALL`, they resolve the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `INCOMING`. `Play disc` hands its first eligible FLAC to Windows, `List files` opens the matching Folder Tree/root pane and selects that exact file, and `Open folder` opens the occurrence's folder.
-- UI-37.5 Catalog actions remain disc-scoped: they never imply that the selected catalog work maps to the first physical file. A successful playback status means the shell-open request returned without an error, not that playback or full-disc queuing was verified. No file manager or music player launches on open, scan, selection, or double-click.
+- UI-37.5 Catalog actions remain disc-scoped: they never imply that the selected catalog work maps to the first physical file. A successful playback status means the shell-open request returned without an error, not that playback or full-disc queuing was verified. No file manager or music player launches on open, scan, or selection alone.
 - UI-37.6 Folder Tree places `Play`, `Open folder`, and `Notes...` to the left of its status; `Unknown` adds `Forget selected...` in that group. `Refresh selected`, the context-appropriate `Refresh view`/`Refresh tab`, and transient refresh cancellation remain right-aligned. Ordinary catalog views place their disc actions on the left and `New disc`, `New track`, `Editor`, and `Edit selection...` on the right.
 - UI-37.7 Every WPF button has a concise explanatory tooltip. A tooltip includes its keyboard shortcut only where that shortcut is implemented, and remains available while the button is disabled.
+- UI-37.8 Left-button double-click on a playable ordinary result row makes that clicked row the single selection and invokes the same scoped `Play disc` command as `Ctrl+P`. In Folder Tree, left-button double-click on a playable physical-file row invokes the same exact-file Play command as `Ctrl+P`. Group headings, headers, folders, unresolved/ineligible rows, and empty space do nothing. Enter, `Ctrl+E`, `Editor`, and `Edit selection...` remain editing actions.
 
 ## UI-38 — Managed notes require complete preview and explicit write
 

@@ -484,12 +484,18 @@ namespace MusicLibrary
 
         private void OnLibraryRowsGridMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is null)
+            if (e.ChangedButton != MouseButton.Left
+                || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item
+                    is not LibraryViewRow row)
             {
                 return;
             }
 
-            ExecuteEditSelectionCommand();
+            SelectSingleLibraryRow(row);
+            if (ExecuteCommandIfAvailable(viewModel.PlayDiscCommand))
+            {
+                e.Handled = true;
+            }
         }
 
         private void OnLibraryRowsGridPreviewKeyDown(object sender, KeyEventArgs e)
@@ -662,12 +668,15 @@ namespace MusicLibrary
             }
         }
 
-        private static void ExecuteCommandIfAvailable(ICommand? command)
+        private static bool ExecuteCommandIfAvailable(ICommand? command)
         {
-            if (command?.CanExecute(null) == true)
+            if (command?.CanExecute(null) != true)
             {
-                command.Execute(null);
+                return false;
             }
+
+            command.Execute(null);
+            return true;
         }
 
         private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
@@ -729,6 +738,19 @@ namespace MusicLibrary
                 .OfType<LibraryViewRow>()
                 .Where(row => row.TrackId is not null)
                 .ToArray();
+        }
+
+        private void SelectSingleLibraryRow(LibraryViewRow row)
+        {
+            if (LibraryRowsGrid.SelectedItems.Count != 1
+                || !ReferenceEquals(LibraryRowsGrid.SelectedItem, row))
+            {
+                LibraryRowsGrid.SelectedItems.Clear();
+                LibraryRowsGrid.SelectedItem = row;
+            }
+
+            viewModel.Browser.SelectedRow = row;
+            viewModel.SelectRows([row]);
         }
 
         private void FocusLibraryRowsGrid()

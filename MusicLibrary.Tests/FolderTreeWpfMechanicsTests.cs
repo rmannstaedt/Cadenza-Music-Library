@@ -66,6 +66,7 @@ public sealed class FolderTreeWpfMechanicsTests
             .Single(element => (string?)element.Attribute("Name") == "RowsGrid"
                 || (string?)element.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name") == "RowsGrid");
         ((string?)grid.Attribute("Sorting")).Should().Be("OnSorting");
+        ((string?)grid.Attribute("MouseDoubleClick")).Should().Be("OnRowsGridMouseDoubleClick");
         document.Root!.Attribute("PreviewKeyDown")?.Value.Should().Be("OnPanePreviewKeyDown");
         document.Descendants(Presentation + "DataGridTextColumn")
             .Should().OnlyContain(column => !string.IsNullOrWhiteSpace((string?)column.Attribute("SortMemberPath")));
@@ -110,6 +111,28 @@ public sealed class FolderTreeWpfMechanicsTests
         File.ReadAllText(FindRepositoryFile("FolderTreeBottomScrollReserve.cs"))
             .Should().Contain("FindDescendant<VirtualizingStackPanel>")
             .And.Contain("panel.Margin");
+    }
+
+    [Fact]
+    public void Folder_tree_file_double_click_routes_to_the_existing_play_command()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("FolderTreePane.xaml.cs"));
+        var handlerStart = source.IndexOf(
+            "private void OnRowsGridMouseDoubleClick",
+            StringComparison.Ordinal);
+        var handlerEnd = source.IndexOf(
+            "private void SelectSingleRow",
+            handlerStart,
+            StringComparison.Ordinal);
+
+        handlerStart.Should().BeGreaterThanOrEqualTo(0);
+        handlerEnd.Should().BeGreaterThan(handlerStart);
+        var handler = source[handlerStart..handlerEnd];
+        handler.Should().Contain("FolderTreeRowViewModel { Location: not null } row");
+        handler.Should().Contain("SelectSingleRow(row, viewModel);");
+        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.CanExecute(null)");
+        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.Execute(null)");
+        handler.Should().NotContain("PlayFileAsync");
     }
 
     [Fact]

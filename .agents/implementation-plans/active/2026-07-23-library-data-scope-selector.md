@@ -663,7 +663,8 @@ desktop availability and production-data acceptance remain explicit gates.
   cancelling any current work. A real membership change still invalidates and reloads.
 - Acceptance-polish verification passes: focused browser/loader coverage 39/39, complete non-UI
   508/508, solution build with 0 warnings/errors, complete Phase 2 WPF 44/44, and Phase 3
-  performance 7/7. Final production-data confirmation of the two removed flashes remains required.
+  performance 7/7. The owner's immediate production-data impression is positive and release 2.3.4
+  was requested; the broader production-data acceptance matrix remains the final plan gate.
 
 ## Verification Strategy
 

@@ -126,6 +126,7 @@ This document describes stable application rules that should remain true even if
 - BR-17.2 File-manager reveal validates one retained disc folder or physical file, then asks Windows to open the disc folder or physical file's containing folder. It does not require or promise exact file highlighting.
 - BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
 - BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. In a scoped data set, `Play disc`, `List files`, and `Open folder` use only the selected `MUSIC`, `INCOMING`, or `LESS GOOD` role without fallback. Under `ALL`, they use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `INCOMING`. `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
+- BR-17.5 Double-clicking a playable ordinary catalog row is the same explicit action as `Play disc`/`Ctrl+P` for that clicked disc. Double-clicking a playable Folder Tree physical-file row is the same explicit action as Folder Tree `Play`/`Ctrl+P` for that exact file. Ineligible rows and non-row surfaces do nothing; editing remains an explicit separate action.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 
@@ -145,3 +146,9 @@ This document describes stable application rules that should remain true even if
 - BR-19.6 Scope changes classify the shared last-known SQL snapshot and never enumerate the filesystem. Startup scan and explicit refresh remain the only reconciliation mechanisms.
 - BR-19.7 Ordinary browsing and Folder Tree are scoped. Backup/restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global.
 - BR-19.8 Folder Tree exposes a direct `MUSIC` tree for `PRIME`, a direct `LESS GOOD` tree for `2nd SORT`, and one combined known-role tree for `ALL`, with storage role included in grouping. `NEW` alone exposes `INCOMING` and `Unknown` tabs.
+
+## BR-20 — Modern performer fallback is a browsing projection
+
+- BR-20.1 In ordinary `index` and `performed by` views for every genre beneath the navigation divider, a blank or whitespace-only `PerformedBy` is displayed and grouped using that track's `Composer`.
+- BR-20.2 A nonblank explicit `PerformedBy` always wins. Explicit `Various` and `Traditional` retain their existing meaning and grouped-view exclusion; if both fields are blank, the performer remains blank and the disc remains absent from `performed by`.
+- BR-20.3 This fallback is view-time only. It never changes stored catalog data and does not apply to general `Music`, Baroque, Classical, Classical Compilations, Gregorian, or Neoclassical views.

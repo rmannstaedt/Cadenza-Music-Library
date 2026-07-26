@@ -217,6 +217,203 @@ public sealed class Phase1BProjectionSearchTests
                 && row.Genre == "Modern");
     }
 
+    [Theory]
+    [InlineData("Christmas")]
+    [InlineData("Modern Compilations")]
+    [InlineData("Ethnic")]
+    [InlineData("Folk")]
+    [InlineData("Heavy Metal")]
+    [InlineData("Jazz & Neo")]
+    [InlineData("Modern")]
+    [InlineData("Musical & Plays")]
+    [InlineData("New Age")]
+    [InlineData("Russian")]
+    [InlineData("Singer-Songwriter")]
+    [InlineData("Sounds & Other")]
+    [InlineData("Techno")]
+    public async Task Modern_category_projection_uses_composer_when_performed_by_is_blank(
+        string genreFilter)
+    {
+        var genre = EnumDisplay.ToTrackGenre(genreFilter);
+        var disc = new Disc
+        {
+            Id = 901,
+            DiscIndex = 1901,
+            Title = "Modern Album"
+        };
+        var track = new Track
+        {
+            Id = 902,
+            DiscId = disc.Id,
+            Genre = genre,
+            Composer = "Fallback Artist",
+            Title = "Modern Track",
+            PerformedBy = "  "
+        };
+        disc.Tracks.Add(track);
+        var service = new MusicLibraryQueryService(new FakeDiscRepository([disc]));
+
+        var indexRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            genreFilter,
+            TestContext.Current.CancellationToken);
+        var performerRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.ByPerformer,
+            "performed by",
+            genreFilter,
+            TestContext.Current.CancellationToken);
+
+        indexRows.Should().ContainSingle()
+            .Which.PerformedBy.Should().Be("Fallback Artist");
+        performerRows.Should().ContainSingle()
+            .Which.Category.Should().Be("Fallback Artist");
+        track.PerformedBy.Should().Be("  ", "the fallback is projection-only");
+    }
+
+    [Fact]
+    public async Task Modern_performer_projection_prefers_explicit_value_and_preserves_unknown_sentinels()
+    {
+        var explicitDisc = ModernDisc(910, 1910, "Explicit Album", "Composer Name", "Explicit Artist");
+        var variousDisc = ModernDisc(920, 1920, "Various Album", "Fallback Various Composer", "Various");
+        var traditionalDisc = ModernDisc(
+            930,
+            1930,
+            "Traditional Album",
+            "Fallback Traditional Composer",
+            "Traditional");
+        var emptyDisc = ModernDisc(940, 1940, "Empty Album", null, null);
+        var service = new MusicLibraryQueryService(new FakeDiscRepository(
+            [explicitDisc, variousDisc, traditionalDisc, emptyDisc]));
+
+        var indexRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "HeavyMetal",
+            TestContext.Current.CancellationToken);
+        var performerRows = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.ByPerformer,
+            "performed by",
+            "HeavyMetal",
+            TestContext.Current.CancellationToken);
+
+        indexRows.Single(row => row.DiscIndex == 1910).PerformedBy.Should().Be("Explicit Artist");
+        indexRows.Single(row => row.DiscIndex == 1920).PerformedBy.Should().Be("Various");
+        indexRows.Single(row => row.DiscIndex == 1930).PerformedBy.Should().Be("Traditional");
+        indexRows.Single(row => row.DiscIndex == 1940).PerformedBy.Should().BeNullOrWhiteSpace();
+        performerRows.Should().ContainSingle()
+            .Which.Category.Should().Be("Explicit Artist");
+    }
+
+    [Fact]
+    public async Task Modern_catalog_track_row_projection_uses_the_same_effective_performer_rule()
+    {
+        var source = new CatalogTrackRow(
+            950,
+            951,
+            1,
+            1950,
+            "Preview Album",
+            "Preview Artist",
+            null,
+            "Preview Track",
+            null,
+            null,
+            null,
+            TrackGenre.HeavyMetal);
+        var rowSource = new FakeLibraryViewRowSource([])
+            .WithPreviewRows([source]);
+        var service = new MusicLibraryQueryService(
+            new FakeDiscRepository([]),
+            rowSource);
+
+        var indexRows = await service.SearchPreviewRowsAsync(
+            LibraryViewMode.AllDiscs,
+            "index",
+            "HeavyMetal",
+            10,
+            TestContext.Current.CancellationToken);
+        var performerRows = await service.SearchPreviewRowsAsync(
+            LibraryViewMode.ByPerformer,
+            "performed by",
+            "HeavyMetal",
+            10,
+            TestContext.Current.CancellationToken);
+
+        indexRows.Should().ContainSingle()
+            .Which.PerformedBy.Should().Be("Preview Artist");
+        performerRows.Should().ContainSingle()
+            .Which.Should().Match<LibraryViewRow>(row =>
+                row.Category == "Preview Artist"
+                && row.PerformedBy == "Preview Artist");
+        source.PerformedBy.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Classical_and_general_music_projections_do_not_apply_modern_performer_fallback()
+    {
+        var disc = new Disc
+        {
+            Id = 960,
+            DiscIndex = 1960,
+            Title = "Classical Album"
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = 961,
+            DiscId = disc.Id,
+            Genre = TrackGenre.Baroque,
+            Composer = "Classical Composer",
+            Title = "Classical Track"
+        });
+        var service = new MusicLibraryQueryService(new FakeDiscRepository([disc]));
+
+        var classicalIndex = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            "Baroque",
+            TestContext.Current.CancellationToken);
+        var classicalPerformer = await service.SearchRowsAsync(
+            null,
+            LibraryViewMode.ByPerformer,
+            "performed by",
+            "Baroque",
+            TestContext.Current.CancellationToken);
+        var generalSource = new CatalogTrackRow(
+            disc.Id,
+            961,
+            1,
+            disc.DiscIndex,
+            disc.Title,
+            "Classical Composer",
+            null,
+            "Classical Track",
+            null,
+            null,
+            null,
+            TrackGenre.Baroque);
+        var generalService = new MusicLibraryQueryService(
+            new FakeDiscRepository([]),
+            new FakeLibraryViewRowSource([generalSource]));
+        var generalRows = await ToArrayAsync(generalService.StreamRowsAsync(
+            null,
+            LibraryViewMode.AllDiscs,
+            "index",
+            null,
+            TestContext.Current.CancellationToken));
+
+        classicalIndex.Should().ContainSingle()
+            .Which.PerformedBy.Should().BeNull();
+        classicalPerformer.Should().BeEmpty();
+        generalRows.Should().ContainSingle()
+            .Which.PerformedBy.Should().BeNull();
+    }
+
     [Fact]
     public async Task Neoclassical_projection_uses_classical_track_rows()
     {
@@ -1508,6 +1705,31 @@ public sealed class Phase1BProjectionSearchTests
             null,
             null,
             "baroque");
+    }
+
+    private static Disc ModernDisc(
+        int discId,
+        int discIndex,
+        string discTitle,
+        string? composer,
+        string? performedBy)
+    {
+        var disc = new Disc
+        {
+            Id = discId,
+            DiscIndex = discIndex,
+            Title = discTitle
+        };
+        disc.Tracks.Add(new Track
+        {
+            Id = discId + 1,
+            DiscId = discId,
+            Genre = TrackGenre.HeavyMetal,
+            Composer = composer ?? string.Empty,
+            Title = $"{discTitle} Track",
+            PerformedBy = performedBy
+        });
+        return disc;
     }
 
     private static IReadOnlyCollection<Disc> CreateCatalog()

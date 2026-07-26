@@ -291,6 +291,36 @@ public partial class FolderTreePane : UserControl
         ViewModel?.SetSelectedRows(RowsGrid.SelectedItems.Cast<FolderTreeRowViewModel>());
     }
 
+    private void OnRowsGridMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left
+            || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item
+                is not FolderTreeRowViewModel { Location: not null } row
+            || ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        SelectSingleRow(row, viewModel);
+        if (viewModel.PlayInMusicPlayerCommand.CanExecute(null))
+        {
+            viewModel.PlayInMusicPlayerCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void SelectSingleRow(FolderTreeRowViewModel row, FolderTreePaneViewModel viewModel)
+    {
+        if (RowsGrid.SelectedItems.Count != 1
+            || !ReferenceEquals(RowsGrid.SelectedItem, row))
+        {
+            RowsGrid.SelectedItems.Clear();
+            RowsGrid.SelectedItem = row;
+        }
+
+        viewModel.SetSelectedRows([row]);
+    }
+
     private void OnColumnResizeCompleted(object sender, DragCompletedEventArgs e)
     {
         if (ViewModel is not { } viewModel)

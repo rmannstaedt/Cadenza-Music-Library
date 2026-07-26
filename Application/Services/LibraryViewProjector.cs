@@ -142,7 +142,7 @@ internal static class LibraryViewProjector
     private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
         var firstTrack = GetRepresentativeModernTrack(disc, genreFilter);
-        var performer = firstTrack?.PerformedBy;
+        var performer = ResolveModernPerformer(firstTrack?.PerformedBy, firstTrack?.Composer);
 
         return new LibraryViewRow(
             disc.Id,
@@ -161,21 +161,30 @@ internal static class LibraryViewProjector
 
     private static LibraryViewRow BuildModernRow(CatalogTrackRow row, LibraryViewMode viewMode)
     {
+        var performer = ResolveModernPerformer(row.PerformedBy, row.Composer);
+
         return new LibraryViewRow(
             row.DiscId,
             row.TrackId,
             row.DiscIndex,
             row.DiscTitle,
-            viewMode == LibraryViewMode.ByPerformer && IsKnownPerformer(row.PerformedBy)
-                ? row.PerformedBy!
+            viewMode == LibraryViewMode.ByPerformer && IsKnownPerformer(performer)
+                ? performer!
                 : string.Empty,
             null,
             row.DiscTitle,
             null,
             null,
             null,
-            row.PerformedBy,
+            performer,
             FormatGenre(row.Genre));
+    }
+
+    private static string? ResolveModernPerformer(string? performedBy, string? composer)
+    {
+        return string.IsNullOrWhiteSpace(performedBy)
+            ? composer
+            : performedBy;
     }
 
     private static bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)

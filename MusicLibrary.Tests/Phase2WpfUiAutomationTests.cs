@@ -95,7 +95,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Neoclassical_folder_tree_shows_disc_owned_physical_inventory_without_opening_an_editor()
+    public void Neoclassical_folder_tree_double_click_plays_the_exact_physical_file_without_opening_an_editor()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -116,8 +116,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
 
         var desktop = automation.GetDesktop();
-        Wait.UntilInputIsProcessed();
-        Wait.UntilResponsive(window);
+        WaitForText(window, "UI test handed the physical file to the Windows default music player");
         AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
             "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
     }
@@ -521,10 +520,10 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
 
         var desktop = automation.GetDesktop();
-        WaitForWindowTitle(desktop, "Edit Music");
         WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
             .Should().Be($@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005");
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
@@ -603,18 +602,20 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Double_clicking_view_pane_row_opens_detached_editor_window_for_that_row()
+    public void Double_clicking_view_pane_row_plays_that_disc_without_opening_the_editor()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        var row = WaitForGridText(window, "Concerto for Orchestra");
+        row.Click();
+        WaitUntil(() => FindByAutomationId(window, "PlayDiscButton").AsButton().IsEnabled);
+        row.DoubleClick();
 
-        var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
-        editorWindow.Name.Should().NotBe(window.Name);
-        WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox()
-            .Text.Should().Be("Bela Bartok");
+        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+        AutomationIdExists(automation.GetDesktop(), "DiscTitleBox").Should().BeFalse(
+            "double-click uses the same playback action as Ctrl+P; editing remains explicit");
     }
 
     [Fact]
@@ -641,8 +642,9 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
-        var titleBox = WaitForAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox();
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
+        var titleBox = FindByAutomationId(automation.GetDesktop(), "DiscTitleBox").AsTextBox();
         titleBox.Text.Should().Be("Bela Bartok");
 
         FindByAutomationId(window, "SearchBox").AsTextBox().Text = "beethoven";
@@ -679,7 +681,8 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
         var editorWindow = WaitForWindowTitle(automation.GetDesktop(), "Edit Music").AsWindow();
         ReplaceTrackTitleWithKeyboard(automation, "Unsaved title");
 
@@ -696,8 +699,8 @@ public sealed class Phase2WpfUiAutomationTests
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
-        WaitForGridText(window, "Concerto for Orchestra").DoubleClick();
-        WaitForWindowTitle(automation.GetDesktop(), "Edit Music");
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
         ReplaceTrackTitleWithKeyboard(automation, "Unsaved title");
 
         window.AsWindow().Close();
@@ -794,8 +797,8 @@ public sealed class Phase2WpfUiAutomationTests
         var desktop = automation.GetDesktop();
 
         WaitForText(window, "performed by").Click();
-        WaitForGridText(window, "Symphony No. 5").DoubleClick();
-        WaitForWindowTitle(desktop, "Edit Music");
+        WaitForGridText(window, "Symphony No. 5").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Beethoven Symphonies");
 
         FindByAutomationId(desktop, "EditorGoToDiscButton").AsButton().Invoke();
 
@@ -1080,8 +1083,19 @@ public sealed class Phase2WpfUiAutomationTests
         searchBox.Focus();
         Keyboard.Type("beethoven");
         WaitForGridText(window, "Symphony No. 5");
+        WaitUntil(() => !GridContainsText(window, "Concerto for Orchestra"));
 
-        FindByAutomationId(window, "ClearSearchButton").AsButton().Invoke();
+        WaitUntil(() =>
+        {
+            var clearSearch = FindByAutomationId(window, "ClearSearchButton").AsButton();
+            if (!clearSearch.IsEnabled)
+            {
+                return false;
+            }
+
+            clearSearch.Invoke();
+            return true;
+        });
         WaitForGridText(window, "Concerto for Orchestra");
         WaitUntil(() => searchBox.Text.Length == 0);
         Keyboard.Press(VirtualKeyShort.END);
@@ -1103,6 +1117,7 @@ public sealed class Phase2WpfUiAutomationTests
         searchBox.Focus();
         Keyboard.Type("beethoven");
         WaitForGridText(window, "Symphony No. 5");
+        WaitUntil(() => !GridContainsText(window, "Concerto for Orchestra"));
 
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
         Keyboard.Press(VirtualKeyShort.DOWN);

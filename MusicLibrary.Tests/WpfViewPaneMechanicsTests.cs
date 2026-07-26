@@ -558,6 +558,27 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Catalog_row_double_click_routes_to_the_existing_play_disc_command()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handlerStart = source.IndexOf(
+            "private void OnLibraryRowsGridMouseDoubleClick",
+            StringComparison.Ordinal);
+        var handlerEnd = source.IndexOf(
+            "private void OnLibraryRowsGridPreviewKeyDown",
+            handlerStart,
+            StringComparison.Ordinal);
+
+        handlerStart.Should().BeGreaterThanOrEqualTo(0);
+        handlerEnd.Should().BeGreaterThan(handlerStart);
+        var handler = source[handlerStart..handlerEnd];
+        handler.Should().Contain("SelectSingleLibraryRow(row);");
+        handler.Should().Contain("ExecuteCommandIfAvailable(viewModel.PlayDiscCommand)");
+        handler.Should().NotContain("ExecuteEditSelectionCommand");
+        handler.Should().Contain("DataGridRow");
+    }
+
+    [Fact]
     public void Every_button_has_an_explanatory_tooltip_and_disabled_buttons_can_show_it()
     {
         var xamlFiles = Directory.GetFiles(FindRepositoryDirectory(), "*.xaml", SearchOption.TopDirectoryOnly);
