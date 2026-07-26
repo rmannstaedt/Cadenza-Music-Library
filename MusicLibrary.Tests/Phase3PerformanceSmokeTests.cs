@@ -11,6 +11,19 @@ public sealed class Phase3PerformanceSmokeTests
 {
     private static readonly TimeSpan StartupRegressionThreshold = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan UiActionRegressionThreshold = TimeSpan.FromSeconds(3);
+    private readonly ITestOutputHelper output;
+    private readonly PerformanceArtifactTarget artifactTarget;
+
+    public Phase3PerformanceSmokeTests(ITestOutputHelper output)
+    {
+        this.output = output;
+        artifactTarget = PerformanceArtifactTarget.Resolve(
+            AppContext.BaseDirectory,
+            Environment.GetEnvironmentVariable(
+                PerformanceArtifactTarget.ExecutablePathEnvironmentVariable),
+            Environment.GetEnvironmentVariable(
+                PerformanceArtifactTarget.VariantEnvironmentVariable));
+    }
 
     [Fact]
     public void Startup_reaches_usable_state_or_shows_loading_feedback_within_regression_threshold()
@@ -25,10 +38,16 @@ public sealed class Phase3PerformanceSmokeTests
             || FindByAutomationId(window, "StatusMessage").Name.Contains("Loading", StringComparison.OrdinalIgnoreCase));
 
         stopwatch.Stop();
+        ReportMeasurement("startup-feedback", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             StartupRegressionThreshold,
             "startup should reach a usable row browser or loading feedback without an obvious regression");
+
+        stopwatch.Start();
+        WaitForGridText(window, "Concerto for Orchestra");
+        stopwatch.Stop();
+        ReportMeasurement("startup-usable", stopwatch.Elapsed, app.Application);
     }
 
     [Fact]
@@ -52,6 +71,7 @@ public sealed class Phase3PerformanceSmokeTests
             GridContainsText(window, "Symphony No. 5")
             && !GridContainsText(window, "Concerto for Orchestra"));
         stopwatch.Stop();
+        ReportMeasurement("cached-search", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
@@ -71,6 +91,7 @@ public sealed class Phase3PerformanceSmokeTests
         var editorWindow = WaitForEditorWindow(app.Application, automation);
         WaitForAutomationId(editorWindow, "DiscTitleBox");
         stopwatch.Stop();
+        ReportMeasurement("editor-open", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
@@ -92,6 +113,7 @@ public sealed class Phase3PerformanceSmokeTests
         closeButton.Invoke();
         WaitUntil(() => !EditorWindowExists(app.Application, automation));
         stopwatch.Stop();
+        ReportMeasurement("editor-close", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
@@ -113,6 +135,7 @@ public sealed class Phase3PerformanceSmokeTests
         doneButton.Invoke();
         WaitUntil(() => !EditorWindowExists(app.Application, automation));
         stopwatch.Stop();
+        ReportMeasurement("editor-save", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
@@ -132,6 +155,7 @@ public sealed class Phase3PerformanceSmokeTests
         WaitUntil(() => FindByAutomationId(window, "SearchCaption").Name == "Search in View 'Music: Modern\\index'");
         WaitForGridText(window, "Concerto for Orchestra");
         stopwatch.Stop();
+        ReportMeasurement("view-selection", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
@@ -166,20 +190,18 @@ public sealed class Phase3PerformanceSmokeTests
             StringComparison.Ordinal));
         WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "10001: Scale disc 1");
         stopwatch.Stop();
+        ReportMeasurement("folder-tree-unknown-reopen", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
             "returning to the real-scale Unknown pane should virtualize grouped rows rather than realize the full catalog");
     }
 
-    private static UiTestApplication LaunchApplication(bool largeFolderTree = false)
+    private UiTestApplication LaunchApplication(bool largeFolderTree = false)
     {
-        var appPath = Path.Combine(AppContext.BaseDirectory, "MusicLibrary.exe");
-        File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
-
-        var startInfo = new ProcessStartInfo(appPath)
+        var startInfo = new ProcessStartInfo(artifactTarget.ExecutablePath)
         {
-            WorkingDirectory = AppContext.BaseDirectory,
+            WorkingDirectory = Path.GetDirectoryName(artifactTarget.ExecutablePath),
             UseShellExecute = false
         };
         startInfo.Environment["MUSICLIBRARY_UI_TEST_MODE"] = "1";
@@ -189,6 +211,33 @@ public sealed class Phase3PerformanceSmokeTests
         }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));
+    }
+
+    private void ReportMeasurement(
+        string metric,
+        TimeSpan elapsed,
+        FlaUI.Core.Application application)
+    {
+        long workingSetBytes;
+
+        try
+        {
+            using var process = Process.GetProcessById(application.ProcessId);
+            process.Refresh();
+            workingSetBytes = process.WorkingSet64;
+        }
+        catch (Exception exception)
+            when (exception is ArgumentException or InvalidOperationException)
+        {
+            workingSetBytes = 0;
+        }
+
+        output.WriteLine(new PerformanceMeasurement(
+            artifactTarget.Variant,
+            metric,
+            artifactTarget.ExecutablePath,
+            elapsed,
+            workingSetBytes).ToReportLine());
     }
 
     private static void OpenNeoclassicalFolderTree(AutomationElement window)

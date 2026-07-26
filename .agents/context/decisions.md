@@ -921,7 +921,7 @@ An additive offset preserves meaningful relative differences between existing te
 
 Decision:
 
-File-manager reveal and external playback launch only from explicit commands on retained physical targets. Reveal shell-opens a selected disc folder or a physical file's containing folder through Windows and does not promise exact file highlighting. Folder Tree playback accepts the exact selected FLAC. An ordinary catalog row identifies its disc rather than a physical file, so `Play disc` and `List files` deterministically resolve the first eligible FLAC from the preferred retained occurrence (`MUSIC`, `LESS GOOD`, then `CD-RIP`) without claiming that the selected catalog work maps to it or that the player queues the rest. `Open folder` uses that retained occurrence. Music Library stores no file-manager or player executable and reports only each Windows handoff. Shell-open is successful when Windows returns without an exception, including when an existing application is reused and no new `Process` wrapper is returned; direct executable launches still require a process wrapper. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
+File-manager reveal and external playback launch only from explicit commands on retained physical targets. Reveal shell-opens a selected disc folder or a physical file's containing folder through Windows and does not promise exact file highlighting. Folder Tree playback accepts the exact selected FLAC. An ordinary catalog row identifies its disc rather than a physical file, so `Play disc` and `List files` deterministically resolve the first eligible FLAC from the preferred retained occurrence (`MUSIC`, `LESS GOOD`, then `CD-RIP`) without claiming that the selected catalog work maps to it or that the player queues the rest. `Open folder` uses that retained occurrence. Music Library stores no file-manager or player executable. Physical paths shorter than 260 characters retain the ordinary Windows shell handoff, which is successful when Windows returns without an exception even if an existing application is reused and no new `Process` wrapper is returned. Because that handoff can falsely appear successful when a legacy player rejects a long path, paths of 260 characters or more resolve the current file-association executable at invocation time and start it directly with the untouched physical path as one structured argument; the association is never persisted or changed, and association/process-start failure is reported truthfully. Direct executable launches require a process wrapper. Managed `MusicLibrary Notes.md` files require a complete preview and explicit write, use a versioned marker, block unmanaged collisions, revalidate immediately before same-directory atomic publication, and stop a batch at its first failure.
 
 Rationale:
 
@@ -1028,3 +1028,21 @@ turning navigation into filesystem I/O. Keeping global query services unchanged 
 and transfer workflows, while a single pure classifier prevents browser, Folder Tree, and command
 semantics from drifting. The `NEW` fallback keeps unfiled and unresolved catalog material visible
 for sorting and cleanup without misclassifying a disc that still has any active role.
+
+## Official Windows Releases Use Ordinary ReadyToRun
+
+Decision:
+
+Publish official `win-x64` releases as self-contained, single-file, ordinary non-composite
+ReadyToRun builds. Keep `PublishReadyToRunShowWarnings` enabled in both the Visual Studio publish
+profile and repository installer script. Do not infer approval for Composite ReadyToRun, trimming,
+Native AOT, or tiered-compilation changes from this decision.
+
+Rationale:
+
+The owner observed roughly a half-second startup improvement with the experimental ReadyToRun
+build against the real catalog and accepted the measured size tradeoff: approximately 10.65%
+larger published payload and 12.33% larger installer. Ordinary ReadyToRun reduces startup JIT work
+without changing application behavior or architecture. Keeping both release entry points aligned
+and warnings visible prevents silent packaging drift. This is an accepted release configuration,
+not a guarantee of a fixed speedup on every machine.

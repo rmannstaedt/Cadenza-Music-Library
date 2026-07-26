@@ -21,7 +21,11 @@ if (-not $SkipPublish)
         -r $runtime `
         --self-contained true `
         -p:PublishSingleFile=true `
+        -p:PublishReadyToRun=true `
+        -p:PublishReadyToRunComposite=false `
+        -p:PublishReadyToRunShowWarnings=true `
         -p:UseSharedCompilation=false `
+        /nodeReuse:false `
         -o $publishDir
 
     if ($LASTEXITCODE -ne 0)

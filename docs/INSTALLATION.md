@@ -4,7 +4,7 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 2.3.5 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 2.3.6 is packaged as a normal Windows setup program built with Inno Setup.
 
 Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
@@ -188,11 +188,11 @@ Use:
 Settings > Check for updates...
 ```
 
-Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.3.5`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
+Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.3.6`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
 
 The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\MusicLibrary`; it is not part of the SQL catalog or native library backup. Music Library uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
 
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.3.5.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.3.6.exe`.
 
 ## Uninstall
 
@@ -218,7 +218,11 @@ Install Inno Setup 6, then run:
 
 To build it from Visual Studio, publish the `MusicLibrary` project with the `MusicLibraryInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
 
-The script publishes a self-contained `win-x64` build and invokes the Inno Setup compiler. Other runtime targets are intentionally unsupported. Installer output is written to:
+The script publishes a self-contained, single-file `win-x64` build with ordinary non-composite
+ReadyToRun compilation and invokes the Inno Setup compiler. ReadyToRun increases the release
+payload and installer size in exchange for reducing startup JIT work. Publish warnings are enabled
+so unsupported ReadyToRun dependencies remain visible to release builders. Other runtime targets
+are intentionally unsupported. Installer output is written to:
 
 ```text
 artifacts\installer

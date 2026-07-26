@@ -155,6 +155,9 @@ namespace MusicLibrary
                     services.AddSingleton<IAudioFolderOperationRepository, AudioFolderOperationRepository>();
                     services.AddSingleton<IAudioFolderTransformationExecutionService, AudioFolderTransformationExecutionService>();
                     services.AddSingleton<IExternalProcessLauncher, WindowsExternalProcessLauncher>();
+                    services.AddSingleton<
+                        IFileAssociationExecutableResolver,
+                        WindowsFileAssociationExecutableResolver>();
                     services.AddSingleton<IPathRevealService, WindowsPathRevealService>();
                     services.AddSingleton<IExternalAudioPlayerService, DefaultMusicPlayerService>();
                     services.AddSingleton<ManagedNotesDocumentRenderer>();

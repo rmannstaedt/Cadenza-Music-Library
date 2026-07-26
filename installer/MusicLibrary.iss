@@ -1,9 +1,16 @@
 #define MyAppName "Music Library"
 #define MyAppExeName "MusicLibrary.exe"
 #define MyAppPublisher "visualtech.dk"
-#define MyAppVersion "2.3.5"
+#define MyAppVersion "2.3.6"
+#ifndef PublishDir
 #define PublishDir "..\artifacts\publish\win-x64"
+#endif
+#ifndef OutputDir
 #define OutputDir "..\artifacts\installer"
+#endif
+#ifndef OutputBaseFilename
+#define OutputBaseFilename "MusicLibrarySetup-" + MyAppVersion
+#endif
 
 [Setup]
 AppId={{6D02B0C2-778E-4E9A-9E87-1C7F4E3B8026}
@@ -14,7 +21,7 @@ DefaultDirName={autopf}\Music Library
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=MusicLibrarySetup-{#MyAppVersion}
+OutputBaseFilename={#OutputBaseFilename}
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern

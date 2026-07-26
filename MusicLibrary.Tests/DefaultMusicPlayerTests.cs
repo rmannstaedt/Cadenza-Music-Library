@@ -86,7 +86,8 @@ public sealed class DefaultMusicPlayerTests
         var file = Path.Combine(temp.Path, "Rún & O'Connor – prøve.flac");
         await File.WriteAllTextAsync(file, "test", TestContext.Current.CancellationToken);
         var launcher = new RecordingProcessLauncher();
-        var service = new DefaultMusicPlayerService(launcher);
+        var resolver = new RecordingFileAssociationExecutableResolver();
+        var service = new DefaultMusicPlayerService(launcher, resolver);
 
         var result = await service.PlayFileAsync(file, TestContext.Current.CancellationToken);
 
@@ -94,6 +95,7 @@ public sealed class DefaultMusicPlayerTests
         result.Message.Should().Contain("Windows default music player");
         launcher.Requests.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new ExternalProcessRequest(file, [], ExternalProcessLaunchMode.ShellOpen));
+        resolver.Extensions.Should().BeEmpty();
     }
 
     [Fact]
@@ -101,7 +103,8 @@ public sealed class DefaultMusicPlayerTests
     {
         using var temp = new TemporaryDirectory();
         var launcher = new RecordingProcessLauncher();
-        var service = new DefaultMusicPlayerService(launcher);
+        var resolver = new RecordingFileAssociationExecutableResolver();
+        var service = new DefaultMusicPlayerService(launcher, resolver);
 
         var result = await service.PlayFileAsync(
             Path.Combine(temp.Path, "missing.flac"),
@@ -109,6 +112,7 @@ public sealed class DefaultMusicPlayerTests
 
         result.FailureReason.Should().Be(AudioPlaybackFailureReason.TargetMissing);
         launcher.Requests.Should().BeEmpty();
+        resolver.Extensions.Should().BeEmpty();
     }
 
     [Fact]
@@ -119,13 +123,81 @@ public sealed class DefaultMusicPlayerTests
         await File.WriteAllTextAsync(file, "test", TestContext.Current.CancellationToken);
         var launcher = new RecordingProcessLauncher(
             new ExternalProcessLaunchResult(false, "No application is associated."));
-        var service = new DefaultMusicPlayerService(launcher);
+        var resolver = new RecordingFileAssociationExecutableResolver();
+        var service = new DefaultMusicPlayerService(launcher, resolver);
 
         var result = await service.PlayFileAsync(file, TestContext.Current.CancellationToken);
 
         result.FailureReason.Should().Be(AudioPlaybackFailureReason.LaunchFailed);
         result.Message.Should().Contain("default app for FLAC files");
         result.Message.Should().Contain("No application is associated.");
+    }
+
+    [Fact]
+    public async Task Player_service_keeps_259_character_path_on_the_existing_shell_handoff()
+    {
+        var path = CreatePathWithLength(259);
+        var launcher = new RecordingProcessLauncher();
+        var resolver = new RecordingFileAssociationExecutableResolver(@"C:\Player.exe");
+        var service = new DefaultMusicPlayerService(launcher, resolver, _ => true);
+
+        var result = await service.PlayFileAsync(path, TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeTrue();
+        launcher.Requests.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new ExternalProcessRequest(path, [], ExternalProcessLaunchMode.ShellOpen));
+        resolver.Extensions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Player_service_launches_260_character_path_directly_as_one_exact_argument()
+    {
+        var path = CreatePathWithLength(260);
+        var launcher = new RecordingProcessLauncher();
+        var resolver = new RecordingFileAssociationExecutableResolver(@"C:\Player.exe");
+        var service = new DefaultMusicPlayerService(launcher, resolver, _ => true);
+
+        var result = await service.PlayFileAsync(path, TestContext.Current.CancellationToken);
+
+        result.Succeeded.Should().BeTrue();
+        result.Message.Should().Contain("long-path");
+        resolver.Extensions.Should().Equal(".flac");
+        launcher.Requests.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new ExternalProcessRequest(
+                @"C:\Player.exe",
+                [path],
+                ExternalProcessLaunchMode.Direct));
+    }
+
+    [Fact]
+    public async Task Player_service_reports_when_long_path_association_has_no_executable()
+    {
+        var path = CreatePathWithLength(300);
+        var launcher = new RecordingProcessLauncher();
+        var resolver = new RecordingFileAssociationExecutableResolver();
+        var service = new DefaultMusicPlayerService(launcher, resolver, _ => true);
+
+        var result = await service.PlayFileAsync(path, TestContext.Current.CancellationToken);
+
+        result.FailureReason.Should().Be(AudioPlaybackFailureReason.LaunchFailed);
+        result.Message.Should().Contain("did not expose an executable");
+        resolver.Extensions.Should().Equal(".flac");
+        launcher.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Player_service_contains_long_path_direct_launch_failure()
+    {
+        var path = CreatePathWithLength(300);
+        var launcher = new RecordingProcessLauncher(
+            new ExternalProcessLaunchResult(false, "Player rejected the request."));
+        var resolver = new RecordingFileAssociationExecutableResolver(@"C:\Player.exe");
+        var service = new DefaultMusicPlayerService(launcher, resolver, _ => true);
+
+        var result = await service.PlayFileAsync(path, TestContext.Current.CancellationToken);
+
+        result.FailureReason.Should().Be(AudioPlaybackFailureReason.LaunchFailed);
+        result.Message.Should().Contain("Player rejected the request.");
     }
 
     [Fact]
@@ -184,6 +256,30 @@ public sealed class DefaultMusicPlayerTests
         {
             Files.Add(physicalFilePath);
             return Task.FromResult(AudioPlaybackResult.Success("played"));
+        }
+    }
+
+    private static string CreatePathWithLength(int length)
+    {
+        const string prefix = @"F:\Music\";
+        const string extension = ".flac";
+        const string fillPattern = "Rún & O'Connor – prøve; ";
+        var fillLength = length - prefix.Length - extension.Length;
+        fillLength.Should().BeGreaterThan(0);
+        var fill = string.Concat(
+            Enumerable.Repeat(fillPattern, (fillLength / fillPattern.Length) + 1));
+        return $"{prefix}{fill[..fillLength]}{extension}";
+    }
+
+    private sealed class RecordingFileAssociationExecutableResolver(
+        string? executablePath = null) : IFileAssociationExecutableResolver
+    {
+        public List<string> Extensions { get; } = [];
+
+        public string? ResolveExecutable(string fileExtension)
+        {
+            Extensions.Add(fileExtension);
+            return executablePath;
         }
     }
 

@@ -11,9 +11,22 @@ public sealed class InstallerPackagingTests
     {
         var buildScript = File.ReadAllText(FindRepositoryFile("installer", "build-installer.ps1"));
         var innoScript = File.ReadAllText(FindRepositoryFile("installer", "MusicLibrary.iss"));
+        var publishProfile = File.ReadAllText(
+            FindRepositoryFile("Properties", "PublishProfiles", "MusicLibraryInstaller.pubxml"));
 
         buildScript.Should().Contain("$runtime = \"win-x64\"");
         buildScript.Should().NotContain("[string]$Runtime");
+        publishProfile.Should().Contain("<RuntimeIdentifier>win-x64</RuntimeIdentifier>");
+        publishProfile.Should().NotContain("-Runtime");
+        buildScript.Should().Contain("-p:PublishReadyToRun=true");
+        buildScript.Should().Contain("-p:PublishReadyToRunComposite=false");
+        buildScript.Should().Contain("-p:PublishReadyToRunShowWarnings=true");
+        buildScript.Should().Contain("/nodeReuse:false");
+        publishProfile.Should().Contain("<PublishReadyToRun>true</PublishReadyToRun>");
+        publishProfile.Should().Contain(
+            "<PublishReadyToRunComposite>false</PublishReadyToRunComposite>");
+        publishProfile.Should().Contain(
+            "<PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>");
         innoScript.Should().Contain("#define PublishDir \"..\\artifacts\\publish\\win-x64\"");
         innoScript.Should().Contain("ArchitecturesAllowed=x64compatible");
         innoScript.Should().Contain("ArchitecturesInstallIn64BitMode=x64compatible");
@@ -70,6 +83,27 @@ public sealed class InstallerPackagingTests
         }
 
         dimensions.Should().Equal(16, 20, 24, 32, 40, 48, 64, 96, 128, 256);
+    }
+
+    [Fact]
+    public void ReadyToRun_experiment_preserves_the_normal_installer_and_uses_non_composite_r2r()
+    {
+        var experimentScript = File.ReadAllText(
+            FindRepositoryFile("scripts", "Build-ReadyToRunExperiment.ps1"));
+        var innoScript = File.ReadAllText(FindRepositoryFile("installer", "MusicLibrary.iss"));
+
+        experimentScript.Should().Contain("artifacts\\experiments\\readytorun\\$version");
+        experimentScript.Should().Contain("-p:PublishReadyToRun=$($ReadyToRun.ToString().ToLowerInvariant())");
+        experimentScript.Should().Contain("-p:PublishReadyToRunComposite=false");
+        experimentScript.Should().Contain("-p:PublishReadyToRunShowWarnings=true");
+        experimentScript.Should().Contain("/nodeReuse:false");
+        experimentScript.Should().Contain("Tee-Object -FilePath $publishLogPath");
+        experimentScript.Should().Contain("MusicLibrarySetup-$version-r2r-test");
+        experimentScript.Should().NotContain("artifacts\\publish\\win-x64");
+        innoScript.Should().Contain("#ifndef PublishDir");
+        innoScript.Should().Contain("#ifndef OutputDir");
+        innoScript.Should().Contain("#ifndef OutputBaseFilename");
+        innoScript.Should().Contain("OutputBaseFilename={#OutputBaseFilename}");
     }
 
     private static string FindRepositoryFile(params string[] relativePathParts)
