@@ -274,7 +274,7 @@ For this document, “editor window” means the separate window used to edit th
 ## UI-31 — Editable dropdown suggestions
 
 - UI-31.1 Every editable dropdown in the editor remains free-form: the user may enter and save text that is not present in its suggestion list.
-- UI-31.2 Typing filters that field's suggestions case-insensitively by text occurring anywhere in a known value; filtering one field does not change another field's suggestions.
+- UI-31.2 Typing filters that field's suggestions case- and diacritic-insensitively by text occurring anywhere in a known value; filtering one field does not change another field's suggestions. Matching never removes accents from the displayed or accepted canonical value.
 - UI-31.3 `Filed under` and `Composed by` match both the stored composer name and the surname-first list form, and display composer suggestions in surname-first form.
 - UI-31.4 When typing leaves between one and five matches, the suggestion list opens automatically without selecting the text already typed. More than five matches remain filtered but do not open automatically, and zero matches do not replace or reject the typed text.
 - UI-31.5 A suggestion can be accepted with the mouse or by moving through the list with Up/Down and pressing Enter or Tab. If the open list has no explicit selection, Enter or Tab accepts its current item or first visible suggestion.

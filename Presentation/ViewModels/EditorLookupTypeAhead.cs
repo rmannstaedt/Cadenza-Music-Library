@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MusicLibrary.Presentation.ViewModels;
 
 public static class EditorLookupTypeAhead
@@ -26,6 +28,9 @@ public static class EditorLookupTypeAhead
 
     private static bool Contains(string value, string typedText)
     {
-        return value.Contains(typedText, StringComparison.CurrentCultureIgnoreCase);
+        return CultureInfo.CurrentCulture.CompareInfo.IndexOf(
+            value,
+            typedText,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
     }
 }

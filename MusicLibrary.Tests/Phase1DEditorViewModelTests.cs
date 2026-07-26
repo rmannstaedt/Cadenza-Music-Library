@@ -425,6 +425,23 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
+    public void Composer_lookup_type_ahead_ignores_diacritics_and_preserves_canonical_values()
+    {
+        var lookupValues = new[]
+        {
+            new EditorLookupValue("Gabriel Fauré", "Fauré, Gabriel"),
+            new EditorLookupValue("Camille Saint-Saëns", "Saint-Saëns, Camille")
+        };
+
+        EditorLookupTypeAhead.FindMatches(lookupValues, "faure")
+            .Should().ContainSingle()
+            .Which.Should().Be(lookupValues[0]);
+        EditorLookupTypeAhead.FindMatches(lookupValues, "saens")
+            .Should().ContainSingle()
+            .Which.Should().Be(lookupValues[1]);
+    }
+
+    [Fact]
     public void Editable_lookup_type_ahead_filters_strings_without_inventing_a_completion()
     {
         var lookupValues = new[] { "Decca", "Deutsche Grammophon", "EMI" };
@@ -433,6 +450,15 @@ public sealed class Phase1DEditorViewModelTests
             .Should().Equal("Decca", "Deutsche Grammophon");
         EditorLookupTypeAhead.FindMatches(lookupValues, "A label not in the list")
             .Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Editable_lookup_type_ahead_ignores_diacritics_and_preserves_canonical_values()
+    {
+        var lookupValues = new[] { "André Anichanov", "André Previn", "Andrés Orozco-Estrada" };
+
+        EditorLookupTypeAhead.FindMatches(lookupValues, "andre pr")
+            .Should().Equal("André Previn");
     }
 
     [Fact]
