@@ -548,6 +548,14 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(desktop, "MediaBox").AsComboBox().Select("blu-ray");
 
         var formatBox = WaitForAutomationId(desktop, "FileFormatBox").AsComboBox();
+        WaitUntil(() => string.IsNullOrEmpty(formatBox.SelectedItem?.Text));
+        AutomationIdExists(desktop, "FileSampleRateBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileBitDepthBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileCodecBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileBitRateBox").Should().BeFalse();
+
+        formatBox.Select("Lossless");
+
         WaitUntil(() => formatBox.SelectedItem?.Text == "Lossless");
         var losslessSampleRate = WaitForAutomationId(desktop, "FileSampleRateBox");
         var bitDepth = WaitForAutomationId(desktop, "FileBitDepthBox");
@@ -558,6 +566,7 @@ public sealed class Phase2WpfUiAutomationTests
 
         formatBox.Select("Lossy");
 
+        WaitUntil(() => formatBox.SelectedItem?.Text == "Lossy");
         WaitUntil(() => AutomationIdExists(desktop, "FileCodecBox"));
         var codec = FindByAutomationId(desktop, "FileCodecBox");
         var bitRate = WaitForAutomationId(desktop, "FileBitRateBox");
@@ -566,6 +575,12 @@ public sealed class Phase2WpfUiAutomationTests
         codec.BoundingRectangle.Left.Should().BeLessThan(bitRate.BoundingRectangle.Left);
         bitRate.BoundingRectangle.Top.Should().BeLessThan(lossySampleRate.BoundingRectangle.Top);
         AutomationIdExists(desktop, "FileBitDepthBox").Should().BeFalse();
+
+        formatBox.Items[0].Select();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "FileSampleRateBox"));
+        AutomationIdExists(desktop, "FileCodecBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileBitRateBox").Should().BeFalse();
 
         FindByAutomationId(desktop, "EditorCancelButton").AsButton().Invoke();
         ClickUnsavedChangesPromptButton(automation, "No");
@@ -687,12 +702,14 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForGridText(window, "Concerto for Orchestra").Click();
         FindByAutomationId(window, "LibraryRowsGrid").Focus();
 
-        SendMessage(
+        var messageResult = SendMessage(
             new IntPtr(window.Properties.NativeWindowHandle.Value),
             MediaKeyInputRouting.AppCommandWindowMessage,
             IntPtr.Zero,
             new IntPtr((long)MediaKeyInputRouting.MediaPlayPauseAppCommand << 16));
 
+        messageResult.Should().Be(new IntPtr(1),
+            "a handled WM_APPCOMMAND must return TRUE so Windows does not forward it to other media applications");
         WaitForText(window, "UI test handed the physical file to the Windows default music player");
     }
 

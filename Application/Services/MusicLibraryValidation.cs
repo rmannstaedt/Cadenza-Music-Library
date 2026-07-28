@@ -91,7 +91,7 @@ internal static class MusicLibraryValidation
             return;
         }
 
-        if (media != DiscMedia.File)
+        if (!DiscMediaMetadataRules.SupportsAudioFormatMetadata(media))
         {
             return;
         }
@@ -110,7 +110,7 @@ internal static class MusicLibraryValidation
 
         if (fileFormat == DiscFileFormat.Unknown)
         {
-            errors.Add("Disc file format is required.");
+            return;
         }
 
         MaxLength(disc.FileSampleRate, MusicLibraryFieldRules.DiscFileMetadataMaxLength, "Disc file sample rate", errors);

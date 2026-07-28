@@ -504,19 +504,10 @@
 
                 <Border Grid.Row="2"
                         Grid.Column="0"
-                        Grid.ColumnSpan="3"
                         Style="{StaticResource SectionBorder}"
                         Background="#F9FAFB"
                         Visibility="{Binding SelectedDisc.HasAudioFormatMetadata, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.1*" />
-                            <ColumnDefinition Width="28" />
-                            <ColumnDefinition Width="0.9*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Grid x:Name="AudioFormatLeftFields"
-                              Grid.Column="0">
+                    <Grid x:Name="AudioFormatLeftFields">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="110" />
                                 <ColumnDefinition Width="*" />
@@ -560,10 +551,15 @@
                                       ItemsSource="{Binding FileCodecSuggestions}"
                                       Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
                                       Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        </Grid>
+                    </Grid>
+                </Border>
 
-                        <Grid x:Name="AudioFormatRightFields"
-                              Grid.Column="2">
+                <Border Grid.Row="2"
+                        Grid.Column="2"
+                        Style="{StaticResource SectionBorder}"
+                        Background="#F9FAFB"
+                        Visibility="{Binding SelectedDisc.HasSelectedAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid x:Name="AudioFormatRightFields">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="110" />
                                 <ColumnDefinition Width="*" />
@@ -638,7 +634,6 @@
                                       TabIndex="48"
                                       ItemsSource="{Binding FileSampleRateSuggestions}"
                                       Text="{Binding SelectedDisc.FileSampleRate, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
                     </Grid>
                 </Border>
 

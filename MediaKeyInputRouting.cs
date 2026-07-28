@@ -18,13 +18,11 @@ internal static class MediaKeyInputRouting
             && key == Key.MediaPlayPause;
     }
 
-    public static bool IsAlternateMediaPlayPause(
+    public static bool IsNativeMediaPlayPause(
         int message,
-        IntPtr lParam,
-        bool useAlternateHandling)
+        IntPtr lParam)
     {
-        return useAlternateHandling
-            && message == AppCommandWindowMessage
+        return message == AppCommandWindowMessage
             && DecodeAppCommand(lParam) == MediaPlayPauseAppCommand;
     }
 

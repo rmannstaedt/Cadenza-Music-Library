@@ -61,7 +61,7 @@ This document describes stable application rules that should remain true even if
 
 - BR-10.1 `Filed under` describes the catalog placement of a disc and is stored at disc level.
 - BR-10.2 Media type is disc-level catalog metadata.
-- BR-10.3 Audio-format metadata applies when the disc media type is `File` or `BluRay`. Lossless media may retain format, sample rate, and bit depth; lossy media may retain format, sample rate, codec, and bit rate. `CD` clears all five audio-format values.
+- BR-10.3 Audio-format metadata applies when the disc media type is `File` or `BluRay`. Format may remain unknown; in that state, sample rate, bit depth, codec, and bit rate are cleared. Lossless media may retain format, sample rate, and bit depth; lossy media may retain format, sample rate, codec, and bit rate. `CD` clears all five audio-format values.
 - BR-10.4 Selection edits may update disc-level metadata, but those updates are part of the same atomic save described in BR-08.
 
 ## BR-11 — Native backup is the preferred complete library interchange format
@@ -127,7 +127,7 @@ This document describes stable application rules that should remain true even if
 - BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
 - BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. In a scoped data set, `Play disc`, `List files`, and `Open folder` use only the selected `MUSIC`, `INCOMING`, or `LESS GOOD` role without fallback. Under `ALL`, they use the preferred retained occurrence in `MUSIC`, then `LESS GOOD`, then `INCOMING`. `Play disc` and `List files` use its first eligible FLAC. This does not claim that the selected catalog work maps to that file or that the player queues the remaining disc files.
 - BR-17.5 Ordinary catalog row double-click follows the remembered local `Double-click action` setting: `Play disc` invokes the same scoped command as `Ctrl+P`, while `Open in editor` invokes the same selected-row editor command as Enter. `Play disc` is the compatibility default when the setting is absent or invalid. Folder Tree physical-file double-click always invokes the same exact-file Play command as Folder Tree `Ctrl+P`. Ineligible rows, unavailable configured actions, and non-row surfaces do nothing; the application does not fall back to the other configured action.
-- BR-17.6 While the main browsing window is active, media play/pause invokes the same contextual playback command as `Ctrl+P`: the selected catalog disc in ordinary views or the exact selected physical FLAC in Folder Tree. The standard WPF and alternate native Windows routes are mutually exclusive according to the remembered local setting, and an input is consumed only when playback can actually execute.
+- BR-17.6 While the main browsing window is active, media play/pause invokes the same contextual playback command as `Ctrl+P`: the selected catalog disc in ordinary views or the exact selected physical FLAC in Folder Tree. Native Windows media commands are accepted in both modes and return the handled result only when playback executes; standard mode additionally accepts the WPF media-key event, while alternate mode is native-only.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 

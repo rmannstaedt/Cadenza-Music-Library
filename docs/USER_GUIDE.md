@@ -96,7 +96,7 @@ The editor shows compact disc metadata first, then track fields below a divider.
 
 Disc-level fields include Disc title, Disc index, Media, Label, Sound quality, Filed under, and Disc notes. Track-level fields include Genre, Composed by, Title, Opus, Conductor, Orchestra, Performed by, and Music Notes.
 
-Media defaults to `CD`. If you choose `file` or `blu-ray`, the editor shows an audio-format section across the form. Format and lossy Codec are on the left. Bit depth for lossless media, or Bit rate for lossy media, appears above Sample rate on the right. Switching between `file` and `blu-ray` preserves compatible values. Changing Media to `CD` clears the audio-format fields.
+Media defaults to `CD`. If you choose `file` or `blu-ray`, the editor shows Format in a bordered table on the left. Format begins blank when it is unknown and can be cleared later. Choosing a format reveals a separate bordered table on the right: Bit depth for lossless media, or Bit rate for lossy media, appears above Sample rate. Lossy Codec appears beneath Format on the left. Clearing Format hides and clears all dependent fields. Switching between `file` and `blu-ray` preserves compatible values. Changing Media to `CD` clears all audio-format fields.
 
 Use `OK` to save valid changes and close the editor. Use `Close` to leave the editor, with a save/discard/cancel prompt when changes are unsaved.
 
@@ -280,7 +280,7 @@ Use `Settings > Text size` to decrease, reset, or increase application text by a
 
 Use `Settings > Double-click action` to choose whether an ordinary catalog row double-click opens the editor or plays the selected disc. `Play disc` is the default for existing installations. Folder Tree double-click remains exact-file playback.
 
-The media play/pause key performs the same contextual playback as `Ctrl+P` while the main Music Library window is active. If your keyboard or media-key software does not deliver the key reliably, enable `Settings > Alternate media key handling`. Standard and alternate handling are exclusive.
+The media play/pause key performs the same contextual playback as `Ctrl+P` while the main Music Library window is active. Music Library consumes a successfully handled Windows media command so it is not also forwarded to YouTube or another media application. Standard mode additionally accepts the normal WPF media-key event. If your keyboard or media-key software does not deliver that event reliably, enable `Settings > Alternate media key handling` to use the native-only route.
 
 Use `Settings > Audio storage folders...` to view or change this workstation's three base folders: `MUSIC`, `LESS GOOD`, and `INCOMING`. The configured physical folder may retain an existing name such as `CD-RIP`; only the application label changed. Music Library adds the genre directory beneath each base path. Saving does not create or scan folders and requires a restart before the new paths are synchronized into the SQL root records. This is one local configuration, not a set of transferable workstation profiles.
 

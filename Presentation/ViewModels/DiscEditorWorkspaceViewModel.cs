@@ -72,7 +72,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             .Concat(Enum.GetNames<DiscQuality>().Where(name => name != nameof(DiscQuality.Unknown)))
             .ToArray();
         DiscMediaValues = ["CD", "blu-ray", "file"];
-        DiscFileFormats = ["Lossless", "Lossy"];
+        DiscFileFormats = [string.Empty, "Lossless", "Lossy"];
         FileSampleRates = MusicLibraryFieldRules.FileSampleRates;
         FileBitDepths = MusicLibraryFieldRules.FileBitDepths;
         FileCodecs = MusicLibraryFieldRules.FileCodecs;

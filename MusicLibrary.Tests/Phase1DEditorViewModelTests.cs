@@ -239,7 +239,7 @@ public sealed class Phase1DEditorViewModelTests
         var workspace = CreateWorkspace(new FakeEditingService());
 
         workspace.DiscMediaValues.Should().Equal("CD", "blu-ray", "file");
-        workspace.DiscFileFormats.Should().Equal("Lossless", "Lossy");
+        workspace.DiscFileFormats.Should().Equal(string.Empty, "Lossless", "Lossy");
         workspace.FileSampleRates.Should().Contain(new[] { "44.1 kHz", "96 kHz", "300+ kHz" });
         workspace.FileBitDepths.Should().Equal("16 bit", "24 bit", "32 bit");
         workspace.FileCodecs.Should().Contain(new[] { "MP3", "Ogg Vorbis", "<other>" });
@@ -256,8 +256,13 @@ public sealed class Phase1DEditorViewModelTests
         disc.Media = "file";
 
         disc.HasAudioFormatMetadata.Should().BeTrue();
-        disc.FileFormat.Should().Be("Lossless");
+        disc.FileFormat.Should().BeEmpty();
+        disc.HasSelectedAudioFormat.Should().BeFalse();
+
+        disc.FileFormat = "Lossless";
+
         disc.IsLosslessAudioFormat.Should().BeTrue();
+        disc.HasSelectedAudioFormat.Should().BeTrue();
 
         disc.FileSampleRate = "96 kHz";
         disc.FileBitDepth = "24 bit";
@@ -274,6 +279,19 @@ public sealed class Phase1DEditorViewModelTests
         disc.FileBitDepth.Should().BeNull();
         disc.FileCodec = "<other>";
         disc.FileBitRate = "500+ kbps";
+
+        disc.FileFormat = string.Empty;
+
+        disc.HasSelectedAudioFormat.Should().BeFalse();
+        disc.FileSampleRate.Should().BeNull();
+        disc.FileBitDepth.Should().BeNull();
+        disc.FileCodec.Should().BeNull();
+        disc.FileBitRate.Should().BeNull();
+
+        disc.FileFormat = "Lossy";
+        disc.FileSampleRate = "48 kHz";
+        disc.FileCodec = "MP3";
+        disc.FileBitRate = "320 kbps";
         disc.Media = "CD";
 
         disc.HasAudioFormatMetadata.Should().BeFalse();
@@ -840,6 +858,7 @@ public sealed class Phase1DEditorViewModelTests
         await WaitUntilAsync(() => workspace.IsDiscIndexEditable);
         workspace.SelectedDisc.DiscIndexText = "300";
         workspace.SelectedDisc.Media = "file";
+        workspace.SelectedDisc.FileFormat = "Lossless";
         workspace.SelectedDisc.FileSampleRate = "96 kHz";
         workspace.SelectedDisc.FileBitDepth = "24 bit";
         workspace.SelectedDisc.FiledUnder = "New Filed Under";

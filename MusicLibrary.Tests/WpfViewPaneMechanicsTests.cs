@@ -812,26 +812,25 @@ public sealed class WpfViewPaneMechanicsTests
     public void Editor_has_collapsible_file_and_blu_ray_audio_metadata_section()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
-        var fileSection = SectionBorderForAutomationId(document, "FileFormatBox");
+        var leftSection = SectionBorderForAutomationId(document, "FileFormatBox");
+        var rightSection = SectionBorderForAutomationId(document, "FileSampleRateBox");
         var leftFields = ElementForName(document, "AudioFormatLeftFields");
         var rightFields = ElementForName(document, "AudioFormatRightFields");
 
-        fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.HasAudioFormatMetadata");
-        fileSection.Attribute("Grid.Column")?.Value.Should().Be("0");
-        fileSection.Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
-        fileSection.Descendants(PresentationNamespace + "ComboBox")
+        leftSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.HasAudioFormatMetadata");
+        leftSection.Attribute("Grid.Column")?.Value.Should().Be("0");
+        rightSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.HasSelectedAudioFormat");
+        rightSection.Attribute("Grid.Column")?.Value.Should().Be("2");
+        rightSection.Should().NotBeSameAs(leftSection);
+        leftSection.Descendants(PresentationNamespace + "ComboBox")
             .Select(GetAutomationId)
-            .Should().BeEquivalentTo(
-                "FileFormatBox",
-                "FileCodecBox",
-                "FileBitRateBox",
-                "FileBitDepthBox",
-                "FileSampleRateBox");
-        leftFields.Attribute("Grid.Column")?.Value.Should().Be("0");
+            .Should().Equal("FileFormatBox", "FileCodecBox");
+        rightSection.Descendants(PresentationNamespace + "ComboBox")
+            .Select(GetAutomationId)
+            .Should().Equal("FileBitRateBox", "FileBitDepthBox", "FileSampleRateBox");
         leftFields.Descendants(PresentationNamespace + "ComboBox")
             .Select(GetAutomationId)
             .Should().Equal("FileFormatBox", "FileCodecBox");
-        rightFields.Attribute("Grid.Column")?.Value.Should().Be("2");
         rightFields.Descendants(PresentationNamespace + "ComboBox")
             .Select(GetAutomationId)
             .Should().Equal("FileBitRateBox", "FileBitDepthBox", "FileSampleRateBox");
@@ -888,8 +887,9 @@ public sealed class WpfViewPaneMechanicsTests
         source.Should().Contain("windowMessageSource?.AddHook(OnWindowMessage);");
         source.Should().Contain("windowMessageSource.RemoveHook(OnWindowMessage);");
         source.Should().Contain("MediaKeyInputRouting.IsStandardMediaPlayPause(");
-        source.Should().Contain("MediaKeyInputRouting.IsAlternateMediaPlayPause(");
+        source.Should().Contain("MediaKeyInputRouting.IsNativeMediaPlayPause(");
         source.Should().Contain("viewModel.InteractionSettings.UseAlternateMediaKeyHandling");
+        source.Should().Contain("return new IntPtr(1);");
         source.Should().Contain("case Key.P:");
         source.Should().Contain("TryPlayCurrentContext();");
 

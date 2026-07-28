@@ -752,9 +752,7 @@ public sealed class DiscRepository : IDiscRepository
         disc.FileCodec = NormalizeOptional(disc.FileCodec);
         disc.FileBitRate = NormalizeOptional(disc.FileBitRate);
 
-        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(
-            disc,
-            defaultUnknownFileFormatToLossless: true);
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(disc);
     }
 
     private static IQueryable<Disc> ApplyGenreFilter(

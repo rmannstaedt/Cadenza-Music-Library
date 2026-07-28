@@ -230,6 +230,32 @@ public sealed class MusicLibraryEditingServiceBusinessRuleTests
     }
 
     [Theory]
+    [InlineData("file")]
+    [InlineData("blu-ray")]
+    public async Task Save_accepts_audio_media_without_a_known_format_and_clears_dependent_metadata(
+        string media)
+    {
+        var repository = new FakeDiscRepository();
+        var service = new MusicLibraryEditingService(repository);
+        var disc = CreateValidDisc();
+        disc.Media = media;
+        disc.FileFormat = string.Empty;
+        disc.FileSampleRate = "96 kHz";
+        disc.FileBitDepth = "24 bit";
+        disc.FileCodec = "Opus";
+        disc.FileBitRate = "320 kbps";
+
+        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+
+        repository.UpdatedDisc.Should().NotBeNull();
+        repository.UpdatedDisc!.FileFormat.Should().Be(DiscFileFormat.Unknown);
+        repository.UpdatedDisc.FileSampleRate.Should().BeNull();
+        repository.UpdatedDisc.FileBitDepth.Should().BeNull();
+        repository.UpdatedDisc.FileCodec.Should().BeNull();
+        repository.UpdatedDisc.FileBitRate.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("Classic", TrackGenre.Classical)]
     [InlineData("Classical", TrackGenre.Classical)]
     [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]

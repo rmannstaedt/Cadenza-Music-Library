@@ -27,26 +27,19 @@ public sealed class MediaKeyInputRoutingTests
     }
 
     [Fact]
-    public void Alternate_route_accepts_only_native_play_pause_when_alternate_is_on()
+    public void Native_route_accepts_only_the_play_pause_app_command()
     {
         var playPauseParameter = AppCommandParameter(MediaKeyInputRouting.MediaPlayPauseAppCommand);
 
-        MediaKeyInputRouting.IsAlternateMediaPlayPause(
+        MediaKeyInputRouting.IsNativeMediaPlayPause(
             MediaKeyInputRouting.AppCommandWindowMessage,
-            playPauseParameter,
-            useAlternateHandling: true).Should().BeTrue();
-        MediaKeyInputRouting.IsAlternateMediaPlayPause(
-            MediaKeyInputRouting.AppCommandWindowMessage,
-            playPauseParameter,
-            useAlternateHandling: false).Should().BeFalse();
-        MediaKeyInputRouting.IsAlternateMediaPlayPause(
+            playPauseParameter).Should().BeTrue();
+        MediaKeyInputRouting.IsNativeMediaPlayPause(
             message: 0,
-            playPauseParameter,
-            useAlternateHandling: true).Should().BeFalse();
-        MediaKeyInputRouting.IsAlternateMediaPlayPause(
+            playPauseParameter).Should().BeFalse();
+        MediaKeyInputRouting.IsNativeMediaPlayPause(
             MediaKeyInputRouting.AppCommandWindowMessage,
-            AppCommandParameter(command: 13),
-            useAlternateHandling: true).Should().BeFalse();
+            AppCommandParameter(command: 13)).Should().BeFalse();
     }
 
     [Fact]

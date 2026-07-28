@@ -15,6 +15,46 @@ namespace MusicLibrary.Tests;
 
 public sealed class MusicLibraryBackupServiceTests
 {
+    [Theory]
+    [InlineData(DiscMedia.File, DiscFileFormat.Unknown, null, null, null, null)]
+    [InlineData(DiscMedia.BluRay, DiscFileFormat.Lossless, "96 kHz", "24 bit", null, null)]
+    [InlineData(DiscMedia.BluRay, DiscFileFormat.Lossy, "96 kHz", null, "Opus", "320 kbps")]
+    public void Backup_mapper_round_trips_supported_audio_metadata(
+        DiscMedia media,
+        DiscFileFormat format,
+        string? expectedSampleRate,
+        string? expectedBitDepth,
+        string? expectedCodec,
+        string? expectedBitRate)
+    {
+        var disc = new Disc
+        {
+            Id = 1,
+            DiscIndex = 42,
+            Title = "Audio metadata disc",
+            Media = media,
+            FileFormat = format,
+            FileSampleRate = "96 kHz",
+            FileBitDepth = "24 bit",
+            FileCodec = "Opus",
+            FileBitRate = "320 kbps"
+        };
+
+        var backupDisc = MusicLibraryBackupMapper.ToBackupDisc(
+            disc,
+            new Dictionary<int, Track[]>());
+        var restoredDisc = MusicLibraryBackupMapper.ToImportedDiscWithoutTracks(
+            backupDisc,
+            DateTime.UtcNow);
+
+        restoredDisc.Media.Should().Be(media);
+        restoredDisc.FileFormat.Should().Be(format);
+        restoredDisc.FileSampleRate.Should().Be(expectedSampleRate);
+        restoredDisc.FileBitDepth.Should().Be(expectedBitDepth);
+        restoredDisc.FileCodec.Should().Be(expectedCodec);
+        restoredDisc.FileBitRate.Should().Be(expectedBitRate);
+    }
+
     [Fact]
     public async Task Export_writes_versioned_catalog_backup()
     {

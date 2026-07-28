@@ -126,7 +126,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-14.8 Main-window shortcuts work from the startup/default browsing focus state: `Ctrl+F` focuses and selects the current text in the view Search box; `Ctrl+D` starts a new disc without requiring a selected row; `Ctrl+T` starts a new track when a row is selected; and `Ctrl+E` opens the selected track for editing.
 - UI-14.9 In an ordinary catalog view, `Ctrl+P` invokes `Play disc`, `Ctrl+L` invokes `List files`, and `Ctrl+O` invokes `Open folder` for exactly one eligible selected disc. In Folder Tree, `Ctrl+P` plays the exact selected physical FLAC and `Ctrl+O` opens the selected folder or physical file's containing folder; `Ctrl+L` has no Folder Tree action.
 - UI-14.10 Standard vertical target and boundary behavior is shared by ordinary and Folder Tree result grids. Reaching the first row places it at the start with available group context; reaching the final row through Down, PageDown, End, or Ctrl+End places it at the bottom of the viewport. Command-specific extra scroll extent must not leave a blank viewport beneath ordinary browsing results.
-- UI-14.11 While the main window is active, media play/pause invokes the same contextual action as `Ctrl+P`. Standard mode accepts WPF `MediaPlayPause`; `Alternate media key handling` instead accepts native Windows `APPCOMMAND_MEDIA_PLAY_PAUSE`. The routes are exclusive, and neither handles the input when the current playback command cannot execute.
+- UI-14.11 While the main window is active, media play/pause invokes the same contextual action as `Ctrl+P`. Native Windows `APPCOMMAND_MEDIA_PLAY_PAUSE` is consumed at the window boundary in both modes and returns the Win32 handled result after playback executes, preventing shell fall-through. Standard mode additionally accepts WPF `MediaPlayPause`; `Alternate media key handling` disables that supplementary WPF route for setups where native delivery is more reliable. Neither route handles input when the current playback command cannot execute.
 
 ## UI-15 — Typed jump
 
@@ -219,10 +219,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-24.12 For a single-track edit, the editor status line displays `Editing track`.
 - UI-24.13 For a multi-track selection edit on one disc, the editor status line displays `Editing <numtracks> tracks on 1 disc`.
 - UI-24.14 For a multi-track selection edit spanning multiple discs, the editor status line displays `Editing <numtracks> tracks across <numdisc> discs`.
-- UI-24.15 `File` and `blu-ray` media expose the same audio-format section. If Format is blank when either capable medium is selected, it defaults to `Lossless`.
+- UI-24.15 `File` and `blu-ray` media expose the same audio-format controls. Format defaults to blank and may be cleared when it is unknown. Blank Format hides Sample rate, Bit depth, Codec, and Bit rate and clears their values.
 - UI-24.16 `Lossless` shows Sample rate and Bit depth and clears Codec and Bit rate. `Lossy` shows Sample rate, Codec, and Bit rate and clears Bit depth.
 - UI-24.17 Switching between `File` and `blu-ray` preserves compatible audio-format values. Switching to `CD` hides the section and clears Format, Sample rate, Bit depth, Codec, and Bit rate.
-- UI-24.18 The audio-format section spans the editor width. Format and lossy Codec occupy the left group; Bit depth or Bit rate appears above Sample rate in the right group. Keyboard traversal follows those visible groups.
+- UI-24.18 Audio-format controls use two distinct bordered tables aligned with the editor's other paired sections. Format and lossy Codec occupy the left table. The right table appears only after a Format is selected, with Bit depth or Bit rate above Sample rate. Keyboard traversal follows the visible tables.
 
 ## UI-25 — Text field length limits and formats are enforced
 

@@ -793,13 +793,13 @@ namespace MusicLibrary
             ref bool handled)
         {
             if (IsActive
-                && MediaKeyInputRouting.IsAlternateMediaPlayPause(
-                    message,
-                    longParameter,
-                    viewModel.InteractionSettings.UseAlternateMediaKeyHandling)
+                && MediaKeyInputRouting.IsNativeMediaPlayPause(message, longParameter)
                 && TryPlayCurrentContext())
             {
                 handled = true;
+                // WM_APPCOMMAND requires TRUE when handled; zero lets DefWindowProc
+                // forward the same media command to the Windows shell.
+                return new IntPtr(1);
             }
 
             return IntPtr.Zero;

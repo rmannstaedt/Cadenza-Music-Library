@@ -450,6 +450,7 @@ Implications:
 * Native backup format version 5 writes media and audio-format metadata on discs.
 * JSON and CSV replacement import honor explicit media values.
 * Notes-based `download`/`FLAC` inference only applies when imported media is missing or blank, and infers `File` + `Lossless`.
+* Explicit `File` and `BluRay` media may retain an unknown Format. Unknown Format clears and hides all dependent audio metadata.
 * Switching between `File` and `BluRay` preserves compatible metadata.
 * Changing media from `File` or `BluRay` to `CD` clears all audio-format metadata.
 
@@ -891,10 +892,12 @@ Ordinary catalog row double-click is a remembered per-user choice between `Open 
 double-click remains exact-file playback. The media play/pause key invokes the active browsing
 surface's same playback command as `Ctrl+P`.
 
-Standard media-key handling uses WPF `Key.MediaPlayPause`. The optional `Alternate media key
-handling` mode instead consumes native `WM_APPCOMMAND/APPCOMMAND_MEDIA_PLAY_PAUSE`; the two routes
-are mutually exclusive. Both require the main window to be active and mark input handled only
-after the contextual command can execute. Settings store stable symbolic names, not enum ordinals.
+Native `WM_APPCOMMAND/APPCOMMAND_MEDIA_PLAY_PAUSE` is consumed at the active main-window boundary
+in both modes. Successful handling returns Win32 `TRUE` so the command is not forwarded to the
+shell or another media application. Standard mode additionally accepts WPF `Key.MediaPlayPause`;
+the optional `Alternate media key handling` mode disables that supplementary WPF route and is
+native-only. All routes mark input handled only after the contextual command can execute. Settings
+store stable symbolic names, not enum ordinals.
 
 Rationale:
 

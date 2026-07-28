@@ -87,8 +87,8 @@ Rules:
 * A successful typed jump focuses the result grid so Enter and subsequent browsing keys operate on the matched row.
 * Window-level Enter opens the selected result row after window-level navigation, but must not intercept Enter from buttons, menus, or text-entry controls.
 * Main-window Ctrl+F, Ctrl+D, Ctrl+T, and Ctrl+E are routed before focus-specific browsing handling so they work from startup without a preparatory click.
-* Main-window media play/pause is contextual playback, matching Ctrl+P for the active ordinary or Folder Tree surface. Standard WPF and alternate native `WM_APPCOMMAND` routes must remain mutually exclusive.
-* Media-key handling is foreground-window scoped and non-greedy: do not mark WPF input or a native window message handled unless the contextual playback command actually executes.
+* Main-window media play/pause is contextual playback, matching Ctrl+P for the active ordinary or Folder Tree surface. Consume native `WM_APPCOMMAND` at the window boundary in both modes; standard mode additionally accepts WPF `Key.MediaPlayPause`, while alternate mode is native-only.
+* Media-key handling is foreground-window scoped and non-greedy: do not mark WPF input or a native window message handled unless the contextual playback command actually executes. When a native application command is handled, return Win32 `TRUE` as well as setting the WPF hook's handled flag so the command cannot fall through to the shell.
 * Reloading an already-open detached editor from a view-pane selection change must not activate the editor or move keyboard focus away from the view pane.
 * Grouped views match `LibraryViewRow.Category`.
 * Flat views match the first visible column.
@@ -161,7 +161,7 @@ When changing result-grid, navigation, scrolling, or typed-jump mechanics, test:
 * startup/view switching publishes no transient preview or partial result set
 * terminal startup-scan notification does not redraw a scoped catalog view when membership is unchanged
 * ordinary double-click follows each remembered setting without falling back when the configured action is unavailable
-* standard and alternate media-key modes each invoke contextual playback once, only from the active main window
+* standard and alternate media-key modes each invoke contextual playback once, only from the active main window; handled native input returns `TRUE` and does not reach other media applications
 
 ## Comments Near WPF Traps
 

@@ -138,7 +138,10 @@ internal static class MusicLibraryBackupValidator
                 disc.Label,
                 disc.FiledUnder,
                 disc.Media.ToString(),
-                disc.Media == DiscMedia.File ? disc.FileFormat.ToString() : null,
+                DiscMediaMetadataRules.SupportsAudioFormatMetadata(disc.Media)
+                    && disc.FileFormat != DiscFileFormat.Unknown
+                        ? disc.FileFormat.ToString()
+                        : null,
                 disc.FileSampleRate,
                 disc.FileBitDepth,
                 disc.FileCodec,
@@ -413,7 +416,7 @@ internal static class MusicLibraryBackupValidator
 
     private static DiscFileFormat ValidateDiscFileFormat(string? value, DiscMedia media)
     {
-        if (media != DiscMedia.File)
+        if (!DiscMediaMetadataRules.SupportsAudioFormatMetadata(media))
         {
             if (!string.IsNullOrWhiteSpace(value))
             {
@@ -425,12 +428,11 @@ internal static class MusicLibraryBackupValidator
 
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw new InvalidDataException("The backup contains a file disc without a file format.");
+            return DiscFileFormat.Unknown;
         }
 
         if (!Enum.TryParse<DiscFileFormat>(value, ignoreCase: true, out var parsedValue)
-            || !Enum.IsDefined(parsedValue)
-            || parsedValue == DiscFileFormat.Unknown)
+            || !Enum.IsDefined(parsedValue))
         {
             throw new InvalidDataException("The backup contains an invalid disc file format value.");
         }
@@ -448,7 +450,7 @@ internal static class MusicLibraryBackupValidator
         ValidateStringLength(disc.FileCodec, "disc file codec", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
         ValidateStringLength(disc.FileBitRate, "disc file bit rate", MusicLibraryFieldRules.DiscFileMetadataMaxLength);
 
-        if (media != DiscMedia.File)
+        if (!DiscMediaMetadataRules.SupportsAudioFormatMetadata(media))
         {
             if (!string.IsNullOrWhiteSpace(disc.FileSampleRate)
                 || !string.IsNullOrWhiteSpace(disc.FileBitDepth)
@@ -458,6 +460,11 @@ internal static class MusicLibraryBackupValidator
                 throw new InvalidDataException("The backup contains file audio data for a non-file disc.");
             }
 
+            return;
+        }
+
+        if (fileFormat == DiscFileFormat.Unknown)
+        {
             return;
         }
 

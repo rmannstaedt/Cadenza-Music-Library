@@ -1,8 +1,8 @@
 # Editor Audio Layout, Configurable Double-Click, And Media Play Key
 
-**Status:** Active — automated verification complete; owner acceptance pending  
+**Status:** Completed — owner accepted 2026-07-29
 **Created:** 2026-07-28  
-**Last updated:** 2026-07-28  
+**Last updated:** 2026-07-29  
 **Owner/context:** Ruben / editor layout and library input behavior
 
 ## Related Guidance
@@ -482,6 +482,83 @@ confirmation
 - User action: **Mandatory post-completion acceptance** using the manual matrix below, especially
   the physical standard and alternate media-key routes.
 - Next stage: none. Move the plan to `completed/` after owner acceptance.
+
+## Stage 6 — Owner Acceptance Corrections
+
+**Type:** Editor state/layout correction + native input correction
+**Status:** Complete — owner accepted
+**Automatic continuation:** Yes; physical media-key retest remains owner-run
+
+### Acceptance Findings
+
+1. A capable File/Blu-ray medium currently forces `Lossless` when Format is blank.
+2. Sample rate remains visible when no Format is selected.
+3. Format has no user-visible blank choice, so it cannot be cleared.
+4. In standard mode, Music Library starts the selected target but the underlying Windows
+   application-command continues to the shell, also toggling another media application.
+5. The audio metadata is visually one spanning bordered table; the owner wants separate left and
+   right bordered tables matching the rest of the editor.
+
+### Steps
+
+1. Make blank/unknown Format a valid persisted state for both File and Blu-ray.
+2. Add a blank Format choice and stop defaulting capable media to `Lossless`.
+3. When Format is cleared, clear its dependent sample-rate/bit-depth/codec/bit-rate values and
+   hide all dependent controls.
+4. Split the audio-format surface into separate left and right section borders. Keep Format on the
+   left; show Codec beneath it only for Lossy. Show the right section only for a selected Format,
+   with Bit rate/Bit depth above Sample rate.
+5. Preserve unknown Format through normal repository and native-backup round trips; retain
+   explicit legacy CSV inference where compatibility requires it.
+6. Treat handled `WM_APPCOMMAND` according to the Win32 contract: return `TRUE` as well as setting
+   the WPF hook's handled flag.
+7. Let the main-window native hook consume and execute media play/pause in both modes. Standard
+   mode additionally retains WPF `Key.MediaPlayPause` for devices that deliver only a WPF key;
+   alternate mode disables that WPF path. Handling the native message at the HWND boundary
+   prevents it from reaching the shell and from being translated again by the same WPF window.
+8. Extend deterministic, persistence/backup, XAML, and WPF automation coverage. Assert the native
+   `SendMessage` return value is `TRUE` and that standard-mode native input invokes playback only
+   once.
+9. Refresh all affected behavior, decision, progress, and handoff documentation.
+
+### Acceptance Criteria
+
+- New File/Blu-ray records begin with blank Format.
+- Blank Format can be selected later and hides both dependent field groups.
+- Clearing Format cannot retain invisible subordinate audio metadata.
+- The two audio field groups have distinct borders and align with the editor's existing two-table
+  structure.
+- Empty, Lossless, and Lossy states persist and back up without unintended defaulting.
+- A successfully handled foreground media key does not also toggle YouTube or another media
+  application.
+- No playable selection remains unhandled and available to Windows.
+
+### Stage Result
+
+Implemented:
+
+- File/Blu-ray Format now begins blank and offers a blank choice for later clearing.
+- Blank Format clears and hides Sample rate, Bit depth, Codec, and Bit rate.
+- The audio surface is two distinct bordered tables: Format/Codec on the left and the conditional
+  Bit rate/Bit depth plus Sample rate table on the right.
+- Normal persistence and native backup preserve unknown Format; explicit legacy inference remains
+  limited to compatibility inputs that establish a lossless file.
+- Handled native media commands now return Win32 `TRUE` and are consumed at the active window
+  boundary in both modes. Standard mode retains its supplementary WPF key route; alternate mode is
+  native-only.
+- Focused implementation/mechanics tests pass 188/188.
+- Complete non-UI tests pass 583/583.
+- Complete Phase 2 WPF automation passes 49/49.
+- Phase 3 performance smoke tests pass 7/7.
+- Solution build succeeds with zero warnings and zero errors.
+
+Owner acceptance:
+
+- The separate two-table editor layout, blank/clearable Format behavior, conditional dependent
+  fields, and physical media-key fall-through correction were accepted on 2026-07-29.
+- The accepted result is packaged as the official ReadyToRun 2.4.0 installer at
+  `artifacts/installer/MusicLibrarySetup-2.4.0.exe`; packaging verification passes 4/4, both
+  executable metadata surfaces report 2.4.0, and the installer contains no `appsettings.json`.
 
 ### Completion Criteria
 

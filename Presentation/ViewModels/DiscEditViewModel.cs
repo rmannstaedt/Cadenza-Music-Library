@@ -56,25 +56,15 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
                 return;
             }
 
-            if (HasAudioFormatMetadata)
-            {
-                if (string.IsNullOrWhiteSpace(FileFormat))
-                {
-                    FileFormat = "Lossless";
-                }
-            }
-            else
+            if (!HasAudioFormatMetadata)
             {
                 FileFormat = string.Empty;
-                FileSampleRate = null;
-                FileBitDepth = null;
-                FileCodec = null;
-                FileBitRate = null;
             }
 
             OnPropertyChanged(nameof(HasAudioFormatMetadata));
             OnPropertyChanged(nameof(IsLosslessAudioFormat));
             OnPropertyChanged(nameof(IsLossyAudioFormat));
+            OnPropertyChanged(nameof(HasSelectedAudioFormat));
         }
     }
 
@@ -111,6 +101,8 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
         get => Model.FileFormat;
         set
         {
+            value ??= string.Empty;
+
             if (!SetModelProperty(Model.FileFormat, value, newValue => Model.FileFormat = newValue))
             {
                 return;
@@ -125,9 +117,17 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
             {
                 FileBitDepth = null;
             }
+            else
+            {
+                FileSampleRate = null;
+                FileBitDepth = null;
+                FileCodec = null;
+                FileBitRate = null;
+            }
 
             OnPropertyChanged(nameof(IsLosslessAudioFormat));
             OnPropertyChanged(nameof(IsLossyAudioFormat));
+            OnPropertyChanged(nameof(HasSelectedAudioFormat));
         }
     }
 
@@ -136,6 +136,8 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
 
     public bool IsLossyAudioFormat => HasAudioFormatMetadata
         && string.Equals(FileFormat, "Lossy", StringComparison.OrdinalIgnoreCase);
+
+    public bool HasSelectedAudioFormat => IsLosslessAudioFormat || IsLossyAudioFormat;
 
     public string? FileSampleRate
     {

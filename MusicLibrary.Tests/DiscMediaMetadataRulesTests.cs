@@ -84,9 +84,13 @@ public sealed class DiscMediaMetadataRulesTests
         DiscMediaMetadataRules.NormalizeAudioFormatMetadata(disc);
 
         disc.FileFormat.Should().Be(DiscFileFormat.Unknown);
-        disc.FileBitDepth.Should().Be("24 bit");
-        disc.FileCodec.Should().Be("Opus");
-        disc.FileBitRate.Should().Be("320 kbps");
+        disc.FileBitDepth.Should().BeNull();
+        disc.FileCodec.Should().BeNull();
+        disc.FileBitRate.Should().BeNull();
+
+        disc.FileBitDepth = "24 bit";
+        disc.FileCodec = "Opus";
+        disc.FileBitRate = "320 kbps";
 
         DiscMediaMetadataRules.NormalizeAudioFormatMetadata(
             disc,

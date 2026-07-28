@@ -37,6 +37,13 @@ public static class DiscMediaMetadataRules
             {
                 disc.FileBitDepth = null;
             }
+            else
+            {
+                disc.FileSampleRate = null;
+                disc.FileBitDepth = null;
+                disc.FileCodec = null;
+                disc.FileBitRate = null;
+            }
 
             return;
         }
