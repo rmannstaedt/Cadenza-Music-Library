@@ -110,6 +110,7 @@ public sealed class MainWindowViewModel : ObservableObject
             audioLocationSnapshotPublisher.PublicationWarning += (_, args) => SetErrorMessage(args.Message);
         }
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
+        InteractionSettings = new LibraryInteractionSettingsViewModel(userSettingsStore, SetErrorMessage);
         selectedDataScope = LoadSelectedDataScope(userSettingsStore);
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
@@ -147,6 +148,9 @@ public sealed class MainWindowViewModel : ObservableObject
         SelectSecondSortDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.SecondSort);
         SelectAllDataScopeCommand = CreateDataScopeCommand(LibraryDataScope.All);
         PlayDiscCommand = new AsyncRelayCommand(PlayDiscAsync, CanPlayDisc);
+        CatalogRowDoubleClickCommand = new RelayCommand(
+            ExecuteConfiguredCatalogRowDoubleClick,
+            CanExecuteConfiguredCatalogRowDoubleClick);
         ListDiscFilesCommand = new AsyncRelayCommand(ListDiscFilesAsync, CanListDiscFiles);
         OpenDiscFolderCommand = new AsyncRelayCommand(OpenDiscFolderAsync, CanOpenDiscFolder);
         ExportLibraryBackupCommand = new AsyncRelayCommand(
@@ -212,6 +216,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public TextSizeSettingsViewModel TextSize { get; }
 
+    public LibraryInteractionSettingsViewModel InteractionSettings { get; }
+
     public LibraryColumnLayoutViewModel ColumnLayout { get; }
 
     public FolderTreeWorkspaceViewModel? FolderTree
@@ -240,6 +246,8 @@ public sealed class MainWindowViewModel : ObservableObject
     public AsyncRelayCommand SelectAllDataScopeCommand { get; }
 
     public AsyncRelayCommand PlayDiscCommand { get; }
+
+    public RelayCommand CatalogRowDoubleClickCommand { get; }
 
     public AsyncRelayCommand ListDiscFilesCommand { get; }
 
@@ -553,6 +561,28 @@ public sealed class MainWindowViewModel : ObservableObject
         && !IsBusy
         && externalAudioPlayerService is not null
         && ResolvePlayableDiscTarget() is not null;
+
+    private bool CanExecuteConfiguredCatalogRowDoubleClick()
+    {
+        return ResolveConfiguredCatalogRowDoubleClickCommand().CanExecute(null);
+    }
+
+    private void ExecuteConfiguredCatalogRowDoubleClick()
+    {
+        var command = ResolveConfiguredCatalogRowDoubleClickCommand();
+
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
+    private AsyncRelayCommand ResolveConfiguredCatalogRowDoubleClickCommand()
+    {
+        return InteractionSettings.DoubleClickAction == CatalogRowDoubleClickAction.OpenInEditor
+            ? OpenSelectionEditorCommand
+            : PlayDiscCommand;
+    }
 
     private async Task OpenDiscFolderAsync()
     {

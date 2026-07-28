@@ -51,6 +51,25 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Configured_catalog_double_click_opens_the_selected_row_in_the_editor()
+    {
+        var fixture = await CreateFixtureAsync();
+        fixture.ViewModel.InteractionSettings.SelectOpenInEditorCommand.Execute(null);
+        fixture.ViewModel.SelectRows(new[]
+        {
+            Row(10, 100, "Bela Bartok", "Concerto for Orchestra", trackId: 1000)
+        });
+
+        fixture.ViewModel.CatalogRowDoubleClickCommand.CanExecute(null).Should().BeTrue();
+
+        fixture.ViewModel.CatalogRowDoubleClickCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+
+        fixture.ViewModel.Editor.SelectedDisc!.Title.Should().Be("Bela Bartok");
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("Concerto for Orchestra");
+    }
+
+    [Fact]
     public async Task Selection_editor_command_opens_selection_editor_for_multiple_track_rows()
     {
         var fixture = await CreateFixtureAsync();

@@ -169,6 +169,12 @@
                 </Border>
                 <Border Style="{StaticResource ShortcutRow}">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Media play/pause" Style="{StaticResource ShortcutKey}" />
+                        <TextBlock Text="Perform the same contextual playback while the main window is active." Style="{StaticResource ShortcutAction}" />
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource ShortcutRow}">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="Ctrl+L" Style="{StaticResource ShortcutKey}" />
                         <TextBlock Text="List the selected catalog disc's physical files in Folder Tree." Style="{StaticResource ShortcutAction}" />
                     </Grid>
@@ -242,7 +248,7 @@
                 <TextBlock Text="Opening and using the editor"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Open a selected row with Enter, a double-click, Editor, or Edit selection. The editor is a separate window: you can return focus to the library view and use the arrow keys to inspect successive entries while the editor follows the selection." />
+                           Text="Open a selected row with Enter, Editor, Edit selection, or a double-click when Settings &gt; Double-click action is set to Open in editor. The editor is a separate window: you can return focus to the library view and use the arrow keys to inspect successive entries while the editor follows the selection." />
                 <TextBlock Style="{StaticResource BodyText}"
                            Text="OK saves valid changes and closes the editor. Close or Escape prompts to save, discard, or continue editing when changes are unsaved. Required or invalid fields are marked so they can be corrected before saving." />
 

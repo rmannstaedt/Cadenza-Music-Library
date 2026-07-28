@@ -809,7 +809,7 @@ Main-window command shortcuts are routed at window level before focus-specific b
 
 Rules:
 
-* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track. In ordinary catalog views, `Ctrl+P` plays the selected disc from its preferred retained occurrence, `Ctrl+L` lists that disc's files in Folder Tree, and `Ctrl+O` opens its folder. In Folder Tree, `Ctrl+P` plays the exact selected FLAC and `Ctrl+O` opens the selected folder/file location; `Ctrl+L` remains unassigned there.
+* Main window: `Ctrl+F` focuses Search, `Ctrl+D` starts a new disc, `Ctrl+T` starts a selected-row track, and `Ctrl+E` edits the selected track. In ordinary catalog views, `Ctrl+P` plays the selected disc from its preferred retained occurrence, `Ctrl+L` lists that disc's files in Folder Tree, and `Ctrl+O` opens its folder. In Folder Tree, `Ctrl+P` plays the exact selected FLAC and `Ctrl+O` opens the selected folder/file location; `Ctrl+L` remains unassigned there. Media play/pause invokes that same contextual playback only while the main window is active.
 * Editor: `Ctrl+N` saves and starts another track, `Ctrl+D` saves and starts a new disc, `Ctrl+E` enables disc editing, `Ctrl+Enter` saves and closes, and Escape uses the prompted close workflow.
 * Plain Enter or Tab accepts the current choice in an open editable dropdown; `Ctrl+Enter` remains available to save and close.
 
@@ -880,6 +880,36 @@ Related:
 * `LibraryDiscViewportWindow.cs`
 * `LibraryRowsGridViewManager.cs`
 * `MainWindow.xaml.cs`
+* `docs/ui-behaviour.md`
+
+## Double-Click And Media-Key Behavior Are Remembered Local Interaction Settings
+
+Decision:
+
+Ordinary catalog row double-click is a remembered per-user choice between `Open in editor` and
+`Play disc`. Missing or invalid state defaults to `Play disc` for compatibility. Folder Tree
+double-click remains exact-file playback. The media play/pause key invokes the active browsing
+surface's same playback command as `Ctrl+P`.
+
+Standard media-key handling uses WPF `Key.MediaPlayPause`. The optional `Alternate media key
+handling` mode instead consumes native `WM_APPCOMMAND/APPCOMMAND_MEDIA_PLAY_PAUSE`; the two routes
+are mutually exclusive. Both require the main window to be active and mark input handled only
+after the contextual command can execute. Settings store stable symbolic names, not enum ordinals.
+
+Rationale:
+
+Editing-oriented and listening-oriented workflows can choose their preferred ordinary-row
+gesture without changing Folder Tree's physical-file meaning. An explicit alternate Windows
+message route accommodates keyboard/driver differences without risking double execution or
+system-wide interception.
+
+Related:
+
+* `Presentation/ViewModels/LibraryInteractionSettingsViewModel.cs`
+* `Presentation/Services/UserInteractionSettings.cs`
+* `MediaKeyInputRouting.cs`
+* `MainWindow.xaml.cs`
+* `docs/business-rules.md`
 * `docs/ui-behaviour.md`
 * `docs/quality-requirements.md`
 

@@ -73,7 +73,7 @@ public sealed class Phase1BProjectionSearchTests
         viewModel.OpenDiscFolderCommand.CanExecute(null).Should().BeTrue();
         viewModel.ListDiscFilesCommand.CanExecute(null).Should().BeTrue();
 
-        viewModel.PlayDiscCommand.Execute(null);
+        viewModel.CatalogRowDoubleClickCommand.Execute(null);
         TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
         player.Files.Single().Should().Be(
             @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\01 - First.flac");

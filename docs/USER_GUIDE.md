@@ -66,6 +66,7 @@ When focus is in browsing mode, the result view supports:
 - `Ctrl+T`: start a new track from the selected row
 - `Ctrl+E`: open the selected track for editing
 - `Ctrl+P`: play the selected catalog disc, or the exact selected FLAC in Folder Tree
+- media play/pause: while Music Library's main window is active, perform the same contextual action as `Ctrl+P`
 - `Ctrl+L`: list the selected catalog disc's physical files in Folder Tree
 - `Ctrl+O`: open the selected disc/file location in the Windows file manager
 
@@ -83,9 +84,9 @@ The wheel menu contains **Quick Reference...**, which opens an in-application su
 
 Open the editor by:
 
-- double-clicking a row
 - selecting a row and pressing `Enter`
 - using `Editor`
+- choosing `Open in editor` under `Settings > Double-click action`, then double-clicking a row
 
 The editor opens in a separate window so you can keep browsing the catalog while editing.
 
@@ -95,7 +96,7 @@ The editor shows compact disc metadata first, then track fields below a divider.
 
 Disc-level fields include Disc title, Disc index, Media, Label, Sound quality, Filed under, and Disc notes. Track-level fields include Genre, Composed by, Title, Opus, Conductor, Orchestra, Performed by, and Music Notes.
 
-Media defaults to `CD`. If you choose `file` or `blu-ray`, the editor shows the audio-format fields. `Lossless` media can record sample rate and bit depth; `Lossy` media can record codec, sample rate, and bit rate. Switching between `file` and `blu-ray` preserves compatible values. Changing Media to `CD` clears the audio-format fields.
+Media defaults to `CD`. If you choose `file` or `blu-ray`, the editor shows an audio-format section across the form. Format and lossy Codec are on the left. Bit depth for lossless media, or Bit rate for lossy media, appears above Sample rate on the right. Switching between `file` and `blu-ray` preserves compatible values. Changing Media to `CD` clears the audio-format fields.
 
 Use `OK` to save valid changes and close the editor. Use `Close` to leave the editor, with a save/discard/cancel prompt when changes are unsaved.
 
@@ -277,8 +278,12 @@ After changing SQL Server settings, restart Music Library to use the new connect
 
 Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
 
+Use `Settings > Double-click action` to choose whether an ordinary catalog row double-click opens the editor or plays the selected disc. `Play disc` is the default for existing installations. Folder Tree double-click remains exact-file playback.
+
+The media play/pause key performs the same contextual playback as `Ctrl+P` while the main Music Library window is active. If your keyboard or media-key software does not deliver the key reliably, enable `Settings > Alternate media key handling`. Standard and alternate handling are exclusive.
+
 Use `Settings > Audio storage folders...` to view or change this workstation's three base folders: `MUSIC`, `LESS GOOD`, and `INCOMING`. The configured physical folder may retain an existing name such as `CD-RIP`; only the application label changed. Music Library adds the genre directory beneath each base path. Saving does not create or scan folders and requires a restart before the new paths are synchronized into the SQL root records. This is one local configuration, not a set of transferable workstation profiles.
 
-Music Library also remembers window position, selected view, selected library data set, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
+Music Library also remembers window position, selected view, selected library data set, double-click action, media-key handling mode, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Music Library.
 
 User settings are stored under `%APPDATA%\visualtech.dk\MusicLibrary`. Uninstalling the application does not automatically remove these settings or the SQL database.

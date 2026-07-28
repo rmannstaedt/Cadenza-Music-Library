@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MusicLibrary.Application.Models;
@@ -21,6 +22,7 @@ namespace MusicLibrary
         private readonly EditorViewportFollowSession editorViewportFollowSession = new();
         private readonly DispatcherTimer categoryJumpTimer = new();
         private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
+        private HwndSource? windowMessageSource;
         private EditorWindow? editorWindow;
         private EditorBrowserReloadRequest? pendingEditorBrowserReload;
         private LibraryViewRow? lastFollowedEditorSavedRow;
@@ -69,6 +71,24 @@ namespace MusicLibrary
                 Thumb.DragCompletedEvent,
                 new DragCompletedEventHandler(OnLibraryRowsGridColumnResizeCompleted),
                 true);
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            windowMessageSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            windowMessageSource?.AddHook(OnWindowMessage);
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            if (windowMessageSource is not null)
+            {
+                windowMessageSource.RemoveHook(OnWindowMessage);
+                windowMessageSource = null;
+            }
+
+            base.OnClosed(e);
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -572,7 +592,7 @@ namespace MusicLibrary
             }
 
             SelectSingleLibraryRow(row);
-            if (ExecuteCommandIfAvailable(viewModel.PlayDiscCommand))
+            if (ExecuteCommandIfAvailable(viewModel.CatalogRowDoubleClickCommand))
             {
                 e.Handled = true;
             }
@@ -650,6 +670,13 @@ namespace MusicLibrary
         private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
         {
             var originalSource = e.OriginalSource as DependencyObject;
+
+            if (TryHandleStandardMediaPlayPause(e))
+            {
+                ClearCategoryJumpText();
+                e.Handled = true;
+                return;
+            }
 
             if (TryHandleMainWindowShortcut(e))
             {
@@ -731,9 +758,7 @@ namespace MusicLibrary
                     ExecuteCommandIfAvailable(viewModel.Editor.EditSelectionCommand);
                     return true;
                 case Key.P:
-                    ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
-                        ? viewModel.FolderTree?.SelectedPane?.PlayInMusicPlayerCommand
-                        : viewModel.PlayDiscCommand);
+                    TryPlayCurrentContext();
                     return true;
                 case Key.L when viewModel.IsCatalogViewActive:
                     ExecuteCommandIfAvailable(viewModel.ListDiscFilesCommand);
@@ -746,6 +771,45 @@ namespace MusicLibrary
                 default:
                     return false;
             }
+        }
+
+        private bool TryHandleStandardMediaPlayPause(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            return IsActive
+                && MediaKeyInputRouting.IsStandardMediaPlayPause(
+                    key,
+                    Keyboard.Modifiers,
+                    viewModel.InteractionSettings.UseAlternateMediaKeyHandling)
+                && TryPlayCurrentContext();
+        }
+
+        private IntPtr OnWindowMessage(
+            IntPtr windowHandle,
+            int message,
+            IntPtr wordParameter,
+            IntPtr longParameter,
+            ref bool handled)
+        {
+            if (IsActive
+                && MediaKeyInputRouting.IsAlternateMediaPlayPause(
+                    message,
+                    longParameter,
+                    viewModel.InteractionSettings.UseAlternateMediaKeyHandling)
+                && TryPlayCurrentContext())
+            {
+                handled = true;
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private bool TryPlayCurrentContext()
+        {
+            return ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                ? viewModel.FolderTree?.SelectedPane?.PlayInMusicPlayerCommand
+                : viewModel.PlayDiscCommand);
         }
 
         private static bool ExecuteCommandIfAvailable(ICommand? command)

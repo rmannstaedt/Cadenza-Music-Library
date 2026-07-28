@@ -503,121 +503,142 @@
                 </Border>
 
                 <Border Grid.Row="2"
-                        Grid.Column="2"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="3"
                         Style="{StaticResource SectionBorder}"
                         Background="#F9FAFB"
                         Visibility="{Binding SelectedDisc.HasAudioFormatMetadata, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="110" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="0.9*" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Format" />
-                        <ComboBox Grid.Row="0"
-                                  Grid.Column="1"
-                                  Grid.ColumnSpan="2"
-                                  AutomationProperties.AutomationId="FileFormatBox"
-                                  IsEnabled="{Binding IsDiscEditable}"
-                                  Tag="{Binding HasDiscFileFormatValidationError}"
-                                  TabIndex="45"
-                                  ItemsSource="{Binding DiscFileFormats}"
-                                  SelectedItem="{Binding SelectedDisc.FileFormat, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Sample rate" />
-                        <ComboBox Grid.Row="1"
-                                  Grid.Column="1"
-                                  Grid.ColumnSpan="2"
-                                  x:Name="FileSampleRateBox"
-                                  AutomationProperties.AutomationId="FileSampleRateBox"
-                                  IsEnabled="{Binding IsDiscEditable}"
-                                  IsEditable="True"
-                                  IsTextSearchEnabled="False"
-                                  StaysOpenOnEdit="True"
-                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
-                                  SelectionChanged="OnEditableLookupSelectionChanged"
-                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
-                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
-                                  Tag="{Binding HasDiscFileSampleRateValidationError}"
-                                  TabIndex="46"
-                                  ItemsSource="{Binding FileSampleRateSuggestions}"
-                                  Text="{Binding SelectedDisc.FileSampleRate, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Grid.Row="2"
-                                   Grid.Column="0"
-                                   Style="{StaticResource FieldLabel}"
-                                   Text="Bit depth"
-                                   Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <ComboBox Grid.Row="2"
-                                  Grid.Column="1"
-                                  Grid.ColumnSpan="2"
-                                  x:Name="FileBitDepthBox"
-                                  AutomationProperties.AutomationId="FileBitDepthBox"
-                                  IsEnabled="{Binding IsDiscEditable}"
-                                  IsEditable="True"
-                                  IsTextSearchEnabled="False"
-                                  StaysOpenOnEdit="True"
-                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
-                                  SelectionChanged="OnEditableLookupSelectionChanged"
-                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
-                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
-                                  Tag="{Binding HasDiscFileBitDepthValidationError}"
-                                  TabIndex="47"
-                                  ItemsSource="{Binding FileBitDepthSuggestions}"
-                                  Text="{Binding SelectedDisc.FileBitDepth, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <TextBlock Grid.Row="3"
-                                   Grid.Column="0"
-                                   Style="{StaticResource FieldLabel}"
-                                   Text="Codec"
-                                   Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <ComboBox Grid.Row="3"
-                                  Grid.Column="1"
-                                  Grid.ColumnSpan="2"
-                                  x:Name="FileCodecBox"
-                                  AutomationProperties.AutomationId="FileCodecBox"
-                                  IsEnabled="{Binding IsDiscEditable}"
-                                  IsEditable="True"
-                                  IsTextSearchEnabled="False"
-                                  StaysOpenOnEdit="True"
-                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
-                                  SelectionChanged="OnEditableLookupSelectionChanged"
-                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
-                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
-                                  Tag="{Binding HasDiscFileCodecValidationError}"
-                                  TabIndex="48"
-                                  ItemsSource="{Binding FileCodecSuggestions}"
-                                  Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <TextBlock Grid.Row="4"
-                                   Grid.Column="0"
-                                   Style="{StaticResource FieldLabel}"
-                                   Text="Bit rate"
-                                   Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <ComboBox Grid.Row="4"
-                                  Grid.Column="1"
-                                  Grid.ColumnSpan="2"
-                                  x:Name="FileBitRateBox"
-                                  AutomationProperties.AutomationId="FileBitRateBox"
-                                  IsEnabled="{Binding IsDiscEditable}"
-                                  IsEditable="True"
-                                  IsTextSearchEnabled="False"
-                                  StaysOpenOnEdit="True"
-                                  TextBoxBase.TextChanged="OnEditableLookupTextChanged"
-                                  SelectionChanged="OnEditableLookupSelectionChanged"
-                                  PreviewKeyDown="OnEditableLookupPreviewKeyDown"
-                                  LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
-                                  Tag="{Binding HasDiscFileBitRateValidationError}"
-                                  TabIndex="49"
-                                  ItemsSource="{Binding FileBitRateSuggestions}"
-                                  Text="{Binding SelectedDisc.FileBitRate, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <Grid x:Name="AudioFormatLeftFields"
+                              Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Format" />
+                            <ComboBox Grid.Row="0"
+                                      Grid.Column="1"
+                                      Grid.ColumnSpan="2"
+                                      AutomationProperties.AutomationId="FileFormatBox"
+                                      IsEnabled="{Binding IsDiscEditable}"
+                                      Tag="{Binding HasDiscFileFormatValidationError}"
+                                      TabIndex="45"
+                                      ItemsSource="{Binding DiscFileFormats}"
+                                      SelectedItem="{Binding SelectedDisc.FileFormat, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Grid.Row="1"
+                                       Grid.Column="0"
+                                       Style="{StaticResource FieldLabel}"
+                                       Text="Codec"
+                                       Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <ComboBox Grid.Row="1"
+                                      Grid.Column="1"
+                                      Grid.ColumnSpan="2"
+                                      x:Name="FileCodecBox"
+                                      AutomationProperties.AutomationId="FileCodecBox"
+                                      IsEnabled="{Binding IsDiscEditable}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      StaysOpenOnEdit="True"
+                                      TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                      SelectionChanged="OnEditableLookupSelectionChanged"
+                                      PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                      LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
+                                      Tag="{Binding HasDiscFileCodecValidationError}"
+                                      TabIndex="46"
+                                      ItemsSource="{Binding FileCodecSuggestions}"
+                                      Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
+                                      Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        </Grid>
+
+                        <Grid x:Name="AudioFormatRightFields"
+                              Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{StaticResource FieldActionColumnWidth}" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0"
+                                       Grid.Column="0"
+                                       Style="{StaticResource FieldLabel}"
+                                       Text="Bit rate"
+                                       Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <ComboBox Grid.Row="0"
+                                      Grid.Column="1"
+                                      Grid.ColumnSpan="2"
+                                      x:Name="FileBitRateBox"
+                                      AutomationProperties.AutomationId="FileBitRateBox"
+                                      IsEnabled="{Binding IsDiscEditable}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      StaysOpenOnEdit="True"
+                                      TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                      SelectionChanged="OnEditableLookupSelectionChanged"
+                                      PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                      LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
+                                      Tag="{Binding HasDiscFileBitRateValidationError}"
+                                      TabIndex="47"
+                                      ItemsSource="{Binding FileBitRateSuggestions}"
+                                      Text="{Binding SelectedDisc.FileBitRate, UpdateSourceTrigger=PropertyChanged}"
+                                      Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <TextBlock Grid.Row="0"
+                                       Grid.Column="0"
+                                       Style="{StaticResource FieldLabel}"
+                                       Text="Bit depth"
+                                       Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <ComboBox Grid.Row="0"
+                                      Grid.Column="1"
+                                      Grid.ColumnSpan="2"
+                                      x:Name="FileBitDepthBox"
+                                      AutomationProperties.AutomationId="FileBitDepthBox"
+                                      IsEnabled="{Binding IsDiscEditable}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      StaysOpenOnEdit="True"
+                                      TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                      SelectionChanged="OnEditableLookupSelectionChanged"
+                                      PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                      LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
+                                      Tag="{Binding HasDiscFileBitDepthValidationError}"
+                                      TabIndex="47"
+                                      ItemsSource="{Binding FileBitDepthSuggestions}"
+                                      Text="{Binding SelectedDisc.FileBitDepth, UpdateSourceTrigger=PropertyChanged}"
+                                      Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Sample rate" />
+                            <ComboBox Grid.Row="1"
+                                      Grid.Column="1"
+                                      Grid.ColumnSpan="2"
+                                      x:Name="FileSampleRateBox"
+                                      AutomationProperties.AutomationId="FileSampleRateBox"
+                                      IsEnabled="{Binding IsDiscEditable}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      StaysOpenOnEdit="True"
+                                      TextBoxBase.TextChanged="OnEditableLookupTextChanged"
+                                      SelectionChanged="OnEditableLookupSelectionChanged"
+                                      PreviewKeyDown="OnEditableLookupPreviewKeyDown"
+                                      LostKeyboardFocus="OnEditableLookupLostKeyboardFocus"
+                                      Tag="{Binding HasDiscFileSampleRateValidationError}"
+                                      TabIndex="48"
+                                      ItemsSource="{Binding FileSampleRateSuggestions}"
+                                      Text="{Binding SelectedDisc.FileSampleRate, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
                     </Grid>
                 </Border>
 

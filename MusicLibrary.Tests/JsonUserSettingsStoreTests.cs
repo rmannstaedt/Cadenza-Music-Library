@@ -111,6 +111,49 @@ public sealed class JsonUserSettingsStoreTests
     }
 
     [Fact]
+    public void Interaction_settings_round_trip_as_stable_names()
+    {
+        using var temp = new TemporaryDirectory();
+        var currentDirectory = Path.Combine(temp.Path, "visualtech.dk", "MusicLibrary");
+        var store = new JsonUserSettingsStore(currentDirectory);
+        var state = new StoredUiState();
+        UserInteractionSettings.Store(
+            state,
+            CatalogRowDoubleClickAction.OpenInEditor,
+            MediaKeyHandlingMode.Alternate);
+
+        store.SaveUiState(state);
+
+        var loaded = store.LoadUiState();
+        loaded!.DoubleClickAction.Should().Be("OpenInEditor");
+        loaded.MediaKeyHandling.Should().Be("Alternate");
+        UserInteractionSettings.ResolveDoubleClickAction(loaded)
+            .Should().Be(CatalogRowDoubleClickAction.OpenInEditor);
+        UserInteractionSettings.ResolveMediaKeyHandling(loaded)
+            .Should().Be(MediaKeyHandlingMode.Alternate);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("FutureAction")]
+    [InlineData("1")]
+    [InlineData("999")]
+    public void Missing_or_unknown_interaction_settings_use_compatibility_defaults(string? storedValue)
+    {
+        var state = new StoredUiState
+        {
+            DoubleClickAction = storedValue,
+            MediaKeyHandling = storedValue
+        };
+
+        UserInteractionSettings.ResolveDoubleClickAction(state)
+            .Should().Be(CatalogRowDoubleClickAction.PlayDisc);
+        UserInteractionSettings.ResolveMediaKeyHandling(state)
+            .Should().Be(MediaKeyHandlingMode.Standard);
+    }
+
+    [Fact]
     public void LoadUiState_ignores_the_removed_legacy_player_path()
     {
         using var temp = new TemporaryDirectory();

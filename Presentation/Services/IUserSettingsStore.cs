@@ -22,6 +22,10 @@ public sealed class StoredUiState
 
     public string? SelectedDataScope { get; set; }
 
+    public string? DoubleClickAction { get; set; }
+
+    public string? MediaKeyHandling { get; set; }
+
     public StoredSelectedView? SelectedView { get; set; }
 
     public StoredWindowBounds? WindowBounds { get; set; }

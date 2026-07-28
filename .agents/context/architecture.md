@@ -74,7 +74,8 @@ Dependency direction:
 * `LibraryGridLayout` centralizes result-grid layout policy.
 * `IUiRenderScheduler` in Presentation abstracts render/background yielding for view models that coordinate complete-result publication.
 * `JsonUserSettingsStore` persists UI state and column widths under `%APPDATA%\visualtech.dk\MusicLibrary` using sibling temporary files and atomic replacement, preserving the previous complete file if replacement fails.
-* `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing. The executable-owned `WindowResizeHitTarget` extends the native edge/corner hit target for standard resizable windows without replacing their Windows chrome.
+* `LibraryInteractionSettingsViewModel` owns the remembered ordinary-row double-click policy and media-key capture mode; the browser delegates configured double-click execution to its existing editor/play commands.
+* `MainWindow.xaml.cs` may contain WPF-only mechanics such as DataGrid column resize plumbing, keyboard and native-window-message routing, hit testing, scroll positioning, dispatcher timing, visual-tree measurement, and double-click/Enter command routing. The executable-owned `WindowResizeHitTarget` extends the native edge/corner hit target for standard resizable windows without replacing their Windows chrome.
 * `MainWindow.xaml.cs` must not contain business, domain, validation, projection, import, repository, or persistence logic.
 * `DatabaseSetupWindow.xaml` is the WPF startup database setup surface. It collects SQL Server connection settings, tests SQL login reachability, and writes per-user configuration through executable-owned configuration helpers.
 * `EditorWindow.xaml` is the detached editor surface for New disc, New Music, Edit Music, and Edit Selection workflows.

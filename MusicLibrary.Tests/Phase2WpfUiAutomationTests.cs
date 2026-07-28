@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
@@ -548,17 +549,23 @@ public sealed class Phase2WpfUiAutomationTests
 
         var formatBox = WaitForAutomationId(desktop, "FileFormatBox").AsComboBox();
         WaitUntil(() => formatBox.SelectedItem?.Text == "Lossless");
-        AutomationIdExists(desktop, "FileSampleRateBox").Should().BeTrue();
-        AutomationIdExists(desktop, "FileBitDepthBox").Should().BeTrue();
+        var losslessSampleRate = WaitForAutomationId(desktop, "FileSampleRateBox");
+        var bitDepth = WaitForAutomationId(desktop, "FileBitDepthBox");
+        formatBox.BoundingRectangle.Left.Should().BeLessThan(bitDepth.BoundingRectangle.Left);
+        bitDepth.BoundingRectangle.Top.Should().BeLessThan(losslessSampleRate.BoundingRectangle.Top);
         AutomationIdExists(desktop, "FileCodecBox").Should().BeFalse();
         AutomationIdExists(desktop, "FileBitRateBox").Should().BeFalse();
 
         formatBox.Select("Lossy");
 
         WaitUntil(() => AutomationIdExists(desktop, "FileCodecBox"));
-        AutomationIdExists(desktop, "FileSampleRateBox").Should().BeTrue();
+        var codec = FindByAutomationId(desktop, "FileCodecBox");
+        var bitRate = WaitForAutomationId(desktop, "FileBitRateBox");
+        var lossySampleRate = WaitForAutomationId(desktop, "FileSampleRateBox");
+        formatBox.BoundingRectangle.Left.Should().BeLessThan(bitRate.BoundingRectangle.Left);
+        codec.BoundingRectangle.Left.Should().BeLessThan(bitRate.BoundingRectangle.Left);
+        bitRate.BoundingRectangle.Top.Should().BeLessThan(lossySampleRate.BoundingRectangle.Top);
         AutomationIdExists(desktop, "FileBitDepthBox").Should().BeFalse();
-        AutomationIdExists(desktop, "FileBitRateBox").Should().BeTrue();
 
         FindByAutomationId(desktop, "EditorCancelButton").AsButton().Invoke();
         ClickUnsavedChangesPromptButton(automation, "No");
@@ -633,7 +640,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Double_clicking_view_pane_row_plays_that_disc_without_opening_the_editor()
+    public void Default_double_click_action_plays_that_disc_without_opening_the_editor()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -646,7 +653,47 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForText(window, "UI test handed the physical file to the Windows default music player");
         AutomationIdExists(automation.GetDesktop(), "DiscTitleBox").Should().BeFalse(
-            "double-click uses the same playback action as Ctrl+P; editing remains explicit");
+            "Play disc is the compatibility default for existing settings");
+    }
+
+    [Fact]
+    public void Configured_double_click_action_opens_the_clicked_disc_in_the_editor()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        FindByAutomationId(window, "SettingsButton").AsButton().Invoke();
+        WaitForAutomationId(desktop, "DoubleClickActionMenuItem").AsMenuItem().Click();
+        WaitForAutomationId(desktop, "DoubleClickOpenInEditorMenuItem").AsMenuItem().Invoke();
+
+        WaitForGridText(window, "Symphony No. 5").DoubleClick();
+
+        WaitForAutomationId(desktop, "DiscTitleBox").AsTextBox()
+            .Text.Should().Be("Beethoven Symphonies");
+    }
+
+    [Fact]
+    public void Alternate_native_media_key_handling_plays_the_selected_catalog_disc()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        FindByAutomationId(window, "SettingsButton").AsButton().Invoke();
+        WaitForAutomationId(desktop, "AlternateMediaKeyHandlingMenuItem").AsMenuItem().Invoke();
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        FindByAutomationId(window, "LibraryRowsGrid").Focus();
+
+        SendMessage(
+            new IntPtr(window.Properties.NativeWindowHandle.Value),
+            MediaKeyInputRouting.AppCommandWindowMessage,
+            IntPtr.Zero,
+            new IntPtr((long)MediaKeyInputRouting.MediaPlayPauseAppCommand << 16));
+
+        WaitForText(window, "UI test handed the physical file to the Windows default music player");
     }
 
     [Fact]
@@ -1289,6 +1336,13 @@ public sealed class Phase2WpfUiAutomationTests
     {
         return WaitUntilNotNull(() => app.GetMainWindow(automation));
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(
+        IntPtr windowHandle,
+        int message,
+        IntPtr wordParameter,
+        IntPtr longParameter);
 
     private static AutomationElement FindByAutomationId(AutomationElement root, string automationId)
     {

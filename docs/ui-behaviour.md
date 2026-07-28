@@ -126,6 +126,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-14.8 Main-window shortcuts work from the startup/default browsing focus state: `Ctrl+F` focuses and selects the current text in the view Search box; `Ctrl+D` starts a new disc without requiring a selected row; `Ctrl+T` starts a new track when a row is selected; and `Ctrl+E` opens the selected track for editing.
 - UI-14.9 In an ordinary catalog view, `Ctrl+P` invokes `Play disc`, `Ctrl+L` invokes `List files`, and `Ctrl+O` invokes `Open folder` for exactly one eligible selected disc. In Folder Tree, `Ctrl+P` plays the exact selected physical FLAC and `Ctrl+O` opens the selected folder or physical file's containing folder; `Ctrl+L` has no Folder Tree action.
 - UI-14.10 Standard vertical target and boundary behavior is shared by ordinary and Folder Tree result grids. Reaching the first row places it at the start with available group context; reaching the final row through Down, PageDown, End, or Ctrl+End places it at the bottom of the viewport. Command-specific extra scroll extent must not leave a blank viewport beneath ordinary browsing results.
+- UI-14.11 While the main window is active, media play/pause invokes the same contextual action as `Ctrl+P`. Standard mode accepts WPF `MediaPlayPause`; `Alternate media key handling` instead accepts native Windows `APPCOMMAND_MEDIA_PLAY_PAUSE`. The routes are exclusive, and neither handles the input when the current playback command cannot execute.
 
 ## UI-15 — Typed jump
 
@@ -193,7 +194,7 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-23 — Activating the editor window
 
-- UI-23.1 Double-clicking a view pane row opens the editor window for that row.
+- UI-23.1 Ordinary-row double-click follows the remembered `Double-click action` setting. `Open in editor` opens the editor for the clicked row; `Play disc` invokes scoped playback and is the compatibility default. The configured action does not fall back when unavailable. Folder Tree double-click retains exact-file playback behavior.
 - UI-23.2 Pressing Enter while a view pane row is selected opens the editor window for that row, including when window-level browsing keys changed the row while focus remained on the main browsing shell or navigation tree.
 - UI-23.3 The editor window is a separate application window, allowing the user to continue viewing and browsing in the main application window while editing in the editor window.
 - UI-23.4 The Edit selection actions open the editor window for the currently selected track rows. Selection editing uses the editor field layout, excludes track Title and Opus, and treats ordinary disc fields as editable. Disc index remains read-only until the user invokes `Edit disc ID`.
@@ -221,6 +222,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-24.15 `File` and `blu-ray` media expose the same audio-format section. If Format is blank when either capable medium is selected, it defaults to `Lossless`.
 - UI-24.16 `Lossless` shows Sample rate and Bit depth and clears Codec and Bit rate. `Lossy` shows Sample rate, Codec, and Bit rate and clears Bit depth.
 - UI-24.17 Switching between `File` and `blu-ray` preserves compatible audio-format values. Switching to `CD` hides the section and clears Format, Sample rate, Bit depth, Codec, and Bit rate.
+- UI-24.18 The audio-format section spans the editor width. Format and lossy Codec occupy the left group; Bit depth or Bit rate appears above Sample rate in the right group. Keyboard traversal follows those visible groups.
 
 ## UI-25 — Text field length limits and formats are enforced
 
@@ -352,7 +354,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-37.5 Catalog actions remain disc-scoped: they never imply that the selected catalog work maps to the first physical file. For a normal path, successful playback means the shell-open request returned without an error, not that playback or full-disc queuing was verified. For a long path, success requires the directly resolved default-player process to start; a missing executable association or failed process start is reported as failure. No file manager or music player launches on open, scan, or selection alone.
 - UI-37.6 Folder Tree places `Play`, `Open folder`, and `Notes...` to the left of its status; `Unknown` adds `Forget selected...` in that group. `Refresh selected`, the context-appropriate `Refresh view`/`Refresh tab`, and transient refresh cancellation remain right-aligned. Ordinary catalog views place their disc actions on the left and `New disc`, `New track`, `Editor`, and `Edit selection...` on the right.
 - UI-37.7 Every WPF button has a concise explanatory tooltip. A tooltip includes its keyboard shortcut only where that shortcut is implemented, and remains available while the button is disabled.
-- UI-37.8 Left-button double-click on a playable ordinary result row makes that clicked row the single selection and invokes the same scoped `Play disc` command as `Ctrl+P`. In Folder Tree, left-button double-click on a playable physical-file row invokes the same exact-file Play command as `Ctrl+P`. Group headings, headers, folders, unresolved/ineligible rows, and empty space do nothing. Enter, `Ctrl+E`, `Editor`, and `Edit selection...` remain editing actions.
+- UI-37.8 Left-button double-click on an ordinary result row makes that clicked row the single selection and invokes the remembered `Double-click action`: the same scoped `Play disc` command as `Ctrl+P`, or the same editor command as Enter. In Folder Tree, left-button double-click on a playable physical-file row invokes the same exact-file Play command as `Ctrl+P`. Group headings, headers, folders, unresolved/ineligible rows, empty space, and unavailable configured actions do nothing.
 
 ## UI-38 — Managed notes require complete preview and explicit write
 

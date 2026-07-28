@@ -575,7 +575,7 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Catalog_row_double_click_routes_to_the_existing_play_disc_command()
+    public void Catalog_row_double_click_routes_to_the_configured_view_model_command()
     {
         var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
         var handlerStart = source.IndexOf(
@@ -590,8 +590,10 @@ public sealed class WpfViewPaneMechanicsTests
         handlerEnd.Should().BeGreaterThan(handlerStart);
         var handler = source[handlerStart..handlerEnd];
         handler.Should().Contain("SelectSingleLibraryRow(row);");
-        handler.Should().Contain("ExecuteCommandIfAvailable(viewModel.PlayDiscCommand)");
-        handler.Should().NotContain("ExecuteEditSelectionCommand");
+        handler.Should().Contain("ExecuteCommandIfAvailable(viewModel.CatalogRowDoubleClickCommand)");
+        handler.Should().NotContain("InteractionSettings.DoubleClickAction");
+        handler.Should().NotContain("PlayDiscCommand");
+        handler.Should().NotContain("OpenSelectionEditorCommand");
         handler.Should().Contain("DataGridRow");
     }
 
@@ -634,10 +636,10 @@ public sealed class WpfViewPaneMechanicsTests
             "DiscLabelBox",
             "SoundQualityBox",
             "FileFormatBox",
-            "FileSampleRateBox",
-            "FileBitDepthBox",
             "FileCodecBox",
             "FileBitRateBox",
+            "FileBitDepthBox",
+            "FileSampleRateBox",
             "TrackGenreBox",
             "ComposerBox",
             "TrackTitleBox",
@@ -811,22 +813,99 @@ public sealed class WpfViewPaneMechanicsTests
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var fileSection = SectionBorderForAutomationId(document, "FileFormatBox");
+        var leftFields = ElementForName(document, "AudioFormatLeftFields");
+        var rightFields = ElementForName(document, "AudioFormatRightFields");
 
         fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.HasAudioFormatMetadata");
+        fileSection.Attribute("Grid.Column")?.Value.Should().Be("0");
+        fileSection.Attribute("Grid.ColumnSpan")?.Value.Should().Be("3");
         fileSection.Descendants(PresentationNamespace + "ComboBox")
             .Select(GetAutomationId)
-            .Should().Equal(
+            .Should().BeEquivalentTo(
                 "FileFormatBox",
-                "FileSampleRateBox",
-                "FileBitDepthBox",
                 "FileCodecBox",
-                "FileBitRateBox");
+                "FileBitRateBox",
+                "FileBitDepthBox",
+                "FileSampleRateBox");
+        leftFields.Attribute("Grid.Column")?.Value.Should().Be("0");
+        leftFields.Descendants(PresentationNamespace + "ComboBox")
+            .Select(GetAutomationId)
+            .Should().Equal("FileFormatBox", "FileCodecBox");
+        rightFields.Attribute("Grid.Column")?.Value.Should().Be("2");
+        rightFields.Descendants(PresentationNamespace + "ComboBox")
+            .Select(GetAutomationId)
+            .Should().Equal("FileBitRateBox", "FileBitDepthBox", "FileSampleRateBox");
+        ElementForAutomationId(document, "FileBitRateBox").Attribute("Grid.Row")?.Value.Should().Be("0");
+        ElementForAutomationId(document, "FileBitDepthBox").Attribute("Grid.Row")?.Value.Should().Be("0");
+        ElementForAutomationId(document, "FileSampleRateBox").Attribute("Grid.Row")?.Value.Should().Be("1");
+        ElementForAutomationId(document, "FileFormatBox").Attribute("TabIndex")?.Value.Should().Be("45");
+        ElementForAutomationId(document, "FileCodecBox").Attribute("TabIndex")?.Value.Should().Be("46");
+        ElementForAutomationId(document, "FileBitRateBox").Attribute("TabIndex")?.Value.Should().Be("47");
+        ElementForAutomationId(document, "FileBitDepthBox").Attribute("TabIndex")?.Value.Should().Be("47");
+        ElementForAutomationId(document, "FileSampleRateBox").Attribute("TabIndex")?.Value.Should().Be("48");
         ElementForAutomationId(document, "FileBitDepthBox")
             .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLosslessAudioFormat");
         ElementForAutomationId(document, "FileCodecBox")
             .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyAudioFormat");
         ElementForAutomationId(document, "FileBitRateBox")
             .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyAudioFormat");
+    }
+
+    [Fact]
+    public void Settings_menu_exposes_persisted_library_interaction_choices()
+    {
+        var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
+        var openInEditor = ElementForAutomationId(document, "DoubleClickOpenInEditorMenuItem");
+        var playDisc = ElementForAutomationId(document, "DoubleClickPlayDiscMenuItem");
+        var alternateMediaKey = ElementForAutomationId(document, "AlternateMediaKeyHandlingMenuItem");
+
+        ElementForAutomationId(document, "DoubleClickActionMenuItem")
+            .Attribute("Header")?.Value.Should().Be("Double-click action");
+        openInEditor.Attribute("IsCheckable")?.Value.Should().Be("True");
+        openInEditor.Attribute("IsChecked")?.Value
+            .Should().Contain("InteractionSettings.IsOpenInEditorSelected");
+        openInEditor.Attribute("Command")?.Value
+            .Should().Contain("InteractionSettings.SelectOpenInEditorCommand");
+        playDisc.Attribute("IsCheckable")?.Value.Should().Be("True");
+        playDisc.Attribute("IsChecked")?.Value
+            .Should().Contain("InteractionSettings.IsPlayDiscSelected");
+        playDisc.Attribute("Command")?.Value
+            .Should().Contain("InteractionSettings.SelectPlayDiscCommand");
+        alternateMediaKey.Attribute("IsCheckable")?.Value.Should().Be("True");
+        alternateMediaKey.Attribute("IsChecked")?.Value
+            .Should().Contain("InteractionSettings.UseAlternateMediaKeyHandling");
+        alternateMediaKey.Attribute("Command")?.Value
+            .Should().Contain("InteractionSettings.ToggleAlternateMediaKeyHandlingCommand");
+        alternateMediaKey.Attribute("ToolTip")?.Value
+            .Should().Be("Use this if the media key is not reliably captured on your setup.");
+    }
+
+    [Fact]
+    public void Main_window_media_key_routes_share_one_context_play_mechanic_and_clean_up_the_native_hook()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("windowMessageSource?.AddHook(OnWindowMessage);");
+        source.Should().Contain("windowMessageSource.RemoveHook(OnWindowMessage);");
+        source.Should().Contain("MediaKeyInputRouting.IsStandardMediaPlayPause(");
+        source.Should().Contain("MediaKeyInputRouting.IsAlternateMediaPlayPause(");
+        source.Should().Contain("viewModel.InteractionSettings.UseAlternateMediaKeyHandling");
+        source.Should().Contain("case Key.P:");
+        source.Should().Contain("TryPlayCurrentContext();");
+
+        var playMethodStart = source.IndexOf(
+            "private bool TryPlayCurrentContext()",
+            StringComparison.Ordinal);
+        var nextMethodStart = source.IndexOf(
+            "private static bool ExecuteCommandIfAvailable",
+            playMethodStart,
+            StringComparison.Ordinal);
+        playMethodStart.Should().BeGreaterThanOrEqualTo(0);
+        nextMethodStart.Should().BeGreaterThan(playMethodStart);
+        var playMethod = source[playMethodStart..nextMethodStart];
+        playMethod.Should().Contain("viewModel.IsFolderTreeActive");
+        playMethod.Should().Contain("PlayInMusicPlayerCommand");
+        playMethod.Should().Contain("viewModel.PlayDiscCommand");
     }
 
     private static XElement LoadLibraryRowsGrid()

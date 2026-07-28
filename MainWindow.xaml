@@ -302,6 +302,26 @@
                                           AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
                                           Command="{Binding TextSize.IncreaseCommand}" />
                             </MenuItem>
+                            <MenuItem Header="Double-click action"
+                                      AutomationProperties.AutomationId="DoubleClickActionMenuItem">
+                                <MenuItem Header="Open in editor"
+                                          AutomationProperties.AutomationId="DoubleClickOpenInEditorMenuItem"
+                                          IsCheckable="True"
+                                          IsChecked="{Binding InteractionSettings.IsOpenInEditorSelected, Mode=OneWay}"
+                                          Command="{Binding InteractionSettings.SelectOpenInEditorCommand}" />
+                                <MenuItem Header="Play disc"
+                                          AutomationProperties.AutomationId="DoubleClickPlayDiscMenuItem"
+                                          IsCheckable="True"
+                                          IsChecked="{Binding InteractionSettings.IsPlayDiscSelected, Mode=OneWay}"
+                                          Command="{Binding InteractionSettings.SelectPlayDiscCommand}" />
+                            </MenuItem>
+                            <MenuItem Header="Alternate media key handling"
+                                      AutomationProperties.AutomationId="AlternateMediaKeyHandlingMenuItem"
+                                      AutomationProperties.Name="Alternate media key handling"
+                                      IsCheckable="True"
+                                      IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
+                                      Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
+                                      ToolTip="Use this if the media key is not reliably captured on your setup." />
                             <Separator />
                             <MenuItem Header="Check for updates..."
                                       AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
