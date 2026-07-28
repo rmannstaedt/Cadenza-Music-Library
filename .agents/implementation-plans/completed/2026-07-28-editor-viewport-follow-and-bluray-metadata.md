@@ -517,8 +517,8 @@ No. Stop for the mandatory owner acceptance test.
 
 ### Stage Result
 
-- **Status:** Completed 2026-07-28; mandatory owner acceptance remains as post-completion
-  testing.
+- **Status:** Completed 2026-07-28; owner acceptance passed and the behavior is packaged in
+  version 2.3.9.
 - Code review found and corrected two omissions:
   - ordinary result-grid keyboard navigation now participates in the same user-takeover
     settlement as mouse, wheel, sorting, search, scope, and Folder Tree navigation;
@@ -640,5 +640,7 @@ Application/persistence ownership.
 
 - 2026-07-28: Plan created. No source, database, or runtime behavior changed.
 - 2026-07-28: All four stages completed. Build, complete non-UI, complete Phase 2 automation,
-  focused reviews, and documentation refresh are clean. Plan moved to `completed/`; mandatory
-  owner acceptance remains.
+  focused reviews, and documentation refresh are clean. Plan moved to `completed/` for
+  post-completion owner acceptance.
+- 2026-07-28: Owner acceptance passed. Source and installer metadata advanced to 2.3.9; the
+  official ReadyToRun installer is `artifacts/installer/MusicLibrarySetup-2.3.9.exe`.
