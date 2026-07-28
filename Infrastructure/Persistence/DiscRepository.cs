@@ -713,7 +713,7 @@ public sealed class DiscRepository : IDiscRepository
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
         disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
-        NormalizeFileMetadata(disc);
+        NormalizeAudioFormatMetadata(disc);
     }
 
     private static string? NormalizeOptional(string? value)
@@ -727,7 +727,7 @@ public sealed class DiscRepository : IDiscRepository
         disc.Title = disc.Title.Trim();
         disc.Label = disc.Label.Trim();
         disc.FiledUnder = NormalizeOptional(disc.FiledUnder);
-        NormalizeFileMetadata(disc);
+        NormalizeAudioFormatMetadata(disc);
 
         foreach (var track in disc.Tracks)
         {
@@ -745,14 +745,14 @@ public sealed class DiscRepository : IDiscRepository
         track.PerformedBy = NormalizeOptional(track.PerformedBy);
     }
 
-    private static void NormalizeFileMetadata(Disc disc)
+    private static void NormalizeAudioFormatMetadata(Disc disc)
     {
         disc.FileSampleRate = NormalizeOptional(disc.FileSampleRate);
         disc.FileBitDepth = NormalizeOptional(disc.FileBitDepth);
         disc.FileCodec = NormalizeOptional(disc.FileCodec);
         disc.FileBitRate = NormalizeOptional(disc.FileBitRate);
 
-        DiscMediaMetadataRules.NormalizeFileMetadata(
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(
             disc,
             defaultUnknownFileFormatToLossless: true);
     }

@@ -85,7 +85,7 @@ public sealed class CsvMusicImportService : IMusicImportService
             if (!string.IsNullOrWhiteSpace(record.Media))
             {
                 disc.Media = ParseDiscMedia(record.Media);
-                NormalizeFileMetadata(disc);
+                NormalizeAudioFormatMetadata(disc);
                 discsWithExplicitMedia.Add(record.CdKey);
             }
             else if (!discsWithExplicitMedia.Contains(record.CdKey))
@@ -305,9 +305,9 @@ public sealed class CsvMusicImportService : IMusicImportService
         disc.FileFormat = DiscFileFormat.Lossless;
     }
 
-    private static void NormalizeFileMetadata(Disc disc)
+    private static void NormalizeAudioFormatMetadata(Disc disc)
     {
-        DiscMediaMetadataRules.NormalizeFileMetadata(
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(
             disc,
             defaultUnknownFileFormatToLossless: true);
     }

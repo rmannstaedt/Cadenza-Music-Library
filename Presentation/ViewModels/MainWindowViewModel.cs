@@ -8,6 +8,10 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class MainWindowViewModel : ObservableObject
 {
+    public event EventHandler<EditorBrowserReloadRequest>? EditorBrowserReloadStarting;
+
+    public event EventHandler<EditorBrowserReloadCompletedEventArgs>? EditorBrowserReloadCompleted;
+
     private bool isBusy;
     private string statusMessage = "Ready";
     private string? errorMessage;
@@ -854,17 +858,25 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private async Task ReloadRowsAndSelectFromEditorAsync(int discId, int trackId)
+    private async Task ReloadRowsAndSelectFromEditorAsync(EditorBrowserReloadRequest request)
     {
         isSelectingSavedEditorRow = true;
+        EditorBrowserReloadStarting?.Invoke(this, request);
+        var restoredTargetRow = false;
 
         try
         {
-            await Browser.ReloadRowsAndSelectAsync(discId, trackId);
+            await Browser.ReloadRowsAndSelectAsync(request.DiscId, request.TrackId);
+            restoredTargetRow = Browser.SelectedRow is { } row
+                && row.DiscId == request.DiscId
+                && row.TrackId == request.TrackId;
         }
         finally
         {
             isSelectingSavedEditorRow = false;
+            EditorBrowserReloadCompleted?.Invoke(
+                this,
+                new EditorBrowserReloadCompletedEventArgs(request, restoredTargetRow));
         }
     }
 

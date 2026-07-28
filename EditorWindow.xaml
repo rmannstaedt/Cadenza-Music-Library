@@ -506,7 +506,7 @@
                         Grid.Column="2"
                         Style="{StaticResource SectionBorder}"
                         Background="#F9FAFB"
-                        Visibility="{Binding SelectedDisc.IsFileMedia, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        Visibility="{Binding SelectedDisc.HasAudioFormatMetadata, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
@@ -553,7 +553,7 @@
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
                                    Text="Bit depth"
-                                   Visibility="{Binding SelectedDisc.IsLosslessFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                   Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <ComboBox Grid.Row="2"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
@@ -571,12 +571,12 @@
                                   TabIndex="47"
                                   ItemsSource="{Binding FileBitDepthSuggestions}"
                                   Text="{Binding SelectedDisc.FileBitDepth, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLosslessFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                  Visibility="{Binding SelectedDisc.IsLosslessAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="3"
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
                                    Text="Codec"
-                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                   Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <ComboBox Grid.Row="3"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
@@ -594,12 +594,12 @@
                                   TabIndex="48"
                                   ItemsSource="{Binding FileCodecSuggestions}"
                                   Text="{Binding SelectedDisc.FileCodec, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                  Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock Grid.Row="4"
                                    Grid.Column="0"
                                    Style="{StaticResource FieldLabel}"
                                    Text="Bit rate"
-                                   Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                   Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <ComboBox Grid.Row="4"
                                   Grid.Column="1"
                                   Grid.ColumnSpan="2"
@@ -617,7 +617,7 @@
                                   TabIndex="49"
                                   ItemsSource="{Binding FileBitRateSuggestions}"
                                   Text="{Binding SelectedDisc.FileBitRate, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding SelectedDisc.IsLossyFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                  Visibility="{Binding SelectedDisc.IsLossyAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
                 </Border>
 

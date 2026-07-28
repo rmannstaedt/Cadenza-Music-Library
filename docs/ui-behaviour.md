@@ -218,6 +218,9 @@ For this document, “editor window” means the separate window used to edit th
 - UI-24.12 For a single-track edit, the editor status line displays `Editing track`.
 - UI-24.13 For a multi-track selection edit on one disc, the editor status line displays `Editing <numtracks> tracks on 1 disc`.
 - UI-24.14 For a multi-track selection edit spanning multiple discs, the editor status line displays `Editing <numtracks> tracks across <numdisc> discs`.
+- UI-24.15 `File` and `blu-ray` media expose the same audio-format section. If Format is blank when either capable medium is selected, it defaults to `Lossless`.
+- UI-24.16 `Lossless` shows Sample rate and Bit depth and clears Codec and Bit rate. `Lossy` shows Sample rate, Codec, and Bit rate and clears Bit depth.
+- UI-24.17 Switching between `File` and `blu-ray` preserves compatible audio-format values. Switching to `CD` hides the section and clears Format, Sample rate, Bit depth, Codec, and Bit rate.
 
 ## UI-25 — Text field length limits and formats are enforced
 
@@ -261,6 +264,11 @@ For this document, “editor window” means the separate window used to edit th
 - UI-29.3 The editor New disc command saves the current valid edit, reloads and positions the view pane on the saved row without changing the editor's new-entry mode, and then reloads the editor in New disc mode without stealing focus from the editor window.
 - UI-29.4 Once a New track or New disc command has started saving the current edit, closing the editor does not cancel that save. The view pane still refreshes with the saved row, and the pending command must not reopen the editor after it has been closed.
 - UI-29.5 The editor New track command remains in New track mode while the view pane refreshes and selects the saved row. That internal selection must not reopen the saved row for editing or cause the following Ctrl+N save to overwrite it.
+- UI-29.6 Opening a single-disc editor while at least one data row from that disc intersects the ordinary result-grid viewport begins a view-follow session. A group heading alone does not qualify, and a selection edit spanning several discs never follows one disc.
+- UI-29.7 User scrolling, selection, sorting, search, view, or scope changes retain follow while at least one row from the edited disc remains visible. Once a user-originated change settles with no such row visible, follow ends for the rest of that editor session and later saves do not pull the view back.
+- UI-29.8 Application-controlled reload, collection replacement, virtualization, layout, and positioning do not by themselves end follow. Follow decisions use current loaded state and measured row visibility rather than a fixed delay.
+- UI-29.9 While follow remains active, saving selects and reveals the exact saved track and positions the viewport to include as many rows from that disc as practical. When equivalent placements exist, later/bottom rows are preferred. Current grouping, sorting, search, view, and data scope remain unchanged.
+- UI-29.10 When a new disc is created from a followed disc, the first successful save transfers follow to the new internal disc identity only if the new disc is present in the current projection. Closing the editor always ends follow.
 
 ## UI-30 — Delete confirmation and return position
 

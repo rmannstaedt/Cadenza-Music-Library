@@ -420,6 +420,7 @@
                          x:Name="SearchBox"
                          AutomationProperties.AutomationId="SearchBox"
                          PreviewKeyDown="OnSearchBoxPreviewKeyDown"
+                         TextChanged="OnSearchBoxTextChanged"
                          Text="{Binding Browser.SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Grid.Row="1"
                         Grid.Column="2"
@@ -443,6 +444,7 @@
                           MouseDoubleClick="OnLibraryRowsGridMouseDoubleClick"
                           PreviewMouseLeftButtonDown="OnLibraryRowsGridPreviewMouseLeftButtonDown"
                           PreviewMouseLeftButtonUp="OnLibraryRowsGridPreviewMouseLeftButtonUp"
+                          PreviewMouseWheel="OnLibraryRowsGridPreviewMouseWheel"
                           PreviewKeyDown="OnLibraryRowsGridPreviewKeyDown"
                           AutoGenerateColumns="False"
                           CanUserAddRows="False"

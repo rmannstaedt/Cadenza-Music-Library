@@ -4,18 +4,23 @@ using MusicLibrary.Domain.Enums;
 namespace MusicLibrary.Application.Services;
 
 /// <summary>
-/// Applies catalog rules for disc-level file-audio metadata.
+/// Applies catalog rules for disc-level audio-format metadata.
 /// </summary>
 public static class DiscMediaMetadataRules
 {
+    public static bool SupportsAudioFormatMetadata(DiscMedia media)
+    {
+        return media is DiscMedia.File or DiscMedia.BluRay;
+    }
+
     /// <summary>
-    /// Clears file-only metadata that is not valid for the disc media/format combination.
+    /// Clears audio-format metadata that is not valid for the disc media/format combination.
     /// </summary>
-    public static void NormalizeFileMetadata(
+    public static void NormalizeAudioFormatMetadata(
         Disc disc,
         bool defaultUnknownFileFormatToLossless = false)
     {
-        if (disc.Media == DiscMedia.File)
+        if (SupportsAudioFormatMetadata(disc.Media))
         {
             if (defaultUnknownFileFormatToLossless
                 && disc.FileFormat == DiscFileFormat.Unknown)

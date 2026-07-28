@@ -305,7 +305,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         return null;
     }
 
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject dependencyObject)
+    protected static IEnumerable<T> FindDescendants<T>(DependencyObject dependencyObject)
         where T : DependencyObject
     {
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(dependencyObject); index++)

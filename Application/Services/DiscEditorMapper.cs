@@ -63,7 +63,7 @@ internal static class DiscEditorMapper
             NotesMarkdown = model.NotesMarkdown
         };
 
-        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(disc);
 
         foreach (var trackModel in model.Tracks)
         {

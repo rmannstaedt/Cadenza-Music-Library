@@ -9,7 +9,7 @@ public sealed record DiscEditorWorkspaceInteractions(
     Func<Func<Task>, Task> RunBusyAsync,
     Func<bool> CanRunCommand,
     Func<Task> ReloadRowsAsync,
-    Func<int, int, Task> ReloadRowsAndSelectAsync,
+    Func<EditorBrowserReloadRequest, Task> ReloadRowsAndSelectAsync,
     Action<string> SetStatusMessage,
     Func<DeletePlanModel, Task> ReloadRowsAfterDeleteAsync,
     Func<Task> GoToDiscAsync);

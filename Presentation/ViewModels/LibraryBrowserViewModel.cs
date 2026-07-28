@@ -78,6 +78,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler<LibraryViewRow>? SelectedRowAlignedToTopRequested;
 
+    public event EventHandler? RowsLoaded;
+
     public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; }
@@ -222,6 +224,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 }
 
                 RestoreSelectedRowAfterRowsLoaded();
+                RowsLoaded?.Invoke(this, EventArgs.Empty);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {

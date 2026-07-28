@@ -61,7 +61,7 @@ This document describes stable application rules that should remain true even if
 
 - BR-10.1 `Filed under` describes the catalog placement of a disc and is stored at disc level.
 - BR-10.2 Media type is disc-level catalog metadata.
-- BR-10.3 File-audio metadata such as format, sample rate, bit depth, codec, and bit rate applies only when the disc media type is `File`.
+- BR-10.3 Audio-format metadata applies when the disc media type is `File` or `BluRay`. Lossless media may retain format, sample rate, and bit depth; lossy media may retain format, sample rate, codec, and bit rate. `CD` clears all five audio-format values.
 - BR-10.4 Selection edits may update disc-level metadata, but those updates are part of the same atomic save described in BR-08.
 
 ## BR-11 — Native backup is the preferred complete library interchange format

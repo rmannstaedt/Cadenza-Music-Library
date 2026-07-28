@@ -18,11 +18,15 @@ namespace MusicLibrary
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
         private readonly LibraryRowsGridViewManager libraryRowsGridViewManager;
+        private readonly EditorViewportFollowSession editorViewportFollowSession = new();
         private readonly DispatcherTimer categoryJumpTimer = new();
         private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
         private EditorWindow? editorWindow;
+        private EditorBrowserReloadRequest? pendingEditorBrowserReload;
+        private LibraryViewRow? lastFollowedEditorSavedRow;
         private LibraryViewRow? pendingEditorCloseSelectionRestore;
         private string categoryJumpText = string.Empty;
+        private int userViewSettlementGeneration;
         private bool closeConfirmed;
         private bool isShuttingDown;
 
@@ -44,6 +48,10 @@ namespace MusicLibrary
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
+            viewModel.Browser.RowsLoaded += OnBrowserRowsLoaded;
+            viewModel.Browser.PropertyChanged += OnBrowserPropertyChanged;
+            viewModel.EditorBrowserReloadStarting += OnEditorBrowserReloadStarting;
+            viewModel.EditorBrowserReloadCompleted += OnEditorBrowserReloadCompleted;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
             foreach (var workspace in viewModel.FolderTreeWorkspaces)
@@ -102,6 +110,10 @@ namespace MusicLibrary
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
+            viewModel.Browser.RowsLoaded -= OnBrowserRowsLoaded;
+            viewModel.Browser.PropertyChanged -= OnBrowserPropertyChanged;
+            viewModel.EditorBrowserReloadStarting -= OnEditorBrowserReloadStarting;
+            viewModel.EditorBrowserReloadCompleted -= OnEditorBrowserReloadCompleted;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
@@ -265,7 +277,17 @@ namespace MusicLibrary
             {
                 UpdateEditorWindowState();
 
-                if (!viewModel.Editor.IsEditorOpen)
+                if (viewModel.Editor.IsEditorOpen)
+                {
+                    var sourceDiscId = viewModel.Editor.ViewportFollowSourceDiscId;
+                    editorViewportFollowSession.Start(
+                        sourceDiscId,
+                        sourceDiscId is int discId
+                            && libraryRowsGridViewManager.IsDiscVisible(discId),
+                        viewModel.Editor.EditorSessionVersion);
+                    lastFollowedEditorSavedRow = null;
+                }
+                else
                 {
                     RestoreLibraryRowsGridSelectionAfterEditorCloses();
                 }
@@ -408,12 +430,31 @@ namespace MusicLibrary
 
         private void OnBrowserSelectedViewChanged(object? sender, LibraryViewOption e)
         {
+            BeginUserViewChange();
             ClearCategoryJumpText();
             ApplyLibraryRowsGridColumnLayout();
+
+            if (viewModel.Browser.IsFolderTreeView)
+            {
+                ScheduleUserViewChangeSettlement();
+            }
         }
 
         private void OnBrowserSelectedRowRestored(object? sender, LibraryViewRow row)
         {
+            if (pendingEditorBrowserReload is { } request
+                && row.DiscId == request.DiscId
+                && row.TrackId == request.TrackId
+                && editorViewportFollowSession.TryAcceptSavedRow(
+                    request,
+                    targetRowIsAvailable: true))
+            {
+                lastFollowedEditorSavedRow = row;
+                pendingEditorCloseSelectionRestore = row;
+                libraryRowsGridViewManager.PositionEditorSavedRow(row);
+                return;
+            }
+
             if (viewModel.Editor.IsEditorOpen)
             {
                 pendingEditorCloseSelectionRestore = row;
@@ -422,6 +463,45 @@ namespace MusicLibrary
             }
 
             RestoreLibraryRowsGridSelection(row, focusGrid: false);
+        }
+
+        private void OnEditorBrowserReloadStarting(
+            object? sender,
+            EditorBrowserReloadRequest request)
+        {
+            pendingEditorBrowserReload = request;
+        }
+
+        private void OnEditorBrowserReloadCompleted(
+            object? sender,
+            EditorBrowserReloadCompletedEventArgs e)
+        {
+            if (!ReferenceEquals(pendingEditorBrowserReload, e.Request))
+            {
+                return;
+            }
+
+            if (!e.RestoredTargetRow)
+            {
+                _ = editorViewportFollowSession.TryAcceptSavedRow(
+                    e.Request,
+                    targetRowIsAvailable: false);
+            }
+
+            pendingEditorBrowserReload = null;
+        }
+
+        private void OnBrowserRowsLoaded(object? sender, EventArgs e)
+        {
+            ScheduleUserViewChangeSettlement();
+        }
+
+        private void OnBrowserPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(LibraryBrowserViewModel.DataScope))
+            {
+                BeginUserViewChange();
+            }
         }
 
         private void OnBrowserSelectedRowAlignedToTopRequested(object? sender, LibraryViewRow row)
@@ -695,6 +775,11 @@ namespace MusicLibrary
             e.Handled = true;
         }
 
+        private void OnSearchBoxTextChanged(object sender, TextChangedEventArgs e)
+        {
+            BeginUserViewChange();
+        }
+
         private void OnClearSearchButtonClick(object sender, RoutedEventArgs e)
         {
             FocusLibraryRowsGrid();
@@ -720,6 +805,8 @@ namespace MusicLibrary
 
         private void OnLibraryRowsGridPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            BeginUserViewChange();
+
             if ((Keyboard.Modifiers & ModifierKeys.Shift) != ModifierKeys.Shift
                 || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item is not LibraryViewRow row)
             {
@@ -788,6 +875,8 @@ namespace MusicLibrary
 
         private void OnLibraryRowsGridPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            ScheduleUserViewChangeSettlement();
+
             if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is not null)
             {
                 return;
@@ -806,6 +895,12 @@ namespace MusicLibrary
             }
         }
 
+        private void OnLibraryRowsGridPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            BeginUserViewChange();
+            ScheduleUserViewChangeSettlement();
+        }
+
         private void OnLibraryRowsGridColumnResizeCompleted(object sender, DragCompletedEventArgs e)
         {
             SaveVisibleColumnWidths();
@@ -813,6 +908,7 @@ namespace MusicLibrary
 
         private void OnLibraryRowsGridSorting(object sender, DataGridSortingEventArgs e)
         {
+            BeginUserViewChange();
             e.Handled = true;
             libraryRowsGridViewManager.ResetRangeSelection();
 
@@ -824,6 +920,7 @@ namespace MusicLibrary
             var direction = viewModel.Browser.SortRowsByColumn(columnName);
             ApplyLibraryRowsGridSortDirections();
             e.Column.SortDirection = direction;
+            ScheduleUserViewChangeSettlement();
         }
 
         private void SaveVisibleColumnWidths()
@@ -942,6 +1039,8 @@ namespace MusicLibrary
             }
 
             e.Handled = true;
+            BeginUserViewChange();
+            ScheduleUserViewChangeSettlement();
             return true;
         }
 
@@ -954,6 +1053,8 @@ namespace MusicLibrary
             }
 
             e.Handled = true;
+            BeginUserViewChange();
+            ScheduleUserViewChangeSettlement();
             return true;
         }
 
@@ -1042,11 +1143,64 @@ namespace MusicLibrary
 
             if (row is null)
             {
+                EndEditorViewportFollow();
                 return;
             }
 
             viewModel.SelectRows(new[] { row });
-            RestoreLibraryRowsGridSelection(row, focusGrid: true);
+
+            if (lastFollowedEditorSavedRow is { } savedRow
+                && editorViewportFollowSession.IsActive
+                && savedRow.DiscId == editorViewportFollowSession.FollowedDiscId
+                && savedRow.DiscId == row.DiscId
+                && savedRow.TrackId == row.TrackId)
+            {
+                libraryRowsGridViewManager.RestoreEditorSavedRow(savedRow, focusGrid: true);
+            }
+            else
+            {
+                RestoreLibraryRowsGridSelection(row, focusGrid: true);
+            }
+
+            EndEditorViewportFollow();
+        }
+
+        private void BeginUserViewChange()
+        {
+            editorViewportFollowSession.MarkUserViewChange();
+        }
+
+        private void ScheduleUserViewChangeSettlement()
+        {
+            if (!editorViewportFollowSession.IsActive)
+            {
+                return;
+            }
+
+            var generation = ++userViewSettlementGeneration;
+            _ = Dispatcher.InvokeAsync(
+                () =>
+                {
+                    if (generation != userViewSettlementGeneration
+                        || !editorViewportFollowSession.IsActive)
+                    {
+                        return;
+                    }
+
+                    var followedDiscId = editorViewportFollowSession.FollowedDiscId;
+                    editorViewportFollowSession.SettleUserViewChange(
+                        followedDiscId is int discId
+                            && libraryRowsGridViewManager.IsDiscVisible(discId));
+                },
+                DispatcherPriority.ContextIdle);
+        }
+
+        private void EndEditorViewportFollow()
+        {
+            userViewSettlementGeneration++;
+            pendingEditorBrowserReload = null;
+            lastFollowedEditorSavedRow = null;
+            editorViewportFollowSession.End();
         }
 
         private void RestoreLibraryRowsGridSelection(LibraryViewRow row, bool focusGrid)

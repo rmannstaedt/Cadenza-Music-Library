@@ -247,7 +247,7 @@ public sealed class Phase1DEditorViewModelTests
     }
 
     [Fact]
-    public void Disc_edit_view_model_defaults_file_format_and_clears_file_fields_when_media_changes()
+    public void Disc_edit_view_model_shares_audio_metadata_between_file_and_blu_ray_then_clears_it_for_cd()
     {
         var disc = new DiscEditViewModel(new DiscEditorModel());
 
@@ -255,18 +255,33 @@ public sealed class Phase1DEditorViewModelTests
 
         disc.Media = "file";
 
-        disc.IsFileMedia.Should().BeTrue();
+        disc.HasAudioFormatMetadata.Should().BeTrue();
         disc.FileFormat.Should().Be("Lossless");
-        disc.IsLosslessFile.Should().BeTrue();
+        disc.IsLosslessAudioFormat.Should().BeTrue();
 
         disc.FileSampleRate = "96 kHz";
         disc.FileBitDepth = "24 bit";
+        disc.Media = "blu-ray";
+
+        disc.HasAudioFormatMetadata.Should().BeTrue();
+        disc.FileFormat.Should().Be("Lossless");
+        disc.FileSampleRate.Should().Be("96 kHz");
+        disc.FileBitDepth.Should().Be("24 bit");
+
+        disc.FileFormat = "Lossy";
+
+        disc.IsLossyAudioFormat.Should().BeTrue();
+        disc.FileBitDepth.Should().BeNull();
+        disc.FileCodec = "<other>";
+        disc.FileBitRate = "500+ kbps";
         disc.Media = "CD";
 
-        disc.IsFileMedia.Should().BeFalse();
+        disc.HasAudioFormatMetadata.Should().BeFalse();
         disc.FileFormat.Should().BeEmpty();
         disc.FileSampleRate.Should().BeNull();
         disc.FileBitDepth.Should().BeNull();
+        disc.FileCodec.Should().BeNull();
+        disc.FileBitRate.Should().BeNull();
     }
 
     [Fact]
@@ -1019,7 +1034,7 @@ public sealed class Phase1DEditorViewModelTests
             },
             () => true,
             reloadRowsAsync ?? (() => Task.CompletedTask),
-            (_, _) => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
+            _ => reloadRowsAsync?.Invoke() ?? Task.CompletedTask,
             setStatusMessage ?? (_ => { }),
             deleteConfirmationPrompt,
             reloadRowsAfterDeleteAsync,

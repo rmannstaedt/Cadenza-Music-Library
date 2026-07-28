@@ -14,7 +14,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private readonly Func<Func<Task>, Task> runBusyAsync;
     private readonly Func<bool> canRunCommand;
     private readonly Func<Task> reloadRowsAsync;
-    private readonly Func<int, int, Task> reloadRowsAndSelectAsync;
+    private readonly Func<EditorBrowserReloadRequest, Task> reloadRowsAndSelectAsync;
     private readonly Func<DeletePlanModel, Task> reloadRowsAfterDeleteAsync;
     private readonly Action<string> setStatusMessage;
     private readonly IDeleteConfirmationPrompt deleteConfirmationPrompt;
@@ -48,7 +48,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         Func<Func<Task>, Task> runBusyAsync,
         Func<bool> canRunCommand,
         Func<Task> reloadRowsAsync,
-        Func<int, int, Task> reloadRowsAndSelectAsync,
+        Func<EditorBrowserReloadRequest, Task> reloadRowsAndSelectAsync,
         Action<string> setStatusMessage,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
         Func<DeletePlanModel, Task>? reloadRowsAfterDeleteAsync = null,
@@ -353,6 +353,30 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         && SelectedDisc?.Id > 0
         && goToDiscAsync is not null;
 
+    public int EditorSessionVersion => editorCloseVersion;
+
+    public int? ViewportFollowSourceDiscId
+    {
+        get
+        {
+            if (!IsEditorOpen)
+            {
+                return null;
+            }
+
+            if (editorMode == EditorMode.EditSelection)
+            {
+                return selectedDiscIds.Distinct().Take(2).ToArray() is [var discId]
+                    ? discId
+                    : null;
+            }
+
+            return editorMode == EditorMode.NewDisc
+                ? selectedRow?.DiscId
+                : SelectedDisc?.Id;
+        }
+    }
+
     public bool CanRefreshFilepaths => IsEditorOpen
         && audioLocations is not null
         && !audioLocations.StartupScanState.IsRunning
@@ -493,6 +517,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public async Task<bool> SaveCurrentAndReloadBrowserSelectionAsync()
     {
+        var savedMode = editorMode;
+        var savedSessionVersion = editorCloseVersion;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -500,7 +526,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return false;
         }
 
-        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        await reloadRowsAndSelectAsync(CreateBrowserReloadRequest(
+            identity,
+            savedMode,
+            savedSessionVersion));
         return true;
     }
 
@@ -811,6 +840,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private async Task SaveAndCloseAsync()
     {
         var closeVersion = editorCloseVersion;
+        var savedMode = editorMode;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -818,17 +848,23 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        if (IsEditorOpen && editorCloseVersion == closeVersion)
+        try
         {
-            CloseEditor();
+            await reloadRowsAndSelectAsync(CreateBrowserReloadRequest(identity, savedMode, closeVersion));
         }
-
-        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        finally
+        {
+            if (IsEditorOpen && editorCloseVersion == closeVersion)
+            {
+                CloseEditor();
+            }
+        }
     }
 
     private async Task SaveAndStartNextTrackAsync()
     {
         var closeVersion = editorCloseVersion;
+        var savedMode = editorMode;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -836,7 +872,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        await reloadRowsAndSelectAsync(CreateBrowserReloadRequest(identity, savedMode, closeVersion));
 
         if (!IsEditorOpen || editorCloseVersion != closeVersion)
         {
@@ -849,6 +885,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private async Task SaveAndStartNewDiscAsync()
     {
         var closeVersion = editorCloseVersion;
+        var savedMode = editorMode;
         var identity = await SaveCurrentAsync();
 
         if (identity is null)
@@ -856,7 +893,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             return;
         }
 
-        await reloadRowsAndSelectAsync(identity.DiscId, identity.TrackId);
+        await reloadRowsAndSelectAsync(CreateBrowserReloadRequest(identity, savedMode, closeVersion));
 
         if (!IsEditorOpen || editorCloseVersion != closeVersion)
         {
@@ -864,6 +901,18 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
 
         await OpenNewDiscAsync();
+    }
+
+    private static EditorBrowserReloadRequest CreateBrowserReloadRequest(
+        SavedTrackIdentity identity,
+        EditorMode savedMode,
+        int editorSessionVersion)
+    {
+        return new EditorBrowserReloadRequest(
+            identity.DiscId,
+            identity.TrackId,
+            savedMode == EditorMode.NewDisc,
+            editorSessionVersion);
     }
 
     private Task EnableDiscEditingAsync()

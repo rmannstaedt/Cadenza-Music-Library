@@ -487,7 +487,7 @@ public sealed class MusicLibraryEditingService : IMusicLibraryEditingService
             disc.FileBitRate = edit.DiscFileBitRate;
         }
 
-        DiscMediaMetadataRules.NormalizeFileMetadata(disc);
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(disc);
 
         if (edit.ApplyDiscNotes)
         {

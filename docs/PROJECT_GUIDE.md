@@ -73,7 +73,7 @@ Before accepting a change, check:
 - `Disc.Id` is the internal database primary key.
 - `Disc.DiscIndex` is the required unique catalog number shown as `CD`.
 - `Disc.FiledUnder` is disc-level catalog metadata.
-- `Disc.Media` and file-audio metadata are disc-level catalog metadata; file-audio fields apply only when media is `File`.
+- `Disc.Media` and audio-format metadata are disc-level catalog metadata; the format-dependent audio fields apply when media is `File` or `BluRay`, while `CD` clears them.
 - `Track.DiscId` references `Disc.Id`, not `Disc.DiscIndex`.
 - Normal application-created disc numbers are allocated from a persisted high-water mark and are not reused after deletes.
 - Full replacement import is the exception: it recreates the SQL catalog from JSON or CSV and resets the next disc number from the imported catalog.
@@ -256,7 +256,7 @@ Native library backup:
 - Native backup export includes catalog data and, in corrected format version 6, root keys/path metadata plus disc-owned filepath observations. It does not include UI settings. On import, physical root paths are non-authoritative: observations are resolved through stable root keys to the receiving workstation's local configuration, and an unknown key fails validation rather than creating another workstation profile.
 - Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
-- Native backup format version 5 includes disc-level media and file-audio metadata. Corrected version 6 adds storage roots, disc-folder observations, and physical audio-file observations without any catalog-track/file association.
+- Native backup format version 5 includes disc-level media and audio-format metadata. Corrected version 6 adds storage roots, disc-folder observations, and physical audio-file observations without any catalog-track/file association.
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 - JSON replacement import validates the backup before clearing existing SQL data. CSV replacement uses the existing CSV import parser and replacement path.
 - CSV replacement import supports an optional `media` column. Explicit media wins; notes-based `download`/`FLAC` inference only applies when media is missing or blank.

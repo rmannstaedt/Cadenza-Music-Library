@@ -535,6 +535,37 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
+    public void Blu_ray_uses_the_same_lossless_and_lossy_audio_format_fields_as_file_media()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        FindByAutomationId(window, "StartNewDiscButton").AsButton().Invoke();
+        WaitForWindowTitle(desktop, "New disc");
+        FindByAutomationId(desktop, "MediaBox").AsComboBox().Select("blu-ray");
+
+        var formatBox = WaitForAutomationId(desktop, "FileFormatBox").AsComboBox();
+        WaitUntil(() => formatBox.SelectedItem?.Text == "Lossless");
+        AutomationIdExists(desktop, "FileSampleRateBox").Should().BeTrue();
+        AutomationIdExists(desktop, "FileBitDepthBox").Should().BeTrue();
+        AutomationIdExists(desktop, "FileCodecBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileBitRateBox").Should().BeFalse();
+
+        formatBox.Select("Lossy");
+
+        WaitUntil(() => AutomationIdExists(desktop, "FileCodecBox"));
+        AutomationIdExists(desktop, "FileSampleRateBox").Should().BeTrue();
+        AutomationIdExists(desktop, "FileBitDepthBox").Should().BeFalse();
+        AutomationIdExists(desktop, "FileBitRateBox").Should().BeTrue();
+
+        FindByAutomationId(desktop, "EditorCancelButton").AsButton().Invoke();
+        ClickUnsavedChangesPromptButton(automation, "No");
+        app.Application.HasExited.Should().BeFalse();
+    }
+
+    [Fact]
     public void Folder_tree_tab_explicitly_detaches_to_peer_window_and_reattaches_once()
     {
         using var app = LaunchApplication();
@@ -835,6 +866,50 @@ public sealed class Phase2WpfUiAutomationTests
         WaitForWindowTitle(desktop, "Edit Music");
         FindByAutomationId(desktop, "TrackTitleBox").Should().NotBeNull();
         FindByAutomationId(desktop, "TrackGenreBox").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Saving_a_followed_disc_selects_its_exact_saved_row()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
+        ReplaceTrackTitleWithKeyboard(automation, "Concerto for Orchestra revised");
+        FindByAutomationId(desktop, "EditorDoneButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "DiscTitleBox"));
+        WaitUntil(() => GridTextIsSelected(window, "Concerto for Orchestra"));
+        app.Application.HasExited.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Saving_after_user_navigation_completely_hides_the_edited_disc_does_not_pull_the_view_back()
+    {
+        using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        WaitForGridText(window, "Concerto for Orchestra").Click();
+        OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
+        ReplaceTrackTitleWithKeyboard(automation, "Concerto for Orchestra revised");
+
+        var searchBox = FindByAutomationId(window, "SearchBox").AsTextBox();
+        searchBox.Text = "beethoven";
+        WaitForGridText(window, "Symphony No. 5");
+        WaitUntil(() => !GridContainsText(window, "Concerto for Orchestra"));
+
+        FindByAutomationId(desktop, "EditorDoneButton").AsButton().Invoke();
+
+        WaitUntil(() => !AutomationIdExists(desktop, "DiscTitleBox"));
+        searchBox.Text.Should().Be("beethoven");
+        GridContainsText(window, "Concerto for Orchestra").Should().BeFalse();
+        GridContainsText(window, "Symphony No. 5").Should().BeTrue();
+        app.Application.HasExited.Should().BeFalse();
     }
 
     [Fact]
@@ -1418,9 +1493,12 @@ public sealed class Phase2WpfUiAutomationTests
 
     private sealed class UiTestApplication : IDisposable
     {
+        private readonly int processId;
+
         public UiTestApplication(FlaUI.Core.Application application)
         {
             Application = application;
+            processId = application.ProcessId;
         }
 
         public FlaUI.Core.Application Application { get; }
@@ -1429,18 +1507,29 @@ public sealed class Phase2WpfUiAutomationTests
         {
             try
             {
-                Application.Close();
-
-                if (Application.HasExited)
+                Process process;
+                try
+                {
+                    process = Process.GetProcessById(processId);
+                }
+                catch (ArgumentException)
                 {
                     return;
                 }
 
-                var process = Process.GetProcessById(Application.ProcessId);
-
-                if (!process.WaitForExit(2000))
+                using (process)
                 {
-                    Application.Kill();
+                    if (process.HasExited)
+                    {
+                        return;
+                    }
+
+                    _ = process.CloseMainWindow();
+                    if (!process.WaitForExit(2000))
+                    {
+                        process.Kill(entireProcessTree: true);
+                        _ = process.WaitForExit(2000);
+                    }
                 }
             }
             finally

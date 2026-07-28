@@ -38,6 +38,23 @@ public sealed class WpfViewPaneMechanicsTests
         dataGrid.Attribute("SelectionUnit")?.Value.Should().Be("FullRow");
     }
 
+    [Fact]
+    public void Ordinary_grid_keyboard_navigation_participates_in_editor_viewport_takeover()
+    {
+        var codeBehind = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+        var handlerStart = codeBehind.IndexOf(
+            "private bool HandleLibraryRowsNavigationKey",
+            StringComparison.Ordinal);
+        var nextHandlerStart = codeBehind.IndexOf(
+            "private bool HandleFolderTreeRowsNavigationKey",
+            handlerStart,
+            StringComparison.Ordinal);
+        var handler = codeBehind[handlerStart..nextHandlerStart];
+
+        handler.Should().Contain("BeginUserViewChange();");
+        handler.Should().Contain("ScheduleUserViewChangeSettlement();");
+    }
+
     [Theory]
     [InlineData(Key.Up, ModifierKeys.None, 2, 2, 1, NoViewportBoundary, false)]
     [InlineData(Key.Down, ModifierKeys.None, 2, 2, 3, NoViewportBoundary, false)]
@@ -790,12 +807,12 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_has_collapsible_file_audio_metadata_section()
+    public void Editor_has_collapsible_file_and_blu_ray_audio_metadata_section()
     {
         var document = XDocument.Load(FindRepositoryFile("EditorWindow.xaml"));
         var fileSection = SectionBorderForAutomationId(document, "FileFormatBox");
 
-        fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsFileMedia");
+        fileSection.Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.HasAudioFormatMetadata");
         fileSection.Descendants(PresentationNamespace + "ComboBox")
             .Select(GetAutomationId)
             .Should().Equal(
@@ -805,11 +822,11 @@ public sealed class WpfViewPaneMechanicsTests
                 "FileCodecBox",
                 "FileBitRateBox");
         ElementForAutomationId(document, "FileBitDepthBox")
-            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLosslessFile");
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLosslessAudioFormat");
         ElementForAutomationId(document, "FileCodecBox")
-            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyAudioFormat");
         ElementForAutomationId(document, "FileBitRateBox")
-            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyFile");
+            .Attribute("Visibility")?.Value.Should().Contain("SelectedDisc.IsLossyAudioFormat");
     }
 
     private static XElement LoadLibraryRowsGrid()

@@ -59,7 +59,7 @@ internal static class MusicLibraryBackupMapper
             NotesMarkdown = source.NotesMarkdown,
             LastModified = lastModifiedUtc
         };
-        NormalizeFileMetadata(disc);
+        NormalizeAudioFormatMetadata(disc);
         return disc;
     }
 
@@ -100,7 +100,7 @@ internal static class MusicLibraryBackupMapper
         target.Quality = ParseEnum<DiscQuality>(source.Quality);
         target.NotesMarkdown = source.NotesMarkdown;
         target.LastModified = lastModifiedUtc;
-        NormalizeFileMetadata(target);
+        NormalizeAudioFormatMetadata(target);
     }
 
     public static void ApplyTrackFields(
@@ -174,7 +174,7 @@ internal static class MusicLibraryBackupMapper
             disc.Tracks.Add(track);
         }
 
-        NormalizeFileMetadata(disc);
+        NormalizeAudioFormatMetadata(disc);
         AssignMissingTrackIndexes(disc);
         return disc;
     }
@@ -292,9 +292,9 @@ internal static class MusicLibraryBackupMapper
             : null;
     }
 
-    private static void NormalizeFileMetadata(Disc disc)
+    private static void NormalizeAudioFormatMetadata(Disc disc)
     {
-        DiscMediaMetadataRules.NormalizeFileMetadata(
+        DiscMediaMetadataRules.NormalizeAudioFormatMetadata(
             disc,
             defaultUnknownFileFormatToLossless: true);
     }

@@ -435,11 +435,11 @@ Related:
 * `CsvMusicImportService`
 * `docs/business-rules.md`
 
-## Media And File Audio Metadata Belong To Disc
+## Media And Audio Format Metadata Belong To Disc
 
 Decision:
 
-`Media` and optional file-audio metadata are disc-level catalog metadata. `Media` is stored on `Disc.Media`, defaults to `CD`, and may be `CD`, `BluRay`, or `File`. File format, sample rate, bit depth, codec, and bit rate are meaningful only when `Media` is `File`.
+`Media` and optional audio-format metadata are disc-level catalog metadata. `Media` is stored on `Disc.Media`, defaults to `CD`, and may be `CD`, `BluRay`, or `File`. Format and sample rate are meaningful for both `File` and `BluRay`. Lossless media may also retain bit depth; lossy media may instead retain codec and bit rate.
 
 Rationale:
 
@@ -447,10 +447,11 @@ Media type describes the carrier or source for the disc-level catalog entry, not
 
 Implications:
 
-* Native backup format version 5 writes media and file-audio metadata on discs.
+* Native backup format version 5 writes media and audio-format metadata on discs.
 * JSON and CSV replacement import honor explicit media values.
 * Notes-based `download`/`FLAC` inference only applies when imported media is missing or blank, and infers `File` + `Lossless`.
-* Changing media from `File` to `CD` or `BluRay` clears file-only metadata.
+* Switching between `File` and `BluRay` preserves compatible metadata.
+* Changing media from `File` or `BluRay` to `CD` clears all audio-format metadata.
 
 Related:
 
@@ -852,6 +853,35 @@ Related:
 
 * `MainWindow.xaml.cs`
 * `.agents/standards/ui-mechanics.md`
+
+## Editor Viewport Follow Is Visibility-Governed
+
+Decision:
+
+When a single-disc editor opens while at least one row from that disc intersects the ordinary result-grid viewport, the WPF executable may follow that disc for the editor session. User navigation retains follow while any row from the disc remains visible and permanently ends follow once a user-originated change settles with no disc row visible. Application-controlled reload and virtualization are not user takeover.
+
+On a followed save, the exact saved row is selected and the viewport is positioned to maximize visible rows from that disc, preferring later rows when equivalent windows exist. The existing view, scope, search, sorting, and grouping remain authoritative. A newly created disc may receive follow only after its persisted internal identity is present in the current projection.
+
+Rationale:
+
+The editor is a separate window, so keeping the edited disc visible reduces mistakes when adding or reviewing tracks. Visibility is the user's takeover signal; fixed elapsed delays and transient collection state are not reliable proof on different machines.
+
+Implications:
+
+* `Disc.Id`, `Track.Id`, and the editor session version identify save/reload work; `DiscIndex` is never used as runtime identity.
+* `MainWindow` owns user-input observation and session coordination, while `LibraryRowsGridViewManager` owns measured WPF visibility and positioning.
+* `LibraryBrowserViewModel.RowsLoaded` is the observable projection-completion boundary for takeover settlement.
+* The feature never changes search, scope, view, sort, grouping, or row order to reveal an absent disc.
+* Closing the editor invalidates the follow session and late save positioning.
+
+Related:
+
+* `EditorViewportFollowSession.cs`
+* `LibraryDiscViewportWindow.cs`
+* `LibraryRowsGridViewManager.cs`
+* `MainWindow.xaml.cs`
+* `docs/ui-behaviour.md`
+* `docs/quality-requirements.md`
 
 ## Column Virtualization Remains Disabled For Result Grid
 

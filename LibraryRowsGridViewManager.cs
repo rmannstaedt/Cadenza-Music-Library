@@ -173,6 +173,54 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             selectAfterPosition: false);
     }
 
+    public void PositionEditorSavedRow(LibraryViewRow row)
+    {
+        PositionEditorSavedRow(row, selectAfterPosition: false, focusGrid: false);
+    }
+
+    public void RestoreEditorSavedRow(LibraryViewRow row, bool focusGrid)
+    {
+        PositionEditorSavedRow(row, selectAfterPosition: true, focusGrid);
+    }
+
+    public bool IsDiscVisible(int discId)
+    {
+        if (discId <= 0
+            || !libraryRowsGrid.IsVisible
+            || FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
+        {
+            return false;
+        }
+
+        var viewportTop = GetRowsViewportTop(scrollViewer);
+        var viewportBottom = GetRowsViewportBottom(scrollViewer);
+
+        foreach (var row in FindDescendants<DataGridRow>(libraryRowsGrid))
+        {
+            if (row.Item is not LibraryViewRow { DiscId: var rowDiscId }
+                || rowDiscId != discId)
+            {
+                continue;
+            }
+
+            try
+            {
+                var rowTop = row.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+                var rowBottom = rowTop + row.ActualHeight;
+                if (rowBottom > viewportTop && rowTop < viewportBottom)
+                {
+                    return true;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Recycling can detach a row between enumeration and measurement.
+            }
+        }
+
+        return false;
+    }
+
     public void RestoreSingleRowSelection(LibraryViewRow row, bool focusGrid)
     {
         CancelPendingViewportReset();
@@ -366,6 +414,84 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             () => preserveGroupHeaders
                 ? TryPositionGroupedRow(row, rowPosition)
                 : TryPositionFlatRow(row, rowPosition));
+    }
+
+    private void PositionEditorSavedRow(
+        LibraryViewRow row,
+        bool selectAfterPosition,
+        bool focusGrid)
+    {
+        var displayedRows = libraryRowsGrid.Items.OfType<LibraryViewRow>().ToArray();
+        var groupedHeaderRows = shouldPreserveGroupHeaders()
+            ? (int)Math.Ceiling(GetGroupedHeaderReserve(row) / FallbackRowHeight)
+            : 0;
+        var visibleItemCapacity = Math.Max(
+            1,
+            GetVisiblePageSize(FallbackRowHeight) - groupedHeaderRows);
+        var window = LibraryDiscViewportWindowSelector.Select(
+            displayedRows,
+            row,
+            visibleItemCapacity);
+
+        if (window is null)
+        {
+            PositionRow(
+                row,
+                LibraryRowsGridRowPosition.EnsureVisibleWithGroupContext,
+                selectAfterPosition,
+                focusGrid);
+            return;
+        }
+
+        _ = StartPositionOperation(
+            row,
+            () =>
+            {
+                if (selectAfterPosition)
+                {
+                    CompleteSingleRowSelection(row, focusGrid);
+                }
+                else if (focusGrid)
+                {
+                    libraryRowsGrid.Focus();
+                }
+            },
+            () => TryPositionEditorDiscWindow(window));
+    }
+
+    private bool TryPositionEditorDiscWindow(LibraryDiscViewportWindow window)
+    {
+        libraryRowsGrid.ScrollIntoView(window.AnchorRow);
+        libraryRowsGrid.UpdateLayout();
+
+        if (FindDescendant<ScrollViewer>(libraryRowsGrid) is not { } scrollViewer)
+        {
+            return false;
+        }
+
+        if (shouldPreserveGroupHeaders())
+        {
+            _ = TryAlignGroupedRowBelowHeaders(scrollViewer, window.AnchorRow);
+        }
+        else if (TryGetRealizedRow(window.AnchorRow, out var anchorRow))
+        {
+            AlignRowToViewportTop(scrollViewer, anchorRow);
+        }
+
+        libraryRowsGrid.UpdateLayout();
+
+        if (!IsRowVisible(window.TargetRow, scrollViewer))
+        {
+            libraryRowsGrid.ScrollIntoView(window.TargetRow);
+            libraryRowsGrid.UpdateLayout();
+
+            if (shouldPreserveGroupHeaders())
+            {
+                _ = TryEnsureGroupedRowHeaderContext(scrollViewer, window.TargetRow);
+            }
+        }
+
+        return IsRowVisible(window.TargetRow, scrollViewer);
     }
 
     private bool TryPositionGroupedRow(

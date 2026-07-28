@@ -56,7 +56,7 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
                 return;
             }
 
-            if (IsFileMedia)
+            if (HasAudioFormatMetadata)
             {
                 if (string.IsNullOrWhiteSpace(FileFormat))
                 {
@@ -72,13 +72,15 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
                 FileBitRate = null;
             }
 
-            OnPropertyChanged(nameof(IsFileMedia));
-            OnPropertyChanged(nameof(IsLosslessFile));
-            OnPropertyChanged(nameof(IsLossyFile));
+            OnPropertyChanged(nameof(HasAudioFormatMetadata));
+            OnPropertyChanged(nameof(IsLosslessAudioFormat));
+            OnPropertyChanged(nameof(IsLossyAudioFormat));
         }
     }
 
-    public bool IsFileMedia => string.Equals(Media, "file", StringComparison.OrdinalIgnoreCase);
+    public bool HasAudioFormatMetadata =>
+        string.Equals(Media, "file", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Media, "blu-ray", StringComparison.OrdinalIgnoreCase);
 
     public string Title
     {
@@ -114,25 +116,25 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
                 return;
             }
 
-            if (IsLosslessFile)
+            if (IsLosslessAudioFormat)
             {
                 FileCodec = null;
                 FileBitRate = null;
             }
-            else if (IsLossyFile)
+            else if (IsLossyAudioFormat)
             {
                 FileBitDepth = null;
             }
 
-            OnPropertyChanged(nameof(IsLosslessFile));
-            OnPropertyChanged(nameof(IsLossyFile));
+            OnPropertyChanged(nameof(IsLosslessAudioFormat));
+            OnPropertyChanged(nameof(IsLossyAudioFormat));
         }
     }
 
-    public bool IsLosslessFile => IsFileMedia
+    public bool IsLosslessAudioFormat => HasAudioFormatMetadata
         && string.Equals(FileFormat, "Lossless", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsLossyFile => IsFileMedia
+    public bool IsLossyAudioFormat => HasAudioFormatMetadata
         && string.Equals(FileFormat, "Lossy", StringComparison.OrdinalIgnoreCase);
 
     public string? FileSampleRate

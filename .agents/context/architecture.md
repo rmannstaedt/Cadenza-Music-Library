@@ -181,14 +181,14 @@ Important identity rules:
 * `Disc.Id` is the internal primary key.
 * `Disc.DiscIndex` is the unique user-visible catalog number shown as `CD`.
 * `Disc.FiledUnder` is disc-level catalog metadata, not track-level metadata.
-* `Disc.Media` and file-audio metadata are disc-level catalog metadata. `Media` defaults to `CD`; file-audio fields are meaningful only when `Media` is `File`.
+* `Disc.Media` and audio-format metadata are disc-level catalog metadata. `Media` defaults to `CD`; format/sample-rate plus the applicable lossless bit-depth or lossy codec/bit-rate fields are meaningful when `Media` is `File` or `BluRay`. `CD` clears them.
 * `Track.TrackIndex` is a stable per-disc backup/import identity. It starts at 1 for each disc and is assigned by CSV/full replacement import and repository save paths when missing.
 * Tracks reference `Disc.Id`, not `Disc.DiscIndex`.
 * Normal application-created `DiscIndex` values come from `DiscIndexAllocator`, which maintains an Infrastructure-owned persisted high-water mark in `CatalogState`.
 * Normal deletes do not reduce or reuse the next `DiscIndex`.
 * Full replacement import resets the high-water mark to `MAX(imported DiscIndex) + 1` for CSV or to the greater of backup `NextDiscIndex` and imported maximum for native JSON.
 * `Disc.LastModified` and `Track.LastModified` are persistence metadata stamped by `MusicLibraryDbContext` on modified discs/tracks and on added discs/tracks when no timestamp was supplied. Native backup restore and incremental import preserve supplied timestamps.
-* Native backup format version 6 stores configured audio roots, disc-folder observations, and disc-owned physical-file observations. Version 5 stores `Media` and file-audio metadata on discs. Version 4 stores `FiledUnder` on discs. Version 3 replacement import is still accepted and converts legacy track-level `FiledUnder` values to the disc.
+* Native backup format version 6 stores configured audio roots, disc-folder observations, and disc-owned physical-file observations. Version 5 stores `Media` and audio-format metadata on discs. Version 4 stores `FiledUnder` on discs. Version 3 replacement import is still accepted and converts legacy track-level `FiledUnder` values to the disc.
 * Corrected version 6 is the first supported filepath payload. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
 * Incremental version-6 import applies one complete filesystem inventory for each disc participating through an added or updated catalog track. Versions 3-5 supply an empty filesystem inventory for participating discs; unaffected discs remain untouched.
 * Native JSON and CSV replacement import honor explicit disc media values. Notes-based `download`/`FLAC` inference only applies when media is missing or blank, and infers `File` + `Lossless`.

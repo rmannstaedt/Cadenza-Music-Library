@@ -95,9 +95,11 @@ The editor shows compact disc metadata first, then track fields below a divider.
 
 Disc-level fields include Disc title, Disc index, Media, Label, Sound quality, Filed under, and Disc notes. Track-level fields include Genre, Composed by, Title, Opus, Conductor, Orchestra, Performed by, and Music Notes.
 
-Media defaults to `CD`. If you choose `file`, the editor shows file-audio fields. `Lossless` files can record sample rate and bit depth; `Lossy` files can record codec, sample rate, and bit rate. Changing Media back from `file` to `CD` or `blu-ray` clears the file-only fields.
+Media defaults to `CD`. If you choose `file` or `blu-ray`, the editor shows the audio-format fields. `Lossless` media can record sample rate and bit depth; `Lossy` media can record codec, sample rate, and bit rate. Switching between `file` and `blu-ray` preserves compatible values. Changing Media to `CD` clears the audio-format fields.
 
 Use `OK` to save valid changes and close the editor. Use `Close` to leave the editor, with a save/discard/cancel prompt when changes are unsaved.
+
+When you open the editor for a disc that is currently visible in the main result view, Music Library keeps that disc in context while you edit. Small navigation changes do not disable this behavior while at least one row from the disc remains visible. Saving selects the saved track and shows as much of its disc as practical. If you deliberately navigate until the disc is no longer visible, later saves do not pull you back. Search, sorting, view, and data-scope choices are never changed merely to reveal an edited disc.
 
 Editor keyboard controls:
 
@@ -241,7 +243,7 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive SQL replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and file-audio metadata when present; corrected version 6 also restores filepath observations as unverified SQL data. If a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes. No import scans, moves, renames, creates, overwrites, or deletes audio files on disk.
+This is a destructive SQL replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless Music Library v1 SQL export CSV. The filename may be anything; Music Library uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and audio-format metadata when present; corrected version 6 also restores filepath observations as unverified SQL data. If a full replacement JSON backup has tracks without `TrackIndex`, Music Library assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Music Library imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes. No import scans, moves, renames, creates, overwrites, or deletes audio files on disk.
 
 To import only newer data from a native backup, use:
 
