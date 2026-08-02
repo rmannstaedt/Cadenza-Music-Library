@@ -1,8 +1,8 @@
 # Catalog Playback Candidate Matching
 
-**Status:** Active  
+**Status:** Completed  
 **Created:** 2026-08-02  
-**Last updated:** 2026-08-02  
+**Last updated:** 2026-08-03  
 **Owner/context:** Ruben / improve ordinary catalog `Play disc` and `List files` targeting
 
 ## Related Guidance
@@ -429,7 +429,7 @@ Revert documentation with the runtime stage if the behavior is rolled back.
 ## Stage 5 — Full Verification And Owner Acceptance
 
 **Type:** Verification + mandatory manual acceptance  
-**Status:** In Progress — automated verification complete; owner acceptance pending  
+**Status:** Completed — automated verification and owner acceptance passed  
 **Goal:** Prove safe fallback, representative accuracy, and no regression to playback boundaries.
 
 ### Automated verification
@@ -454,13 +454,14 @@ Revert documentation with the runtime stage if the behavior is rolled back.
 ### Automated verification result
 
 - Required solution build passed with 0 warnings and 0 errors.
-- Complete non-UI suite passed 627/627 after the owner-reported Sonata acceptance corrections.
+- Complete non-UI suite passed 645/645 after all owner-reported acceptance corrections.
 - Phase 2 WPF automation was not run because no WPF layout, focus, routing, or positioning mechanics
   changed; tooltip wording and existing mechanics contracts are covered by the non-UI suite.
 - Phase 3 performance automation was not run because resolution remains an in-memory one-disc,
-  one-role-tier operation and the focused 500-file late-candidate regression passes.
+  active-scope operation and the focused 500-file late-candidate regression passes.
 - Process audit found no remaining `dotnet`, `MusicLibrary`, or `VBCSCompiler` process.
-- Remaining gate: owner production-library acceptance using the instructions below.
+- Owner production-library acceptance passed on 2026-08-03, including the final Haydn multi-role
+  correction. The plan is complete.
 
 ### Owner-acceptance correction: bare numbered-work filenames
 
@@ -721,3 +722,8 @@ silently.
   title work number 7 is matched separately against `Hob. XV - I.`. Matcher verification passes
   58/58, focused verification passes 184/184, the isolated required build is clean, and complete
   non-UI verification passes 645/645. Owner retest after rebuilding/relaunching remains open.
+- 2026-08-03: Owner confirmed the final Haydn correction works and expects the important production
+  cases are covered. Mandatory owner acceptance passed. Source and installer metadata were bumped
+  to 2.4.1; packaging tests pass 4/4; the required solution build is clean; and the official
+  unsigned ReadyToRun installer is `artifacts/installer/MusicLibrarySetup-2.4.1.exe` (54,744,936
+  bytes; SHA-256 `2524FCB2F04D2A9B3EB7C69541A8830F9172A91090DB05E833F29B3FD091C6B3`).
