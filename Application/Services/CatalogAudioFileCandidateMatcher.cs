@@ -32,7 +32,7 @@ public static class CatalogAudioFileCandidateMatcher
     private static readonly Regex CatalogOpusWithSchemePattern = new(
         @"^\s*(?<scheme>\p{L}+)\s*\.?\s*(?<primary>" + CatalogValuePattern + ")"
         + CatalogSecondaryPattern
-        + @"\s*$",
+        + @"(?:\s.*)?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private static readonly Regex CatalogOpusWithoutSchemePattern = new(

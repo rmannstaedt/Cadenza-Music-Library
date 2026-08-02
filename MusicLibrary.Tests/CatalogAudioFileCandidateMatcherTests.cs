@@ -321,6 +321,15 @@ public sealed class CatalogAudioFileCandidateMatcherTests
             .Should().BeNull();
     }
 
+    [Fact]
+    public void Whitespace_after_roman_catalog_value_ends_catalog_identity_too()
+    {
+        Match(
+                Track(null, "Music", "Hob. XV 7"),
+                [new CatalogAudioFileCandidate("01 Music Hob. XV - I. Andante.flac", 1)])
+            .Should().Be(0);
+    }
+
     [Theory]
     [InlineData("Albinoni, Tomaso", "Adagio for Organ and Strings", null, 0)]
     [InlineData("Mozart, Wolfgang Amadeus", "Clarinet Quintet in A major (1st mov.)", null, 1)]

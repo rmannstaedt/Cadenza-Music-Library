@@ -256,7 +256,7 @@ public sealed class CatalogDiscAudioTargetResolverTests
     }
 
     [Fact]
-    public void All_scope_role_preference_outranks_a_stronger_match_in_a_lower_role()
+    public void All_scope_stronger_match_outranks_fallback_in_a_preferred_role()
     {
         var music = Root(
             "ClassicalMusic",
@@ -298,8 +298,66 @@ public sealed class CatalogDiscAudioTargetResolverTests
             LibraryDataScope.All);
 
         target.Should().NotBeNull();
-        target!.RootKey.Should().Be(music.Key);
-        target.SelectedRelativeFilePath.Should().Be("01 - Unrelated.flac");
+        target!.RootKey.Should().Be(secondary.Key);
+        target.SelectedRelativeFilePath.Should().Be(
+            "01 - Beethoven - Piano Concerto no. 1, op. 15.flac");
+    }
+
+    [Fact]
+    public void All_scope_finds_haydn_trio_in_lower_role_instead_of_preferred_role_fallback()
+    {
+        var music = Root(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var staging = Root(
+            "ClassicalCdRip",
+            "CD-RIP",
+            @"F:\CD-RIP\CLASSICAL",
+            AudioStorageRootRole.Staging,
+            2);
+        var musicLocation = Location(
+            music.Key,
+            @"Haydn\1581 Haydn - The Piano Trios - Beaux Arts Trio\disc 3 - Trio 34, 36, 38, f1, D major",
+            1581);
+        var stagingLocation = Location(
+            staging.Key,
+            @"Haydn\1581 Haydn - The Piano Trios - Beaux Arts Trio\disc 5 - Trio 7, 8, 9, 11",
+            1581);
+        var track = new AudioCatalogTrack(
+            1581,
+            1581,
+            "The Piano Trios",
+            700,
+            1,
+            "Piano Trio no. 7 in D major",
+            "Classical",
+            "Haydn, Joseph",
+            Opus: "Hob. XV 7");
+        var state = State(
+            [music, staging],
+            [musicLocation, stagingLocation],
+            [
+                File(musicLocation, "28 - Piano Trio no. 34 in E major Hob. XV - I. Allegro Moderato.flac", 28),
+                File(musicLocation, "40 - Piano Trio in D major Hob. Deest - I. Allegro Molto.flac", 40),
+                File(stagingLocation, "01 - Piano Trio no. 7 in D major Hob. XV - I. Andante Con Variazioni.flac", 1),
+                File(stagingLocation, "02 - Piano Trio no. 7 in D major Hob. XV - II. Andante.flac", 2)
+            ],
+            [track]);
+
+        var target = CatalogDiscAudioTargetResolver.ResolvePlayable(
+            state,
+            1581,
+            700,
+            LibraryDataScope.All);
+
+        target.Should().NotBeNull();
+        target!.RootKey.Should().Be(staging.Key);
+        target.RelativeFolderPath.Should().Be(stagingLocation.RelativeFolderPath);
+        target.SelectedRelativeFilePath.Should().Be(
+            "01 - Piano Trio no. 7 in D major Hob. XV - I. Andante Con Variazioni.flac");
     }
 
     private static AudioStorageRoot Root(

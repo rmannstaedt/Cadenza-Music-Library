@@ -49,8 +49,8 @@ same chosen file so both commands remain coherent.
   relationship.
 - Do not scan, probe, tag-read, open, rename, or otherwise touch the audio filesystem while
   resolving a command target.
-- Do not change storage-role scope rules, `ALL` role preference, folder eligibility, long-path
-  player launching, or Windows default-player behavior.
+- Do not change scoped storage-role restrictions, deterministic `ALL` role ordering, folder
+  eligibility, long-path player launching, or Windows default-player behavior.
 - Do not infer that the external player queues later movements or the remainder of a disc.
 - Do not introduce a translation dictionary, metadata/tag reader, machine-learning model, or new
   production dependency in the first implementation.
@@ -97,9 +97,11 @@ translations, or filenames.
 
 ## Desired End State
 
-1. Root role, scope, eligibility, and preferred occurrence tier are resolved exactly as today.
-2. Within the chosen eligible preference tier, every physical FLAC for the selected disc is
-   considered, including later split or repeated folder occurrences in that tier.
+1. `PRIME`, `NEW`, and `2nd SORT` restrict playable candidates to active files in the selected
+   `MUSIC`, `INCOMING`, or `LESS GOOD` role; `ALL` supplies every retained role.
+2. Every physical FLAC for the selected disc in that active scope is considered, including later
+   split or repeated folder occurrences. In `ALL`, role priority breaks equal scores and determines
+   the no-match first-file fallback only.
 3. A pure Application matcher ranks filenames against canonical composer, title, and opus data for
    the selected internal `TrackId`.
 4. An explicit conflicting work number or opus lowers or rejects an otherwise superficially similar
@@ -114,8 +116,9 @@ translations, or filenames.
 
 ## Behavior-Preserving Boundary
 
-- Preserve `PRIME`, `NEW`, `2nd SORT`, and `ALL` role restrictions and no-cross-role fallback.
-- Preserve `ALL` preference order: `MUSIC`, then `LESS GOOD`, then `INCOMING`.
+- Preserve the no-cross-role restriction for `PRIME`, `NEW`, and `2nd SORT`.
+- Preserve `ALL` deterministic role order (`MUSIC`, then `LESS GOOD`, then `INCOMING`) for equal
+  matches and fallback, while intentionally allowing a stronger match in any retained role to win.
 - Preserve path/status eligibility and deterministic folder/file ordering.
 - Preserve command availability: one eligible selected catalog row and a retained playable file.
 - Preserve exact-file Folder Tree playback, external-player invocation, long-path handling, media
@@ -247,28 +250,29 @@ Remove the isolated matcher and optional snapshot field; runtime behavior remain
 
 **Type:** Presentation integration + resolver tests  
 **Status:** Completed  
-**Goal:** Use the pure matcher without changing scope, root preference, eligibility, or fallback.
+**Goal:** Use the pure matcher within the user's active scope without changing scoped role
+restrictions, eligibility, or deterministic fallback.
 
 ### Steps
 
 1. Pass the selected internal `TrackId` into playable target resolution.
 2. Resolve the matching canonical `AudioCatalogTrack` from the shared snapshot.
-3. Preserve the current role/preference tier selection. Within the winning tier, gather all
-   eligible files for the disc across eligible split/repeated occurrences.
+3. For scoped modes, gather eligible files only in the selected active role. For `ALL`, gather
+   eligible files across every retained role and preserve role priority in candidate order.
 4. Ask the Application matcher for a credible candidate; otherwise return the current first-file
    fallback.
 5. Rename internal target properties that say `FirstFile` if they now represent the chosen file,
    avoiding stale semantics.
 6. Leave `ResolveFolder` unchanged unless a chosen playback file necessarily identifies the folder
    returned by the playable target.
-7. Add resolver tests for scope boundaries, `ALL` preference, split occurrences, no-match fallback,
-   and deterministic ties.
+7. Add resolver tests for scope boundaries, stronger `ALL` matches across roles, role-priority ties,
+   split occurrences, no-match fallback, and deterministic ties.
 
 ### Behavior that must remain unchanged
 
-- A strong match in a lower-preference role cannot outrank an eligible file in the established
-  selected/preferred role.
 - A scoped command never falls back to another role.
+- In `ALL`, role priority cannot outrank a stronger filename match; it applies to equal matches and
+  the no-match fallback only.
 - Missing, stale, unknown, or otherwise ineligible files cannot become candidates.
 
 ### Verification
@@ -291,12 +295,13 @@ Call the existing first-file ordering path and retain the pure matcher unused or
 
 - Extended playable target resolution with the selected internal `TrackId` while retaining the
   existing overload as a first-file fallback path.
-- The resolver now fixes the selected scope/`ALL` preference tier before matching, considers all
-  eligible split/repeated occurrences inside that winning tier, and returns the matched file's
-  actual folder.
+- The resolver now fixes the selected scoped role before matching, while `ALL` considers every
+  retained role. It considers all eligible split/repeated occurrences in that active scope and
+  returns the matched file's actual folder. Role priority orders equal `ALL` matches and fallback.
 - Renamed target properties from stale `FirstFile` wording to `SelectedFile` wording.
-- Added resolver coverage for later split-folder matches, no-match fallback, and a strong lower-role
-  match being unable to outrank the established `ALL` role preference.
+- Added resolver coverage for later split-folder matches, no-match fallback, scoped no-cross-role
+  behavior, role-priority ties, and a strong lower-role `ALL` match outranking a preferred-role
+  fallback.
 - Verification passed: matcher and resolver coverage 36/36.
 - A test fixture initially used non-verbatim Windows paths and failed compilation; only the fixture
   escaping was corrected.
@@ -593,9 +598,13 @@ valid regardless of case and with or without label punctuation.
    track 06/movement II; confirm `List files` selects that same file.
 11. Test one deliberately unmatchable catalog entry and confirm it still starts at the existing
    first-file fallback.
-12. Test a multi-role disc in scoped modes and `ALL`; confirm role restrictions and established
-   `ALL` preference remain unchanged.
-13. Exercise the button, `Ctrl+P`, media key, and ordinary double-click configured as `Play disc`;
+12. In `ALL`, select Haydn `Piano Trio no. 7 in D major`, catalogue `Hob. XV 7`, on disc 1581.
+    Confirm `Play disc` opens CD-RIP `disc 5 - Trio 7, 8, 9, 11` track 01, not MUSIC disc 3 track
+    40; confirm `List files` selects that same CD-RIP file.
+13. Test a multi-role disc in scoped modes and `ALL`; confirm scoped modes never cross roles, while
+    `ALL` may choose a stronger match in another retained role. Confirm role priority breaks only
+    equal matches and determines the no-match fallback.
+14. Exercise the button, `Ctrl+P`, media key, and ordinary double-click configured as `Play disc`;
    each route should choose the same candidate.
 
 **Expected failure/safety result**
@@ -625,15 +634,15 @@ Post-completion user test: mandatory.
   and adding adversarial/negative cases.
 - **Accidental catalog/file relationship drift:** keep matching pure, transient, unpersisted, and
   explicitly described as candidate selection only.
-- **Scope or role regression:** select the current role/preference tier before ranking candidates
-  and retain dedicated resolver tests.
-- **Split-disc miss:** compare all eligible occurrences inside the selected tier, then return the
+- **Scope or role regression:** restrict scoped modes before ranking; in `ALL`, rank every retained
+  role while preserving role order for equal scores and fallback. Retain dedicated resolver tests.
+- **Split-disc miss:** compare all eligible occurrences inside the active scope, then return the
   winning candidate's actual folder.
 - **Movement chosen instead of work start:** use current physical ordering as the final tie-breaker.
 - **Leading file number contaminates work-number matching:** strip it before comparison and never
   compare it to `TrackIndex`.
 - **Performance in command `CanExecute`:** keep matching in memory, bound it to files for one disc
-  and one preference tier, avoid regex backtracking and external dependencies, and add a
+  in the selected scope, avoid regex backtracking and external dependencies, and add a
   representative large-disc regression case.
 - **Stale UI wording:** rename internal `FirstFile` semantics and update tooltips/docs/tests in the
   same plan.
@@ -647,7 +656,8 @@ Post-completion user test: mandatory.
 - Matching chooses a reasonable candidate rather than asserting certainty.
 - No persistent catalog-track/file mapping is created.
 - `List files` uses the same candidate as `Play disc`, preserving the current coherence contract.
-- Root/scope preference remains stronger than filename match quality.
+- Scoped role restriction remains stronger than filename match quality; in `ALL`, role priority is
+  only the equal-score tie-breaker and no-match fallback order.
 - Equal candidates use current physical order, so the first movement wins.
 - Translation/cognate matching may be attempted conservatively, but a weak result must fall back.
 
@@ -666,8 +676,8 @@ silently.
   fallback.
 - `Play disc` and `List files` agree on the exact chosen file.
 - Weak/ambiguous cases deterministically retain first-file fallback.
-- Scope, root preference, exact Folder Tree playback, long-path launch, and external process safety
-  are unchanged.
+- Scoped role restrictions, deterministic `ALL` ordering, exact Folder Tree playback, long-path
+  launch, and external process safety remain intact; `ALL` intentionally considers every role.
 - No database schema, backup format, persisted mapping, or filesystem mutation is introduced.
 - Documentation truthfully distinguishes a transient candidate from a verified relationship.
 - Mandatory owner acceptance passes.
@@ -704,3 +714,10 @@ silently.
   conflict; unlabeled whitespace remains unrelated. Matcher verification passes 57/57, focused
   verification passes 182/182, the required solution build is clean, and complete non-UI
   verification passes 643/643. Owner retest remains open.
+- 2026-08-02: Owner Haydn acceptance exposed that preselecting the preferred `ALL` role excluded the
+  correct CD-RIP occurrence for disc 1581 and forced an unrelated MUSIC fallback. `ALL` now scores
+  every retained role, while scoped modes remain strictly role-bound and role priority still orders
+  equal matches and fallback. Stored `Hob. XV 7` now terminates after the Roman catalogue value so
+  title work number 7 is matched separately against `Hob. XV - I.`. Matcher verification passes
+  58/58, focused verification passes 184/184, the isolated required build is clean, and complete
+  non-UI verification passes 645/645. Owner retest after rebuilding/relaunching remains open.

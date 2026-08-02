@@ -46,46 +46,40 @@ public static class CatalogDiscAudioTargetResolver
                 track.DiscId == discId && track.TrackId == trackId.Value)
             : null;
 
-        foreach (var preferenceTier in locations.GroupBy(location => location.Root.PreferencePriority))
+        var candidates = locations
+            .SelectMany(location => state.AudioFileLocations
+                .Where(file => file.DiscLocation.CatalogDiscId == discId)
+                .Where(file => string.Equals(
+                    file.DiscLocation.RootKey,
+                    location.Location.RootKey,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(file => string.Equals(
+                    file.DiscLocation.RelativeFolderPath,
+                    location.Location.RelativeFolderPath,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(file => PathRevealEligibility.CanReveal(file.Status))
+                .Where(file => !selectedRootRole.HasValue
+                    || LibraryDataScopeClassifier.IsActive(file.Status))
+                .OrderBy(file => file.PhysicalTrackIndex)
+                .ThenBy(file => file.RelativeFilePath, StringComparer.OrdinalIgnoreCase)
+                .Select(file => new ResolvedFileCandidate(location, file)))
+            .ToArray();
+        if (candidates.Length == 0)
         {
-            var candidates = preferenceTier
-                .SelectMany(location => state.AudioFileLocations
-                    .Where(file => file.DiscLocation.CatalogDiscId == discId)
-                    .Where(file => string.Equals(
-                        file.DiscLocation.RootKey,
-                        location.Location.RootKey,
-                        StringComparison.OrdinalIgnoreCase))
-                    .Where(file => string.Equals(
-                        file.DiscLocation.RelativeFolderPath,
-                        location.Location.RelativeFolderPath,
-                        StringComparison.OrdinalIgnoreCase))
-                    .Where(file => PathRevealEligibility.CanReveal(file.Status))
-                    .Where(file => !selectedRootRole.HasValue
-                        || LibraryDataScopeClassifier.IsActive(file.Status))
-                    .OrderBy(file => file.PhysicalTrackIndex)
-                    .ThenBy(file => file.RelativeFilePath, StringComparer.OrdinalIgnoreCase)
-                    .Select(file => new ResolvedFileCandidate(location, file)))
-                .ToArray();
-
-            if (candidates.Length == 0)
-            {
-                continue;
-            }
-
-            var match = catalogTrack is null
-                ? null
-                : CatalogAudioFileCandidateMatcher.FindBestMatch(
-                    catalogTrack,
-                    candidates
-                        .Select(candidate => new CatalogAudioFileCandidate(
-                            candidate.File.RelativeFilePath,
-                            candidate.File.PhysicalTrackIndex))
-                        .ToArray());
-            var selected = match is null ? candidates[0] : candidates[match.CandidateIndex];
-            return CreateTarget(selected.Location, selected.File);
+            return null;
         }
 
-        return null;
+        var match = catalogTrack is null
+            ? null
+            : CatalogAudioFileCandidateMatcher.FindBestMatch(
+                catalogTrack,
+                candidates
+                    .Select(candidate => new CatalogAudioFileCandidate(
+                        candidate.File.RelativeFilePath,
+                        candidate.File.PhysicalTrackIndex))
+                    .ToArray());
+        var selected = match is null ? candidates[0] : candidates[match.CandidateIndex];
+        return CreateTarget(selected.Location, selected.File);
     }
 
     private static CatalogDiscAudioTarget? ResolveFolderCore(
