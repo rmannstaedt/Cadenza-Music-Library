@@ -1,6 +1,6 @@
 # Library Data Scope Selector
 
-**Status:** Active  
+**Status:** Completed  
 **Created:** 2026-07-23  
 **Last updated:** 2026-07-26
 **Owner/context:** Ruben / global catalog data-scope selection
@@ -550,7 +550,7 @@ cannot remain accessible at supported window sizes.
 ## Stage 7 — Review, Documentation, And Full Verification
 
 **Type:** Review + documentation + regression verification  
-**Status:** In Progress
+**Status:** Completed
 
 ### Steps
 
@@ -664,7 +664,8 @@ desktop availability and production-data acceptance remain explicit gates.
 - Acceptance-polish verification passes: focused browser/loader coverage 39/39, complete non-UI
   508/508, solution build with 0 warnings/errors, complete Phase 2 WPF 44/44, and Phase 3
   performance 7/7. The owner's immediate production-data impression is positive and release 2.3.4
-  was requested; the broader production-data acceptance matrix remains the final plan gate.
+  was requested. On 2026-08-02 the owner declared all outstanding acceptance actions closed; the
+  broader production-data acceptance matrix is therefore accepted and the plan is complete.
 
 ## Verification Strategy
 

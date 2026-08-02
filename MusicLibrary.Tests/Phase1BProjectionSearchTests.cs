@@ -17,9 +17,9 @@ namespace MusicLibrary.Tests;
 public sealed class Phase1BProjectionSearchTests
 {
     [Fact]
-    public async Task Catalog_disc_actions_use_the_preferred_folder_and_first_physical_file()
+    public async Task Catalog_disc_actions_use_the_same_best_matching_physical_file()
     {
-        var row = Row(1, 8, "Concerto", "Bach");
+        var row = Row(1, 8, "Brandenburg Concerto no. 2 in F major", "Bach", "BWV 1047");
         var root = new AudioStorageRoot(
             "BaroqueMusic",
             "MUSIC",
@@ -39,19 +39,30 @@ public sealed class Phase1BProjectionSearchTests
         var snapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
             DateTime.UtcNow,
             [root],
-            [],
+            [
+                new AudioCatalogTrack(
+                    row.DiscId,
+                    row.DiscIndex,
+                    row.DiscTitle,
+                    row.TrackId!.Value,
+                    1,
+                    row.Title,
+                    row.Genre,
+                    "Bach, J. S.",
+                    Opus: row.Opus)
+            ],
             [location],
             [
                 new AudioFileLocationObservation(
                     location,
-                    "02 - Second.flac",
-                    2,
+                    "05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac",
+                    5,
                     AudioLocationStatus.Known,
                     DateTime.UtcNow,
                     DateTime.UtcNow),
                 new AudioFileLocationObservation(
                     location,
-                    "01 - First.flac",
+                    "01 - Brandenburg Concerto no. 1 in F major - I Allegro.flac",
                     1,
                     AudioLocationStatus.Known,
                     DateTime.UtcNow,
@@ -76,7 +87,7 @@ public sealed class Phase1BProjectionSearchTests
         viewModel.CatalogRowDoubleClickCommand.Execute(null);
         TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
         player.Files.Single().Should().Be(
-            @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\01 - First.flac");
+            @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac");
 
         viewModel.OpenDiscFolderCommand.Execute(null);
         TestWait.Until(() => reveal.Targets.Count == 1, timeout: TimeSpan.FromSeconds(1));
@@ -91,7 +102,8 @@ public sealed class Phase1BProjectionSearchTests
             && viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out _, out _));
         viewModel.FolderTree!.SelectedPane!.RootKeys.Should().Contain(root.Key);
         viewModel.FolderTree.SelectedPane.TryGetPendingSelection(out var selectedFile, out _).Should().BeTrue();
-        selectedFile!.FilePath.Should().Be("01 - First.flac");
+        selectedFile!.FilePath.Should().Be(
+            "05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac");
         selectedFile.Location!.DiscLocation.RootKey.Should().Be(root.Key);
     }
 

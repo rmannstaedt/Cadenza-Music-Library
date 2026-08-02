@@ -539,7 +539,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private async Task PlayDiscAsync()
     {
         var target = ResolvePlayableDiscTarget();
-        if (target?.FirstFilePath is null || externalAudioPlayerService is null)
+        if (target?.SelectedFilePath is null || externalAudioPlayerService is null)
         {
             SetStatusMessage("Select one catalog row with retained physical files first");
             return;
@@ -547,7 +547,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
         try
         {
-            var result = await externalAudioPlayerService.PlayFileAsync(target.FirstFilePath);
+            var result = await externalAudioPlayerService.PlayFileAsync(target.SelectedFilePath);
             SetStatusMessage(result.Message);
         }
         catch (Exception exception)
@@ -627,12 +627,12 @@ public sealed class MainWindowViewModel : ObservableObject
             && LibraryViewCatalog.IsFolderTreeView(option));
         Browser.SelectedView = folderTreeView;
         SetStatusMessage($"Opening files for Disc ID {target.DiscIndex:D4}…");
-        if (target.FirstRelativeFilePath is null
+        if (target.SelectedRelativeFilePath is null
             || !await workspace.SelectFileAsync(
                 target.RootKey,
                 target.DiscId,
                 target.RelativeFolderPath,
-                target.FirstRelativeFilePath))
+                target.SelectedRelativeFilePath))
         {
             SetStatusMessage("The disc was found, but its physical file could not be positioned; select the disc and try again");
             return;
@@ -659,6 +659,7 @@ public sealed class MainWindowViewModel : ObservableObject
             ? CatalogDiscAudioTargetResolver.ResolvePlayable(
                 audioLocations.Current,
                 row.DiscId,
+                row.TrackId,
                 SelectedDataScope)
             : null;
 

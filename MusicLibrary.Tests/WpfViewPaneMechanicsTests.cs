@@ -572,6 +572,10 @@ public sealed class WpfViewPaneMechanicsTests
         play.Attribute("Command")?.Value.Should().Be("{Binding PlayDiscCommand}");
         list.Attribute("Command")?.Value.Should().Be("{Binding ListDiscFilesCommand}");
         open.Attribute("Command")?.Value.Should().Be("{Binding OpenDiscFolderCommand}");
+        play.Attribute("ToolTip")?.Value.Should().Contain("best filename match");
+        play.Attribute("ToolTip")?.Value.Should().Contain("first file");
+        list.Attribute("ToolTip")?.Value.Should().Contain("same best filename match");
+        list.Attribute("ToolTip")?.Value.Should().Contain("first file");
     }
 
     [Fact]

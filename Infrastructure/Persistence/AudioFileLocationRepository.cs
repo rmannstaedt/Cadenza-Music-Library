@@ -38,7 +38,8 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
                 track.Title,
                 EnumDisplay.FromTrackGenre(track.Genre),
                 track.Composer,
-                track.PerformedBy))
+                track.PerformedBy,
+                track.Opus))
             .ToArrayAsync(cancellationToken);
         var discEntities = await dbContext.DiscFolderLocations
             .AsNoTracking()

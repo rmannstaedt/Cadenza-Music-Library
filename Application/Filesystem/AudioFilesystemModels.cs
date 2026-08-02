@@ -124,7 +124,8 @@ public sealed record AudioCatalogTrack(
     string Title,
     string Genre,
     string? Composer = null,
-    string? PerformedBy = null);
+    string? PerformedBy = null,
+    string? Opus = null);
 
 public sealed record AudioDiscLocationObservation(
     string RootKey,

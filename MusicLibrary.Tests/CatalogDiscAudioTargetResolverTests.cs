@@ -40,8 +40,8 @@ public sealed class CatalogDiscAudioTargetResolverTests
         target.GenreFilter.Should().Be("Neoclassical");
         target.FolderPath.Should().Be(
             @"F:\MUSIC\NEOCLASSICAL\Glass\Philip Glass - Piano Works #1570");
-        target.FirstRelativeFilePath.Should().Be("01 - Glassworks.flac");
-        target.FirstFilePath.Should().Be(
+        target.SelectedRelativeFilePath.Should().Be("01 - Glassworks.flac");
+        target.SelectedFilePath.Should().Be(
             @"F:\MUSIC\NEOCLASSICAL\Glass\Philip Glass - Piano Works #1570\01 - Glassworks.flac");
     }
 
@@ -185,6 +185,123 @@ public sealed class CatalogDiscAudioTargetResolverTests
             .Should().NotBeNull();
     }
 
+    [Fact]
+    public void Playable_target_uses_the_best_match_across_split_folders_in_the_winning_tier()
+    {
+        var music = Root(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var firstLocation = Location(music.Key, @"Beethoven\Disc 1 #0042", 42);
+        var secondLocation = Location(music.Key, @"Beethoven\Disc 2 #0042", 42);
+        var track = new AudioCatalogTrack(
+            42,
+            42,
+            "Concertos",
+            100,
+            1,
+            "Piano Concerto no. 1 in C major",
+            "Classical",
+            "Beethoven, Ludwig van",
+            Opus: "15");
+        var state = State(
+            [music],
+            [firstLocation, secondLocation],
+            [
+                File(firstLocation, "01 - Unrelated overture.flac", 1),
+                File(secondLocation, "05 - Beethoven - Piano Concerto no. 1 in C major, op. 15.flac", 5)
+            ],
+            [track]);
+
+        var target = CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, 100);
+
+        target.Should().NotBeNull();
+        target!.RelativeFolderPath.Should().Be(secondLocation.RelativeFolderPath);
+        target.SelectedRelativeFilePath.Should().Be(
+            "05 - Beethoven - Piano Concerto no. 1 in C major, op. 15.flac");
+    }
+
+    [Fact]
+    public void Playable_target_keeps_first_file_fallback_when_no_candidate_is_credible()
+    {
+        var music = Root(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var location = Location(music.Key, "Compilation #0042", 42);
+        var track = new AudioCatalogTrack(
+            42,
+            42,
+            "Compilation",
+            100,
+            1,
+            "Unknown work",
+            "Classical",
+            "Unknown composer");
+        var state = State(
+            [music],
+            [location],
+            [
+                File(location, "01 - First physical file.flac", 1),
+                File(location, "02 - Another physical file.flac", 2)
+            ],
+            [track]);
+
+        CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, 100)!
+            .SelectedRelativeFilePath.Should().Be("01 - First physical file.flac");
+    }
+
+    [Fact]
+    public void All_scope_role_preference_outranks_a_stronger_match_in_a_lower_role()
+    {
+        var music = Root(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var secondary = Root(
+            "ClassicalMusicLessGood",
+            "LESS GOOD",
+            @"F:\MUSIC - LESS GOOD\CLASSICAL",
+            AudioStorageRootRole.Secondary,
+            1);
+        var musicLocation = Location(music.Key, "Preferred #0042", 42);
+        var secondaryLocation = Location(secondary.Key, "Matching #0042", 42);
+        var track = new AudioCatalogTrack(
+            42,
+            42,
+            "Concertos",
+            100,
+            1,
+            "Piano Concerto no. 1",
+            "Classical",
+            "Beethoven, Ludwig van",
+            Opus: "15");
+        var state = State(
+            [music, secondary],
+            [musicLocation, secondaryLocation],
+            [
+                File(musicLocation, "01 - Unrelated.flac", 1),
+                File(secondaryLocation, "01 - Beethoven - Piano Concerto no. 1, op. 15.flac", 1)
+            ],
+            [track]);
+
+        var target = CatalogDiscAudioTargetResolver.ResolvePlayable(
+            state,
+            42,
+            100,
+            LibraryDataScope.All);
+
+        target.Should().NotBeNull();
+        target!.RootKey.Should().Be(music.Key);
+        target.SelectedRelativeFilePath.Should().Be("01 - Unrelated.flac");
+    }
+
     private static AudioStorageRoot Root(
         string key,
         string name,
@@ -220,6 +337,7 @@ public sealed class CatalogDiscAudioTargetResolverTests
     private static AudioLocationSnapshotState State(
         IReadOnlyCollection<AudioStorageRoot> roots,
         IReadOnlyCollection<AudioDiscLocationObservation> locations,
-        IReadOnlyCollection<AudioFileLocationObservation> files) =>
-        new(DateTime.UtcNow, roots, [], locations, files);
+        IReadOnlyCollection<AudioFileLocationObservation> files,
+        IReadOnlyCollection<AudioCatalogTrack>? catalogTracks = null) =>
+        new(DateTime.UtcNow, roots, catalogTracks ?? [], locations, files);
 }

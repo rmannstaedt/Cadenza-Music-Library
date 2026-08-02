@@ -371,13 +371,13 @@
                             AutomationProperties.Name="Play disc"
                             Style="{StaticResource ToolbarButton}"
                             Content="Play disc"
-                            ToolTip="Play this disc from its first file in the preferred retained folder.&#x0a;Shortcut: Ctrl+P"
+                            ToolTip="Play the best filename match for this catalog entry, or the disc's first file when no confident match is available.&#x0a;Shortcut: Ctrl+P"
                             Command="{Binding PlayDiscCommand}" />
                     <Button AutomationProperties.AutomationId="ListDiscFilesButton"
                             AutomationProperties.Name="List files"
                             Style="{StaticResource ToolbarButton}"
                             Content="List files"
-                            ToolTip="Show this disc in Folder Tree and select its first physical file.&#x0a;Shortcut: Ctrl+L"
+                            ToolTip="Show this disc in Folder Tree and select the same best filename match, or the disc's first file when no confident match is available.&#x0a;Shortcut: Ctrl+L"
                             Command="{Binding ListDiscFilesCommand}" />
                     <Button AutomationProperties.AutomationId="OpenDiscFolderButton"
                             AutomationProperties.Name="Open folder"
