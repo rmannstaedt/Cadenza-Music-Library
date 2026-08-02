@@ -23,7 +23,7 @@ public static class CatalogAudioFileCandidateMatcher
         @"\s+(?:nos?|nrs?|numbers?)\s*\.?\s*(?<secondary>" + CatalogValuePattern
         + @")(?:-(?<secondaryEnd>" + CatalogValuePattern + @"))?";
     private const string CatalogSecondaryPattern =
-        @"(?:(?:[._:/-](?<secondary>" + CatalogValuePattern
+        @"(?:(?:[.,_:/-](?<secondary>" + CatalogValuePattern
         + @"))|(?:" + CatalogLabeledSecondaryPattern + @"))?";
 
     private static readonly ConcurrentDictionary<string, Regex> CandidateCatalogNumberPatterns =

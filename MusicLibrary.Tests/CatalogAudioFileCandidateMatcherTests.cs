@@ -249,6 +249,7 @@ public sealed class CatalogAudioFileCandidateMatcherTests
     [Theory]
     [InlineData("12.2", "12_2")]
     [InlineData("23.2", "23-2")]
+    [InlineData("20.6", "20,6")]
     public void Direct_punctuation_may_join_catalog_number_components(
         string catalogOpus,
         string filenameOpus)
@@ -257,6 +258,30 @@ public sealed class CatalogAudioFileCandidateMatcherTests
                 Track(null, "Music", catalogOpus),
                 [new CatalogAudioFileCandidate($"01 Music op. {filenameOpus}.flac", 1)])
             .Should().Be(0);
+    }
+
+    [Fact]
+    public void Comma_opus_subnumber_rejects_the_previous_haydn_quartet_and_selects_the_first_movement()
+    {
+        var catalogTrack = Track(
+            "Haydn, Joseph",
+            "String Quartet in A hob. III:36",
+            "20.6");
+        var previousQuartetFinale = new CatalogAudioFileCandidate(
+            "04 - String Quartet op.20,5 in f, Hob.III-35 - 4 Finale- Fuga a 2 soggetti.flac",
+            4);
+        var selectedQuartetFirstMovement = new CatalogAudioFileCandidate(
+            "05 - String Quartet op.20,6 in A, Hob.III-36 - 1 Allegro di molto e scherzando.flac",
+            5);
+
+        CatalogAudioFileCandidateMatcher.FindBestMatch(
+                catalogTrack,
+                [previousQuartetFinale])
+            .Should().BeNull();
+        Match(
+                catalogTrack,
+                [previousQuartetFinale, selectedQuartetFirstMovement])
+            .Should().Be(1);
     }
 
     [Theory]

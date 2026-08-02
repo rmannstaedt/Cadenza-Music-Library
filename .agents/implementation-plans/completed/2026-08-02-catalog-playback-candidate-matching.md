@@ -454,7 +454,7 @@ Revert documentation with the runtime stage if the behavior is rolled back.
 ### Automated verification result
 
 - Required solution build passed with 0 warnings and 0 errors.
-- Complete non-UI suite passed 645/645 after all owner-reported acceptance corrections.
+- Complete non-UI suite passed 647/647 after all owner-reported acceptance corrections.
 - Phase 2 WPF automation was not run because no WPF layout, focus, routing, or positioning mechanics
   changed; tooltip wording and existing mechanics contracts are covered by the non-UI suite.
 - Phase 3 performance automation was not run because resolution remains an in-memory one-disc,
@@ -542,7 +542,7 @@ directly after the catalogue number: `D 959 I. Allegro`.
   is preserved.
 - The owner clarified the collection-wide rule: whitespace may separate a scheme from its first
   numeric or Roman value (`D 959`, `Hob. XV`), but whitespace after that value completes the
-  identity. A directly attached `.`, `_`, `-`, `/`, or `:` separator may introduce another
+  identity. A directly attached `.`, `,`, `_`, `-`, `/`, or `:` separator may introduce another
   component; an explicit `no.`/`nr.` label remains supported for examples such as `op. 6 no. 7`.
 - Added the exact four-file Pollini fixture, negative `D 959a`/`D 959b` suffix coverage, direct
   punctuation variants, a whitespace-termination negative, and `Hob. XV - I.` Roman coverage.
@@ -725,5 +725,11 @@ silently.
 - 2026-08-03: Owner confirmed the final Haydn correction works and expects the important production
   cases are covered. Mandatory owner acceptance passed. Source and installer metadata were bumped
   to 2.4.1; packaging tests pass 4/4; the required solution build is clean; and the official
-  unsigned ReadyToRun installer is `artifacts/installer/MusicLibrarySetup-2.4.1.exe` (54,744,936
-  bytes; SHA-256 `2524FCB2F04D2A9B3EB7C69541A8830F9172A91090DB05E833F29B3FD091C6B3`).
+  unsigned ReadyToRun installer is `artifacts/installer/MusicLibrarySetup-2.4.1.exe`.
+- 2026-08-03: Follow-up production testing exposed Haydn quartet filenames using comma opus
+  subnumbers. Directly attached comma now participates exactly like the already supported punctuation
+  separators: `op.20,5` conflicts with catalog `20.6`, while `op.20,6` matches. The exact track
+  04/05 regression selects track 05. Matcher verification passes 60/60, the required build is clean,
+  and complete non-UI verification passes 647/647. The rebuilt official unsigned ReadyToRun 2.4.1
+  installer is 54,756,036 bytes with SHA-256
+  `EA5A4AD1549AAA8E1CB1B4C2672BC4CCAEE1A30A8A6AE7D787181ED5DB4C7817`.
