@@ -34,6 +34,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private bool isLoadingRows;
     private bool shouldRestoreSelectionAfterViewLoad;
     private bool shouldFallbackToFirstRowAfterViewLoad;
+    private bool isScopeChangeSelectionRestore;
     private bool suppressSearchTextLoadRequest;
     private bool suppressNavigationSelectionChanges;
     private int searchTextLoadRequestVersion;
@@ -77,6 +78,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     public event EventHandler<LibraryViewRow>? SelectedRowRestored;
 
     public event EventHandler<LibraryViewRow>? SelectedRowAlignedToTopRequested;
+
+    public event EventHandler? RowsViewportResetRequested;
 
     public event EventHandler? RowsLoaded;
 
@@ -267,6 +270,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         rowToRestoreAfterViewLoad = null;
         shouldRestoreSelectionAfterViewLoad = false;
         shouldFallbackToFirstRowAfterViewLoad = false;
+        isScopeChangeSelectionRestore = false;
         ClearSelectedRow();
 
         rowsLoader.Invalidate();
@@ -462,11 +466,19 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return;
         }
 
+        var scopeChangeAnchor = CaptureScopeChangeAnchor();
         CancelActiveRowsLoad();
         RememberSelectedRow(SelectedView, dataScope);
         dataScope = scope;
         OnPropertyChanged(nameof(DataScope));
         PrepareSelectedRowRestoreForView(SelectedView);
+        if (scopeChangeAnchor is not null)
+        {
+            rowToRestoreAfterViewLoad = scopeChangeAnchor;
+            shouldFallbackToFirstRowAfterViewLoad = false;
+            isScopeChangeSelectionRestore = true;
+        }
+
         ClearSelectedRow();
         rowsLoader.InvalidateScopeMembership();
 
@@ -746,10 +758,21 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void PrepareSelectedRowRestoreForView(LibraryViewOption view)
     {
+        isScopeChangeSelectionRestore = false;
         shouldRestoreSelectionAfterViewLoad = true;
         shouldFallbackToFirstRowAfterViewLoad = selectedRowsByView.TryGetValue(
             LibraryViewSelectionKey.From(view, dataScope),
             out rowToRestoreAfterViewLoad);
+    }
+
+    private LibraryViewRow? CaptureScopeChangeAnchor()
+    {
+        if (selectedRow is null || IsFolderTreeView)
+        {
+            return null;
+        }
+
+        return selectedRow;
     }
 
     private void ClearSelectedRow()
@@ -786,10 +809,30 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         shouldRestoreSelectionAfterViewLoad = false;
         var rowToRestore = rowToRestoreAfterViewLoad;
         rowToRestoreAfterViewLoad = null;
+        var isScopeChangeRestore = isScopeChangeSelectionRestore;
+        isScopeChangeSelectionRestore = false;
 
         if (rowToRestore is not null && TrySelectVisibleRow(rowToRestore, notifySelectionChanged: true))
         {
             SelectedRowRestored?.Invoke(this, SelectedRow!);
+            return;
+        }
+
+        if (isScopeChangeRestore && rowToRestore is not null)
+        {
+            var firstDiscRow = LibraryRowsView
+                .Cast<LibraryViewRow>()
+                .FirstOrDefault(row => row.DiscId == rowToRestore.DiscId);
+            if (firstDiscRow is not null)
+            {
+                SelectedRow = firstDiscRow;
+                SelectedRowRestored?.Invoke(this, firstDiscRow);
+                return;
+            }
+
+            RowsViewportResetRequested?.Invoke(this, EventArgs.Empty);
+            setStatusMessage(
+                $"The selected entry is not present in {DataScopeDisplayName(DataScope)}; showing the top of the view.");
             return;
         }
 
@@ -1022,6 +1065,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             item.IsExpanded = LibraryViewCatalog.ContainsView(item, viewOption);
         }
     }
+
+    private static string DataScopeDisplayName(LibraryDataScope scope) => scope switch
+    {
+        LibraryDataScope.Prime => "PRIME",
+        LibraryDataScope.New => "NEW",
+        LibraryDataScope.SecondSort => "2nd SORT",
+        _ => "ALL"
+    };
 
     private sealed record LibraryViewSelectionKey(
         LibraryDataScope DataScope,

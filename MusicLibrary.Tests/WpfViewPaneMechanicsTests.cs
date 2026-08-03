@@ -912,6 +912,27 @@ public sealed class WpfViewPaneMechanicsTests
         playMethod.Should().Contain("viewModel.PlayDiscCommand");
     }
 
+    [Fact]
+    public void Restored_catalog_row_is_selected_after_the_replacement_items_source_is_bound()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("RestoreLibraryRowsGridSelectionAfterBinding(row, focusGrid: false);");
+        source.Should().Contain("ReferenceEquals(viewModel.Browser.SelectedRow, row)");
+        source.Should().Contain("DispatcherPriority.Loaded");
+        source.Should().Contain("RestoreLibraryRowsGridSelection(row, focusGrid);");
+    }
+
+    [Fact]
+    public void Missing_scope_disc_resets_the_catalog_grid_viewport_without_selecting_a_row()
+    {
+        var source = File.ReadAllText(FindRepositoryFile("MainWindow.xaml.cs"));
+
+        source.Should().Contain("RowsViewportResetRequested += OnBrowserRowsViewportResetRequested;");
+        source.Should().Contain("RowsViewportResetRequested -= OnBrowserRowsViewportResetRequested;");
+        source.Should().Contain("libraryRowsGridViewManager.ScheduleViewportReset();");
+    }
+
     private static XElement LoadLibraryRowsGrid()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));

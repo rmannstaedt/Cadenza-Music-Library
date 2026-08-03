@@ -88,6 +88,7 @@ public sealed class Phase1BProjectionSearchTests
         TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
         player.Files.Single().Should().Be(
             @"F:\MUSIC\BAROQUE\Bach\Bach Concertos #0008\05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac");
+        viewModel.StatusMessage.Should().Be("Handed the physical file to Windows");
 
         viewModel.OpenDiscFolderCommand.Execute(null);
         TestWait.Until(() => reveal.Targets.Count == 1, timeout: TimeSpan.FromSeconds(1));
@@ -105,6 +106,270 @@ public sealed class Phase1BProjectionSearchTests
         selectedFile!.FilePath.Should().Be(
             "05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac");
         selectedFile.Location!.DiscLocation.RootKey.Should().Be(root.Key);
+    }
+
+    [Fact]
+    public async Task Scattered_disc_without_a_scoped_match_warns_on_selection_and_reports_playback_fallback()
+    {
+        var row = Row(1560, 1560, "String Quartet in A major", "Haydn", "9.6");
+        var music = new AudioStorageRoot(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var staging = new AudioStorageRoot(
+            "ClassicalCdRip",
+            "INCOMING",
+            @"F:\CD-RIP\CLASSICAL",
+            AudioStorageRootRole.Staging,
+            2);
+        var musicLocation = ScopeLocation(music.Key, row.DiscId) with
+        {
+            RelativeFolderPath = @"Haydn\1560 Haydn - Complete String Quartets"
+        };
+        var stagingLocation = ScopeLocation(staging.Key, row.DiscId) with
+        {
+            RelativeFolderPath = @"Haydn\1560 Haydn - Complete String Quartets"
+        };
+        var snapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            [music, staging],
+            [
+                new AudioCatalogTrack(
+                    row.DiscId,
+                    row.DiscIndex,
+                    row.DiscTitle,
+                    row.TrackId!.Value,
+                    1,
+                    row.Title,
+                    "Classical",
+                    "Haydn, Joseph",
+                    Opus: row.Opus)
+            ],
+            [musicLocation, stagingLocation],
+            [
+                new AudioFileLocationObservation(
+                    musicLocation,
+                    "01 - Haydn - String Quartet op.9,6 in A major Hob.III-24 - I.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow),
+                new AudioFileLocationObservation(
+                    stagingLocation,
+                    "01 - String Quartet op.9,5 in F minor Hob.III-35 - IV.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]));
+        var player = new RecordingAudioPlayer();
+        var expectedFallback = CatalogDiscAudioTargetResolver.ResolvePlayable(
+            snapshot.Current,
+            row.DiscId,
+            row.TrackId,
+            LibraryDataScope.New);
+        expectedFallback.Should().NotBeNull();
+        expectedFallback!.Resolution.Should().Be(CatalogDiscAudioTargetResolution.FirstFileFallback);
+        expectedFallback.DiscSpansActiveStorageRoles.Should().BeTrue();
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.New),
+            audioLocations: CreateAudioPresentationService(snapshot),
+            externalAudioPlayerService: player);
+        await viewModel.InitializeAsync();
+
+        TestWait.Until(
+            () => viewModel.Browser.LibraryRows.Count == 1,
+            timeout: TimeSpan.FromSeconds(1));
+        var selectedRow = viewModel.Browser.LibraryRows.Single();
+        viewModel.Browser.SelectedRow = Row(-1, -1, "Selection trigger", "Test");
+        viewModel.Browser.SelectedRow = selectedRow;
+        viewModel.SelectRows([selectedRow]);
+        TestWait.Until(
+            () => viewModel.StatusMessage != "1 rows loaded",
+            timeout: TimeSpan.FromSeconds(1));
+
+        viewModel.StatusMessage.Should().Be(
+            "This disc spans several tiers; no confident file match for this entry was found in NEW. A confident match was found in PRIME");
+
+        viewModel.PlayDiscCommand.Execute(null);
+        TestWait.Until(() => player.Files.Count == 1, timeout: TimeSpan.FromSeconds(1));
+        player.Files.Single().Should().EndWith(
+            @"01 - String Quartet op.9,5 in F minor Hob.III-35 - IV.flac");
+        viewModel.StatusMessage.Should().Be(
+            "No confident file match was found; selected the first available file for this disc. Handed the physical file to Windows");
+
+    }
+
+    [Fact]
+    public async Task Single_tier_fallback_and_scattered_tier_match_keep_the_normal_selection_status()
+    {
+        var row = Row(42, 42, "Piano Concerto no. 1 in C major", "Beethoven", "15");
+        var music = new AudioStorageRoot(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var staging = new AudioStorageRoot(
+            "ClassicalCdRip",
+            "INCOMING",
+            @"F:\CD-RIP\CLASSICAL",
+            AudioStorageRootRole.Staging,
+            2);
+        var stagingLocation = ScopeLocation(staging.Key, row.DiscId);
+        var catalogTrack = new AudioCatalogTrack(
+            row.DiscId,
+            row.DiscIndex,
+            row.DiscTitle,
+            row.TrackId!.Value,
+            1,
+            row.Title,
+            "Classical",
+            "Beethoven, Ludwig van",
+            Opus: row.Opus);
+        var singleTierSnapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            [staging],
+            [catalogTrack],
+            [stagingLocation],
+            [
+                new AudioFileLocationObservation(
+                    stagingLocation,
+                    "01 - Unrelated overture.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]));
+        var singleTier = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.New),
+            audioLocations: CreateAudioPresentationService(singleTierSnapshot),
+            externalAudioPlayerService: new RecordingAudioPlayer());
+        await singleTier.InitializeAsync();
+        TestWait.Until(
+            () => singleTier.Browser.LibraryRows.Count == 1,
+            timeout: TimeSpan.FromSeconds(1));
+        var singleTierRow = singleTier.Browser.LibraryRows.Single();
+        singleTier.Browser.SelectedRow = Row(-1, -1, "Selection trigger", "Test");
+        singleTier.Browser.SelectedRow = singleTierRow;
+        TestWait.Until(
+            () => singleTier.StatusMessage != "1 rows loaded",
+            timeout: TimeSpan.FromSeconds(1));
+
+        singleTier.StatusMessage.Should().Be($"Selected {row.DiscTitle}");
+
+        var musicLocation = ScopeLocation(music.Key, row.DiscId);
+        var scatteredMatchedSnapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            [music, staging],
+            [catalogTrack],
+            [musicLocation, stagingLocation],
+            [
+                new AudioFileLocationObservation(
+                    musicLocation,
+                    "01 - Unrelated overture.flac",
+                    1,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow),
+                new AudioFileLocationObservation(
+                    stagingLocation,
+                    "05 - Beethoven - Piano Concerto no. 1 in C major op.15 - I.flac",
+                    5,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]));
+        var scatteredMatched = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.New),
+            audioLocations: CreateAudioPresentationService(scatteredMatchedSnapshot),
+            externalAudioPlayerService: new RecordingAudioPlayer());
+        await scatteredMatched.InitializeAsync();
+        TestWait.Until(
+            () => scatteredMatched.Browser.LibraryRows.Count == 1,
+            timeout: TimeSpan.FromSeconds(1));
+        var matchedRow = scatteredMatched.Browser.LibraryRows.Single();
+        scatteredMatched.Browser.SelectedRow = Row(-1, -1, "Selection trigger", "Test");
+        scatteredMatched.Browser.SelectedRow = matchedRow;
+        TestWait.Until(
+            () => scatteredMatched.StatusMessage != "1 rows loaded",
+            timeout: TimeSpan.FromSeconds(1));
+
+        scatteredMatched.StatusMessage.Should().Be($"Selected {row.DiscTitle}");
+    }
+
+    [Fact]
+    public async Task Scattered_disc_without_a_playable_file_in_the_selected_tier_still_warns_on_selection()
+    {
+        var row = Row(8, 8, "Brandenburg Concerto no. 2 in F major", "Bach", "BWV 1047");
+        var music = new AudioStorageRoot(
+            "BaroqueMusic",
+            "MUSIC",
+            @"F:\MUSIC\BAROQUE",
+            AudioStorageRootRole.Curated,
+            0);
+        var staging = new AudioStorageRoot(
+            "BaroqueCdRip",
+            "INCOMING",
+            @"F:\CD-RIP\BAROQUE",
+            AudioStorageRootRole.Staging,
+            2);
+        var musicLocation = ScopeLocation(music.Key, row.DiscId);
+        var stagingLocation = ScopeLocation(staging.Key, row.DiscId);
+        var snapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(
+            DateTime.UtcNow,
+            [music, staging],
+            [
+                new AudioCatalogTrack(
+                    row.DiscId,
+                    row.DiscIndex,
+                    row.DiscTitle,
+                    row.TrackId!.Value,
+                    1,
+                    row.Title,
+                    "Baroque",
+                    "Bach, J. S.",
+                    Opus: row.Opus)
+            ],
+            [musicLocation, stagingLocation],
+            [
+                new AudioFileLocationObservation(
+                    musicLocation,
+                    "05 - Brandenburg Concerto no. 2 in F major BWV 1047 - I.flac",
+                    5,
+                    AudioLocationStatus.Known,
+                    DateTime.UtcNow,
+                    DateTime.UtcNow)
+            ]));
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([row]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.New),
+            audioLocations: CreateAudioPresentationService(snapshot),
+            externalAudioPlayerService: new RecordingAudioPlayer());
+        await viewModel.InitializeAsync();
+        TestWait.Until(
+            () => viewModel.Browser.LibraryRows.Count == 1,
+            timeout: TimeSpan.FromSeconds(1));
+        var selectedRow = viewModel.Browser.LibraryRows.Single();
+        viewModel.Browser.SelectedRow = Row(-1, -1, "Selection trigger", "Test");
+        viewModel.Browser.SelectedRow = selectedRow;
+        TestWait.Until(
+            () => viewModel.StatusMessage != "1 rows loaded",
+            timeout: TimeSpan.FromSeconds(1));
+
+        viewModel.StatusMessage.Should().Be(
+            "This disc spans several tiers; no confident file match for this entry was found in NEW. A confident match was found in PRIME");
+        viewModel.SelectRows([selectedRow]);
+        viewModel.PlayDiscCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -1411,6 +1676,146 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Switching_from_a_limiting_tier_to_all_restores_the_exact_catalog_row_and_view()
+    {
+        var first = Row(1, 101, "First", "Composer");
+        var selected = Row(2, 102, "Selected", "Composer");
+        var allOnly = Row(3, 103, "All only", "Composer");
+        var rows = new[] { first, selected, allOnly };
+        var snapshot = ScopeSnapshot(
+            rows,
+            [
+                ScopeLocation("Music", first.DiscId),
+                ScopeLocation("Music", selected.DiscId)
+            ]);
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                new FakeQueryService(rows),
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+        await browser.LoadRowsAsync();
+        var selectedView = browser.SelectedView;
+        browser.SelectedRow = browser.LibraryRows.Single(row => row.DiscId == selected.DiscId);
+        LibraryViewRow? restored = null;
+        browser.SelectedRowRestored += (_, row) => restored = row;
+
+        await browser.SetDataScopeAsync(LibraryDataScope.All);
+
+        browser.SelectedView.Should().BeSameAs(selectedView);
+        browser.SelectedRow.Should().NotBeNull();
+        browser.SelectedRow!.DiscId.Should().Be(selected.DiscId);
+        browser.SelectedRow.TrackId.Should().Be(selected.TrackId);
+        restored.Should().BeSameAs(browser.SelectedRow);
+    }
+
+    [Fact]
+    public async Task Switching_to_a_tier_without_the_selected_disc_clears_selection_and_requests_the_top()
+    {
+        var rows = Enumerable.Range(1, 5)
+            .Select(index => Row(index, 100 + index, $"Row {index}", "Composer"))
+            .ToArray();
+        var snapshot = ScopeSnapshot(
+            rows,
+            [
+                ScopeLocation("Music", rows[0].DiscId),
+                ScopeLocation("Music", rows[4].DiscId)
+            ]);
+        var statusMessages = new List<string>();
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                new FakeQueryService(rows),
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            statusMessages.Add,
+            _ => { });
+        await browser.LoadRowsAsync();
+        var selectedView = browser.SelectedView;
+        browser.SelectedRow = browser.LibraryRowsView.Cast<LibraryViewRow>().ElementAt(3);
+        LibraryViewRow? restored = null;
+        var viewportResetRequested = false;
+        browser.SelectedRowRestored += (_, row) => restored = row;
+        browser.RowsViewportResetRequested += (_, _) => viewportResetRequested = true;
+
+        await browser.SetDataScopeAsync(LibraryDataScope.Prime);
+
+        browser.SelectedView.Should().BeSameAs(selectedView);
+        browser.LibraryRows.Should().HaveCount(2);
+        browser.SelectedRow.Should().BeNull();
+        restored.Should().BeNull();
+        viewportResetRequested.Should().BeTrue();
+        statusMessages.Last().Should().Be(
+            "The selected entry is not present in PRIME; showing the top of the view.");
+    }
+
+    [Fact]
+    public async Task Switching_to_a_tier_with_the_disc_but_without_the_track_selects_the_first_disc_entry()
+    {
+        var firstDiscEntry = Row(2, 201, "First disc entry", "Composer");
+        var secondDiscEntry = Row(2, 202, "Second disc entry", "Composer");
+        var rows = new[] { firstDiscEntry, secondDiscEntry };
+        var snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", firstDiscEntry.DiscId)]);
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                new FakeQueryService(rows),
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { });
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = Row(2, 299, "Missing track", "Composer");
+        LibraryViewRow? restored = null;
+        var viewportResetRequested = false;
+        browser.SelectedRowRestored += (_, row) => restored = row;
+        browser.RowsViewportResetRequested += (_, _) => viewportResetRequested = true;
+
+        await browser.SetDataScopeAsync(LibraryDataScope.Prime);
+
+        browser.SelectedRow.Should().BeSameAs(firstDiscEntry);
+        restored.Should().BeSameAs(firstDiscEntry);
+        viewportResetRequested.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Switching_to_an_empty_tier_clears_the_catalog_selection()
+    {
+        var rows = Enumerable.Range(1, 3)
+            .Select(index => Row(index, 100 + index, $"Row {index}", "Composer"))
+            .ToArray();
+        var snapshot = ScopeSnapshot(
+            rows,
+            rows.Select(row => ScopeLocation("Music", row.DiscId)).ToArray());
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                new FakeQueryService(rows),
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { });
+        await browser.LoadRowsAsync();
+        browser.SelectedRow = browser.LibraryRows[1];
+
+        await browser.SetDataScopeAsync(LibraryDataScope.New);
+
+        browser.LibraryRows.Should().BeEmpty();
+        browser.SelectedRow.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Changing_data_scope_cancels_an_older_load_and_only_publishes_the_new_scope()
     {
         var primeRow = Row(1, 101, "Prime", "Composer");
@@ -1683,6 +2088,13 @@ public sealed class Phase1BProjectionSearchTests
                 .ToArray(),
             locations,
             []);
+
+    private static FakeUserSettingsStore ScopeSettings(LibraryDataScope scope)
+    {
+        var state = new StoredUiState();
+        LibraryDataScopeSettings.Store(state, scope);
+        return new FakeUserSettingsStore(state);
+    }
 
     private static AudioDiscLocationObservation ScopeLocation(string rootKey, int catalogDiscId) =>
         new(

@@ -8,6 +8,13 @@ namespace MusicLibrary.Presentation.ViewModels;
 
 public sealed class MainWindowViewModel : ObservableObject
 {
+    private static readonly LibraryDataScope[] LimitingDataScopes =
+    [
+        LibraryDataScope.Prime,
+        LibraryDataScope.New,
+        LibraryDataScope.SecondSort
+    ];
+
     public event EventHandler<EditorBrowserReloadRequest>? EditorBrowserReloadStarting;
 
     public event EventHandler<EditorBrowserReloadCompletedEventArgs>? EditorBrowserReloadCompleted;
@@ -344,6 +351,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 ? Array.Empty<LibraryViewRow>()
                 : [Browser.SelectedRow]);
         RefreshCatalogAudioCommands();
+        UpdateCatalogSelectionStatus(Browser.SelectedRow);
     }
 
     private AsyncRelayCommand CreateDataScopeCommand(LibraryDataScope scope) =>
@@ -548,7 +556,10 @@ public sealed class MainWindowViewModel : ObservableObject
         try
         {
             var result = await externalAudioPlayerService.PlayFileAsync(target.SelectedFilePath);
-            SetStatusMessage(result.Message);
+            SetStatusMessage(result.Succeeded
+                && target.Resolution == CatalogDiscAudioTargetResolution.FirstFileFallback
+                    ? $"No confident file match was found; selected the first available file for this disc. {result.Message}"
+                    : result.Message);
         }
         catch (Exception exception)
         {
@@ -759,6 +770,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 ? Array.Empty<LibraryViewRow>()
                 : [Browser.SelectedRow]);
         RefreshCatalogAudioCommands();
+        UpdateCatalogSelectionStatus(Browser.SelectedRow);
     }
 
     private void StartFolderTreePreparation()
@@ -885,9 +897,67 @@ public sealed class MainWindowViewModel : ObservableObject
 
         if (!Editor.IsEditorOpen && row is not null)
         {
-            StatusMessage = $"Selected {row.DiscTitle}";
+            UpdateCatalogSelectionStatus(row);
         }
     }
+
+    private void UpdateCatalogSelectionStatus(LibraryViewRow? row)
+    {
+        if (row is null || Editor.IsEditorOpen)
+        {
+            return;
+        }
+
+        if (SelectedDataScope != LibraryDataScope.All
+            && audioLocations is not null
+            && row.TrackId is int trackId)
+        {
+            var snapshot = audioLocations.Current;
+            var target = CatalogDiscAudioTargetResolver.ResolvePlayable(
+                snapshot,
+                row.DiscId,
+                trackId,
+                SelectedDataScope);
+            var noConfidentSelectedTierMatch = target is null
+                ? CatalogDiscAudioTargetResolver.DiscSpansActiveStorageRoles(snapshot, row.DiscId)
+                : target is
+                    {
+                        Resolution: CatalogDiscAudioTargetResolution.FirstFileFallback,
+                        DiscSpansActiveStorageRoles: true
+                    };
+            if (noConfidentSelectedTierMatch)
+            {
+                var otherMatchingTiers = LimitingDataScopes
+                    .Where(scope => scope != SelectedDataScope)
+                    .Where(scope => CatalogDiscAudioTargetResolver.ResolvePlayable(
+                        snapshot,
+                        row.DiscId,
+                        trackId,
+                        scope)?.Resolution == CatalogDiscAudioTargetResolution.CredibleFileMatch)
+                    .Select(DataScopeDisplayName)
+                    .ToArray();
+                var otherTierMessage = otherMatchingTiers.Length switch
+                {
+                    0 => string.Empty,
+                    1 => $". A confident match was found in {otherMatchingTiers[0]}",
+                    _ => $". Confident matches were found in {string.Join(" and ", otherMatchingTiers)}"
+                };
+                StatusMessage = $"This disc spans several tiers; no confident file match for this entry was found in {DataScopeDisplayName(SelectedDataScope)}{otherTierMessage}";
+                return;
+            }
+        }
+
+        StatusMessage = $"Selected {row.DiscTitle}";
+    }
+
+    private static string DataScopeDisplayName(LibraryDataScope scope) => scope switch
+    {
+        LibraryDataScope.Prime => "PRIME",
+        LibraryDataScope.New => "NEW",
+        LibraryDataScope.SecondSort => "2nd SORT",
+        LibraryDataScope.All => "ALL",
+        _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unsupported library data scope.")
+    };
 
     private async Task ReloadRowsAndSelectFromEditorAsync(EditorBrowserReloadRequest request)
     {

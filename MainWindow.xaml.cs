@@ -50,6 +50,7 @@ namespace MusicLibrary
             viewModel.Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
             viewModel.Browser.SelectedRowRestored += OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested += OnBrowserSelectedRowAlignedToTopRequested;
+            viewModel.Browser.RowsViewportResetRequested += OnBrowserRowsViewportResetRequested;
             viewModel.Browser.RowsLoaded += OnBrowserRowsLoaded;
             viewModel.Browser.PropertyChanged += OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting += OnEditorBrowserReloadStarting;
@@ -130,6 +131,7 @@ namespace MusicLibrary
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
+            viewModel.Browser.RowsViewportResetRequested -= OnBrowserRowsViewportResetRequested;
             viewModel.Browser.RowsLoaded -= OnBrowserRowsLoaded;
             viewModel.Browser.PropertyChanged -= OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting -= OnEditorBrowserReloadStarting;
@@ -482,7 +484,7 @@ namespace MusicLibrary
                 return;
             }
 
-            RestoreLibraryRowsGridSelection(row, focusGrid: false);
+            RestoreLibraryRowsGridSelectionAfterBinding(row, focusGrid: false);
         }
 
         private void OnEditorBrowserReloadStarting(
@@ -514,6 +516,11 @@ namespace MusicLibrary
         private void OnBrowserRowsLoaded(object? sender, EventArgs e)
         {
             ScheduleUserViewChangeSettlement();
+        }
+
+        private void OnBrowserRowsViewportResetRequested(object? sender, EventArgs e)
+        {
+            libraryRowsGridViewManager.ScheduleViewportReset();
         }
 
         private void OnBrowserPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1270,6 +1277,22 @@ namespace MusicLibrary
         private void RestoreLibraryRowsGridSelection(LibraryViewRow row, bool focusGrid)
         {
             libraryRowsGridViewManager.RestoreSingleRowSelection(row, focusGrid);
+        }
+
+        private void RestoreLibraryRowsGridSelectionAfterBinding(LibraryViewRow row, bool focusGrid)
+        {
+            // A browser reload can publish its restored row before WPF has applied the
+            // replacement ItemsSource. Let data binding and item generation settle so
+            // the grid can establish a real selection as well as a viewport anchor.
+            _ = LibraryRowsGrid.Dispatcher.InvokeAsync(
+                () =>
+                {
+                    if (ReferenceEquals(viewModel.Browser.SelectedRow, row))
+                    {
+                        RestoreLibraryRowsGridSelection(row, focusGrid);
+                    }
+                },
+                DispatcherPriority.Loaded);
         }
 
         private LibraryViewRow? FindCategoryJumpRow(string prefix)

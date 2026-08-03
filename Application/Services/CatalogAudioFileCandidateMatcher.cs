@@ -121,6 +121,11 @@ public static class CatalogAudioFileCandidateMatcher
         var workNumberMatch = catalog.WorkNumber is not null
             && string.Equals(catalog.WorkNumber, candidateWorkNumber, StringComparison.Ordinal);
         var keyComparison = CompareKeys(catalog.Key, FindKey(candidate.Text.Tokens));
+        if (keyComparison == StructuredComparison.Conflict)
+        {
+            return null;
+        }
+
         var opusMatch = opusComparison == StructuredComparison.Match;
         var contextualCompoundMatch = HasContextualCompoundMatch(
             catalog.Title.Tokens,
@@ -160,7 +165,6 @@ public static class CatalogAudioFileCandidateMatcher
         score += keyComparison == StructuredComparison.Match ? 16 : 0;
         score += contextualCompoundMatch ? 8 : 0;
         score += compoundSuffixMatch ? 12 : 0;
-        score -= keyComparison == StructuredComparison.Conflict ? 18 : 0;
         return score;
     }
 
@@ -424,18 +428,12 @@ public static class CatalogAudioFileCandidateMatcher
                 continue;
             }
 
-            var numberIndex = index + 1;
-            if (!IsNumericToken(tokens[numberIndex]))
+            if (!TryReadWorkNumber(tokens, index + 1, out var number))
             {
                 continue;
             }
 
-            var number = NormalizeNumericToken(tokens[numberIndex]);
-            return numberIndex + 1 < tokens.Count
-                   && IsSingleLetterToken(tokens[numberIndex + 1])
-                   && !IsMusicalKeyAt(tokens, numberIndex + 1)
-                ? number + tokens[numberIndex + 1]
-                : number;
+            return number;
         }
 
         if (string.IsNullOrEmpty(bareNumberAnchor))
@@ -446,20 +444,50 @@ public static class CatalogAudioFileCandidateMatcher
         for (var index = 0; index < tokens.Count - 1; index++)
         {
             if (!string.Equals(tokens[index], bareNumberAnchor, StringComparison.Ordinal)
-                || !IsNumericToken(tokens[index + 1]))
+                || !TryReadWorkNumber(tokens, index + 1, out var number))
             {
                 continue;
             }
 
-            var number = NormalizeNumericToken(tokens[index + 1]);
-            return index + 2 < tokens.Count
-                   && IsSingleLetterToken(tokens[index + 2])
-                   && !IsMusicalKeyAt(tokens, index + 2)
-                ? number + tokens[index + 2]
-                : number;
+            return number;
         }
 
         return null;
+    }
+
+    private static bool TryReadWorkNumber(
+        IReadOnlyList<string> tokens,
+        int index,
+        out string workNumber)
+    {
+        workNumber = string.Empty;
+        if (index >= tokens.Count)
+        {
+            return false;
+        }
+
+        if (IsNumericToken(tokens[index]))
+        {
+            workNumber = NormalizeNumericToken(tokens[index]);
+            if (index + 1 < tokens.Count
+                && IsSingleLetterToken(tokens[index + 1])
+                && !IsMusicalKeyAt(tokens, index + 1))
+            {
+                workNumber += tokens[index + 1];
+            }
+
+            return true;
+        }
+
+        if (IsSingleLetterToken(tokens[index])
+            && index + 1 < tokens.Count
+            && IsNumericToken(tokens[index + 1]))
+        {
+            workNumber = tokens[index] + NormalizeNumericToken(tokens[index + 1]);
+            return true;
+        }
+
+        return false;
     }
 
     private static string? FindWorkNumberAnchor(IReadOnlyList<string> tokens)
@@ -467,7 +495,7 @@ public static class CatalogAudioFileCandidateMatcher
         for (var index = 1; index < tokens.Count - 1; index++)
         {
             if (tokens[index] is not ("no" or "nr" or "number")
-                || !IsNumericToken(tokens[index + 1]))
+                || !TryReadWorkNumber(tokens, index + 1, out _))
             {
                 continue;
             }
@@ -505,16 +533,28 @@ public static class CatalogAudioFileCandidateMatcher
                 continue;
             }
 
-            var mode = tokens[modeIndex] switch
+            var modeToken = tokens[modeIndex];
+            var mode = modeToken switch
             {
                 "dur" => "major",
                 "moll" => "minor",
-                "major" or "minor" => tokens[modeIndex],
+                "major" or "minor" => modeToken,
                 _ => null
             };
 
             if (mode is not null)
             {
+                if (letter == "h")
+                {
+                    letter = "b";
+                }
+                else if (letter == "b"
+                    && accidental.Length == 0
+                    && modeToken is "dur" or "moll")
+                {
+                    accidental = "flat";
+                }
+
                 return new MusicalKey(letter, accidental, mode);
             }
         }

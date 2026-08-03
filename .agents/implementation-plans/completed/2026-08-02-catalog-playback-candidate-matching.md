@@ -733,3 +733,16 @@ silently.
   and complete non-UI verification passes 647/647. The rebuilt official unsigned ReadyToRun 2.4.1
   installer is 54,756,036 bytes with SHA-256
   `EA5A4AD1549AAA8E1CB1B4C2672BC4CCAEE1A30A8A6AE7D787181ED5DB4C7817`.
+- 2026-08-03: Further Haydn trio testing exposed `no. C1` being treated as absent structured evidence
+  against catalog `no. 10`, allowing a different work to clear the confidence threshold. Explicit
+  letter-first identifiers such as `C1` and `f1` are now recognized case-insensitively, so their
+  conflict vetoes the candidate. Confidently extracted key conflicts are also vetoes; missing key
+  evidence remains neutral. German `B-Dur`/`B-Moll` normalize to English B-flat and German `H` to
+  English B-natural so the stronger rule preserves valid German filenames. The installer remains
+  unchanged by owner instruction. Focused matcher/resolver verification passes 80/80, complete
+  non-UI verification passes 666/666, and the isolated required build has 0 warnings/errors.
+- 2026-08-03: Owner acceptance passed and the complete matcher correction was released in 2.4.2.
+  The official unsigned ReadyToRun installer is `artifacts/installer/MusicLibrarySetup-2.4.2.exe`
+  (54,754,195 bytes; SHA-256
+  `FEDDC7B1C17CF150792A9CA0BED393829CDC90B14058F3FF9A5D1FAB0CB3ACAE`). Packaging tests pass
+  4/4, the complete non-UI rerun passes 666/666, and the Release solution build is clean.

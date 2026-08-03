@@ -128,8 +128,14 @@ public sealed class CatalogDiscAudioTargetResolverTests
 
         CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, LibraryDataScope.Prime)!
             .RootKey.Should().Be(music.Key);
-        CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, LibraryDataScope.New)!
-            .RootKey.Should().Be(staging.Key);
+        var newTarget = CatalogDiscAudioTargetResolver.ResolvePlayable(
+            state,
+            42,
+            LibraryDataScope.New);
+        newTarget.Should().NotBeNull();
+        newTarget!.RootKey.Should().Be(staging.Key);
+        newTarget.Resolution.Should().Be(CatalogDiscAudioTargetResolution.FirstFileFallback);
+        newTarget.DiscSpansActiveStorageRoles.Should().BeTrue();
         CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, LibraryDataScope.SecondSort)!
             .RootKey.Should().Be(secondary.Key);
     }
@@ -219,8 +225,50 @@ public sealed class CatalogDiscAudioTargetResolverTests
 
         target.Should().NotBeNull();
         target!.RelativeFolderPath.Should().Be(secondLocation.RelativeFolderPath);
+        target.Resolution.Should().Be(CatalogDiscAudioTargetResolution.CredibleFileMatch);
+        target.DiscSpansActiveStorageRoles.Should().BeFalse();
         target.SelectedRelativeFilePath.Should().Be(
             "05 - Beethoven - Piano Concerto no. 1 in C major, op. 15.flac");
+    }
+
+    [Fact]
+    public void Haydn_trio_10_does_not_treat_trio_c1_as_a_credible_match()
+    {
+        var music = Root(
+            "ClassicalMusic",
+            "MUSIC",
+            @"F:\MUSIC\CLASSICAL",
+            AudioStorageRootRole.Curated,
+            0);
+        var location = Location(
+            music.Key,
+            @"Haydn\1581 Haydn - The Piano Trios\disc 1 - Trio 37, C1, 6, 39",
+            1581);
+        var track = new AudioCatalogTrack(
+            1581,
+            1581,
+            "Haydn - The Piano Trios - Beaux Arts Trio",
+            100,
+            1,
+            "Piano Trio no. 10 in E flat major",
+            "Classical",
+            "Haydn, Joseph",
+            Opus: "Hob. XV 10");
+        var state = State(
+            [music],
+            [location],
+            [
+                File(location, "01 - Piano Trio no. 37 in F major Hob XV - 1. Adagio.flac", 1),
+                File(location, "04 - Piano Trio no. C1 in C major Hob XV - 1. Allegro Moderato.flac", 4)
+            ],
+            [track]);
+
+        var target = CatalogDiscAudioTargetResolver.ResolvePlayable(state, 1581, 100);
+
+        target.Should().NotBeNull();
+        target!.Resolution.Should().Be(CatalogDiscAudioTargetResolution.FirstFileFallback);
+        target.SelectedRelativeFilePath.Should().Be(
+            "01 - Piano Trio no. 37 in F major Hob XV - 1. Adagio.flac");
     }
 
     [Fact]
@@ -251,8 +299,12 @@ public sealed class CatalogDiscAudioTargetResolverTests
             ],
             [track]);
 
-        CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, 100)!
-            .SelectedRelativeFilePath.Should().Be("01 - First physical file.flac");
+        var target = CatalogDiscAudioTargetResolver.ResolvePlayable(state, 42, 100);
+
+        target.Should().NotBeNull();
+        target!.SelectedRelativeFilePath.Should().Be("01 - First physical file.flac");
+        target.Resolution.Should().Be(CatalogDiscAudioTargetResolution.FirstFileFallback);
+        target.DiscSpansActiveStorageRoles.Should().BeFalse();
     }
 
     [Fact]
@@ -299,6 +351,8 @@ public sealed class CatalogDiscAudioTargetResolverTests
 
         target.Should().NotBeNull();
         target!.RootKey.Should().Be(secondary.Key);
+        target.Resolution.Should().Be(CatalogDiscAudioTargetResolution.CredibleFileMatch);
+        target.DiscSpansActiveStorageRoles.Should().BeTrue();
         target.SelectedRelativeFilePath.Should().Be(
             "01 - Beethoven - Piano Concerto no. 1, op. 15.flac");
     }

@@ -396,6 +396,63 @@ public sealed class CatalogAudioFileCandidateMatcherTests
     }
 
     [Fact]
+    public void Letter_first_work_number_conflicts_with_a_numeric_work_number()
+    {
+        var match = CatalogAudioFileCandidateMatcher.FindBestMatch(
+            Track("Haydn, Joseph", "Piano Trio no. 10 in C major", "Hob. XV 10"),
+            Candidates("04 - Piano Trio no. C1 in C major Hob XV - 1. Allegro Moderato.flac"));
+
+        match.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("C1", "c1")]
+    [InlineData("f1", "F1")]
+    public void Letter_first_work_numbers_match_case_insensitively(
+        string catalogNumber,
+        string filenameNumber)
+    {
+        Match(
+                Track("Haydn, Joseph", $"Piano Trio no. {catalogNumber} in C major", "Hob. XV"),
+                Candidates($"04 - Piano Trio no. {filenameNumber} in C major Hob XV - I. Allegro.flac"))
+            .Should().Be(0);
+    }
+
+    [Fact]
+    public void Confident_key_conflict_disqualifies_an_otherwise_matching_work()
+    {
+        var match = CatalogAudioFileCandidateMatcher.FindBestMatch(
+            Track("Haydn, Joseph", "Piano Trio no. 10 in E flat major", "Hob. XV 10"),
+            Candidates("04 - Piano Trio no. 10 in C major Hob XV - 1. Allegro Moderato.flac"));
+
+        match.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("B flat major", "B-Dur")]
+    [InlineData("B flat minor", "B-Moll")]
+    [InlineData("B major", "H-Dur")]
+    [InlineData("B minor", "H-Moll")]
+    public void German_keys_match_their_english_equivalents(
+        string catalogKey,
+        string filenameKey)
+    {
+        Match(
+                Track("Händel, Georg Friedrich", $"Concerto Grosso no. 7 in {catalogKey}", "6.7"),
+                Candidates($"01 - Concerto grosso op. 6 no. 7 in {filenameKey} - Largo.flac"))
+            .Should().Be(0);
+    }
+
+    [Fact]
+    public void Missing_filename_key_does_not_disqualify_matching_structured_evidence()
+    {
+        Match(
+                Track("Haydn, Joseph", "Piano Trio no. 10 in E flat major", "Hob. XV 10"),
+                Candidates("04 - Piano Trio no. 10 Hob XV - 1. Allegro Moderato.flac"))
+            .Should().Be(0);
+    }
+
+    [Fact]
     public void Explicit_opus_conflict_disqualifies_an_otherwise_similar_candidate()
     {
         var match = CatalogAudioFileCandidateMatcher.FindBestMatch(
