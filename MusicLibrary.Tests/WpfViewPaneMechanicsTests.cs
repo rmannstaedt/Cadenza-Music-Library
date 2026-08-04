@@ -249,7 +249,7 @@ public sealed class WpfViewPaneMechanicsTests
             .ToArray();
 
         buttons.Select(button => button.Attribute("Content")?.Value)
-            .Should().Equal("PRIME", "NEW", "2nd SORT", "ALL");
+            .Should().Equal("ALL", "PRIME", "NEW", "2nd SORT");
         foreach (var button in buttons)
         {
             button.Attribute("GroupName")?.Value.Should().Be("LibraryDataScope");

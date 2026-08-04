@@ -1068,15 +1068,19 @@ and one location-change projection.
 
 Decision:
 
-The main-window selector is `PRIME | NEW | 2nd SORT | ALL`. `PRIME` means active
+The main-window selector is visually ordered `ALL | PRIME | NEW | 2nd SORT`. `PRIME` means active
 `Known` `MUSIC` membership; `2nd SORT` means active `LESS GOOD`; `NEW` means active
 staging plus catalog discs with no active location anywhere; and `ALL` means the complete catalog.
 Staging is displayed as `INCOMING`, while internal `CD-RIP` identities, stable keys, configuration,
 backup compatibility, migrations, and physical paths remain unchanged.
 
-Application classifies immutable snapshot data by `Disc.Id`. Presentation applies membership only
-to ordinary catalog and Folder Tree projections, keys caches and view-selection memory by scope, and
-rejects superseded publication. A direct ordinary-catalog scope change carries the outgoing selected
+Application first classifies immutable snapshot data by `Disc.Id`. A separate pure Application
+confidence index groups active known filename candidates by disc/role and reuses the playback matcher.
+Within a limiting ordinary view, no current-tier confidence plus confidence elsewhere excludes the
+track; current-tier confidence includes it even when another tier matches; no confidence anywhere
+keeps it as uncertain; and `ALL` remains complete. Presentation applies this track refinement only to
+ordinary catalog rows while Folder Tree remains disc-based, keys caches and view-selection memory by
+scope, and rejects superseded publication. A direct ordinary-catalog scope change carries the outgoing selected
 row identity into the destination: exact identity wins; if only the `Disc.Id` survives, the first
 visible entry for that disc is selected; and if the disc is absent, selection is cleared and the view
 is reset to the top with a truthful status message. Because `ALL` is the complete catalog, a row
@@ -1084,16 +1088,17 @@ arriving from a limiting tier must restore exactly there. Folder Tree exposes di
 known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMING | Unknown`.
 `Unknown` retains unresolved unverified/stale/missing evidence, even for a disc known elsewhere,
 except exact same-disc filenames removed by proven-relocation reconciliation. Scoped
-catalog Play/List/Open uses only the selected storage role; `ALL` Play/List compares all retained roles while role preference breaks equal matches and determines fallback. When a scattered disc lacks a confident current-tier target, Presentation may name other limiting tiers with credible targets from the same snapshot without changing scope or targeting. Backup,
+catalog Play/List/Open uses only the selected storage role; `ALL` Play/List compares all retained roles while role preference breaks equal matches and determines fallback. A still-visible uncertain scattered-disc row may report that the current tier lacks confidence without changing scope or targeting. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
 global. Switching scope performs no filesystem scan.
 
 Rationale:
 
-The SQL filepath snapshot already provides a stable shared source for role membership without
-turning navigation into filesystem I/O. Keeping global query services unchanged protects editing
-and transfer workflows, while a single pure classifier prevents browser, Folder Tree, and command
-semantics from drifting. The `NEW` fallback keeps unfiled and unresolved catalog material visible
+The SQL filepath snapshot already provides a stable shared source for role membership and transient
+track-confidence evidence without turning navigation into filesystem I/O. Keeping global query
+services unchanged protects editing and transfer workflows, while separate pure disc-membership and
+track-confidence policies keep Folder Tree semantics distinct from ordinary row refinement without
+duplicating filename rules. The `NEW` fallback keeps unfiled and unresolved catalog material visible
 for sorting and cleanup without misclassifying a disc that still has any active role.
 
 ## Official Windows Releases Use Ordinary ReadyToRun

@@ -1,6 +1,7 @@
 using MusicLibrary.Application.Abstractions;
 using MusicLibrary.Application.Filesystem;
 using MusicLibrary.Application.Models;
+using MusicLibrary.Application.Services;
 using MusicLibrary.Presentation.ViewModels;
 
 namespace MusicLibrary.Presentation.Services;
@@ -12,9 +13,13 @@ public sealed class LibraryRowsLoader
     private readonly Func<AudioLocationSnapshotState> getAudioLocationSnapshot;
     private readonly object rowsCacheLock = new();
     private readonly object scopeMembershipLock = new();
+    private readonly object scopeProjectionCacheLock = new();
     private readonly object preloadLock = new();
     private readonly Dictionary<LibraryRowsCacheKey, IReadOnlyList<LibraryViewRow>> rowsCache = new();
-    private readonly Dictionary<LibraryDataScope, HashSet<int>> requestedScopeMemberships = new();
+    private readonly Dictionary<LibraryDataScope, ScopeProjectionMembership> requestedScopeMemberships = new();
+    private readonly Dictionary<LibraryDataScope, ResolvedScopeProjection> scopeProjectionCache = new();
+    private AudioLocationSnapshotState? cachedProjectionSnapshot;
+    private CatalogTrackTierConfidenceIndex? cachedConfidenceIndex;
     private CancellationTokenSource preloadCancellationTokenSource = new();
     private int cacheGeneration;
 
@@ -39,7 +44,10 @@ public sealed class LibraryRowsLoader
             request.View,
             request.SearchText,
             request.DataScope);
-        if (!TryResolveMembership(request.DataScope, out var membership))
+        var projectionResolution = await ResolveProjectionAsync(
+            request.DataScope,
+            request.CancellationToken);
+        if (!projectionResolution.IsAvailable)
         {
             applyUpdate(LibraryRowsLoadUpdate.ClearRows());
             applyUpdate(LibraryRowsLoadUpdate.Status(
@@ -47,7 +55,13 @@ public sealed class LibraryRowsLoader
             return LibraryRowsLoadResult.Completed;
         }
 
-        RememberRequestedScopeMembership(request.DataScope, membership);
+        var projection = projectionResolution.Projection;
+        if (!request.IsCurrentRequest())
+        {
+            return LibraryRowsLoadResult.Superseded;
+        }
+
+        RememberRequestedScopeMembership(request.DataScope, projection);
 
         if (TryGetCachedRows(cacheKey, out var cachedRows))
         {
@@ -74,7 +88,7 @@ public sealed class LibraryRowsLoader
         return await LoadCompleteRowsAsync(
             rows,
             request,
-            membership,
+            projection,
             applyUpdate,
             generation);
     }
@@ -92,18 +106,21 @@ public sealed class LibraryRowsLoader
         ClearCache();
     }
 
-    public bool HasScopeMembershipChanged(LibraryDataScope dataScope)
+    public async Task<bool> HasScopeMembershipChangedAsync(
+        LibraryDataScope dataScope,
+        CancellationToken cancellationToken = default)
     {
-        if (!TryClassifyMembership(dataScope, out var membership)
-            || membership is null)
+        var resolution = await ResolveProjectionAsync(dataScope, cancellationToken);
+        if (!resolution.IsAvailable || resolution.Projection is null)
         {
             return false;
         }
 
+        var projection = resolution.Projection;
         lock (scopeMembershipLock)
         {
             return !requestedScopeMemberships.TryGetValue(dataScope, out var requested)
-                || !requested.SetEquals(membership.CatalogDiscIds);
+                || !requested.Matches(projection.Membership);
         }
     }
 
@@ -146,7 +163,7 @@ public sealed class LibraryRowsLoader
     private async Task<LibraryRowsLoadResult> LoadCompleteRowsAsync(
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
-        LibraryDataScopeMembership? membership,
+        ResolvedScopeProjection? projection,
         Action<LibraryRowsLoadUpdate> applyUpdate,
         int generation)
     {
@@ -161,7 +178,7 @@ public sealed class LibraryRowsLoader
                 return LibraryRowsLoadResult.Superseded;
             }
 
-            if (membership is not null && !membership.IncludesCatalogDisc(row.DiscId))
+            if (projection is not null && !projection.Includes(row))
             {
                 continue;
             }
@@ -205,11 +222,13 @@ public sealed class LibraryRowsLoader
             return;
         }
 
-        if (!TryResolveMembership(dataScope, out var membership))
+        var projectionResolution = ResolveProjection(dataScope, cancellationToken);
+        if (!projectionResolution.IsAvailable)
         {
             return;
         }
 
+        var projection = projectionResolution.Projection;
         var rows = await queryService.SearchRowsAsync(
             search,
             view.Mode,
@@ -217,45 +236,88 @@ public sealed class LibraryRowsLoader
             view.GenreFilter,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var scopedRows = membership is null
+        var scopedRows = projection is null
             ? rows.ToArray()
-            : rows.Where(row => membership.IncludesCatalogDisc(row.DiscId)).ToArray();
+            : rows.Where(projection.Includes).ToArray();
         CacheRows(cacheKey, scopedRows, generation);
     }
 
-    private bool TryResolveMembership(
+    private Task<ScopeProjectionResolution> ResolveProjectionAsync(
         LibraryDataScope dataScope,
-        out LibraryDataScopeMembership? membership)
-    {
-        return TryClassifyMembership(dataScope, out membership);
-    }
+        CancellationToken cancellationToken) =>
+        dataScope == LibraryDataScope.All
+            ? Task.FromResult(ScopeProjectionResolution.Available(projection: null))
+            : Task.Run(() => ResolveProjection(dataScope, cancellationToken), cancellationToken);
 
-    private bool TryClassifyMembership(
+    private ScopeProjectionResolution ResolveProjection(
         LibraryDataScope dataScope,
-        out LibraryDataScopeMembership? membership)
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (dataScope == LibraryDataScope.All)
         {
-            membership = null;
-            return true;
+            return ScopeProjectionResolution.Available(projection: null);
         }
 
         var snapshot = getAudioLocationSnapshot();
         if (snapshot.LoadedAtUtc == DateTime.MinValue)
         {
-            membership = null;
-            return false;
+            return ScopeProjectionResolution.Unavailable;
         }
 
-        membership = LibraryDataScopeClassifier.Classify(snapshot, dataScope);
-        return true;
+        CatalogTrackTierConfidenceIndex confidenceIndex;
+        lock (scopeProjectionCacheLock)
+        {
+            if (!ReferenceEquals(snapshot, cachedProjectionSnapshot))
+            {
+                cachedProjectionSnapshot = snapshot;
+                cachedConfidenceIndex = new CatalogTrackTierConfidenceIndex(snapshot);
+                scopeProjectionCache.Clear();
+            }
+
+            if (scopeProjectionCache.TryGetValue(dataScope, out var cachedProjection))
+            {
+                return ScopeProjectionResolution.Available(cachedProjection);
+            }
+
+            confidenceIndex = cachedConfidenceIndex!;
+        }
+
+        var discMembership = LibraryDataScopeClassifier.Classify(snapshot, dataScope);
+        var visibleTrackIds = new HashSet<int>();
+        foreach (var track in snapshot.CatalogTracks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (discMembership.IncludesCatalogDisc(track.DiscId)
+                && confidenceIndex.IncludesTrack(track.TrackId, dataScope))
+            {
+                visibleTrackIds.Add(track.TrackId);
+            }
+        }
+        var projection = new ResolvedScopeProjection(
+            discMembership,
+            confidenceIndex,
+            new ScopeProjectionMembership(
+                discMembership.CatalogDiscIds.ToHashSet(),
+                visibleTrackIds));
+        lock (scopeProjectionCacheLock)
+        {
+            if (ReferenceEquals(snapshot, cachedProjectionSnapshot))
+            {
+                scopeProjectionCache[dataScope] = projection;
+            }
+        }
+
+        return ScopeProjectionResolution.Available(projection);
     }
 
     private void RememberRequestedScopeMembership(
         LibraryDataScope dataScope,
-        LibraryDataScopeMembership? membership)
+        ResolvedScopeProjection? projection)
     {
-        if (membership is null)
+        if (projection is null)
         {
             return;
         }
@@ -263,9 +325,9 @@ public sealed class LibraryRowsLoader
         lock (scopeMembershipLock)
         {
             if (!requestedScopeMemberships.TryGetValue(dataScope, out var requested)
-                || !requested.SetEquals(membership.CatalogDiscIds))
+                || !requested.Matches(projection.Membership))
             {
-                requestedScopeMemberships[dataScope] = membership.CatalogDiscIds.ToHashSet();
+                requestedScopeMemberships[dataScope] = projection.Membership;
             }
         }
     }
@@ -342,5 +404,42 @@ public sealed class LibraryRowsLoader
                 view.GenreFilter,
                 searchText?.Trim() ?? string.Empty);
         }
+    }
+
+    private sealed record ResolvedScopeProjection(
+        LibraryDataScopeMembership DiscMembership,
+        CatalogTrackTierConfidenceIndex ConfidenceIndex,
+        ScopeProjectionMembership Membership)
+    {
+        public bool Includes(LibraryViewRow row) =>
+            DiscMembership.IncludesCatalogDisc(row.DiscId)
+            && ConfidenceIndex.IncludesTrack(row.TrackId, DiscMembership.Scope);
+    }
+
+    private readonly record struct ScopeProjectionResolution(
+        bool IsAvailable,
+        ResolvedScopeProjection? Projection)
+    {
+        public static ScopeProjectionResolution Unavailable { get; } = new(false, null);
+
+        public static ScopeProjectionResolution Available(ResolvedScopeProjection? projection) =>
+            new(true, projection);
+    }
+
+    private sealed class ScopeProjectionMembership
+    {
+        public ScopeProjectionMembership(HashSet<int> discIds, HashSet<int> trackIds)
+        {
+            DiscIds = discIds;
+            TrackIds = trackIds;
+        }
+
+        public HashSet<int> DiscIds { get; }
+
+        public HashSet<int> TrackIds { get; }
+
+        public bool Matches(ScopeProjectionMembership other) =>
+            DiscIds.SetEquals(other.DiscIds)
+            && TrackIds.SetEquals(other.TrackIds);
     }
 }
