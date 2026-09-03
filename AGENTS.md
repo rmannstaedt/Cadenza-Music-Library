@@ -25,7 +25,7 @@ Also read as needed:
 * `.agents/context/progress.md` and `.agents/context/HANDOFF.md` when resuming interrupted work or when the current active state is unclear.
 * `docs/business-rules.md`, `docs/ui-behaviour.md`, or `docs/quality-requirements.md` when changing related behaviour.
 
-If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
+If the task touches WPF result-grid behaviour, navigation tree behaviour, typed jump, keyboard routing, scrolling, column rebuilding, column-width persistence, editor bindings, editable selector state, or record-to-record editor transitions, also read:
 
 * `.agents/standards/ui-mechanics.md`
 

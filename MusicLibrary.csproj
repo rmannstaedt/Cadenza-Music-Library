@@ -65,7 +65,9 @@
     <None Include=".agents\context\decisions.md" />
     <None Include=".agents\context\HANDOFF.md" />
     <None Include=".agents\context\progress.md" />
+    <None Include=".agents\implementation-plans\**\*" />
     <None Include=".agents\prompts\onboarding.md" />
+    <None Include=".agents\skills\**\*" />
     <None Include=".agents\standards\architecture-principles.md" />
     <None Include=".agents\standards\coding-standards.md" />
     <None Include=".agents\standards\ui-mechanics.md" />
