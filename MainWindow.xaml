@@ -219,7 +219,7 @@
             <DockPanel>
                 <UniformGrid x:Name="LibraryDataScopeSelector"
                              DockPanel.Dock="Top"
-                             Columns="4"
+                             Columns="{Binding VisibleDataScopeCount}"
                              Margin="6,5,6,3"
                              AutomationProperties.Name="Library data selector">
                     <RadioButton x:Name="AllDataScopeButton"
@@ -237,6 +237,7 @@
                                  AutomationProperties.Name="PRIME library data"
                                  Content="PRIME"
                                  ToolTip="Show discs assigned to the MUSIC storage folder."
+                                 Visibility="{Binding IsPrimeDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsPrimeDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectPrimeDataScopeCommand}"
                                  Style="{StaticResource DataScopeSelectorButton}" />
@@ -246,6 +247,7 @@
                                  AutomationProperties.Name="NEW library data"
                                  Content="NEW"
                                  ToolTip="Show discs assigned to INCOMING, plus discs without an active location."
+                                 Visibility="{Binding IsNewDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsNewDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectNewDataScopeCommand}"
                                  Style="{StaticResource DataScopeSelectorButton}" />
@@ -255,6 +257,7 @@
                                  AutomationProperties.Name="2nd SORT library data"
                                  Content="2nd SORT"
                                  ToolTip="Show discs assigned to the LESS GOOD storage folder."
+                                 Visibility="{Binding IsSecondSortDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsSecondSortDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectSecondSortDataScopeCommand}"
                                  Style="{StaticResource DataScopeSelectorButton}" />
@@ -322,10 +325,6 @@
                                       IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
                                       Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
                                       ToolTip="Use this if the media key is not reliably captured on your setup." />
-                            <Separator />
-                            <MenuItem Header="Check for updates..."
-                                      AutomationProperties.AutomationId="CheckForUpdatesMenuItem"
-                                      Command="{Binding CheckForUpdatesCommand}" />
                             <MenuItem Header="About Music Library"
                                       AutomationProperties.AutomationId="AboutMusicLibraryMenuItem"
                                       Command="{Binding ShowAboutCommand}" />

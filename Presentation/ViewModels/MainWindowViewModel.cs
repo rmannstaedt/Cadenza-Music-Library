@@ -27,10 +27,10 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly ILibraryBackupActions? backupActions;
     private readonly IWorkstationSettingsActions? workstationSettingsActions;
     private readonly IApplicationHelpActions? helpActions;
-    private readonly IUpdateCheckActions? updateCheckActions;
     private readonly AudioLocationPresentationService? audioLocations;
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
+    private readonly HashSet<LibraryDataScope> availableDataScopes;
     private LibraryViewRow? acceptedSelectedRow;
     private IReadOnlyCollection<LibraryViewRow> acceptedSelectedRows = Array.Empty<LibraryViewRow>();
     private int selectedRowChangeVersion;
@@ -55,7 +55,8 @@ public sealed class MainWindowViewModel : ObservableObject
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
         IManagedNotesService? managedNotesService = null,
-        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null)
+        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
+        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null)
         : this(
             queryService,
             userSettingsStore,
@@ -79,11 +80,11 @@ public sealed class MainWindowViewModel : ObservableObject
             null,
             null,
             null,
-            null,
             audioLocations,
             pathRevealService,
             externalAudioPlayerService,
-            audioLocationSnapshotPublisher)
+            audioLocationSnapshotPublisher,
+            availableDataScopes)
     {
     }
 
@@ -97,21 +98,26 @@ public sealed class MainWindowViewModel : ObservableObject
         ILibraryBackupActions? backupActions = null,
         IWorkstationSettingsActions? workstationSettingsActions = null,
         IApplicationHelpActions? helpActions = null,
-        IUpdateCheckActions? updateCheckActions = null,
         AudioLocationPresentationService? audioLocations = null,
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
-        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null)
+        IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
+        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.userSettingsStore = userSettingsStore;
         this.backupActions = backupActions;
         this.workstationSettingsActions = workstationSettingsActions;
         this.helpActions = helpActions;
-        this.updateCheckActions = updateCheckActions;
         this.audioLocations = audioLocations;
         this.pathRevealService = pathRevealService;
         this.externalAudioPlayerService = externalAudioPlayerService;
+        this.availableDataScopes = availableDataScopes is null
+            ? Enum.GetValues<LibraryDataScope>().ToHashSet()
+            : availableDataScopes
+                .Where(Enum.IsDefined)
+                .ToHashSet();
+        this.availableDataScopes.Add(LibraryDataScope.All);
         if (audioLocationSnapshotPublisher is not null)
         {
             audioLocationSnapshotPublisher.PublicationWarning += (_, args) => SetErrorMessage(args.Message);
@@ -119,6 +125,10 @@ public sealed class MainWindowViewModel : ObservableObject
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
         InteractionSettings = new LibraryInteractionSettingsViewModel(userSettingsStore, SetErrorMessage);
         selectedDataScope = LoadSelectedDataScope(userSettingsStore);
+        if (!this.availableDataScopes.Contains(selectedDataScope))
+        {
+            selectedDataScope = LibraryDataScope.All;
+        }
         rowsLoader ??= new LibraryRowsLoader(
             queryService,
             uiRenderScheduler ?? ImmediateUiRenderScheduler.Instance,
@@ -181,9 +191,6 @@ public sealed class MainWindowViewModel : ObservableObject
         ShowAboutCommand = new AsyncRelayCommand(
             ShowAboutAsync,
             () => CanRunCommand() && this.helpActions is not null);
-        CheckForUpdatesCommand = new AsyncRelayCommand(
-            CheckForUpdatesAsync,
-            () => CanRunCommand() && this.updateCheckActions is not null);
 
         Browser.SelectedViewChanged += OnBrowserSelectedViewChanged;
         Browser.SelectedRowChanged += OnBrowserSelectedRowChanged;
@@ -220,6 +227,14 @@ public sealed class MainWindowViewModel : ObservableObject
     public bool IsSecondSortDataScopeSelected => SelectedDataScope == LibraryDataScope.SecondSort;
 
     public bool IsAllDataScopeSelected => SelectedDataScope == LibraryDataScope.All;
+
+    public bool IsPrimeDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.Prime);
+
+    public bool IsNewDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.New);
+
+    public bool IsSecondSortDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.SecondSort);
+
+    public int VisibleDataScopeCount => availableDataScopes.Count;
 
     public TextSizeSettingsViewModel TextSize { get; }
 
@@ -274,8 +289,6 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand ShowAboutCommand { get; }
 
-    public AsyncRelayCommand CheckForUpdatesCommand { get; }
-
     public bool IsBusy
     {
         get => isBusy;
@@ -298,7 +311,6 @@ public sealed class MainWindowViewModel : ObservableObject
                 ConfigureAudioStorageFoldersCommand.RaiseCanExecuteChanged();
                 ShowQuickReferenceCommand.RaiseCanExecuteChanged();
                 ShowAboutCommand.RaiseCanExecuteChanged();
-                CheckForUpdatesCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -324,7 +336,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public async Task SelectDataScopeAsync(LibraryDataScope scope)
     {
-        if (SelectedDataScope == scope)
+        if (!availableDataScopes.Contains(scope) || SelectedDataScope == scope)
         {
             return;
         }
@@ -357,7 +369,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private AsyncRelayCommand CreateDataScopeCommand(LibraryDataScope scope) =>
         new(
             () => SelectDataScopeAsync(scope),
-            CanRunCommand,
+            () => CanRunCommand() && availableDataScopes.Contains(scope),
             exception => SetErrorMessage($"Could not select the data set: {exception.Message}"));
 
     public void SelectRows(IReadOnlyCollection<LibraryViewRow> rows)
@@ -433,12 +445,6 @@ public sealed class MainWindowViewModel : ObservableObject
     private Task ShowAboutAsync()
     {
         return helpActions?.ShowAboutAsync() ?? Task.CompletedTask;
-    }
-
-    private Task CheckForUpdatesAsync()
-    {
-        return RunBusyAsync(() =>
-            updateCheckActions?.CheckForUpdatesAsync() ?? Task.CompletedTask);
     }
 
     private Task ExportLibraryBackupAsync()

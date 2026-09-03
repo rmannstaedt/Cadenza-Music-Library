@@ -189,7 +189,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
-    public async Task LoadRowsAsync()
+    public Task LoadRowsAsync() => LoadRowsAsync(preserveExistingRows: false);
+
+    private async Task LoadRowsAsync(bool preserveExistingRows)
     {
         if (IsFolderTreeView)
         {
@@ -217,7 +219,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                             && SearchText == search
                             && DataScope == scope,
                         cancellation.Token,
-                        scope),
+                        scope,
+                        preserveExistingRows),
                     update => ApplyRowsLoadUpdate(update, view));
 
                 if (result == LibraryRowsLoadResult.Superseded)
@@ -494,7 +497,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public async Task RefreshDataScopeMembershipAsync()
     {
-        if (!await rowsLoader.HasScopeMembershipChangedAsync(DataScope))
+        var scope = DataScope;
+        if (!await rowsLoader.HasScopeMembershipChangedAsync(scope)
+            || DataScope != scope)
         {
             return;
         }
@@ -507,7 +512,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return;
         }
 
-        await LoadRowsAsync();
+        await LoadRowsAsync(preserveExistingRows: true);
         StartCatalogPreload();
     }
 
@@ -967,7 +972,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             .ThenBy(option => option.Name, StringComparer.Ordinal)
             .ToArray();
 
-        rowsLoader.StartPreload(views, SetErrorMessageOnUiContext, DataScope);
+        _ = rowsLoader.StartPreload(views, SetErrorMessageOnUiContext, DataScope);
     }
 
     private void SetErrorMessageOnUiContext(string message)

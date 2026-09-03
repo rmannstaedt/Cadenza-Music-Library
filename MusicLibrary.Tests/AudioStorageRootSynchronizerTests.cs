@@ -9,7 +9,7 @@ namespace MusicLibrary.Tests;
 public sealed class AudioStorageRootSynchronizerTests
 {
     [Fact]
-    public async Task Synchronize_updates_physical_paths_by_stable_key_without_replacing_local_state()
+    public async Task Synchronize_updates_paths_and_enablement_by_stable_key_without_replacing_observations()
     {
         var databaseName = $"MusicLibrary_AudioRoots_{Guid.NewGuid():N}";
         var options = new DbContextOptionsBuilder<MusicLibraryDbContext>()
@@ -48,8 +48,39 @@ public sealed class AudioStorageRootSynchronizerTests
                 .SingleAsync(root => root.Key == "ClassicalMusic", cancellationToken);
             updated.Id.Should().Be(originalId);
             updated.RootPath.Should().Be("C:\\Workstation\\MUSIC\\CLASSICAL");
-            updated.IsEnabled.Should().BeFalse();
+            updated.IsEnabled.Should().BeTrue();
             updated.LastSuccessfulScanUtc.Should().Be(successfulScan);
+
+            var withoutSecondary = new AudioStorageOptions
+            {
+                CuratedBasePath = "C:\\Workstation\\MUSIC",
+                SecondaryBasePath = string.Empty,
+                StagingBasePath = "C:\\Workstation\\CD-RIP"
+            };
+            await synchronizer.SynchronizeAsync(
+                AudioGenreStorageCatalog.CreateConfiguredRoots(withoutSecondary),
+                cancellationToken);
+
+            var secondary = await verification.AudioStorageRoots
+                .SingleAsync(root => root.Key == "ClassicalMusicLessGood", cancellationToken);
+            var secondaryId = secondary.Id;
+            var secondaryPath = secondary.RootPath;
+            secondary.IsEnabled.Should().BeFalse();
+
+            await synchronizer.SynchronizeAsync(configured, cancellationToken);
+            await verification.Entry(secondary).ReloadAsync(cancellationToken);
+            secondary.Id.Should().Be(secondaryId);
+            secondaryPath.Should().NotBeNullOrWhiteSpace();
+            secondary.RootPath.Should().Be("C:\\Workstation\\LESS GOOD\\CLASSICAL");
+            secondary.IsEnabled.Should().BeTrue();
+
+            await synchronizer.SynchronizeAsync([], cancellationToken);
+            await verification.Entry(updated).ReloadAsync(cancellationToken);
+            await verification.Entry(secondary).ReloadAsync(cancellationToken);
+            updated.IsEnabled.Should().BeFalse();
+            secondary.IsEnabled.Should().BeFalse();
+            updated.RootPath.Should().Be("C:\\Workstation\\MUSIC\\CLASSICAL");
+            secondary.RootPath.Should().Be("C:\\Workstation\\LESS GOOD\\CLASSICAL");
         }
         finally
         {

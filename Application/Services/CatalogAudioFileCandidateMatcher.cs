@@ -71,13 +71,40 @@ public static class CatalogAudioFileCandidateMatcher
             return null;
         }
 
+        return FindBestMatch(catalogTrack, PrepareCandidates(candidates));
+    }
+
+    internal static PreparedCatalogAudioFileCandidate[] PrepareCandidates(
+        IReadOnlyList<CatalogAudioFileCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        var prepared = new PreparedCatalogAudioFileCandidate[candidates.Count];
+        for (var index = 0; index < candidates.Count; index++)
+        {
+            prepared[index] = PreparedCatalogAudioFileCandidate.Create(candidates[index]);
+        }
+
+        return prepared;
+    }
+
+    internal static CatalogAudioFileCandidateMatch? FindBestMatch(
+        AudioCatalogTrack catalogTrack,
+        IReadOnlyList<PreparedCatalogAudioFileCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(catalogTrack);
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        if (candidates.Count == 0 || string.IsNullOrWhiteSpace(catalogTrack.Title))
+        {
+            return null;
+        }
+
         var catalog = CatalogEvidence.Create(catalogTrack);
         CatalogAudioFileCandidateMatch? best = null;
 
         for (var index = 0; index < candidates.Count; index++)
         {
-            var candidate = CandidateEvidence.Create(candidates[index]);
-            var score = ScoreCandidate(catalog, candidate);
+            var score = ScoreCandidate(catalog, candidates[index].Evidence);
 
             if (!score.HasValue || best is not null && score.Value <= best.Score)
             {
@@ -93,7 +120,7 @@ public static class CatalogAudioFileCandidateMatcher
     private static int? ScoreCandidate(CatalogEvidence catalog, CandidateEvidence candidate)
     {
         var candidateWorkNumber = FindWorkNumber(
-            candidate.Text.Tokens,
+            candidate,
             catalog.WorkNumberAnchor);
         if (catalog.WorkNumber is not null
             && candidateWorkNumber is not null
@@ -120,7 +147,7 @@ public static class CatalogAudioFileCandidateMatcher
             .Count(candidate.Text.TokenSet.Contains);
         var workNumberMatch = catalog.WorkNumber is not null
             && string.Equals(catalog.WorkNumber, candidateWorkNumber, StringComparison.Ordinal);
-        var keyComparison = CompareKeys(catalog.Key, FindKey(candidate.Text.Tokens));
+        var keyComparison = CompareKeys(catalog.Key, candidate.Key);
         if (keyComparison == StructuredComparison.Conflict)
         {
             return null;
@@ -332,7 +359,7 @@ public static class CatalogAudioFileCandidateMatcher
     private static OpusIdentity? FindCandidateOpus(
         CandidateEvidence candidate,
         string catalogScheme) =>
-        FindStructuredCandidateOpus(candidate.SourceText, catalogScheme);
+        candidate.FindOpus(catalogScheme);
 
     private static OpusIdentity? FindStructuredCandidateOpus(
         string value,
@@ -453,6 +480,36 @@ public static class CatalogAudioFileCandidateMatcher
         }
 
         return null;
+    }
+
+    private static string? FindWorkNumber(
+        CandidateEvidence candidate,
+        string? bareNumberAnchor)
+    {
+        if (candidate.ExplicitWorkNumber is not null)
+        {
+            return candidate.ExplicitWorkNumber;
+        }
+
+        return !string.IsNullOrEmpty(bareNumberAnchor)
+            && candidate.WorkNumbersByAnchor.TryGetValue(bareNumberAnchor, out var workNumber)
+                ? workNumber
+                : null;
+    }
+
+    private static IReadOnlyDictionary<string, string> FindWorkNumbersByAnchor(
+        IReadOnlyList<string> tokens)
+    {
+        var workNumbers = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < tokens.Count - 1; index++)
+        {
+            if (TryReadWorkNumber(tokens, index + 1, out var workNumber))
+            {
+                workNumbers.TryAdd(tokens[index], workNumber);
+            }
+        }
+
+        return workNumbers;
     }
 
     private static bool TryReadWorkNumber(
@@ -682,14 +739,67 @@ public static class CatalogAudioFileCandidateMatcher
         }
     }
 
-    private sealed record CandidateEvidence(NormalizedText Text, string SourceText)
+    internal sealed class PreparedCatalogAudioFileCandidate
     {
+        private PreparedCatalogAudioFileCandidate(CandidateEvidence evidence)
+        {
+            Evidence = evidence;
+        }
+
+        internal CandidateEvidence Evidence { get; }
+
+        internal static PreparedCatalogAudioFileCandidate Create(
+            CatalogAudioFileCandidate candidate) =>
+            new(CandidateEvidence.Create(candidate));
+    }
+
+    internal sealed class CandidateEvidence
+    {
+        private readonly ConcurrentDictionary<string, OpusLookupResult> opusByScheme =
+            new(StringComparer.Ordinal);
+
+        private CandidateEvidence(
+            NormalizedText text,
+            string sourceText,
+            MusicalKey? key,
+            string? explicitWorkNumber,
+            IReadOnlyDictionary<string, string> workNumbersByAnchor)
+        {
+            Text = text;
+            SourceText = sourceText;
+            Key = key;
+            ExplicitWorkNumber = explicitWorkNumber;
+            WorkNumbersByAnchor = workNumbersByAnchor;
+        }
+
+        internal NormalizedText Text { get; }
+
+        internal string SourceText { get; }
+
+        internal MusicalKey? Key { get; }
+
+        internal string? ExplicitWorkNumber { get; }
+
+        internal IReadOnlyDictionary<string, string> WorkNumbersByAnchor { get; }
+
         public static CandidateEvidence Create(CatalogAudioFileCandidate candidate)
         {
             var stem = Path.GetFileNameWithoutExtension(candidate.RelativeFilePath);
             var sourceText = StripLeadingPhysicalTrackNumber(stem, candidate.PhysicalTrackIndex);
-            return new CandidateEvidence(NormalizedText.Create(sourceText), sourceText);
+            var text = NormalizedText.Create(sourceText);
+            return new CandidateEvidence(
+                text,
+                sourceText,
+                FindKey(text.Tokens),
+                FindWorkNumber(text.Tokens),
+                FindWorkNumbersByAnchor(text.Tokens));
         }
+
+        internal OpusIdentity? FindOpus(string catalogScheme) =>
+            opusByScheme.GetOrAdd(
+                catalogScheme,
+                scheme => new OpusLookupResult(
+                    FindStructuredCandidateOpus(SourceText, scheme))).Value;
 
         private static string StripLeadingPhysicalTrackNumber(string value, int? physicalTrackIndex)
         {
@@ -719,9 +829,11 @@ public static class CatalogAudioFileCandidateMatcher
 
             return index < value.Length ? value[index..] : value;
         }
+
+        private sealed record OpusLookupResult(OpusIdentity? Value);
     }
 
-    private sealed record NormalizedText(
+    internal sealed record NormalizedText(
         IReadOnlyList<string> Tokens,
         HashSet<string> TokenSet,
         string Compact)
@@ -810,13 +922,13 @@ public static class CatalogAudioFileCandidateMatcher
         }
     }
 
-    private sealed record OpusIdentity(
+    internal sealed record OpusIdentity(
         string Scheme,
         string Primary,
         string? Secondary,
         string? SecondaryEnd);
 
-    private sealed record MusicalKey(string Letter, string Accidental, string Mode);
+    internal sealed record MusicalKey(string Letter, string Accidental, string Mode);
 
     private enum StructuredComparison
     {

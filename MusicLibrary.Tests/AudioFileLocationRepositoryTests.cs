@@ -401,6 +401,52 @@ public sealed class AudioFileLocationRepositoryTests
     }
 
     [Fact]
+    public async Task Snapshot_excludes_disabled_roots_and_observations_without_deleting_them()
+    {
+        var options = CreateOptions($"MusicLibrary_AudioDisabledRoot_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0106 Dvorak", 106, 1),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 1),
+                cancellationToken);
+
+            await using (var arrangeContext = new MusicLibraryDbContext(options))
+            {
+                var disabledRoot = await arrangeContext.AudioStorageRoots
+                    .SingleAsync(root => root.Key == "NeoclassicalCdRip", cancellationToken);
+                disabledRoot.IsEnabled = false;
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+
+            snapshot.CatalogTracks.Should().ContainSingle(track => track.DiscId == seeded.DiscId);
+            snapshot.Roots.Should().NotContain(root => root.Key == "NeoclassicalCdRip");
+            snapshot.DiscLocations.Should().ContainSingle(location =>
+                location.RootKey == "NeoclassicalMusic");
+            snapshot.AudioFileLocations.Should().ContainSingle(location =>
+                location.DiscLocation.RootKey == "NeoclassicalMusic");
+
+            await using var verification = new MusicLibraryDbContext(options);
+            (await verification.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(2);
+            (await verification.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(2);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Failed_root_scan_preserves_last_known_disc_inventory()
     {
         var options = CreateOptions($"MusicLibrary_AudioUnavailable_{Guid.NewGuid():N}");

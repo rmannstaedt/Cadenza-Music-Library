@@ -79,12 +79,10 @@ public static class AudioGenreStorageCatalog
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var basePaths = new Dictionary<AudioStorageRootRole, string>
-        {
-            [AudioStorageRootRole.Curated] = NormalizeBasePath(options.CuratedBasePath, "MUSIC"),
-            [AudioStorageRootRole.Secondary] = NormalizeBasePath(options.SecondaryBasePath, "LESS GOOD"),
-            [AudioStorageRootRole.Staging] = NormalizeBasePath(options.StagingBasePath, "INCOMING")
-        };
+        var basePaths = new Dictionary<AudioStorageRootRole, string>();
+        AddBasePath(basePaths, AudioStorageRootRole.Curated, options.CuratedBasePath, "PRIME");
+        AddBasePath(basePaths, AudioStorageRootRole.Secondary, options.SecondaryBasePath, "2nd SORT");
+        AddBasePath(basePaths, AudioStorageRootRole.Staging, options.StagingBasePath, "NEW");
 
         if (basePaths.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != basePaths.Count)
         {
@@ -92,13 +90,49 @@ public static class AudioGenreStorageCatalog
         }
 
         return scopes
-            .SelectMany(scope => scope.Roots.Select(root => new AudioStorageRoot(
-                root.Key,
-                root.DisplayName,
-                Path.Combine(basePaths[root.Role], scope.FolderName),
-                root.Role,
-                root.PreferencePriority)))
+            .SelectMany(scope => scope.Roots
+                .Where(root => basePaths.ContainsKey(root.Role))
+                .Select(root => new AudioStorageRoot(
+                    root.Key,
+                    root.DisplayName,
+                    Path.Combine(basePaths[root.Role], scope.FolderName),
+                    root.Role,
+                    root.PreferencePriority)))
             .ToArray();
+    }
+
+    public static IReadOnlySet<LibraryDataScope> GetEnabledDataScopes(AudioStorageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var enabledScopes = new HashSet<LibraryDataScope> { LibraryDataScope.All };
+        AddScopeWhenConfigured(enabledScopes, LibraryDataScope.Prime, options.CuratedBasePath);
+        AddScopeWhenConfigured(enabledScopes, LibraryDataScope.SecondSort, options.SecondaryBasePath);
+        AddScopeWhenConfigured(enabledScopes, LibraryDataScope.New, options.StagingBasePath);
+        return enabledScopes;
+    }
+
+    private static void AddBasePath(
+        IDictionary<AudioStorageRootRole, string> basePaths,
+        AudioStorageRootRole role,
+        string path,
+        string displayName)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            basePaths.Add(role, NormalizeBasePath(path, displayName));
+        }
+    }
+
+    private static void AddScopeWhenConfigured(
+        ISet<LibraryDataScope> enabledScopes,
+        LibraryDataScope scope,
+        string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            enabledScopes.Add(scope);
+        }
     }
 
     private static string NormalizeBasePath(string path, string displayName)

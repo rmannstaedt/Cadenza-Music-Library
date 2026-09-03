@@ -10,7 +10,7 @@ public sealed class CatalogTrackTierConfidenceIndex
         Array.Empty<AudioStorageRootRole>().ToFrozenSet();
 
     private readonly FrozenDictionary<int, AudioCatalogTrack> tracksById;
-    private readonly FrozenDictionary<DiscRoleKey, CatalogAudioFileCandidate[]> candidatesByDiscAndRole;
+    private readonly FrozenDictionary<DiscRoleKey, CandidateSet> candidatesByDiscAndRole;
     private readonly ConcurrentDictionary<int, FrozenSet<AudioStorageRootRole>> confidentRolesByTrackId = new();
 
     public CatalogTrackTierConfidenceIndex(AudioLocationSnapshotState snapshot)
@@ -58,13 +58,13 @@ public sealed class CatalogTrackTierConfidenceIndex
         var confidentRoles = Enum.GetValues<AudioStorageRootRole>()
             .Where(role =>
                 candidatesByDiscAndRole.TryGetValue(new DiscRoleKey(track.DiscId, role), out var candidates)
-                && CatalogAudioFileCandidateMatcher.FindBestMatch(track, candidates) is not null)
+                && CatalogAudioFileCandidateMatcher.FindBestMatch(track, candidates.Prepared) is not null)
             .ToFrozenSet();
 
         return confidentRoles.Count == 0 ? NoRoles : confidentRoles;
     }
 
-    private static FrozenDictionary<DiscRoleKey, CatalogAudioFileCandidate[]> BuildCandidatesByDiscAndRole(
+    private static FrozenDictionary<DiscRoleKey, CandidateSet> BuildCandidatesByDiscAndRole(
         AudioLocationSnapshotState snapshot)
     {
         var roleByRootKey = snapshot.Roots.ToFrozenDictionary(
@@ -82,13 +82,28 @@ public sealed class CatalogTrackTierConfidenceIndex
                 roleByRootKey[file.DiscLocation.RootKey]))
             .ToFrozenDictionary(
                 group => group.Key,
-                group => group
+                group => new CandidateSet(group
                     .OrderBy(file => file.PhysicalTrackIndex)
                     .ThenBy(file => file.RelativeFilePath, StringComparer.OrdinalIgnoreCase)
                     .Select(file => new CatalogAudioFileCandidate(
                         file.RelativeFilePath,
                         file.PhysicalTrackIndex))
-                    .ToArray());
+                    .ToArray()));
+    }
+
+    private sealed class CandidateSet
+    {
+        private readonly Lazy<CatalogAudioFileCandidateMatcher.PreparedCatalogAudioFileCandidate[]> prepared;
+
+        public CandidateSet(CatalogAudioFileCandidate[] candidates)
+        {
+            prepared = new Lazy<CatalogAudioFileCandidateMatcher.PreparedCatalogAudioFileCandidate[]>(
+                () => CatalogAudioFileCandidateMatcher.PrepareCandidates(candidates),
+                LazyThreadSafetyMode.ExecutionAndPublication);
+        }
+
+        public IReadOnlyList<CatalogAudioFileCandidateMatcher.PreparedCatalogAudioFileCandidate> Prepared =>
+            prepared.Value;
     }
 
     private readonly record struct DiscRoleKey(int DiscId, AudioStorageRootRole Role);

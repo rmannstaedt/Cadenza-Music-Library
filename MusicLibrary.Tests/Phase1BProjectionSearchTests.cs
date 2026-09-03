@@ -17,6 +17,28 @@ namespace MusicLibrary.Tests;
 public sealed class Phase1BProjectionSearchTests
 {
     [Fact]
+    public async Task Disabled_remembered_tier_falls_back_to_all_and_cannot_be_selected()
+    {
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.SecondSort),
+            availableDataScopes: [LibraryDataScope.All, LibraryDataScope.Prime]);
+
+        viewModel.SelectedDataScope.Should().Be(LibraryDataScope.All);
+        viewModel.IsAllDataScopeSelected.Should().BeTrue();
+        viewModel.IsPrimeDataScopeAvailable.Should().BeTrue();
+        viewModel.IsNewDataScopeAvailable.Should().BeFalse();
+        viewModel.IsSecondSortDataScopeAvailable.Should().BeFalse();
+        viewModel.VisibleDataScopeCount.Should().Be(2);
+        viewModel.SelectSecondSortDataScopeCommand.CanExecute(null).Should().BeFalse();
+
+        await viewModel.SelectDataScopeAsync(LibraryDataScope.SecondSort);
+
+        viewModel.SelectedDataScope.Should().Be(LibraryDataScope.All);
+    }
+
+    [Fact]
     public async Task Catalog_disc_actions_use_the_same_best_matching_physical_file()
     {
         var row = Row(1, 8, "Brandenburg Concerto no. 2 in F major", "Bach", "BWV 1047");
@@ -1709,13 +1731,7 @@ public sealed class Phase1BProjectionSearchTests
             [row],
             [primeLocation, newLocation],
             [ScopeFile(primeLocation, "01 - String Quartet op.9,6 in A major Hob.III-24.flac")]);
-        var preloadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var queryService = new FakeQueryService([row])
-            .WithSearchRowsOverride((_, _) =>
-            {
-                preloadCompleted.TrySetResult();
-                return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>([row]);
-            });
+        var queryService = new FakeQueryService([row]);
         var rowsLoader = new LibraryRowsLoader(
             queryService,
             ImmediateUiRenderScheduler.Instance,
@@ -1724,8 +1740,7 @@ public sealed class Phase1BProjectionSearchTests
             option.CategoryName == "Music" && option.Name == "index");
         var updates = new List<LibraryRowsLoadUpdate>();
 
-        rowsLoader.StartPreload([view], _ => { }, LibraryDataScope.New);
-        await preloadCompleted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await rowsLoader.StartPreload([view], _ => { }, LibraryDataScope.New);
         await rowsLoader.LoadRowsAsync(
             new LibraryRowsLoadRequest(
                 view,
@@ -2052,14 +2067,125 @@ public sealed class Phase1BProjectionSearchTests
         var load = browser.LoadRowsAsync();
         await streamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
 
-        await browser.RefreshDataScopeMembershipAsync();
+        try
+        {
+            await browser.RefreshDataScopeMembershipAsync();
 
-        streamToken.IsCancellationRequested.Should().BeFalse();
-        queryService.StreamRowsCallCount.Should().Be(1);
-        releaseStream.TrySetResult();
+            streamToken.IsCancellationRequested.Should().BeFalse();
+            queryService.StreamRowsCallCount.Should().Be(1);
+        }
+        finally
+        {
+            releaseStream.TrySetResult();
+        }
+
         await load;
         browser.LibraryRows.Should().ContainSingle()
             .Which.Should().Be(primeRow);
+    }
+
+    [Fact]
+    public async Task New_scope_snapshot_waits_for_an_in_flight_load_before_rechecking_unchanged_membership()
+    {
+        var row = Row(1, 101, "Prime", "Composer");
+        var snapshot = ScopeSnapshot([row], [ScopeLocation("Music", row.DiscId)]);
+        var streamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStream = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken firstStreamToken = default;
+        var queryService = new FakeQueryService([row])
+            .WithStreamRowsOverride((_, cancellationToken) =>
+            {
+                firstStreamToken = cancellationToken;
+                return WaitThenReturnRowsAsync(
+                    streamStarted,
+                    releaseStream,
+                    [row],
+                    cancellationToken);
+            });
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                queryService,
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+
+        var firstLoad = browser.LoadRowsAsync();
+        await streamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        snapshot = ScopeSnapshot([row], [ScopeLocation("Music", row.DiscId)]);
+        var refresh = browser.RefreshDataScopeMembershipAsync();
+
+        await Task.Yield();
+        refresh.IsCompleted.Should().BeFalse();
+        firstStreamToken.IsCancellationRequested.Should().BeFalse();
+
+        releaseStream.TrySetResult();
+        await firstLoad;
+        await refresh;
+
+        firstStreamToken.IsCancellationRequested.Should().BeFalse();
+        queryService.StreamRowsCallCount.Should().Be(1);
+        browser.LibraryRows.Should().ContainSingle().Which.Should().Be(row);
+    }
+
+    [Fact]
+    public async Task Changed_scope_snapshot_keeps_existing_rows_until_replacement_is_ready()
+    {
+        var firstPrimeRow = Row(1, 101, "First prime", "Composer");
+        var secondPrimeRow = Row(2, 102, "Second prime", "Composer");
+        var rows = new[] { firstPrimeRow, secondPrimeRow };
+        var snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", firstPrimeRow.DiscId)]);
+        var firstStreamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStream = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStreamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondStream = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var streamCall = 0;
+        var queryService = new FakeQueryService(rows)
+            .WithStreamRowsOverride((_, cancellationToken) =>
+            {
+                return Interlocked.Increment(ref streamCall) == 1
+                    ? WaitThenReturnRowsAsync(
+                        firstStreamStarted,
+                        releaseFirstStream,
+                        rows,
+                        cancellationToken)
+                    : WaitThenReturnRowsAsync(
+                        secondStreamStarted,
+                        releaseSecondStream,
+                        rows,
+                        cancellationToken);
+            });
+        var browser = new LibraryBrowserViewModel(
+            new LibraryRowsLoader(
+                queryService,
+                ImmediateUiRenderScheduler.Instance,
+                () => snapshot),
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+
+        var firstLoad = browser.LoadRowsAsync();
+        await firstStreamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", secondPrimeRow.DiscId)]);
+        var refresh = browser.RefreshDataScopeMembershipAsync();
+
+        releaseFirstStream.TrySetResult();
+        await firstLoad;
+        await secondStreamStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        browser.LibraryRows.Should().ContainSingle().Which.Should().Be(firstPrimeRow);
+
+        releaseSecondStream.TrySetResult();
+        await refresh;
+        browser.LibraryRows.Should().ContainSingle().Which.Should().Be(secondPrimeRow);
     }
 
     [Fact]
@@ -2130,17 +2256,97 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task Track_confidence_change_outside_requested_view_does_not_reload_visible_rows()
+    {
+        var currentRow = Row(1, 101, "Current work", "Composer");
+        var unrelatedRow = Row(2, 102, "Unrelated work", "Other composer");
+        var currentPrime = ScopeLocation("Music", currentRow.DiscId);
+        var unrelatedPrime = ScopeLocation("Music", unrelatedRow.DiscId);
+        var unrelatedNew = ScopeLocation("Incoming", unrelatedRow.DiscId);
+        var locations = new[] { currentPrime, unrelatedPrime, unrelatedNew };
+        var snapshot = ScopeSnapshot(
+            [currentRow, unrelatedRow],
+            locations,
+            [
+                ScopeFile(currentPrime, "01 - Current work.flac"),
+                ScopeFile(unrelatedPrime, "01 - Unrelated work.flac")
+            ]);
+        var queryService = new FakeQueryService([currentRow]);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var browser = new LibraryBrowserViewModel(
+            rowsLoader,
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.Prime);
+        await browser.LoadRowsAsync();
+        var visibleRows = browser.LibraryRows;
+
+        snapshot = ScopeSnapshot(
+            [currentRow, unrelatedRow],
+            locations,
+            [
+                ScopeFile(currentPrime, "01 - Current work.flac"),
+                ScopeFile(unrelatedNew, "01 - Unrelated work.flac")
+            ]);
+        await browser.RefreshDataScopeMembershipAsync();
+
+        queryService.StreamRowsCallCount.Should().Be(1);
+        browser.LibraryRows.Should().BeSameAs(visibleRows);
+        browser.LibraryRows.Should().ContainSingle().Which.Should().Be(currentRow);
+    }
+
+    [Fact]
+    public async Task Cached_hidden_row_membership_detects_row_becoming_visible()
+    {
+        var row = Row(1, 101, "String Quartet in A major", "Haydn", "9.6");
+        var primeLocation = ScopeLocation("Music", row.DiscId);
+        var newLocation = ScopeLocation("Incoming", row.DiscId);
+        var locations = new[] { primeLocation, newLocation };
+        var snapshot = ScopeSnapshot(
+            [row],
+            locations,
+            [ScopeFile(primeLocation, "01 - String Quartet op.9,6 in A major Hob.III-24.flac")]);
+        var queryService = new FakeQueryService([row]);
+        var rowsLoader = new LibraryRowsLoader(
+            queryService,
+            ImmediateUiRenderScheduler.Instance,
+            () => snapshot);
+        var browser = new LibraryBrowserViewModel(
+            rowsLoader,
+            new FakeUserSettingsStore(),
+            async action => await action(),
+            () => true,
+            _ => { },
+            _ => { },
+            LibraryDataScope.New);
+
+        await browser.LoadRowsAsync();
+        await browser.LoadRowsAsync();
+        browser.LibraryRows.Should().BeEmpty();
+        queryService.StreamRowsCallCount.Should().Be(1);
+
+        snapshot = ScopeSnapshot(
+            [row],
+            locations,
+            [ScopeFile(newLocation, "01 - String Quartet op.9,6 in A major Hob.III-24.flac")]);
+        await browser.RefreshDataScopeMembershipAsync();
+
+        queryService.StreamRowsCallCount.Should().Be(2);
+        browser.LibraryRows.Should().ContainSingle().Which.Should().Be(row);
+    }
+
+    [Fact]
     public async Task Background_preload_does_not_establish_visible_scope_membership()
     {
         var primeRow = Row(1, 101, "Prime", "Composer");
         var snapshot = ScopeSnapshot([primeRow], [ScopeLocation("Music", primeRow.DiscId)]);
-        var preloadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var queryService = new FakeQueryService([primeRow])
-            .WithSearchRowsOverride((_, _) =>
-            {
-                preloadCompleted.TrySetResult();
-                return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>([primeRow]);
-            });
+        var queryService = new FakeQueryService([primeRow]);
         var rowsLoader = new LibraryRowsLoader(
             queryService,
             ImmediateUiRenderScheduler.Instance,
@@ -2149,8 +2355,7 @@ public sealed class Phase1BProjectionSearchTests
             option.CategoryName == "Music"
             && option.Name == "index");
 
-        rowsLoader.StartPreload([view], _ => { }, LibraryDataScope.Prime);
-        await preloadCompleted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await rowsLoader.StartPreload([view], _ => { }, LibraryDataScope.Prime);
 
         (await rowsLoader.HasScopeMembershipChangedAsync(
             LibraryDataScope.Prime,
@@ -2180,12 +2385,13 @@ public sealed class Phase1BProjectionSearchTests
             && option.Name == "index");
         var updates = new List<LibraryRowsLoadUpdate>();
 
-        rowsLoader.StartPreload(new[] { view }, _ => { });
+        var preload = rowsLoader.StartPreload(new[] { view }, _ => { });
         await preloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         rowsLoader.Invalidate();
         releasePreload.TrySetResult();
         await preloadReturnedRows.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        await preload;
 
         var result = await rowsLoader.LoadRowsAsync(
             new LibraryRowsLoadRequest(view, string.Empty, () => true),

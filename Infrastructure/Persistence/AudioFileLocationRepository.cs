@@ -21,6 +21,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var roots = await dbContext.AudioStorageRoots
             .AsNoTracking()
+            .Where(root => root.IsEnabled)
             .OrderBy(root => root.PreferencePriority)
             .ThenBy(root => root.Id)
             .ToArrayAsync(cancellationToken);
@@ -43,11 +44,13 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository
             .ToArrayAsync(cancellationToken);
         var discEntities = await dbContext.DiscFolderLocations
             .AsNoTracking()
+            .Where(location => location.AudioStorageRoot.IsEnabled)
             .Include(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
         var fileEntities = await dbContext.AudioFileLocations
             .AsNoTracking()
+            .Where(location => location.DiscFolderLocation.AudioStorageRoot.IsEnabled)
             .Include(location => location.DiscFolderLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)

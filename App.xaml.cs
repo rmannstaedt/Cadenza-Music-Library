@@ -111,9 +111,17 @@ namespace MusicLibrary
 
                     services.Configure<MusicLibraryImportOptions>(
                         context.Configuration.GetSection(MusicLibraryImportOptions.SectionName));
-                    services.Configure<AudioStorageOptions>(
-                        context.Configuration.GetSection(AudioStorageOptions.SectionName));
-                    services.PostConfigure<AudioStorageOptions>(DefaultAudioStoragePaths.ApplyMissing);
+                    var audioStorageSection = context.Configuration.GetSection(AudioStorageOptions.SectionName);
+                    var defaultAudioStorage = DefaultAudioStoragePaths.CreateOptions();
+                    services.Configure<AudioStorageOptions>(options =>
+                    {
+                        options.CuratedBasePath = audioStorageSection[nameof(AudioStorageOptions.CuratedBasePath)]
+                            ?? defaultAudioStorage.CuratedBasePath;
+                        options.SecondaryBasePath = audioStorageSection[nameof(AudioStorageOptions.SecondaryBasePath)]
+                            ?? defaultAudioStorage.SecondaryBasePath;
+                        options.StagingBasePath = audioStorageSection[nameof(AudioStorageOptions.StagingBasePath)]
+                            ?? defaultAudioStorage.StagingBasePath;
+                    });
 
                     services.AddDbContextFactory<MusicLibraryDbContext>(options =>
                     {
@@ -180,7 +188,6 @@ namespace MusicLibrary
                     services.AddSingleton<ILibraryBackupActions, WpfLibraryBackupActions>();
                     services.AddSingleton<IWorkstationSettingsActions, WpfWorkstationSettingsActions>();
                     services.AddSingleton<IApplicationHelpActions, WpfApplicationHelpActions>();
-                    services.AddSingleton<IUpdateCheckActions, WpfUpdateCheckActions>();
                     services.AddSingleton<FolderTreeWorkspaceFactory>();
                     services.AddSingleton<DiscEditorWorkspaceFactory>();
                     services.AddSingleton<MainWindowWorkspaceFactory>();
@@ -194,11 +201,12 @@ namespace MusicLibrary
                         provider.GetService<ILibraryBackupActions>(),
                         provider.GetService<IWorkstationSettingsActions>(),
                         provider.GetService<IApplicationHelpActions>(),
-                        provider.GetService<IUpdateCheckActions>(),
                         provider.GetService<AudioLocationPresentationService>(),
                         provider.GetService<IPathRevealService>(),
                         provider.GetService<IExternalAudioPlayerService>(),
-                        provider.GetService<IAudioLocationSnapshotPublisher>()));
+                        provider.GetService<IAudioLocationSnapshotPublisher>(),
+                        AudioGenreStorageCatalog.GetEnabledDataScopes(
+                            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AudioStorageOptions>>().Value)));
                     services.AddSingleton<MainWindow>();
                 })
                 .Build();

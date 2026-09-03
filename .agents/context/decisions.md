@@ -715,8 +715,10 @@ Decision:
 Ordinary catalog loads now publish one complete current result after loading finishes. The former
 visible preview query and first streamed batch are no longer part of the UI path. Background
 catalog/cache preload remains because it does not publish rows. For non-`ALL` views,
-`LibraryRowsLoader` remembers the catalog-disc membership used by each visible load request; a later
-filepath snapshot notification reloads the grid only when that membership set changed.
+`LibraryRowsLoader` remembers the complete candidate identity set returned for the visible request
+plus the subset admitted by disc membership and filename confidence. A later filepath snapshot
+notification re-evaluates only those requested-view candidates and reloads the grid only when their
+visible subset changed.
 
 Rationale:
 
@@ -731,7 +733,7 @@ Tradeoffs:
 * A very slow catalog query leaves the truthful loading/previous surface visible longer before any
   new rows appear.
 * Scope membership comparison is set-based and happens only over the immutable SQL snapshot; it
-  does not inspect the filesystem.
+  does not inspect the filesystem or eagerly match unrelated catalog tracks.
 * A genuine PRIME/NEW/2nd SORT membership change still invalidates caches and reloads the current
   catalog view.
 * A redundant notification does not cancel an in-flight current load.
@@ -1004,7 +1006,7 @@ Several in-process coordinators and caches assume one interactive owner. Enforci
 
 Decision:
 
-Store exactly one local set of `MUSIC`, `LESS GOOD`, and `CD-RIP` base paths in the per-user configuration file. Logical root keys and genre scopes remain stable. Startup synchronizes SQL paths by key while retaining root IDs and observations. Native backup import may use root keys to restore observations but must ignore foreign physical paths and must not support multiple workstation profiles.
+Store one local set of up to three optional tier base paths in the per-user configuration file. The rows are displayed as `PRIME`, `2nd SORT`, and `NEW`; the staging path retains its internal `CD-RIP` compatibility identity. A missing configuration key receives its legacy default, while an explicitly blank path disables that tier. Logical root keys and genre scopes remain stable. Startup synchronizes enabled SQL paths and root `IsEnabled` state by key while retaining root IDs, scan history, and observations. Disabled roots are excluded from the shared UI snapshot, scans, matching, and physical actions without deleting history. Native backup import may use root keys to restore observations but must ignore foreign physical paths and must not support multiple workstation profiles.
 
 Rationale:
 
@@ -1068,7 +1070,7 @@ and one location-change projection.
 
 Decision:
 
-The main-window selector is visually ordered `ALL | PRIME | NEW | 2nd SORT`. `PRIME` means active
+The main-window selector always begins with `ALL`; configured limiting tiers follow in the visual order `PRIME | NEW | 2nd SORT`. `PRIME` means active
 `Known` `MUSIC` membership; `2nd SORT` means active `LESS GOOD`; `NEW` means active
 staging plus catalog discs with no active location anywhere; and `ALL` means the complete catalog.
 Staging is displayed as `INCOMING`, while internal `CD-RIP` identities, stable keys, configuration,
@@ -1076,11 +1078,18 @@ backup compatibility, migrations, and physical paths remain unchanged.
 
 Application first classifies immutable snapshot data by `Disc.Id`. A separate pure Application
 confidence index groups active known filename candidates by disc/role and reuses the playback matcher.
+Candidate sets are prepared lazily only when a requested-view track encounters their disc/role;
+filename normalization, key/work-number evidence, and per-scheme catalog-number parsing are then reused
+for every comparison against that set. No tier result or catalog-track/file identity is persisted.
 Within a limiting ordinary view, no current-tier confidence plus confidence elsewhere excludes the
 track; current-tier confidence includes it even when another tier matches; no confidence anywhere
 keeps it as uncertain; and `ALL` remains complete. Presentation applies this track refinement only to
-ordinary catalog rows while Folder Tree remains disc-based, keys caches and view-selection memory by
-scope, and rejects superseded publication. A direct ordinary-catalog scope change carries the outgoing selected
+ordinary catalog rows returned by the requested view, rather than pre-matching the complete catalog,
+while Folder Tree remains disc-based. Presentation caches the resulting rows and their complete
+requested-view candidate/visible identity sets by scope and rejects superseded publication. When a
+newer filepath snapshot arrives during an older visible load, Presentation awaits that load before
+comparing the latest membership. Unchanged membership publishes nothing again; changed membership
+retains the complete current rows until their atomic replacement is ready. A direct ordinary-catalog scope change carries the outgoing selected
 row identity into the destination: exact identity wins; if only the `Disc.Id` survives, the first
 visible entry for that disc is selected; and if the disc is absent, selection is cleared and the view
 is reset to the top with a truthful status message. Because `ALL` is the complete catalog, a row
@@ -1090,7 +1099,7 @@ known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMI
 except exact same-disc filenames removed by proven-relocation reconciliation. Scoped
 catalog Play/List/Open uses only the selected storage role; `ALL` Play/List compares all retained roles while role preference breaks equal matches and determines fallback. A still-visible uncertain scattered-disc row may report that the current tier lacks confidence without changing scope or targeting. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
-global. Switching scope performs no filesystem scan.
+global. Switching scope performs no filesystem scan. A blank configured tier path removes its selector and physical evidence from the shared UI snapshot, including `ALL` physical matching, but never removes catalog rows or retained SQL observations. A persisted selection for a disabled tier normalizes to `ALL`.
 
 Rationale:
 

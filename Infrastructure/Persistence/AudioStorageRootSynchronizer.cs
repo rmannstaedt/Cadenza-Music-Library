@@ -34,6 +34,14 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existingRoots = await dbContext.AudioStorageRoots.ToArrayAsync(cancellationToken);
         var rootsByKey = existingRoots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
+        var configuredRootKeys = configuredRoots
+            .Select(root => root.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var existingRoot in existingRoots)
+        {
+            existingRoot.IsEnabled = configuredRootKeys.Contains(existingRoot.Key);
+        }
 
         foreach (var configured in configuredRoots)
         {
@@ -52,6 +60,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
             entity.RootPath = configured.RootPath;
             entity.Role = configured.Role;
             entity.PreferencePriority = configured.PreferencePriority;
+            entity.IsEnabled = true;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -60,8 +69,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
 
     private static void EnsureValidConfiguration(IReadOnlyCollection<AudioStorageRoot> roots)
     {
-        if (roots.Count == 0
-            || roots.Select(root => root.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != roots.Count
+        if (roots.Select(root => root.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != roots.Count
             || roots.Select(root => Path.GetFullPath(root.RootPath))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Count() != roots.Count)
         {

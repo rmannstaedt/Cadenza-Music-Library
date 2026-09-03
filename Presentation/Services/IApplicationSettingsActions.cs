@@ -27,8 +27,3 @@ public interface IApplicationHelpActions
     Task ShowAboutAsync();
 
 }
-
-public interface IUpdateCheckActions
-{
-    Task CheckForUpdatesAsync();
-}

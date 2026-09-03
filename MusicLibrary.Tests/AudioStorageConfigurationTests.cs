@@ -40,6 +40,32 @@ public sealed class AudioStorageConfigurationTests
         duplicateAct.Should().Throw<InvalidOperationException>();
     }
 
+    [Fact]
+    public void Blank_paths_disable_only_their_storage_tiers()
+    {
+        var options = CreateOptions();
+        options.SecondaryBasePath = "  ";
+
+        var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(options);
+        var enabledScopes = AudioGenreStorageCatalog.GetEnabledDataScopes(options);
+
+        roots.Should().NotContain(root => root.Role == AudioStorageRootRole.Secondary);
+        roots.Should().Contain(root => root.Role == AudioStorageRootRole.Curated);
+        roots.Should().Contain(root => root.Role == AudioStorageRootRole.Staging);
+        enabledScopes.Should().BeEquivalentTo(
+            new[] { LibraryDataScope.All, LibraryDataScope.Prime, LibraryDataScope.New });
+    }
+
+    [Fact]
+    public void All_blank_paths_leave_only_the_complete_catalog_scope()
+    {
+        var options = new AudioStorageOptions();
+
+        AudioGenreStorageCatalog.CreateConfiguredRoots(options).Should().BeEmpty();
+        AudioGenreStorageCatalog.GetEnabledDataScopes(options)
+            .Should().Equal(LibraryDataScope.All);
+    }
+
     private static AudioStorageOptions CreateOptions() => new()
     {
         CuratedBasePath = "C:\\Audio\\MUSIC",

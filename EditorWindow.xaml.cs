@@ -72,11 +72,18 @@ public partial class EditorWindow : Window
 
     private void OnContentRendered(object? sender, EventArgs e)
     {
+        ResetEditableLookupControls();
         FocusInitialField();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(DiscEditorWorkspaceViewModel.SelectedDisc)
+            or nameof(DiscEditorWorkspaceViewModel.SelectedTrack))
+        {
+            ResetEditableLookupControls();
+        }
+
         if (e.PropertyName is nameof(DiscEditorWorkspaceViewModel.ShouldFocusDiscTitle)
             or nameof(DiscEditorWorkspaceViewModel.ShouldFocusTrackTitle)
             or nameof(DiscEditorWorkspaceViewModel.ShouldFocusDiscIndex))
@@ -245,13 +252,49 @@ public partial class EditorWindow : Window
             return focusedItem.Content;
         }
 
-        if (comboBox.Items.CurrentItem is not null
-            && comboBox.Items.Contains(comboBox.Items.CurrentItem))
+        return comboBox.Items.Count > 0 ? comboBox.Items[0] : null;
+    }
+
+    private void ResetEditableLookupControls()
+    {
+        if (IsClosing)
         {
-            return comboBox.Items.CurrentItem;
+            return;
         }
 
-        return comboBox.Items.Count > 0 ? comboBox.Items[0] : null;
+        updatingEditableLookupText = true;
+        try
+        {
+            foreach (var comboBox in GetEditableLookupComboBoxes())
+            {
+                if (TryGetLookupField(comboBox, out var field))
+                {
+                    viewModel.ResetLookupSuggestions(field);
+                }
+
+                comboBox.IsDropDownOpen = false;
+                comboBox.SelectedIndex = -1;
+                comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateTarget();
+            }
+        }
+        finally
+        {
+            updatingEditableLookupText = false;
+        }
+    }
+
+    private IEnumerable<ComboBox> GetEditableLookupComboBoxes()
+    {
+        yield return FiledUnderBox;
+        yield return DiscLabelBox;
+        yield return SoundQualityBox;
+        yield return FileSampleRateBox;
+        yield return FileBitDepthBox;
+        yield return FileCodecBox;
+        yield return FileBitRateBox;
+        yield return ComposerBox;
+        yield return ConductorBox;
+        yield return OrchestraBox;
     }
 
     private void OnEditableLookupLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -261,12 +304,20 @@ public partial class EditorWindow : Window
             return;
         }
 
+        var discAtFocusLoss = viewModel.SelectedDisc;
+        var trackAtFocusLoss = viewModel.SelectedTrack;
+        var textAtFocusLoss = comboBox.Text;
+
         _ = Dispatcher.InvokeAsync(
             () =>
             {
-                if (!comboBox.IsKeyboardFocusWithin)
+                // Selection can change while this deferred WPF cleanup is queued. In that case,
+                // restoring the old control text would write it into the newly selected model.
+                if (!comboBox.IsKeyboardFocusWithin
+                    && ReferenceEquals(viewModel.SelectedDisc, discAtFocusLoss)
+                    && ReferenceEquals(viewModel.SelectedTrack, trackAtFocusLoss))
                 {
-                    RestoreFullLookup(comboBox, field);
+                    RestoreFullLookup(comboBox, field, textAtFocusLoss);
                 }
             },
             DispatcherPriority.Input);
@@ -296,10 +347,8 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void RestoreFullLookup(ComboBox comboBox, EditorLookupField field)
+    private void RestoreFullLookup(ComboBox comboBox, EditorLookupField field, string currentText)
     {
-        var currentText = comboBox.Text;
-
         updatingEditableLookupText = true;
         try
         {

@@ -4,7 +4,7 @@ This guide explains how to install Music Library, connect it to SQL Server, and 
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 2.4.2 is packaged as a normal Windows setup program built with Inno Setup.
+Music Library is a Windows desktop application. Version 2.4.3 is packaged as a normal Windows setup program built with Inno Setup.
 
 Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
@@ -118,7 +118,7 @@ Music Library normally stores database configuration and local UI settings in:
 %APPDATA%\visualtech.dk\MusicLibrary
 ```
 
-The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's `MUSIC`, `LESS GOOD`, and `INCOMING` base paths to the same file. The existing staging configuration identity and a physical path named `CD-RIP` remain compatible. Window state, selected library data scope, and column width settings are stored in the same folder.
+The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's optional `PRIME`, `2nd SORT`, and `NEW` base paths to the same file. A blank path disables that tier after restart without deleting retained SQL filepath history; nonblank paths must be absolute and mutually distinct. The existing staging configuration identity and a physical path named `CD-RIP` remain compatible. Window state, selected library data scope, and column width settings are stored in the same folder.
 
 The installer does not ship an `appsettings.json` file. On first startup, Music Library prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Music Library does not automatically connect to LocalDB when no connection has been configured.
 
@@ -180,19 +180,9 @@ Music Library > Database Setup
 
 Save the new connection, then restart Music Library.
 
-## Checking For Updates
-
-Use:
-
-```text
-Settings > Check for updates...
-```
-
-Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.4.2`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
-
 The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\MusicLibrary`; it is not part of the SQL catalog or native library backup. Music Library uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
 
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.4.2.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.4.3.exe`.
 
 ## Uninstall
 

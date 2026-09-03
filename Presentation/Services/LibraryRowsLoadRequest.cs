@@ -8,4 +8,5 @@ public sealed record LibraryRowsLoadRequest(
     string SearchText,
     Func<bool> IsCurrentRequest,
     CancellationToken CancellationToken = default,
-    LibraryDataScope DataScope = LibraryDataScope.All);
+    LibraryDataScope DataScope = LibraryDataScope.All,
+    bool PreserveExistingRows = false);

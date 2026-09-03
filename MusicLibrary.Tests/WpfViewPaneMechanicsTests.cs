@@ -233,14 +233,14 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Library_data_selector_is_an_accessible_four_option_single_choice_group()
+    public void Library_data_selector_is_an_accessible_optional_single_choice_group()
     {
         var document = XDocument.Load(FindRepositoryFile("MainWindow.xaml"));
         var selector = document
             .Descendants(PresentationNamespace + "UniformGrid")
             .Single(element =>
                 element.Attribute(XamlNamespace + "Name")?.Value == "LibraryDataScopeSelector");
-        selector.Attribute("Columns")?.Value.Should().Be("4");
+        selector.Attribute("Columns")?.Value.Should().Be("{Binding VisibleDataScopeCount}");
         selector.Attributes().Should().Contain(attribute =>
             attribute.Name.LocalName == "AutomationProperties.Name"
             && attribute.Value == "Library data selector");
@@ -260,24 +260,35 @@ public sealed class WpfViewPaneMechanicsTests
             button.Attribute("Command")?.Value.Should().Contain("DataScopeCommand");
             button.Attribute("IsChecked")?.Value.Should().Contain("DataScopeSelected");
         }
+
+        buttons.Single(button => button.Attribute("Content")?.Value == "ALL")
+            .Attribute("Visibility").Should().BeNull();
+        foreach (var optionalButton in buttons.Where(button => button.Attribute("Content")?.Value != "ALL"))
+        {
+            optionalButton.Attribute("Visibility")?.Value
+                .Should().Contain("DataScopeAvailable");
+        }
     }
 
     [Fact]
-    public void Audio_storage_settings_uses_incoming_as_the_staging_display_label()
+    public void Audio_storage_settings_uses_tier_labels_and_explains_blank_paths()
     {
         var document = XDocument.Load(FindRepositoryFile("AudioStorageSettingsWindow.xaml"));
+        var labels = document.Descendants(PresentationNamespace + "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value)
+            .Where(value => value is not null)
+            .ToArray();
+        labels.Should().Contain(["PRIME", "2nd SORT", "NEW"]);
+        labels.Should().NotContain(["MUSIC", "LESS GOOD", "INCOMING"]);
 
-        document.Descendants()
-            .Where(element => element.Attributes().Any(attribute =>
-                attribute.Name.LocalName is
-                    "Text" or "AutomationProperties.Name" or "ToolTip"))
-            .SelectMany(element => element.Attributes())
-            .Where(attribute => attribute.Name.LocalName is
-                "Text" or "AutomationProperties.Name" or "ToolTip")
-            .Select(attribute => attribute.Value)
-            .Should()
-            .Contain(value => value.Contains("INCOMING", StringComparison.Ordinal))
-            .And.NotContain(value => value.Contains("CD-RIP", StringComparison.Ordinal));
+        var pathTooltips = document.Descendants(PresentationNamespace + "TextBox")
+            .Select(element => element.Attribute("ToolTip")?.Value)
+            .ToArray();
+        pathTooltips.Should().HaveCount(3);
+        foreach (var tooltip in pathTooltips)
+        {
+            tooltip.Should().ContainEquivalentOf("blank").And.ContainEquivalentOf("omit");
+        }
     }
 
     [Fact]
@@ -354,12 +365,19 @@ public sealed class WpfViewPaneMechanicsTests
         {
             var automationId = GetAutomationId(comboBox);
             comboBox.Attribute("IsTextSearchEnabled")?.Value.Should().Be("False");
+            comboBox.Attribute("IsSynchronizedWithCurrentItem")?.Value.Should().Be("False");
             comboBox.Attribute("ItemsSource")?.Value.Should().Contain(expectedSuggestionSources[automationId]);
+            comboBox.Attribute("Text")?.Value.Should().Contain("UpdateSourceTrigger=Explicit");
             comboBox.Attribute("TextBoxBase.TextChanged")?.Value.Should().Be("OnEditableLookupTextChanged");
             comboBox.Attribute("SelectionChanged")?.Value.Should().Be("OnEditableLookupSelectionChanged");
             comboBox.Attribute("PreviewKeyDown")?.Value.Should().Be("OnEditableLookupPreviewKeyDown");
             comboBox.Attribute("LostKeyboardFocus")?.Value.Should().Be("OnEditableLookupLostKeyboardFocus");
         }
+
+        var source = File.ReadAllText(FindRepositoryFile("EditorWindow.xaml.cs"));
+        source.Should().NotContain("comboBox.Items.CurrentItem");
+        source.Should().Contain("ResetEditableLookupControls()");
+        source.Should().Contain("comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateTarget();");
     }
 
     [Fact]
@@ -742,8 +760,10 @@ public sealed class WpfViewPaneMechanicsTests
             (attribute.Name.LocalName == "Name"
                 || attribute.Name.LocalName == "AutomationProperties.Name")
             && attribute.Value.EndsWith("base folder", StringComparison.Ordinal)));
-        dialog.ToString().Should().Contain("this workstation's three base folders");
+        dialog.ToString().Should().Contain("this workstation's optional tier folders");
         dialog.ToString().Should().Contain("restart Music Library to apply changes");
+        mainWindow.Descendants(PresentationNamespace + "MenuItem")
+            .Should().NotContain(element => HasAutomationId(element, "CheckForUpdatesMenuItem"));
     }
 
     [Fact]
