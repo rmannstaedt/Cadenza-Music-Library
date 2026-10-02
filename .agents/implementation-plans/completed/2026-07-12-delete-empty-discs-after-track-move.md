@@ -57,8 +57,8 @@ Type: documentation/verification
 Verification:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 UI automation remains excluded unless the owner confirms the desktop is free.

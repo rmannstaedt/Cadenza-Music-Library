@@ -3,7 +3,7 @@
 - Status: Completed
 - Created: 2026-07-25
 - Last updated: 2026-07-25
-- Owner/context: Music Library 2.3.3; repository-wide timing audit requested after production WPF navigation moved a correctly positioned final row roughly 0.1 seconds after apparent completion
+- Owner/context: Cadenza 2.3.3; repository-wide timing audit requested after production WPF navigation moved a correctly positioned final row roughly 0.1 seconds after apparent completion
 - Related standards: `AGENTS.md`, `.agents/standards/architecture-principles.md`, `.agents/standards/coding-standards.md`, `.agents/standards/ui-mechanics.md`
 - Related behavior/quality docs: `docs/ui-behaviour.md`, `docs/quality-requirements.md`
 - Related decisions: `.agents/context/decisions.md` sections `LastModified Is Stamped By Persistence`, `WPF Scroll Positioning Must Be Measured`, and `Presentation Construction And Shared Grid Mechanics Stay Narrow`
@@ -88,8 +88,8 @@ Preserve all catalog and filesystem data, view membership, grouping, sorting, se
 
 - WPF grid mechanics: `DataGridRowsViewManagerBase.cs`, a new narrow WPF positioning collaborator if justified, `LibraryRowsGridViewManager.cs`, `FolderTreeRowsGridViewManager.cs`, `FolderTreePane.xaml`, `FolderTreePane.xaml.cs`, and the reserve converter/attached state.
 - WPF tests: `WpfViewPaneMechanicsTests.cs`, `FolderTreeWpfMechanicsTests.cs`, `ArchitectureBoundaryTests.cs`, `Phase2WpfUiAutomationTests.cs`.
-- Test synchronization: affected `MusicLibrary.Tests` files containing fixed functional delays/spins/pollers and a shared test-only waiter.
-- Persistence/setup: `MusicLibraryDbContext.cs`, `DiscRepositoryTransactionTests.cs`, `DatabaseSetupWindow.xaml.cs`, and focused tests.
+- Test synchronization: affected `Cadenza.Tests` files containing fixed functional delays/spins/pollers and a shared test-only waiter.
+- Persistence/setup: `CadenzaDbContext.cs`, `DiscRepositoryTransactionTests.cs`, `DatabaseSetupWindow.xaml.cs`, and focused tests.
 - Documentation/context listed above.
 
 No schema, migration, application version, or installer change is included.
@@ -153,7 +153,7 @@ No schema, migration, application version, or installer change is included.
 - Status: Completed
 - Type: Persistence and setup bug fix / tests
 - Goal: Remove real-clock sleeping from timestamp correctness and prevent premature SQL setup failure.
-- Affected: `MusicLibraryDbContext`, repository tests, Database Setup connection-string construction/tests.
+- Affected: `CadenzaDbContext`, repository tests, Database Setup connection-string construction/tests.
 - Steps:
   1. Stamp modified discs/tracks with UTC now when later, otherwise previous value plus one tick.
   2. Preserve supplied timestamps exactly when `PreserveSuppliedLastModified` is active and preserve existing added-entity behavior.
@@ -182,8 +182,8 @@ No schema, migration, application version, or installer change is included.
   6. Refresh architecture, decisions, UI mechanics, UI behavior, quality requirements, project guide, progress, and handoff where behavior/ownership changed.
   7. Move this plan to `completed/` only after automated gates are recorded; owner acceptance remains mandatory post-completion.
 - Verification:
-  - `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
-  - `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
   - focused/full Phase 2 after explicit desktop approval
   - Phase 3 only as a separate approved performance run
   - `git diff --check`

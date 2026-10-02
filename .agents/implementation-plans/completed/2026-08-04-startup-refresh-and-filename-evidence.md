@@ -97,7 +97,7 @@ Status: Complete
 ## Verification strategy
 
 - Focused: projection-refresh and matcher/index test classes.
-- Build: `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`.
+- Build: `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`.
 - Complete non-UI: command required by `AGENTS.md`.
 - Manual timing: start in the same limiting tier and `Music > Classical > composer` view; observe first paint and any subsequent repaint.
 
@@ -109,7 +109,7 @@ After measured results and owner acceptance, decide whether a persisted per-trac
 
 Prerequisite: run the updated application against the same catalog and storage settings used for the reported comparison.
 
-1. Start Music Library in a limiting tier and `Music > Classical > composer`.
+1. Start Cadenza in a limiting tier and `Music > Classical > composer`.
 2. Confirm the first complete rows remain visible and the grid does not turn grey and repaint after the startup scan publishes.
 3. Confirm entries confidently located only in another tier remain omitted.
 4. Move or rename a representative physical file, run the normal scan/refresh, and confirm the visible rows update without being cleared first.

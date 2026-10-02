@@ -25,7 +25,7 @@
 
 ## Goal
 
-Replace the redundant `Music Library` text above the navigation tree with a persistent, global,
+Replace the redundant `Cadenza` text above the navigation tree with a persistent, global,
 single-choice data selector:
 
 `PRIME | NEW | 2nd SORT | ALL`
@@ -233,11 +233,11 @@ disc leaves the ordinary browser result set.
 - Added `Application/Filesystem/LibraryDataScope.cs` with the pure scope value, immutable
   membership result, active/unresolved status rules, selected-role mapping, and snapshot
   classifier.
-- Added `MusicLibrary.Tests/LibraryDataScopeClassifierTests.cs` with 12 cases covering role
+- Added `Cadenza.Tests/LibraryDataScopeClassifierTests.cs` with 12 cases covering role
   membership, multiple roles, stale/missing/no-location fallback, mixed active and stale evidence,
   unknown roots, orphan evidence, cross-pane evidence retention, `ALL`, and `Disc.Id` identity.
 - Verification:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~LibraryDataScopeClassifierTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~LibraryDataScopeClassifierTests" /nodeReuse:false -p:UseSharedCompilation=false`
   passed (12 tests).
 - Deviations: none.
 - Next stage: persist and coordinate selected scope.
@@ -294,7 +294,7 @@ the classifier, or relationship matching by `DiscIndex`.
   change, and keys in-memory row selection by `(scope, view)`.
 - Added settings round-trip and compatibility coverage.
 - Verification:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~JsonUserSettingsStoreTests|FullyQualifiedName~LibraryDataScopeClassifierTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~JsonUserSettingsStoreTests|FullyQualifiedName~LibraryDataScopeClassifierTests" /nodeReuse:false -p:UseSharedCompilation=false`
   passed (24 tests).
 - Deferred planned integration: Folder Tree propagation and terminal filepath-membership refresh
   are implemented with their actual projection behavior in Stage 4 to avoid a temporary no-op
@@ -315,7 +315,7 @@ state, or the startup scanner again drives repeated full projections.
 
 1. Add explicit data-scope context to `LibraryRowsLoader` requests and cache identity.
 2. Filter ordinary catalog rows by allowed `Disc.Id` at the Presentation loading boundary while
-   leaving `MusicLibraryQueryService` and repository results global for non-browser consumers.
+   leaving `CadenzaQueryService` and repository results global for non-browser consumers.
 3. Apply identical filtering to:
    - cached rows;
    - streamed rows;
@@ -347,7 +347,7 @@ state, or the startup scanner again drives repeated full projections.
 
 - Added scope to `LibraryRowsLoadRequest` and the row-cache identity.
 - `LibraryRowsLoader` now filters streamed, final, search, and preloaded rows through the pure
-  `Disc.Id` membership set while leaving `IMusicLibraryQueryService` global. Acceptance polish
+  `Disc.Id` membership set while leaving `ICadenzaQueryService` global. Acceptance polish
   replaced transient preview/partial publication with one complete visible result.
 - Split filepath-membership invalidation from catalog invalidation so selector and snapshot changes
   do not unnecessarily discard the global SQL catalog cache.
@@ -470,7 +470,7 @@ existing stale cleanup workflow becomes inaccessible.
 - Added resolver tests for all three scoped roles, no cross-role playable fallback, fallback folder
   behavior, stale rejection in scoped mode, and unchanged `ALL`.
 - Verification:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~CatalogDiscAudioTargetResolverTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~CatalogDiscAudioTargetResolverTests" /nodeReuse:false -p:UseSharedCompilation=false`
   passed (6 tests).
 - Deviations: none.
 - Next stage: add the four-button WPF surface and user-visible `INCOMING` rename.
@@ -487,7 +487,7 @@ or a scoped command can silently target another role.
 
 ### Steps
 
-1. Replace the left-sidebar `Music Library` text with four adjacent single-choice controls:
+1. Replace the left-sidebar `Cadenza` text with four adjacent single-choice controls:
    `PRIME`, `NEW`, `2nd SORT`, and `ALL`.
 2. Bind controls to `MainWindowViewModel` state through MVVM; add no business behavior to
    `MainWindow.xaml.cs`.
@@ -571,19 +571,19 @@ cannot remain accessible at supported window sizes.
 8. Run the required solution build:
 
    ```powershell
-   dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 9. Run the complete non-UI suite:
 
    ```powershell
-   dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 10. Warn the owner and wait for desktop availability before running
     `Phase2WpfUiAutomationTests`, `Phase3PerformanceSmokeTests`, or any unfiltered suite containing
     them.
-11. Check for and stop only leftover `dotnet`, `MusicLibrary`, or `VBCSCompiler` processes clearly
+11. Check for and stop only leftover `dotnet`, `Cadenza`, or `VBCSCompiler` processes clearly
     created by the verification run.
 12. Complete the manual acceptance matrix below with production data.
 13. Move this plan to `completed/` only after automated and owner-facing acceptance criteria pass.
@@ -653,7 +653,7 @@ desktop availability and production-data acceptance remain explicit gates.
   synchronize on their published grid/loading controls, combined `ALL` folder headings include
   the storage role, the navigation-tree test establishes its starting selection/focus, and the
   real-scale `Unknown` measurement selects `NEW` before switching between `INCOMING` and
-  `Unknown`. No test-created `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained.
+  `Unknown`. No test-created `dotnet`, `Cadenza`, or `VBCSCompiler` process remained.
 - Remaining gate: owner production-data acceptance using the matrix below.
 - Owner acceptance then identified two ordinary-grid startup redraws. The first was visible preview
   plus partial-batch publication immediately before the complete result. The later redraw was the
@@ -719,9 +719,9 @@ desktop availability and production-data acceptance remain explicit gates.
 
 **Prerequisites/setup**
 
-- Close any older Music Library instance.
+- Close any older Cadenza instance.
 - Launch the current build at
-  `bin\Debug\net10.0-windows\MusicLibrary.exe` against the normal workstation database and audio
+  `bin\Debug\net10.0-windows\Cadenza.exe` against the normal workstation database and audio
   storage settings.
 - Let the one startup filepath scan finish for the most conclusive status checks; navigation and
   selector switching must remain responsive while it runs.

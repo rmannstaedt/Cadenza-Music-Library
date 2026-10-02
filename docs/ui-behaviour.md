@@ -1,6 +1,8 @@
-# MusicLibrary UI Behaviour
+# Cadenza UI Behaviour
 
 This document describes user-visible behaviour in the WPF application.
+
+The product name shown by the main window, About dialog, Quick Reference, settings guidance, and application messages is Cadenza. Existing internal automation IDs and persisted view/settings keys remain stable across the rename.
 
 For this document, “view navigation tree” means the navigation control used to select views and categories.
 
@@ -12,7 +14,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-01.1 The application window can be resized by the user to fit their screen and preferences.
 - UI-01.2 The application window cannot be resized smaller than a defined minimum size to ensure usability.
-- UI-01.3 Every ordinary resizable MusicLibrary window provides a stable resize cursor and drag target on each edge and corner. The target extends slightly inward without replacing the standard Windows title bar or caption buttons, and is inactive while the window is maximized.
+- UI-01.3 Every ordinary resizable Cadenza window provides a stable resize cursor and drag target on each edge and corner. The target extends slightly inward without replacing the standard Windows title bar or caption buttons, and is inactive while the window is maximized.
 
 ## UI-02 — The application window state is persisted
 
@@ -209,7 +211,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-24.2 The editor window never opens unless a row is selected in the view pane.
 - UI-24.3 New track workflows may use the current row as a metadata template. Track Opus is a new-work field and must be cleared.
 - UI-24.4 New track mode keeps the templated track Title and focuses/selects it so the user can quickly replace or edit it.
-- UI-24.5 New disc workflows may use the current row as a metadata template, but Disc title and Opus are new-work fields and must be cleared.
+- UI-24.5 New disc workflows may use the current row as a metadata template, but Disc title, Opus, Filed under, Label, Sound quality, Music notes, and Disc notes must be cleared.
 - UI-24.6 New disc mode keeps the templated track Title because multi-disc collections may reuse the same work title, and editing an existing title can be faster than retyping it.
 - UI-24.7 New disc mode focuses and selects the disc title field.
 - UI-24.8 When keyboard focus enters the track Title field, all text in that field is selected so typing replaces the templated value.
@@ -223,6 +225,8 @@ For this document, “editor window” means the separate window used to edit th
 - UI-24.16 `Lossless` shows Sample rate and Bit depth and clears Codec and Bit rate. `Lossy` shows Sample rate, Codec, and Bit rate and clears Bit depth.
 - UI-24.17 Switching between `File` and `blu-ray` preserves compatible audio-format values. Switching to `CD` hides the section and clears Format, Sample rate, Bit depth, Codec, and Bit rate.
 - UI-24.18 Audio-format controls use two distinct bordered tables aligned with the editor's other paired sections. Format and lossy Codec occupy the left table. The right table appears only after a Format is selected, with Bit depth or Bit rate above Sample rate. Keyboard traversal follows the visible tables.
+
+- UI-24.19 Deleting any selected subset of Performed by entries must preserve all unselected text without crashing or completing deleted text again. Ordinary insertion may complete a saved performer prefix at the end of its line; the completed suffix is selected for replacement.
 
 ## UI-25 — Text field length limits and formats are enforced
 
@@ -278,7 +282,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-30.1 `Delete track...` is the editor's deletion action and is available when the current editor mode identifies one or more tracks. The editor does not expose a direct delete-disc action.
 - UI-30.2 Track deletion requires confirmation before deleting data.
 - UI-30.3 If the selected tracks are every remaining track on a disc, the same confirmed operation automatically deletes that disc instead of leaving an empty disc.
-- UI-30.4 Confirmation text for a deletion that also removes a disc must be visually obvious and must state that the disc cannot be restored from inside Music Library and that the operation cannot be undone.
+- UI-30.4 Confirmation text for a deletion that also removes a disc must be visually obvious and must state that the disc cannot be restored from inside Cadenza and that the operation cannot be undone.
 - UI-30.5 After a confirmed delete, the editor closes and the view pane reloads around the deleted location, selecting the next surviving row where possible or the previous surviving row when the deleted row was at the end of the view.
 - UI-30.6 If no rows remain after a confirmed delete, no row is selected.
 
@@ -296,7 +300,7 @@ For this document, “editor window” means the separate window used to edit th
 
 ## UI-32 — Quick Reference
 
-- UI-32.1 The wheel menu provides `Quick Reference...` as a modeless reference window that can remain open beside Music Library.
+- UI-32.1 The wheel menu provides `Quick Reference...` as a modeless reference window that can remain open beside Cadenza.
 - UI-32.2 Keyboard shortcuts are the first Quick Reference section.
 - UI-32.3 Quick Reference also summarizes browsing and search, editor use, new tracks and discs, multi-row editing, deletion, backups and data transfer, database selection, updates, and application information.
 - UI-32.4 Reopening Quick Reference activates the existing window instead of creating duplicates.
@@ -337,7 +341,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-35.1 The centered preview footer explains revalidation, one-at-a-time fail-fast execution, collision protection, the recovery/reversal journal, and the need to pause FreeFileSync and close tools holding folders open. `Perform rename` begins that operation directly from the preview.
 - UI-35.2 While execution is active, rename and reverse commands are disabled. Each attempted entry displays its durable completed, failed, started, or not-started result, and the pane status reflects the operation summary.
-- UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Music Library so startup recovery can inspect any in-progress journal.
+- UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Cadenza so startup recovery can inspect any in-progress journal.
 - UI-35.4 `Preview reverse...` becomes available only after every submitted entry completed and verified. The reverse is a new preview that requires the same review and explicit `Perform rename` action.
 - UI-35.5 Closing a preview never performs recovery or reversal. Startup recovery inspects incomplete journals before catalog initialization and never repeats a filesystem rename.
 
@@ -351,7 +355,7 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-37.1 Folder Tree exposes `Open folder` for exactly one eligible retained folder or physical file; the editor exposes the same action separately for every retained disc-folder occurrence. A folder target opens that folder through Windows; a physical-file target opens its containing folder and need not be highlighted.
 - UI-37.2 Existence is checked only after explicit invocation. Missing targets produce truthful status and do not remove the last-known SQL path or disturb selection.
-- UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application. Paths shorter than 260 characters use the ordinary shell handoff. At 260 characters or more, Music Library resolves the current association executable at invocation time and launches it directly with the untouched path as one structured argument, avoiding a false-success shell handoff to legacy players that reject long paths. The executable is never persisted and the association is never changed.
+- UI-37.3 Folder Tree enables Play only for exactly one eligible physical FLAC. The command asks Windows to open that exact file with the current default `.flac` application. Paths shorter than 260 characters use the ordinary shell handoff. At 260 characters or more, Cadenza resolves the current association executable at invocation time and launches it directly with the untouched path as one structured argument, avoiding a false-success shell handoff to legacy players that reject long paths. The executable is never persisted and the association is never changed.
 - UI-37.4 Ordinary catalog views provide left-aligned `Play disc`, `List files`, and `Open folder` actions for exactly one eligible selected disc. Under `PRIME`, `NEW`, and `2nd SORT`, playable targeting resolves only active occurrences in `MUSIC`, `INCOMING`, or `LESS GOOD`, respectively, without cross-role fallback. Under `ALL`, playable targeting compares every retained role. It hands Windows the strongest credible filename candidate for the selected catalog composer, title, and opus; role priority (`MUSIC`, `LESS GOOD`, `INCOMING`) breaks equal scores and determines the first eligible FLAC fallback only. `List files` opens the matching Folder Tree/root pane and selects that exact same file. `Open folder` remains occurrence-oriented and opens the first preferred eligible folder.
 - UI-37.5 Catalog actions remain disc-scoped: filename matching is a transient best-effort starting-point choice and never implies or persists a verified catalog-work/physical-file mapping. For a normal path, successful playback means the shell-open request returned without an error, not that playback or full-disc queuing was verified. For a long path, success requires the directly resolved default-player process to start; a missing executable association or failed process start is reported as failure. No file manager or music player launches on open, scan, or selection alone.
 - UI-37.6 Folder Tree places `Play`, `Open folder`, and `Notes...` to the left of its status; `Unknown` adds `Forget selected...` in that group. `Refresh selected`, the context-appropriate `Refresh view`/`Refresh tab`, and transient refresh cancellation remain right-aligned. Ordinary catalog views place their disc actions on the left and `New disc`, `New track`, `Editor`, and `Edit selection...` on the right.

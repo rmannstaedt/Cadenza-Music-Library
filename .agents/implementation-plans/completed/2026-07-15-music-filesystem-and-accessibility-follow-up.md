@@ -3,7 +3,7 @@
 **Status:** Completed — implementation, automated verification, and owner live acceptance completed
 **Created:** 2026-07-15  
 **Last updated:** 2026-07-22
-**Owner/context:** MusicLibrary 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
+**Owner/context:** Cadenza 2.0.0 follow-up to the accepted Neoclassical Folder Tree pilot
 
 ## Goal
 
@@ -15,7 +15,7 @@ Complete the five outstanding product items in the approved order:
 4. invoke the Windows default music player for one explicitly selected physical FLAC;
 5. write managed disc and catalog-track notes into selected disc folders.
 
-The completed Neoclassical implementation remains the behavioral and safety baseline. The follow-up must preserve the central identity rule: physical FLAC files belong to a recognized disc-folder occurrence through `DiscIndex`; they are never inferred to represent a MusicLibrary catalog `Track` or composition.
+The completed Neoclassical implementation remains the behavioral and safety baseline. The follow-up must preserve the central identity rule: physical FLAC files belong to a recognized disc-folder occurrence through `DiscIndex`; they are never inferred to represent a Cadenza catalog `Track` or composition.
 
 ## Related Context, Documentation, And Skills
 
@@ -86,7 +86,7 @@ The completed Neoclassical implementation remains the behavioral and safety base
 - Folder Tree remains responsive at full-library scale; widening the feature must not eagerly construct eighteen large WPF projections on the UI thread.
 - Settings exposes a persistent numeric text-size offset with an obvious default/reset state. All application windows use the same semantic typography resources, with glyphs excluded and controls free from clipping.
 - A user can explicitly reveal a retained folder or physical FLAC in Explorer from Folder Tree and reveal a selected retained folder from the editor.
-- A user can explicitly hand one selected physical FLAC to the Windows default `.flac` application without configuring an executable in Music Library.
+- A user can explicitly hand one selected physical FLAC to the Windows default `.flac` application without configuring an executable in Cadenza.
 - A user can preview and explicitly write a deterministic, human-readable managed notes document into one or more selected disc-folder occurrences without claiming that catalog tracks correspond to individual FLAC files.
 
 ## Architecture And Ownership
@@ -142,7 +142,7 @@ Code-behind may route gestures and update WPF resources, but it must not decide 
 - All new filesystem/process commands are disabled unless the selection resolves to exactly one truthful action target, except the note writer which deliberately supports a reviewed multi-folder set.
 - `unknown`, `excluded`, ambiguous, unavailable-root, and missing targets are not actionable. `stale` or `unverified` targets require explicit invocation-time validation and a clear result; they are never silently treated as current.
 - External commands use structured `ProcessStartInfo` arguments or equivalent safe APIs. Never build an executable command line through string concatenation that permits quoting/injection errors.
-- Music Library stores no player executable; Windows owns the default `.flac` application.
+- Cadenza stores no player executable; Windows owns the default `.flac` application.
 - The text-size offset is per-user UI state and is not included in library backup.
 - Note writes revalidate the target folder and existing output file immediately before mutation, use a same-directory staged file, and replace only after successful complete output.
 - Any existing non-managed file at the chosen note filename blocks writing. An existing managed file may be replaced only after preview and unchanged-content revalidation.
@@ -208,7 +208,7 @@ This original player-specific gate was replaced by the approved Windows-default-
 
 Confirm output filename, format, included catalog fields, and replacement policy.
 
-**Recommendation:** use `MusicLibrary Notes.md`, UTF-8, a visible managed-file marker and format version, followed by disc title/Disc ID, disc notes, and catalog track sections in `TrackIndex` order. Track sections are labeled catalog entries and are not paired with FLAC files. Preview every target and full output. Block a same-named file without the managed marker; revalidate an existing managed file's hash before atomic replacement. Write only to explicitly selected folder occurrences.
+**Recommendation:** use `Cadenza Notes.md`, UTF-8, a visible managed-file marker and format version, followed by disc title/Disc ID, disc notes, and catalog track sections in `TrackIndex` order. Track sections are labeled catalog entries and are not paired with FLAC files. Preview every target and full output. Block a same-named file without the managed marker; revalidate an existing managed file's hash before atomic replacement. Write only to explicitly selected folder occurrences.
 
 ## Stages
 
@@ -241,7 +241,7 @@ Implementation result:
 - Chose live text scaling with range `-2` through `+4`, default/reset `0`; ordinary button text and accommodating layout scale, icon/symbol glyphs do not.
 - Chose one-row Explorer actions: select physical FLAC, otherwise open the selected disc folder; editor locations open their folder.
 - Chose explicit per-user Resonic executable selection, physical-file playback first, and disc-folder invocation only when the player accepts a directory argument. No catalog-track playback claim is permitted.
-- Chose `MusicLibrary Notes.md`, UTF-8, versioned managed marker, complete preview, explicit selected occurrences, staged atomic replacement, and collision/change revalidation.
+- Chose `Cadenza Notes.md`, UTF-8, versioned managed marker, complete preview, explicit selected occurrences, staged atomic replacement, and collision/change revalidation.
 
 Verification completed:
 
@@ -491,7 +491,7 @@ Deliverables:
 
 - Define the DG-7 versioned managed-note document contract and deterministic renderer in Application.
 - Load disc and catalog-track note data through an Application query/use case, preserving `TrackIndex` order and clearly separating disc notes from catalog-entry notes.
-- State in the generated document that catalog track sections describe MusicLibrary catalog entries and are not mappings to individual physical files.
+- State in the generated document that catalog track sections describe Cadenza catalog entries and are not mappings to individual physical files.
 - Add a pure write planner that resolves explicitly selected disc-folder occurrences, target filenames, current managed/unmanaged state, content hashes, and ready/blocked reasons.
 - Add a preview surface showing every target path, whether it is create/replace/blocked, and the complete output or a clear diff/summary before writing.
 - Implement Infrastructure inspection and same-directory staged atomic write/replace with immediate pre-write revalidation.
@@ -516,7 +516,7 @@ Review gate:
 
 Implementation result:
 
-- Added a versioned `MusicLibrary Notes.md` contract with a stable managed marker and deterministic UTF-8-without-BOM Markdown renderer.
+- Added a versioned `Cadenza Notes.md` contract with a stable managed marker and deterministic UTF-8-without-BOM Markdown renderer.
 - Generated documents contain disc identity and notes plus catalog entries in `TrackIndex` order, and explicitly state that catalog entries are not mappings to individual physical audio files.
 - Added an Application planner that deduplicates selected disc-folder occurrences and classifies every inspected target as create, replace, or blocked from current evidence.
 - Added a complete preview window showing target path, full generated content, blocked reasons, and one explicit `Write notes` action; previewing never mutates the filesystem.
@@ -560,8 +560,8 @@ Deliverables:
 Verification commands:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 FlaUI/performance commands must be selected from the current test project and run only after the owner confirms the computer is free.
@@ -579,8 +579,8 @@ Verification completed:
 - Complete non-UI suite: 371/371 passed.
 - Complete Phase 2 FlaUI: 34/34 passed.
 - Phase 3 performance smoke: 7/7 passed.
-- No MusicLibrary, `dotnet`, or `VBCSCompiler` process remained after desktop verification.
-- Version metadata is 2.0.1 in `Directory.Build.props` and `installer/MusicLibrary.iss`; update/install documentation uses `v2.0.1` and `MusicLibrarySetup-2.0.1.exe`.
+- No Cadenza, `dotnet`, or `VBCSCompiler` process remained after desktop verification.
+- Version metadata is 2.0.1 in `Directory.Build.props` and `installer/Cadenza.iss`; update/install documentation uses `v2.0.1` and `MusicLibrarySetup-2.0.1.exe`.
 - The unsigned self-contained x64 installer was built on 2026-07-19 at `artifacts/installer/MusicLibrarySetup-2.0.1.exe`; setup and published-application metadata both report 2.0.1, `appsettings.json` is absent, and focused packaging checks pass 2/2.
 
 Remaining gate:
@@ -595,14 +595,14 @@ Post-completion user test: mandatory.
 
 ### Goal
 
-- Make every text-size command update all currently open MusicLibrary windows immediately and smoothly, without restarting or reloading the application.
+- Make every text-size command update all currently open Cadenza windows immediately and smoothly, without restarting or reloading the application.
 - Remove Resonic-specific terminology, executable selection, and per-user player configuration.
 - Send one explicitly selected retained physical FLAC to the Windows default application registered for `.flac` files.
 
 ### Non-Goals And Preserved Boundaries
 
 - Do not embed a player, manage playback state, infer a physical file from a catalog track, or add disc-folder playback.
-- Do not launch anything from startup, selection, refresh, editor open, or double-click inside MusicLibrary. `Play` remains the sole explicit playback action.
+- Do not launch anything from startup, selection, refresh, editor open, or double-click inside Cadenza. `Play` remains the sole explicit playback action.
 - Do not query or edit Windows file-association registry state. Windows remains the authority for the default FLAC application.
 - Do not add Resonic-specific command-line workarounds, executable discovery, or player-specific fallback behavior to the generic Music Player contract.
 - Keep fixed icon glyph sizes unchanged. Button text and auto-sized button geometry continue to participate in application text scaling.
@@ -621,7 +621,7 @@ Post-completion user test: mandatory.
 3. The Resonic configuration submenu and executable picker will be removed. Folder Tree wording becomes generic `Music Player` wording, and Play eligibility depends only on exactly one eligible retained physical FLAC plus the injected player service.
 4. An existing legacy `ResonicPlayerExecutablePath` value in `ui-state.json` will be safely ignored and naturally disappear on a later settings save; it is not migrated into another setting because no player path remains.
 5. A successful shell handoff will be reported as `Opened the physical file with the Windows default music player`, not as verified playback. A missing file, missing association, denied launch, or shell error remains a truthful actionable failure.
-6. If the installed default player accepts the shell handoff but fails internally for a particular path, MusicLibrary cannot reliably detect that failure. A player-specific fallback will be considered only after reproducing a concrete failing path; the generic implementation will not guess with short paths, registry parsing, temporary playlists, or alternate executables.
+6. If the installed default player accepts the shell handoff but fails internally for a particular path, Cadenza cannot reliably detect that failure. A player-specific fallback will be considered only after reproducing a concrete failing path; the generic implementation will not guess with short paths, registry parsing, temporary playlists, or alternate executables.
 
 ### Affected Areas
 
@@ -699,13 +699,13 @@ Implementation result:
 - Solution build succeeded with 0 warnings and 0 errors after final verification.
 - Focused code review found no correctness or boundary defect in the final player/typography design; it corrected disposal of the transient launched-process wrapper. Focused UI review found the command eligibility, accessibility names, handoff wording, and rendered live behavior truthful.
 - Documentation refresh updated README, user/installation/project guides, BR-17, UI-37, QR-04, architecture, durable decisions, progress, handoff, and this plan. Current production code/XAML and formal docs contain no stale player-configuration claim; the active plan retains clearly marked superseded Resonic history.
-- No `dotnet`, MusicLibrary, compiler-server, or test-host process remained after final verification; the process query returned no matches.
+- No `dotnet`, Cadenza, compiler-server, or test-host process remained after final verification; the process query returned no matches.
 
 ### Acceptance-Correction Verification
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 After explicit desktop approval, run the focused live typography/player FlaUI tests and then the complete Phase 2 collection. Check for and stop only test/build processes created by those runs.
@@ -721,9 +721,9 @@ After explicit desktop approval, run the focused live typography/player FlaUI te
 1. Keep the main window, editor, one detached Folder Tree pane, and Quick Reference open. Change text size through several steps and confirm every open surface changes immediately without losing selection, text, window state, or focus context.
 2. Confirm button text and auto-sized controls grow without clipping while icon-only glyphs remain visually unchanged. Reset to default and restart to confirm persistence.
 3. Confirm Settings has no Resonic executable configuration and all playback labels say `Music Player`.
-4. With Windows configured to use the preferred application for `.flac`, select one retained physical FLAC and invoke `Play`; confirm the default player receives it. Merely selecting or double-clicking MusicLibrary rows must not launch it.
+4. With Windows configured to use the preferred application for `.flac`, select one retained physical FLAC and invoke `Play`; confirm the default player receives it. Merely selecting or double-clicking Cadenza rows must not launch it.
 5. Repeat with spaces, punctuation, Unicode, and one path previously troublesome for Resonic. If Windows reports a successful handoff but Resonic does not play it, record the exact path shape for a separate player-specific investigation.
-6. Temporarily remove/change the Windows `.flac` association or use a disposable missing path and confirm MusicLibrary reports a truthful failure without changing SQL or filesystem content.
+6. Temporarily remove/change the Windows `.flac` association or use a disposable missing path and confirm Cadenza reports a truthful failure without changing SQL or filesystem content.
 
 Post-completion user test: mandatory.
 
@@ -733,7 +733,7 @@ Owner acceptance of 2.0.2 identified two small but trust-relevant defects: the n
 
 ### Goals And Boundaries
 
-- Give every ordinary resizable MusicLibrary window a stable inward resize hit target on all four edges and corners while retaining its existing Windows title bar, caption buttons, minimum size, layout, and saved bounds.
+- Give every ordinary resizable Cadenza window a stable inward resize hit target on all four edges and corners while retaining its existing Windows title bar, caption buttons, minimum size, layout, and saved bounds.
 - Treat a shell-open request as successfully handed to Windows when `Process.Start` completes without throwing, even if it returns `null`; retain the stricter non-null process requirement for direct executable launches.
 - Preserve the exact-file, explicit-action, Windows-default-player contract. Do not add Resonic-specific logic, registry inspection, simulated mouse input, playback-state claims, or retries.
 - Keep the border behavior in the WPF executable and process semantics in Infrastructure. No Domain, catalog, SQL, backup, or filesystem-observation change is in scope.
@@ -768,7 +768,7 @@ Implementation result:
 - Preserve argument rejection for shell-open and existing exception-to-failure mapping.
 - Add regression tests for shell-open `null`, direct-launch `null`, argument rejection, and the constructed `UseShellExecute` modes.
 
-**Risk and mitigation:** MusicLibrary still cannot prove playback; existing success wording already claims only a Windows handoff. Exceptions and invalid requests remain actionable failures.
+**Risk and mitigation:** Cadenza still cannot prove playback; existing success wording already claims only a Windows handoff. Exceptions and invalid requests remain actionable failures.
 
 **Rollback point:** Infrastructure launcher and focused tests only.
 
@@ -794,7 +794,7 @@ Progress:
 - Solution build succeeds with 0 warnings and 0 errors; the complete non-UI suite passes 388/388.
 - Focused code/UI review found no correctness or layer-boundary defect. Remaining uncertainty is deliberately visual/native: cursor stability, drag behavior, caption controls, and maximized behavior require the desktop gate.
 - Documentation refresh updated UI-01, UI-37, QR-04, architecture, durable decisions, progress, handoff, and this plan.
-- The only observed MusicLibrary process after verification is the owner's installed application under `C:\Program Files`; it was not started or stopped by the test run.
+- The only observed Cadenza process after verification is the owner's installed application under `C:\Program Files`; it was not started or stopped by the test run.
 - After the owner opened the desktop gate, the complete Phase 2 FlaUI suite passed 35/35. Live cursor/drag and real default-player acceptance remain owner-run checks because the automation deliberately uses fake external actions.
 
 ### Resize And Shell-Handoff User Test Instructions
@@ -802,7 +802,7 @@ Progress:
 1. Restore the main window to a non-maximized size. Approach every edge and corner from both inside and outside; confirm the appropriate resize cursor appears steadily and drag each edge once.
 2. Repeat on the editor and one preview/reference window. Confirm title-bar move, minimize, maximize, close, minimum size, and saved/restored bounds still work.
 3. Maximize the main window and confirm its screen edges do not misleadingly offer resizing; restore it and confirm resizing returns.
-4. Select one retained FLAC while the preferred Windows player is already running, choose `Play`, and confirm the player receives the file without MusicLibrary displaying a contradictory failure.
+4. Select one retained FLAC while the preferred Windows player is already running, choose `Play`, and confirm the player receives the file without Cadenza displaying a contradictory failure.
 5. Repeat once with the player closed. Temporarily test a missing/unassociated file only if convenient and confirm the existing actionable failure remains.
 
 Post-completion user test: mandatory.
@@ -865,7 +865,7 @@ Verification result:
 2. Select a disc-folder row and choose `Open folder`; confirm the selected disc folder opens in the preferred manager.
 3. Select a physical FLAC and choose `Open folder`; confirm its containing folder opens. The file need not be highlighted.
 4. With that same FLAC still selected, choose `Play`; confirm the exact selected file—not merely its folder or another file—is handed to the default music player.
-5. Test a retained missing path and confirm MusicLibrary reports failure without changing SQL or disk.
+5. Test a retained missing path and confirm Cadenza reports failure without changing SQL or disk.
 
 Post-completion user test: mandatory.
 
@@ -1004,7 +1004,7 @@ Post-completion user test: mandatory.
 - 2026-07-15: Version source and installer metadata were bumped from 1.4.0 to 2.0.0 separately from this future implementation scope.
 - 2026-07-16: All five implementation stages, structured reviews, documentation refresh, solution build, 371 non-UI tests, 34 FlaUI tests, and 7 performance smoke tests completed. The plan remains active only for owner live acceptance; installer packaging was not requested.
 - 2026-07-17: Owner acceptance of the all-genre Folder Tree exposed an `Unknown` refresh scope leak: a genre workspace requested every configured root and then failed while mapping another genre's result pane. The request is now limited to the selected genre's three roots. The `Unknown` catalog projection also replaces repeated internal `unknown` placeholders with the normal index subcategory and one truthful `No scanned folder` message. Isolated build completed with 0 warnings/errors, focused Folder Tree tests passed 16/16, and the complete non-UI suite passed 372/372. FlaUI was not rerun while the owner was actively using the desktop.
-- 2026-07-18: Owner acceptance exposed a navigation-tree click-routing regression affecting any expanded genre while a non-index child was selected. A physical FlaUI click reproduced both layers: the full-row shim did not reliably recognize the themed glyph, and WPF selected `index` while collapsing a parent that contained the selected child. Parent nodes now expose a narrow explicit expansion lane, and `LibraryBrowserViewModel` preserves the selected child while suppressing that incidental framework selection. Ordinary category-row selection still opens `index`. Version metadata advanced to 2.0.1. Final verification: solution build 0 warnings/errors; focused mechanics/navigation 56/56; complete non-UI 374/374; complete Phase 2 FlaUI 35/35; no MusicLibrary, `dotnet`, or `VBCSCompiler` test process remained.
+- 2026-07-18: Owner acceptance exposed a navigation-tree click-routing regression affecting any expanded genre while a non-index child was selected. A physical FlaUI click reproduced both layers: the full-row shim did not reliably recognize the themed glyph, and WPF selected `index` while collapsing a parent that contained the selected child. Parent nodes now expose a narrow explicit expansion lane, and `LibraryBrowserViewModel` preserves the selected child while suppressing that incidental framework selection. Ordinary category-row selection still opens `index`. Version metadata advanced to 2.0.1. Final verification: solution build 0 warnings/errors; focused mechanics/navigation 56/56; complete non-UI 374/374; complete Phase 2 FlaUI 35/35; no Cadenza, `dotnet`, or `VBCSCompiler` test process remained.
 - 2026-07-19: At the owner's request, the self-contained win-x64 application and Inno Setup installer were built successfully as `artifacts/installer/MusicLibrarySetup-2.0.1.exe`. Setup and application file metadata both report 2.0.1, the publish output excludes `appsettings.json`, and focused packaging tests pass 2/2. The installer is not code-signed. Installation/About/update-check acceptance remains part of manual gate 16.
 - 2026-07-20: After the live typography/default-player acceptance correction passed build, non-UI, targeted FlaUI, and complete Phase 2 verification, source and installer metadata advanced to 2.0.2. The unsigned self-contained x64 installer was built as `artifacts/installer/MusicLibrarySetup-2.0.2.exe`; setup and application metadata report 2.0.2, `appsettings.json` is excluded, packaging checks pass 2/2, and SHA-256 is `CDD33062F1B924DB3F68C49FBCD705220173B821B1B76967A790CC6A615A7934`.
 - 2026-07-22: Owner acceptance identified an unreliable native resize acquisition area and a false player failure after a successful existing-process shell handoff. DPI-aware inward native hit targets and corrected shell/direct result semantics are implemented. Focused tests pass 52/52, solution build is clean, and the complete non-UI suite passes 388/388. Live cursor/player acceptance and FlaUI remain pending explicit desktop availability.

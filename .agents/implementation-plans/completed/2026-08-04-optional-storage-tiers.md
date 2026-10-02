@@ -5,7 +5,7 @@ Status: Completed
 Created: 2026-08-04  
 Last updated: 2026-08-04
 
-Owner/context: MusicLibrary owner production testing after the 2.4.2 release.
+Owner/context: Cadenza owner production testing after the 2.4.2 release.
 
 Related guidance:
 
@@ -151,7 +151,7 @@ plus removal of the update-check settings entry.
 ## Final User Test Instructions
 
 Prerequisite: run the newly built application (not the existing 2.4.2 installer) with the current
-database and close any other Music Library instance before restarting.
+database and close any other Cadenza instance before restarting.
 
 1. Open `Settings > Audio storage folders...`; confirm labels are `PRIME`, `2nd SORT`, and `NEW`,
    and the tooltip explains that blank disables a tier in the UI.

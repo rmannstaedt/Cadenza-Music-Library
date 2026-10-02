@@ -1,6 +1,6 @@
 # UI Mechanics Standard
 
-This file records WPF-specific mechanics, pitfalls, and tested behaviour for the MusicLibrary result and editor surfaces.
+This file records WPF-specific mechanics, pitfalls, and tested behaviour for the Cadenza result and editor surfaces.
 
 Use this file when changing:
 
@@ -46,6 +46,8 @@ For editable selectors and other stateful inputs:
 
 A regression test for cross-record contamination must create the contaminating state before inspecting the target: edit and save record A, open record B, verify untouched fields, close/discard, reopen record B, and verify again. Exercise a further record transition when the same controls or item sources are reused. Verify both the visible form and persisted data. Source/XAML assertions are useful guards, but they do not replace this lifecycle scenario.
 
+Performed by completion runs only for text insertion, never pure deletion or undo/redo. A caret at zero has no backward-search prefix; deleting initial selected lines can legitimately leave a leading CRLF. PerformerTextCompletion owns these WPF text mechanics, preserves the Text binding with SetCurrentValue, and suppresses only its own reentrant completion changes through a try/finally guard. Windowless STA tests exercise native Delete/Backspace commands and routed text input; connected-editor native undo and desktop focus remain manual/UI acceptance checks.
+
 ## Result Grid
 
 Treat the result grid as row-oriented, not cell-oriented.
@@ -74,7 +76,7 @@ Keep column virtualization disabled unless there is a measured reason to re-enab
 
 ## Column Widths
 
-* Persist widths per view in `%APPDATA%\visualtech.dk\MusicLibrary\column-widths.json`.
+* Persist widths per view in `%APPDATA%\visualtech.dk\Cadenza\column-widths.json`.
 * Treat view/category names as persisted keys.
 * Ignore saved widths below `LibraryGridLayout.MinimumStoredColumnWidth`.
 * Save actual widths after resize completion.

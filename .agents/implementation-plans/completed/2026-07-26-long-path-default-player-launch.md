@@ -56,13 +56,13 @@ audio library.
 
 `DefaultMusicPlayerService` always asks `WindowsExternalProcessLauncher` for a Shell-open of the
 physical FLAC. Shell execution can report only that the handoff itself did not throw. At the legacy
-path-length boundary the associated player may ignore the target, yet Music Library reports
+path-length boundary the associated player may ignore the target, yet Cadenza reports
 `Handed the physical file...`, which is both ineffective and untruthful.
 
 ## Desired End State
 
 - Existing normal-length playback continues to Shell-open the exact FLAC through Windows.
-- For paths of 260 characters or more, Music Library resolves the current Windows association's
+- For paths of 260 characters or more, Cadenza resolves the current Windows association's
   executable at command time and starts it directly with the original physical path as one
   structured argument.
 - The resolved player path is never persisted.
@@ -77,8 +77,8 @@ path-length boundary the associated player may ignore the target, yet Music Libr
   the sole process-start boundary.
 - New Windows-only association resolver under `Infrastructure/Filesystem/`.
 - `App.xaml.cs`: composition only if the resolver is injected through a contract.
-- `MusicLibrary.Tests/DefaultMusicPlayerTests.cs`: launch-policy and exact-argument regression.
-- Focused resolver tests under `MusicLibrary.Tests/`.
+- `Cadenza.Tests/DefaultMusicPlayerTests.cs`: launch-policy and exact-argument regression.
+- Focused resolver tests under `Cadenza.Tests/`.
 - `docs/ui-behaviour.md`, `.agents/context/progress.md`, and `.agents/context/HANDOFF.md`.
 - No schema, migration, configuration, or installer-format change.
 
@@ -184,7 +184,7 @@ arbitrary command template rather than obtaining an executable path.
 - Added deterministic native-seam tests for successful Unicode resolution, normalization, absent
   association, invalid/missing executables, and second-call failure.
 - Focused verification passes 5/5:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter
   "FullyQualifiedName~WindowsFileAssociationExecutableResolverTests" /nodeReuse:false
   -p:UseSharedCompilation=false`.
 - **No blocking user action.** Plan runner continues automatically to Stage 2.
@@ -249,7 +249,7 @@ mapping, or audio-file mutation.
   punctuation-heavy paths remain one exact argument, missing files never resolve/launch, and
   association/direct-launch failures are contained.
 - Focused playback/resolver/target verification passes 22/22:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter
   "FullyQualifiedName~DefaultMusicPlayerTests|FullyQualifiedName~WindowsFileAssociationExecutableResolverTests|FullyQualifiedName~CatalogDiscAudioTargetResolverTests"
   /nodeReuse:false -p:UseSharedCompilation=false`.
 - **No blocking user action.** Plan runner continues automatically to Stage 3.
@@ -297,7 +297,7 @@ normal-path request drift.
 - `documentation-refresh` updated the formal UI, quality, project-guide, decision, progress, and
   handoff descriptions to distinguish normal Shell-open from long-path direct launch.
 - `git diff --check` reports no whitespace errors. The process audit found no running `dotnet`,
-  `MusicLibrary`, or `VBCSCompiler` process.
+  `Cadenza`, or `VBCSCompiler` process.
 - Phase 2 UI automation was not run because this service-boundary fix did not change UI mechanics
   and no new desktop-free confirmation was requested. The mandatory real-player test remains
   owner-run after completion.
@@ -344,18 +344,18 @@ No blocking product decision remains:
 
 - Every selected target opens the correct physical file.
 - Long paths use the current default player without a `File not found` status.
-- Music Library reports success only after a real direct process launch or normal shell handoff.
+- Cadenza reports success only after a real direct process launch or normal shell handoff.
 - Normal paths behave exactly as before.
 
 **Failure/safety result**
 
-- If Windows cannot expose an executable for the association, Music Library explains that the
+- If Windows cannot expose an executable for the association, Cadenza explains that the
   long-path target could not be launched; it does not claim success.
 - No test changes, copies, renames, links, or deletes any audio file.
 
 **Artifacts/state to inspect**
 
-- Music Library status line.
+- Cadenza status line.
 - Resonic current file/title and status bar.
 - No SQL or filesystem artifact is expected.
 

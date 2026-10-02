@@ -178,13 +178,13 @@ mandatory post-completion test.
 - Required build:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 - Complete non-UI suite:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 - Focused manual/UI verification only while the desktop is free.
@@ -281,12 +281,12 @@ snapshot loading currently exposes no bounded item-count progress contract.
 
 ### Prerequisites
 
-- Close other Music Library instances.
-- Leave a Folder Tree view selected before closing Music Library.
+- Close other Cadenza instances.
+- Leave a Folder Tree view selected before closing Cadenza.
 
 ### Test
 
-1. Start Music Library.
+1. Start Cadenza.
 2. While `Loading filepath data in the background…` is visible, immediately select several ordinary
    catalog views.
 3. Confirm each selection changes immediately and catalog data begins loading normally.

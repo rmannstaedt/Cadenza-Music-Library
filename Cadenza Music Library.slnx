@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Application/Cadenza.Application.csproj" />
+    <Project Path="src/Domain/Cadenza.Domain.csproj" />
+    <Project Path="src/Infrastructure/Cadenza.Infrastructure.csproj" />
+    <Project Path="src/Cadenza/Cadenza.csproj" />
+    <Project Path="src/Presentation/Cadenza.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cadenza.Tests/Cadenza.Tests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
+  </Folder>
+</Solution>

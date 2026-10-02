@@ -368,9 +368,9 @@ metadata-ineligible.
 - `Application/Services/DiscMediaMetadataRules.cs`
 - `Presentation/ViewModels/DiscEditViewModel.cs`
 - `EditorWindow.xaml`
-- `MusicLibrary.Tests/DiscMediaMetadataRulesTests.cs`
-- `MusicLibrary.Tests/Phase1DEditorViewModelTests.cs`
-- `MusicLibrary.Tests/WpfViewPaneMechanicsTests.cs`
+- `Cadenza.Tests/DiscMediaMetadataRulesTests.cs`
+- `Cadenza.Tests/Phase1DEditorViewModelTests.cs`
+- `Cadenza.Tests/WpfViewPaneMechanicsTests.cs`
 
 ### Steps
 
@@ -463,13 +463,13 @@ then refresh durable project truth.
 2. Run:
 
    ```powershell
-   dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 3. Run the complete non-UI suite:
 
    ```powershell
-   dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 4. Use `code-review` for save/reload identity, state invalidation, metadata clearing, and
@@ -551,7 +551,7 @@ No. Stop for the mandatory owner acceptance test.
   `appsettings.json` and produced the observed pre-host application-error dialog. The identical
   scenario passed cleanly when run in the required unrestricted desktop context. This was an
   environmental test-launch failure, not a product exception.
-- Process audit found no remaining `dotnet`, `testhost`, `MusicLibrary`, or `VBCSCompiler`
+- Process audit found no remaining `dotnet`, `testhost`, `Cadenza`, or `VBCSCompiler`
   process.
 - Deviations: none to product behavior. WPF automation must run outside the workspace filesystem
   sandbox because normal application startup reads the per-user roaming configuration.

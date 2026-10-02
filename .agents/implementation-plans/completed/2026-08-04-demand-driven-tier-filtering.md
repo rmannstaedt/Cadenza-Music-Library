@@ -83,8 +83,8 @@ Status: Complete
 
 ## Verification strategy
 
-- Focused: `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter \"FullyQualifiedName~Phase1BProjectionSearchTests|FullyQualifiedName~CatalogTrackTierConfidenceIndexTests\" /nodeReuse:false -p:UseSharedCompilation=false`
-- Build: `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+- Focused: `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter \"FullyQualifiedName~Phase1BProjectionSearchTests|FullyQualifiedName~CatalogTrackTierConfidenceIndexTests\" /nodeReuse:false -p:UseSharedCompilation=false`
+- Build: `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
 - Complete non-UI: command required by `AGENTS.md`.
 - Manual timing: compare the same limiting-tier view population against the current diagnostic installation/source build.
 
@@ -96,7 +96,7 @@ None. The user explicitly selected optimization step 1. Any material change to m
 
 Prerequisite: run the updated application against the same catalog and storage settings used for the reported comparison.
 
-1. Start Music Library in the previously restored limiting tier and `Music > Classical > composer` view.
+1. Start Cadenza in the previously restored limiting tier and `Music > Classical > composer` view.
 2. Measure from window appearance until rows are displayed.
 3. Confirm rows still exclude entries confidently located only in another tier.
 4. Move or rename a representative physical file between enabled tiers, run the normal filepath refresh/scan, and confirm the current view updates without restarting.

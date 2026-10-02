@@ -3,7 +3,7 @@
 - Status: Completed
 - Created: 2026-07-23
 - Last updated: 2026-07-23
-- Owner/context: Music Library audio-location reconciliation; requested after physically moving Disc ID 1536 from INCOMING to MUSIC
+- Owner/context: Cadenza audio-location reconciliation; requested after physically moving Disc ID 1536 from INCOMING to MUSIC
 - Related standards: `AGENTS.md`, `.agents/standards/architecture-principles.md`, `.agents/standards/coding-standards.md`
 - Related behavior docs: `docs/business-rules.md`, `docs/ui-behaviour.md`
 - Skills: `implementation-plan`; follow with `code-review` and `documentation-refresh`
@@ -50,7 +50,7 @@ Scanning, path parsing, catalog association, stale/unverified handling, manual F
 ## Affected Areas
 
 - `Infrastructure/Persistence/AudioFileLocationRepository.cs`
-- `MusicLibrary.Tests/AudioFileLocationRepositoryTests.cs`
+- `Cadenza.Tests/AudioFileLocationRepositoryTests.cs`
 - `docs/business-rules.md`
 - `.agents/context/progress.md`
 - `.agents/context/HANDOFF.md`
@@ -72,7 +72,7 @@ No schema, migration, installer, or version change is planned.
 - Status: Complete
 - Type: Test
 - Goal: Lock down full relocation, partial relocation, exact-name, and failed-scan safety behavior.
-- Files: `MusicLibrary.Tests/AudioFileLocationRepositoryTests.cs`
+- Files: `Cadenza.Tests/AudioFileLocationRepositoryTests.cs`
 - Steps:
   1. Add a scan-result helper accepting explicit filenames.
   2. Add a full-match scenario proving the old missing folder and files disappear.
@@ -123,8 +123,8 @@ No schema, migration, installer, or version change is planned.
   5. Inspect the final diff for unrelated changes and design drift.
 - Unchanged: Existing uncommitted Folder Tree search/typed-jump work is preserved.
 - Verification:
-  - `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
-  - `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
 - Risk: Existing worktree changes can obscure scope; review only this feature’s hunks while preserving all prior work.
 - Rollback: Revert feature-specific code/tests/docs only.
 - Stop criteria: Build and non-UI suite pass; review has no unresolved findings.
@@ -174,5 +174,5 @@ Cleanup/reset: Restore any temporarily renamed or moved test files and refresh t
 - 2026-07-23: Added full-match, partial-match/exact-name, and failed-scan integration coverage. Focused persistence tests pass 17/17.
 - 2026-07-23: Implemented candidate-disc-bounded, transaction-contained cleanup in `AudioFileLocationRepository`.
 - 2026-07-23: Code review found no unresolved correctness, persistence, performance, or layer-boundary issues. Durable rules and current context were refreshed.
-- 2026-07-23: Isolated solution build passes with zero warnings/errors. Complete non-UI verification passes 487/487. Normal output was unavailable because the owner had Music Library open, so verification used ignored repository-local/temporary output directories.
+- 2026-07-23: Isolated solution build passes with zero warnings/errors. Complete non-UI verification passes 487/487. Normal output was unavailable because the owner had Cadenza open, so verification used ignored repository-local/temporary output directories.
 - 2026-07-23: Owner confirmed the normal startup scan removed the obsolete relocated observations from production data. Post-completion user acceptance passed; plan completed.

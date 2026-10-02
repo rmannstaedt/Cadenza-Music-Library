@@ -3,7 +3,7 @@
 Status: Complete
 Created: 2026-07-12
 Last updated: 2026-07-12
-Owner/context: MusicLibrary editor UI and selection-edit workflow
+Owner/context: Cadenza editor UI and selection-edit workflow
 
 ## Goal
 
@@ -82,8 +82,8 @@ Type: documentation/review
 Verification:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 UI automation is excluded unless the project owner separately confirms the desktop is free.
@@ -112,7 +112,7 @@ Post-completion user test: mandatory.
 
 ## Completion Log
 
-- 2026-07-12: Plan created after tracing the editor state and confirming automatic empty-disc deletion already exists in `MusicLibraryDeleteService`.
+- 2026-07-12: Plan created after tracing the editor state and confirming automatic empty-disc deletion already exists in `CadenzaDeleteService`.
 - 2026-07-12: Added independent Disc index edit state and focus, persisted explicit index changes through existing atomic disc-save paths, removed direct disc deletion from the editor, constrained the field to five characters, and refreshed focused tests and documentation.
 - 2026-07-12: Focused suite passed 62/62; complete non-UI suite passed 243/243; solution build completed with zero warnings and zero errors. UI automation was intentionally not run because the change is covered by non-interactive ViewModel/XAML tests and desktop automation requires separate owner coordination.
 - 2026-07-12: Reopened after manual testing showed that changing Disc ID in a single-track editor still attempted to renumber the whole source disc and failed when the destination index already existed. The correction will route an actual index change through the atomic track-selection move path while preserving single-track Title and Opus edits.

@@ -6,9 +6,9 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 $runtime = "win-x64"
-$projectPath = Join-Path $root "MusicLibrary.csproj"
+$projectPath = Join-Path $root "src\Cadenza\Cadenza.csproj"
 $buildPropertiesPath = Join-Path $root "Directory.Build.props"
-$innoScriptPath = Join-Path $root "installer\MusicLibrary.iss"
+$innoScriptPath = Join-Path $root "installer\Cadenza.iss"
 
 [xml]$buildProperties = Get-Content -Raw $buildPropertiesPath
 $version = $buildProperties.Project.PropertyGroup.Version
@@ -90,10 +90,10 @@ function Publish-Variant
 
     $stopwatch.Stop()
 
-    $executablePath = Join-Path $OutputDirectory "MusicLibrary.exe"
+    $executablePath = Join-Path $OutputDirectory "Cadenza.exe"
     if (-not (Test-Path -LiteralPath $executablePath))
     {
-        throw "$Name publish did not produce MusicLibrary.exe."
+        throw "$Name publish did not produce Cadenza.exe."
     }
 
     if (Test-Path -LiteralPath (Join-Path $OutputDirectory "appsettings.json"))
@@ -152,7 +152,7 @@ if ($baseline.FileVersion -ne $readyToRun.FileVersion -or
     throw "Baseline and ReadyToRun version metadata do not match."
 }
 
-$outputBaseFilename = "MusicLibrarySetup-$version-r2r-test"
+$outputBaseFilename = "CadenzaSetup-$version-r2r-test"
 $innoCompiler = Find-InnoCompiler
 & $innoCompiler `
     "/DPublishDir=$readyToRunDir" `

@@ -32,7 +32,7 @@ its completed behavior must not be reopened or changed by this feature.
 
 ## Goal
 
-When an ordinary MusicLibrary catalog row is selected, choose the earliest physical FLAC belonging
+When an ordinary Cadenza catalog row is selected, choose the earliest physical FLAC belonging
 to the strongest credible filename match for that selected catalog entry. Compare the selected
 entry's composer, track title, and opus against the already-loaded physical filenames in the
 resolved disc occurrence or occurrences. If no candidate reaches a conservative confidence gate,
@@ -175,7 +175,7 @@ translations, or filenames.
 - `Presentation/Services/CatalogDiscAudioTargetResolver.cs`
 - `Presentation/ViewModels/MainWindowViewModel.cs`
 - `MainWindow.xaml` tooltips
-- focused matcher, resolver, ViewModel, XAML, and regression tests under `MusicLibrary.Tests/`
+- focused matcher, resolver, ViewModel, XAML, and regression tests under `Cadenza.Tests/`
 - `README.md`, `docs/USER_GUIDE.md`, `docs/PROJECT_GUIDE.md`, `docs/business-rules.md`,
   `docs/ui-behaviour.md`, `docs/quality-requirements.md`, and durable `.agents/context/` files
 
@@ -437,13 +437,13 @@ Revert documentation with the runtime stage if the behavior is rolled back.
 1. Run the required solution build:
 
    ```powershell
-   dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 2. Run the complete non-UI suite:
 
    ```powershell
-   dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 3. Warn the owner and wait for a desktop-free window before any Phase 2 WPF or Phase 3 run. Phase 2
@@ -459,7 +459,7 @@ Revert documentation with the runtime stage if the behavior is rolled back.
   changed; tooltip wording and existing mechanics contracts are covered by the non-UI suite.
 - Phase 3 performance automation was not run because resolution remains an in-memory one-disc,
   active-scope operation and the focused 500-file late-candidate regression passes.
-- Process audit found no remaining `dotnet`, `MusicLibrary`, or `VBCSCompiler` process.
+- Process audit found no remaining `dotnet`, `Cadenza`, or `VBCSCompiler` process.
 - Owner production-library acceptance passed on 2026-08-03, including the final Haydn multi-role
   correction. The plan is complete.
 
@@ -480,7 +480,7 @@ Revert documentation with the runtime stage if the behavior is rolled back.
   sufficient structured evidence and expanding the evidence surface is unnecessary risk.
 - Matcher coverage passes 32/32; the focused matcher/resolver/main-window/mechanics set passes
   157/157. Code review found no unresolved finding.
-- Because the owner's running MusicLibrary locked normal Debug output, verification used isolated
+- Because the owner's running Cadenza locked normal Debug output, verification used isolated
   output and did not stop the application. The application-safe isolated build passes with 0
   warnings/errors. A first full isolated test run under `C:\Tmp` passed 606 product tests but 12
   source-inspection tests could not walk from that external assembly path back to the repository.

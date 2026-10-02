@@ -178,7 +178,7 @@ Turn each genre's `Unknown` Folder Tree pane into a truthful reconciliation surf
 4. Run the complete non-UI suite.
 
 **Behavior preserved:** all unrelated Folder Tree and catalog tests remain green.  
-**Verification:** focused tests; `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`; complete non-UI suite.  
+**Verification:** focused tests; `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`; complete non-UI suite.
 **Rollback point:** independent test/implementation commits are not required, but the stage must remain reviewable by file group.  
 **Stop criteria:** any build/non-UI failure, unexpected filesystem dependency, or architecture-boundary regression.  
 **Documentation impact:** verification evidence recorded in Stage 4.  
@@ -255,7 +255,7 @@ New destructive-scope, schema, filesystem, or catalog-deletion decisions remain 
 7. Repeat, confirm, and verify the unresolved physical rows disappear after snapshot publication.
 8. Verify the physical folder/files still exist unchanged.
 9. If a catalog disc still exists, verify its catalog-only `No scanned folder` row remains in Unknown.
-10. Run an explicit refresh for a forgotten folder that still exists and confirm Music Library rediscovers it.
+10. Run an explicit refresh for a forgotten folder that still exists and confirm Cadenza rediscovers it.
 11. Verify `Forget selected...` is disabled for catalog-only Unknown rows and active Known/Unverified inventory.
 
 ### Expected Safety Result

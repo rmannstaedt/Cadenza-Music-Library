@@ -29,6 +29,12 @@ If the task touches WPF result-grid behaviour, navigation tree behaviour, typed 
 
 * `.agents/standards/ui-mechanics.md`
 
+## Repository Layout
+
+Open Cadenza Music Library.slnx at the root. Production projects are under src; the executable is src/Cadenza/Cadenza.csproj and the other layers are src/Domain, src/Application, src/Infrastructure, and src/Presentation. Tests live under tests/Cadenza.Tests. Shared Directory.Build.props and tool configuration stay at the root; publish/install artifacts stay under artifacts.
+
+Executable views are in Windows and Controls; framework helpers are in Mechanics, Services, Configuration, and Startup. Keep App.xaml at its project root, preserve Cadenza namespaces and dependency direction, and use assembly-qualified icon resource paths from nested XAML.
+
 ## Guardrails
 
 * Preserve MVVM + Clean/Layered Architecture and SOLID design principles as hard requirements.
@@ -75,16 +81,16 @@ If the task touches WPF result-grid behaviour, navigation tree behaviour, typed 
 * Use `rg` for searching.
 * Do not modify generated build output.
 * Do not change C# source code during documentation-only tasks unless explicitly asked.
-* Run `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` after meaningful code changes.
-* For the complete non-UI suite, use `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false` to avoid desktop interference and lingering MSBuild/Roslyn processes.
+* Run `dotnet build "Cadenza Music Library.slnx" /nodeReuse:false -p:UseSharedCompilation=false` after meaningful code changes.
+* For the complete non-UI suite, use `dotnet test tests\Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false` to avoid desktop interference and lingering MSBuild/Roslyn processes.
 * Before running `Phase2WpfUiAutomationTests`, `Phase3PerformanceSmokeTests`, or an unfiltered test command that includes either collection, warn the project owner and wait until they confirm the computer is free. Desktop use can interfere with FlaUI input and focus.
-* After full or UI test runs, check for leftover `dotnet`, `MusicLibrary`, and `VBCSCompiler` processes; stop only processes clearly created by the build/test run.
+* After full or UI test runs, check for leftover `dotnet`, `Cadenza`, and `VBCSCompiler` processes; stop only processes clearly created by the build/test run.
 * Documentation-only changes do not require a build unless source files or project files were changed.
 
 If the app is running and locks output DLLs, use:
 
 ```powershell
-dotnet build MusicLibrary.csproj -p:OutDir=C:\Tmp\MusicLibraryBuild\ /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build src\Cadenza\Cadenza.csproj -p:OutDir=C:\Tmp\CadenzaBuild\ /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ## Output Expectations

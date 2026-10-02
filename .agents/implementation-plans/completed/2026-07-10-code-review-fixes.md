@@ -40,8 +40,8 @@ Correct review findings 1, 2, 3, 6, and 7 without changing the application's dat
 
 ## Verification
 
-- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false`
-- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+- `dotnet test Cadenza.Tests\Cadenza.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false`
+- `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
 - Focused LocalDB retry and migration tests.
 - No UI automation is required for these changes.
 

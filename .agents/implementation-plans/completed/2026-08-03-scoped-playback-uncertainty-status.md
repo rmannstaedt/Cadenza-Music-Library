@@ -3,7 +3,7 @@
 Status: Completed pending owner acceptance
 Created: 2026-08-03
 Last updated: 2026-08-03
-Owner/context: MusicLibrary catalog playback and scoped browsing
+Owner/context: Cadenza catalog playback and scoped browsing
 
 ## Related guidance
 
@@ -93,7 +93,7 @@ Type: Implementation and test
 Type: Verification and review
 
 - Run focused resolver/ViewModel tests.
-- Run `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`.
+- Run `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`.
 - Run the documented complete non-UI suite.
 - Perform code review for target-contract and status-state regressions.
 - Perform UI review for truthfulness, message clarity, status persistence, and MVVM ownership.
@@ -137,9 +137,9 @@ Post-completion user test: mandatory.
 
 ## Completion log
 
-- 2026-08-03 — Stage 1 completed. `CatalogDiscAudioTarget` now reports folder/credible-match/fallback resolution and whether its catalog disc has active occurrences in multiple configured storage roles. Resolver tests cover matched and fallback targets on single-role and multi-role discs. Focused verification: `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~CatalogDiscAudioTargetResolverTests" /nodeReuse:false -p:UseSharedCompilation=false` — 10/10 passed before the final multi-role assertion was added; the suite will be rerun with Stage 2 focused verification. No deviations or new open questions. No blocking user action; continue to Stage 2.
+- 2026-08-03 — Stage 1 completed. `CatalogDiscAudioTarget` now reports folder/credible-match/fallback resolution and whether its catalog disc has active occurrences in multiple configured storage roles. Resolver tests cover matched and fallback targets on single-role and multi-role discs. Focused verification: `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~CatalogDiscAudioTargetResolverTests" /nodeReuse:false -p:UseSharedCompilation=false` — 10/10 passed before the final multi-role assertion was added; the suite will be rerun with Stage 2 focused verification. No deviations or new open questions. No blocking user action; continue to Stage 2.
 - 2026-08-03 — Stage 2 completed. `MainWindowViewModel` now uses resolver metadata for limiting-tier scattered-disc selection guidance and for successful first-file-fallback playback status. It re-evaluates the selected entry after scope and filepath-snapshot changes. Focused ViewModel/resolver verification passed 13/13, covering credible match, fallback, single-role silence, multi-role warning, `ALL` silence, matched playback, and fallback playback. An initial test run exposed that scoped row publication can leave no selected row until the UI selects one; tests now perform an explicit selection, matching production interaction. No product behavior deviation or open question. No blocking user action; continue to Stage 3.
-- 2026-08-03 — Stage 3 completed. Review added the scattered-disc/no-selected-tier-file case and replaced potentially overclaiming `used` wording with `selected` before the preserved Windows handoff result. Final focused verification passes 14/14. `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` succeeds with 0 warnings/errors. The complete non-UI suite passes 650/650. No Phase 2/Phase 3 desktop automation was run because this plan did not receive a new computer-free confirmation. Process audit found no `MusicLibrary.exe`; pre-existing Visual Studio/MSBuild compiler processes were left untouched. Code/UI review found no remaining material issue. No blocking user action; continue to Stage 4.
+- 2026-08-03 — Stage 3 completed. Review added the scattered-disc/no-selected-tier-file case and replaced potentially overclaiming `used` wording with `selected` before the preserved Windows handoff result. Final focused verification passes 14/14. `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false` succeeds with 0 warnings/errors. The complete non-UI suite passes 650/650. No Phase 2/Phase 3 desktop automation was run because this plan did not receive a new computer-free confirmation. Process audit found no `Cadenza.exe`; pre-existing Visual Studio/MSBuild compiler processes were left untouched. Code/UI review found no remaining material issue. No blocking user action; continue to Stage 4.
 - 2026-08-03 — Stage 4 completed. Business rules, UI behavior, user guide, project guide, architecture, durable decisions, progress, and handoff now describe the implemented informational status behavior and preserve the disc-owned/no-persisted-mapping boundary. The plan is archived as completed pending mandatory owner acceptance. The 2.4.1 installer was not rebuilt or modified by explicit owner instruction; any accepted release will version-bump first.
 - 2026-08-03 — Owner acceptance passed and the behavior was released in the official 2.4.2
   installer. Final release verification is recorded in `.agents/context/progress.md`; the installer

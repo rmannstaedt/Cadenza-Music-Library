@@ -3,11 +3,11 @@
 **Status:** Completed 2026-07-15
 **Created:** 2026-07-12  
 **Last updated:** 2026-07-15
-**Owner/context:** MusicLibrary 1.4.0 gradual audio-folder discovery and naming migration
+**Owner/context:** Cadenza 1.4.0 gradual audio-folder discovery and naming migration
 
 ## Goal
 
-Add a `Folder Tree` view inside the `Music: Neoclassical` navigation list as the first implementation slice. It reconciles catalog discs with three explicit workstation roots, persists recognized disc folders and every physical FLAC beneath them in SQL, represents unscanned catalog discs truthfully as `Unknown`, and safely converts selected catalog-bearing folder names between the legacy and new conventions. Physical CD/audio files belong only to their recognized disc; MusicLibrary catalog tracks are compositions/catalog entries and are never inferred to correspond to physical files.
+Add a `Folder Tree` view inside the `Music: Neoclassical` navigation list as the first implementation slice. It reconciles catalog discs with three explicit workstation roots, persists recognized disc folders and every physical FLAC beneath them in SQL, represents unscanned catalog discs truthfully as `Unknown`, and safely converts selected catalog-bearing folder names between the legacy and new conventions. Physical CD/audio files belong only to their recognized disc; Cadenza catalog tracks are compositions/catalog entries and are never inferred to correspond to physical files.
 
 Approved new folder convention:
 
@@ -54,7 +54,7 @@ The feature must be usable while both formats exist indefinitely. It is not a on
 - Native incremental import treats filesystem inventory as one complete disc-level value. If any added or updated catalog entry causes a disc to participate in the import, that disc's complete folder/file observation payload is applied once in the same transaction; unaffected discs remain untouched.
 - For backup versions that predate filepath support, the absent filepath payload is an explicit empty filepath state during both replacement and incremental import; it is not interpreted as “preserve local filepath data.”
 - Backup import writes catalog and filepath state to SQL only. It never scans, verifies, moves, renames, creates, overwrites, or deletes any audio folder or file.
-- The detached editor displays all known disc folder paths in a read-only disc-level section above the notes. It never displays or implies a physical-file path for the selected MusicLibrary catalog track.
+- The detached editor displays all known disc folder paths in a read-only disc-level section above the notes. It never displays or implies a physical-file path for the selected Cadenza catalog track.
 - The incorrect pre-release version 6 backup shape is disposable and unsupported. Corrected version 6 is the first disc-owned filesystem backup contract; versions 3-5 remain accepted with empty filesystem information.
 - The corrective migration resets only provisional filesystem observations and preserves the catalog, configured roots, and all on-disk audio files.
 - The existing 1.4.0 catalog editor, Disc ID editing, selection moves, and deletion behavior remain unchanged.
@@ -297,7 +297,7 @@ Reattachment:
 
 Window behavior:
 
-- Detached panes are ordinary non-modal MusicLibrary windows suitable for separate monitors; they must not be always-on-top.
+- Detached panes are ordinary non-modal Cadenza windows suitable for separate monitors; they must not be always-on-top.
 - Main application shutdown closes detached pane windows through one workspace coordinator without prompting or briefly reattaching them.
 - Detachment is session state in the first release. Application restart begins with all tabs docked; do not add durable window-layout persistence yet.
 - Reattachment must work across monitors, mixed DPI, negative virtual-screen coordinates, main-window resize/move, and a temporarily obscured tab strip.
@@ -353,7 +353,7 @@ Place one small icon-only refresh button beside the filepath list, with the tool
 
 Presentation rules:
 
-- Resolve editor filesystem information solely by the displayed saved `Disc.Id`; the selected MusicLibrary catalog track is irrelevant to the lookup.
+- Resolve editor filesystem information solely by the displayed saved `Disc.Id`; the selected Cadenza catalog track is irrelevant to the lookup.
 - Show every retained disc folder occurrence with its root/path and status. Do not show a `Track subpath`, preferred physical file, track-file conflict warning, or chooser.
 - When the editor is opened from a Folder Tree row, the owning disc remains the editor identity, but the complete disc-level location list remains visible.
 - Editor open must never access the audio filesystem: no root enumeration, path probing, `Directory.Exists`, file metadata read, or automatic scan/verification.
@@ -469,12 +469,12 @@ Implementation result:
 
 Verification completed:
 
-- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~AudioFolderNameParserTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 28 tests.
+- `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~AudioFolderNameParserTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 28 tests.
 - `.\scripts\Test-AudioFolderNamingMigration.ps1` — passed; both retired mutation modes are blocked.
-- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
-- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 273 tests.
-- `dotnet list Application\MusicLibrary.Application.csproj reference` confirms Application still references only Domain; `Domain/` is unchanged.
-- No `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after verification, and no live audio path was accessed for mutation.
+- `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 273 tests.
+- `dotnet list Application\Cadenza.Application.csproj reference` confirms Application still references only Domain; `Domain/` is unchanged.
+- No `dotnet`, `Cadenza`, or `VBCSCompiler` process remained after verification, and no live audio path was accessed for mutation.
 
 **User action:** No blocking user action. Plan-runner may continue automatically to Stage 2.
 
@@ -514,10 +514,10 @@ Verification completed:
 
 - Migration and repository integration tests cover seeded roots, several verified locations, conflict/preference precedence, unavailable-root preservation, current/legacy replacement, atomic current incremental import, stale legacy empty payloads, DiscIndex invalidation, track moves, and catalog deletion without observation loss.
 - Filesystem/snapshot tests cover anchored track names, mixed folder formats, split/nested nearest-disc association, selected scans, ambiguous duplicate indexes, missing roots, one startup load, committed refresh, and failed-refresh isolation.
-- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
-- `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 295 tests.
+- `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false` — passed, 295 tests.
 - Read-only live pilot through `WindowsAudioFilesystemReader` selected `F:\MUSIC\NEOCLASSICAL` DiscIndex `0006`, track `01`: one disc and one track matched with no issues; filename, length, and last-write timestamp were unchanged.
-- No `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after the completed verification run.
+- No `dotnet`, `Cadenza`, or `VBCSCompiler` process remained after the completed verification run.
 
 **User action:** No blocking user action. Plan-runner may continue automatically to Stage 3.
 
@@ -578,15 +578,15 @@ Implementation result:
 
 Automated verification completed:
 
-- `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
+- `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false` — passed with 0 warnings and 0 errors.
 - Focused Folder Tree, WPF-mechanics, editor, and audio-location repository tests — passed, 48 tests.
 - Headless suite excluding both FlaUI collections, `Phase2WpfUiAutomationTests` and `Phase3PerformanceSmokeTests` — passed, 302 tests after the startup correction.
 - Focused startup-order tests cover both ordinary-view-first and persisted-Folder-Tree-first startup. A deterministic 8,212-track projection test verifies a single collection reset and completes well inside its five-second regression guard; the focused Folder Tree suite completed in about 0.3 seconds.
 - Both FlaUI collections passed after the scope/virtualization correction: 34 tests in 2 minutes 13 seconds, including Neoclassical Folder Tree path display, explicit detach/reattach, startup responsiveness, editor open/save/close performance, navigation, keyboard behavior, and repeated display of a synthetic 8,211-row grouped Unknown pane.
 - The focused worst-case Folder Tree UI performance test passed in 2 seconds including launch/setup while retaining the three-second tab-action guard. The 8,212-track mixed-genre projection test emits exactly 303 Neoclassical Unknown rows, matching the current database genre count.
-- The first post-correction FlaUI run found one editor-open timing assertion at 3.280 seconds against its three-second guard. An isolated rerun reproduced 3.171 seconds and showed that the stopwatch included a full Windows desktop automation-tree traversal. The test now locates MusicLibrary's editor top-level window first and verifies `DiscTitleBox` within that window, retaining the same three-second limit; the focused test passed in one second and the complete 33-test rerun passed.
+- The first post-correction FlaUI run found one editor-open timing assertion at 3.280 seconds against its three-second guard. An isolated rerun reproduced 3.171 seconds and showed that the stopwatch included a full Windows desktop automation-tree traversal. The test now locates Cadenza's editor top-level window first and verifies `DiscTitleBox` within that window, retaining the same three-second limit; the focused test passed in one second and the complete 33-test rerun passed.
 - Focused automation initially exposed a real WPF `TabControl` crash when the selected pane was removed before selection changed. Detach now transitions selection first, supports the valid all-tabs-detached state, and the lifecycle plus complete desktop suite pass after the correction.
-- `git diff --check` reported no whitespace errors; no `dotnet`, `MusicLibrary`, or `VBCSCompiler` process remained after verification.
+- `git diff --check` reported no whitespace errors; no `dotnet`, `Cadenza`, or `VBCSCompiler` process remained after verification.
 - The repository's previously documented “non-UI” filter excludes only `Phase2WpfUiAutomationTests` but still includes the FlaUI-based `Phase3PerformanceSmokeTests`; both collections must be excluded from future headless runs.
 - After the index-grouping refinement, the solution build again passed with 0 warnings/errors and the complete headless suite again passed all 302 tests. The stricter grouped FlaUI performance check is pending a fresh desktop-free confirmation.
 - After removing the shared pane's redundant columns, an isolated app build passed with 0 warnings/errors while the user's running app retained the normal output locks; the focused Folder Tree presentation/mechanics set passed 11/11 and the complete headless suite passed 302/302 from the separate test output. No running user process was stopped.
@@ -785,8 +785,8 @@ Stage 7 result:
 After meaningful code changes:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Before any unfiltered or `Phase2WpfUiAutomationTests` run, warn the project owner and wait until the computer is free.
@@ -837,14 +837,14 @@ Post-completion user test: mandatory.
 
 - Detach, window movement, reattach, tab selection, and editor open cause no filesystem or SQL-location I/O.
 - Invalid drops leave the pane detached and unchanged; no tab is duplicated or lost.
-- Closing MusicLibrary closes all detached pane windows without orphan processes or reattach flashes.
+- Closing Cadenza closes all detached pane windows without orphan processes or reattach flashes.
 - Ambiguous folder identities remain visible, unavailable roots remain truthful, and transformations remain previewed and journaled.
 - Incremental import never commits participating catalog changes without the same disc's complete filepath-state changes; a failed combined update rolls back both.
 - Backup replacement and incremental import never probe or mutate the audio filesystem; only their SQL rows and post-commit in-memory snapshot may change.
 
 ### Cleanup
 
-- Reattach all panes or close MusicLibrary; the next startup begins with all tabs docked.
+- Reattach all panes or close Cadenza; the next startup begins with all tabs docked.
 - Retain pilot journals and verification reports until local playback and FreeFileSync results are accepted.
 - Reverse the pilot through its verified journal if acceptance fails; never overwrite or merge a conflicting path manually.
 
@@ -856,7 +856,7 @@ Current decisions:
 
 1. Confirmed: `folder tree` is a selectable leaf inside `Music: Neoclassical`; recommended placement is immediately after `index`.
 2. Confirmed direction: four tabs (`CD-RIP`, `MUSIC`, `LESS GOOD`, `Unknown`) use one reusable grouped multi-select pane type with independent per-tab state.
-3. Superseded 2026-07-14: storage roots, disc folders, and disc-owned physical audio-file observations are persisted in normalized SQL location tables. No physical file is associated with a MusicLibrary catalog track.
+3. Superseded 2026-07-14: storage roots, disc folders, and disc-owned physical audio-file observations are persisted in normalized SQL location tables. No physical file is associated with a Cadenza catalog track.
 4. Reverse transformation always targets the ordinary leading form `dddd[a] <title>`; only leading and trailing-hash identity forms are supported.
 5. Superseded 2026-07-14: filename numbers are optional physical ordering/display data only. Every FLAC beneath the nearest recognized disc folder belongs to that disc, and no catalog-track matching or guessing occurs.
 6. Confirmed: double-click detaches any root tab into a peer window; dragging that window back to the tab strip reattaches it for EmEditor-style side-by-side comparison.
@@ -891,7 +891,7 @@ Additional decisions:
 - 2026-07-13: User confirmed legacy compatibility and the import safety boundary. Version 5 and older backups remain importable with filepath treated as an empty field, and every backup import is SQL-only with no access to or mutation of actual audio files.
 - 2026-07-13: Stage 1 completed. Added Application filesystem contracts, anchored lossless folder parsing/formatting, 28 focused fixtures/tests, and hard quarantine guards for the superseded migration utility. Full build and 273-test non-UI suite passed; no live audio path was changed.
 - 2026-07-13: Corrected the integrated startup regression. Ordinary views now display their catalog rows before filepath/Folder Tree background preparation; persisted Folder Tree startup loads its SQL snapshot and projection first. Folder Tree uses indexed background projection plus one bulk collection reset per pane. Build and all 302 non-UI tests pass; post-correction FlaUI and manual Visual Studio timing remain pending.
-- 2026-07-13: User confirmed the corrected startup is much better. Post-correction FlaUI verification passed all 33 tests. The editor-open performance check was also made more accurate by scoping automation discovery to MusicLibrary's editor window instead of traversing the entire Windows desktop, without changing its three-second threshold.
+- 2026-07-13: User confirmed the corrected startup is much better. Post-correction FlaUI verification passed all 33 tests. The editor-open performance check was also made more accurate by scoping automation discovery to Cadenza's editor window instead of traversing the entire Windows desktop, without changing its three-second threshold.
 - 2026-07-13: Manual tab testing exposed a second responsiveness defect: `Unknown` incorrectly contained the entire 8,212-track catalog and the grouped Folder Tree grid lacked virtualization. Scoped Unknown/root-refresh candidates to Neoclassical (303 current tracks), enabled grouped recycling virtualization, and added a worst-case 8,211-row repeated-tab FlaUI test. All 34 desktop tests pass; permanent tab-content caching is not needed.
 - 2026-07-13: During remaining manual acceptance, the user requested that Folder Tree use the same catalog organization as Neoclassical `index`. Extracted the index disc/composer grouping into a shared Application projection and applied it to every Folder Tree pane; build and all 302 headless tests pass, with the stricter grouped FlaUI performance rerun pending desktop availability.
 - 2026-07-13: Manual review of the index-style grouping made the `Disc ID` and `Genre` row columns redundant. Removed both from the reusable Folder Tree pane while retaining their underlying row data for behavior and search.
@@ -899,7 +899,7 @@ Additional decisions:
 - 2026-07-14: User requested one immediate readability adjustment and proposed a future additive base-font setting. Increased Folder Tree root/category scope text from inherited 12 to explicit 13; global semantic font tokens/settings require separate approval and implementation scope.
 - 2026-07-14: User removed the Folder Tree `Format` column from the accepted design because the relative folder group already communicates leading/trailing ID syntax more directly. Naming format remains internal state for later conversion logic.
 - 2026-07-14: User approved concise human-facing naming labels `ID first` and `ID last`, while leaving internal typed format naming to the implementation. Updated the hidden presentation/search text accordingly; typed parsing and transformation state remain unchanged.
-- 2026-07-14: Disc 0907 demonstrated that MusicLibrary catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.
+- 2026-07-14: Disc 0907 demonstrated that Cadenza catalog tracks are compositions/catalog entries while physical CD tracks may split one composition across several FLAC files. The user rejected every catalog-track/file association. Approved the disc-owned model: unique DiscIndex identifies the disc folder; every descendant FLAC belongs only to that disc occurrence; Folder Tree never infers a work mapping; selected refresh is disc-scoped; Unknown is one entry per unscanned disc; the editor lists all disc folder paths and no track subpath; incremental backup applies complete inventory per participating disc; the single incorrect draft version 6 backup is disposable; and the corrective migration resets only provisional location observations while preserving catalog data and all on-disk files.
 - 2026-07-15: Stage 6 manual testing exposed that `Unknown` showed the aggregate physical-file scan count even when its catalog projection was empty. Corrected the completion status to report remaining unknown catalog discs; focused Folder Tree tests and the complete 337-test non-UI suite pass.
 - 2026-07-15: Stage 6 manual testing found the second per-entry `Apply` checkbox and subsequent confirmation dialog unnecessarily cumbersome after the source folders had already been selected and reviewed. Removed both friction points and their unused confirmation service; corrected the misleading accepted/rejected terminology to system-determined ready/blocked with an explicit `Blocked because` explanation; `Perform rename` submits every ready entry directly while blocked entries remain excluded; and the full revalidation, fail-fast, collision, journal/reversal, and FreeFileSync guidance is centered in the preview footer. At that checkpoint the lock-safe complete non-UI suite passed 337/337 and the isolated build had zero warnings/errors; updated FlaUI and manual visual acceptance had not yet run.
 - 2026-07-15: The first live rename succeeded. Multi-folder review then exposed that the affected-file pane showed only the implicit first folder without identifying that scope. The preview now starts unselected with a comprehensive file list grouped by Disc ID/source folder, filters to a clicked folder, and restores all groups when that selected row is clicked again. The lock-safe complete non-UI suite passes 338/338 and the isolated build has zero warnings/errors; updated FlaUI/manual visual acceptance remains pending.

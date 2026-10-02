@@ -1,6 +1,6 @@
 # Onboarding Prompt
 
-Use this prompt at the start of a new Codex session for MusicLibrary.
+Use this prompt at the start of a new Codex session for Cadenza.
 
 Read first:
 

@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-07-26  
 **Last updated:** 2026-07-26  
-**Owner/context:** MusicLibrary editor lookup usability fix
+**Owner/context:** Cadenza editor lookup usability fix
 
 ## Goal
 
@@ -50,7 +50,7 @@ Equivalent base letters with or without diacritics match during editor suggestio
 ## Affected Areas
 
 - `Presentation/ViewModels/EditorLookupTypeAhead.cs`
-- `MusicLibrary.Tests/Phase1DEditorViewModelTests.cs`
+- `Cadenza.Tests/Phase1DEditorViewModelTests.cs`
 - `docs/ui-behaviour.md`
 
 No schema, migration, configuration, dependency, or installer change is required.
@@ -125,8 +125,8 @@ canonical accented values are returned.
 **Verification commands:**
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 **Rollback point:** Revert this focused change without affecting persistence.
@@ -146,7 +146,7 @@ dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifie
 - `git diff --check` passed (line-ending conversion warnings only).
 - Required solution build passed with 0 warnings and 0 errors.
 - Complete non-UI suite passed: 543/543.
-- Process-name audit found no remaining `dotnet`, `MusicLibrary`, or `VBCSCompiler` process.
+- Process-name audit found no remaining `dotnet`, `Cadenza`, or `VBCSCompiler` process.
 - No blocking user action; mandatory post-completion owner acceptance remains.
 
 ## Verification Strategy

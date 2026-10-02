@@ -1,10 +1,20 @@
-# MusicLibrary Project Guide
+# Cadenza Project Guide
 
 ## Architecture Overview
 
-MusicLibrary is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+Cadenza is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+
+The solution and all source projects, assemblies, namespaces, type names, XAML references, automation IDs, assets, publish profiles, scripts, and test identifiers use Cadenza. The executable project src\Cadenza\Cadenza.csproj builds Cadenza.exe with RootNamespace=Cadenza. WPF startup copies only missing legacy settings through Presentation UserSettingsDirectory, then reads canonical configuration with legacy-key fallback. Normal startup acquires both current and legacy production mutexes. New backups identify Cadenza and use .cadenza.json; the JSON schema, SQL tables/columns/migration IDs, and persisted catalog/view identities stay unchanged. Managed notes accept both marker/filename generations and revalidate the chosen target path before publication. The installer AppId remains stable.
 
 These are project requirements. Keep the design simple, explicit, and resistant to drift. Classes should have clear responsibilities, dependencies should point inward, and WPF mechanics should not become business logic.
+
+## Checkout Layout
+
+Open Cadenza Music Library.slnx at the repository root. Visual Studio groups production projects under src and the test project under tests. Source project directories are src/Cadenza, src/Domain, src/Application, src/Infrastructure, and src/Presentation; tests live under tests/Cadenza.Tests.
+
+The executable project keeps App.xaml at its root and groups files by responsibility: Windows for window XAML/code-behind, Controls for FolderTreePane, Mechanics for input/grid/viewport helpers, Services for WPF adapters, Configuration for local configuration helpers, and Startup for process/startup composition collaborators. Assets/Icons and Properties/PublishProfiles remain project-relative.
+
+The root Directory.Build.props still supplies the shared version metadata to all six projects. Build/run/EF commands below use repository-relative project paths. Installer and Visual Studio publishing both target the root artifacts directory. Reopen the solution after a checkout move so Visual Studio reloads project locations.
 
 ## Documentation Map
 
@@ -25,12 +35,12 @@ For the current architecture decision summary, see `.agents/context/architecture
 
 Projects:
 
-- `MusicLibrary.Domain`: domain entities and enums only.
-- `MusicLibrary.Application`: use-case services, abstractions, validation, options, and application DTOs.
-- `MusicLibrary.Infrastructure`: EF Core SQL Server persistence, migrations, CSV/native backup import, filesystem enumeration, and repository implementation.
-- `MusicLibrary.Presentation`: WPF view models, commands, UI state persistence, layout helpers.
-- `MusicLibrary`: WPF executable and composition root. It wires dependencies and owns `App.xaml`, `MainWindow.xaml`, and code-behind for view-specific behavior.
-- `MusicLibrary.Tests`: automated tests using xUnit v3, FluentAssertions, FlaUI UI automation, and performance smoke tests.
+- `Cadenza.Domain`: domain entities and enums only.
+- `Cadenza.Application`: use-case services, abstractions, validation, options, and application DTOs.
+- `Cadenza.Infrastructure`: EF Core SQL Server persistence, migrations, CSV/native backup import, filesystem enumeration, and repository implementation.
+- `Cadenza.Presentation`: WPF view models, commands, UI state persistence, layout helpers.
+- `Cadenza`: WPF executable project and composition root, producing `Cadenza.exe`. It wires dependencies and owns `App.xaml`, `MainWindow.xaml`, and code-behind for view-specific behavior.
+- `Cadenza.Tests`: automated tests using xUnit v3, FluentAssertions, FlaUI UI automation, and performance smoke tests.
 
 Dependency direction:
 
@@ -109,8 +119,8 @@ Contains:
 - DTOs and edit models.
 - Validation.
 - Import options.
-- `MusicLibraryEditingService`, the editor use-case facade for save, lookup, selection-edit, and delete workflows.
-- `MusicLibraryDeleteService`, which owns delete planning and execution rules.
+- `CadenzaEditingService`, the editor use-case facade for save, lookup, selection-edit, and delete workflows.
+- `CadenzaDeleteService`, which owns delete planning and execution rules.
 - `AudioLocationSnapshotPublisher`, the post-commit publication boundary that refreshes the shared read snapshot without turning publication failure into persistence failure.
 - `LibraryViewProjector`, which turns persisted domain data into view rows.
 
@@ -120,7 +130,7 @@ Application owns view projection rules because those rules are business/applicat
 
 Contains:
 
-- `MusicLibraryDbContext`
+- `CadenzaDbContext`
 - EF Core migrations.
 - `DiscRepository`
 - `CsvMusicImportService`
@@ -163,8 +173,8 @@ Contains:
 - `EditorWindow.xaml`: detached editor window for new/edit music workflows, including multi-track selection editing and visually separated disc/track field sections.
 - `QuickReferenceWindow.xaml`: modeless, single-instance keyboard and workflow reference opened from the wheel menu.
 - `WpfUiRenderScheduler.cs`: WPF dispatcher implementation of Presentation render-yield scheduling.
-- `UiTestServices.cs`: UI-test composition path enabled only by `MUSICLIBRARY_UI_TEST_MODE`.
-- `SingleInstanceApplicationGate`: host-level named-mutex ownership acquired before host/database/filesystem initialization. A second interactive launch reports that Music Library is already running and exits.
+- `UiTestServices.cs`: UI-test composition path enabled only by `CADENZA_UI_TEST_MODE`.
+- `SingleInstanceApplicationGate`: host-level named-mutex ownership acquired before host/database/filesystem initialization. A second interactive launch reports that Cadenza is already running and exits.
 - Separate WPF implementations for backup dialogs, workstation settings, help/about, and update checking.
 
 Code-behind is acceptable for WPF-only view mechanics. It should not contain application logic.
@@ -189,7 +199,7 @@ Detailed WPF/DataGrid mechanics, including typed jump positioning and column han
 Build full solution:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build "Cadenza Music Library.slnx" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Build installer:
@@ -201,10 +211,10 @@ Build installer:
 Regenerate the original application/installer icon after editing its SVG master:
 
 ```powershell
-.\scripts\Build-MusicLibraryIcon.ps1
+.\scripts\Build-CadenzaIcon.ps1
 ```
 
-The generator reads `Assets\Icons\MusicLibrary.svg`, uses installed Microsoft Edge or Google Chrome for one transparent vector render, and writes the 256-pixel PNG preview plus a ten-frame Windows ICO covering 16 through 256 pixels.
+The generator reads `src\Cadenza\Assets\Icons\Cadenza.svg`, uses installed Microsoft Edge or Google Chrome for one transparent vector render, and writes the 256-pixel PNG preview plus a ten-frame Windows ICO covering 16 through 256 pixels.
 
 Installer shortcuts use an explicit version-named copy of that ICO rather than relying on icon zero from the stable executable path. This prevents Windows Explorer from retaining the previous release's shortcut icon after an upgrade.
 
@@ -215,13 +225,13 @@ Installer and end-user database setup details are documented in `docs/INSTALLATI
 Build executable project:
 
 ```powershell
-dotnet build MusicLibrary.csproj
+dotnet build src\Cadenza\Cadenza.csproj
 ```
 
 Run replacement import from a selected native JSON backup or CSV file:
 
 ```powershell
-dotnet run --project MusicLibrary.csproj -- --replace-from-file
+dotnet run --project src\Cadenza\Cadenza.csproj -- --replace-from-file
 ```
 
 This command prompts for an import file, migrates the database, clears the current SQL catalog, imports the selected file, resets the next `DiscIndex` from the imported catalog, and exits. The legacy `--replace-from-csv` switch is still accepted.
@@ -229,21 +239,21 @@ This command prompts for an import file, migrates the database, clears the curre
 Verify import encoding:
 
 ```powershell
-dotnet run --project MusicLibrary.csproj -- --verify-import-encoding
+dotnet run --project src\Cadenza\Cadenza.csproj -- --verify-import-encoding
 ```
 
 Import-related configuration keys:
 
-- `MusicLibraryImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a native JSON backup or CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
-- `MusicLibraryImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup prompts for a native JSON backup or CSV file and performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
+- `CadenzaImport:ImportOnStartupWhenDatabaseIsEmpty`: when `true`, startup prompts for a native JSON backup or CSV file if no discs exist. Cancelling the prompt opens the app with an empty catalog; the prompt appears again on the next startup if the catalog is still empty.
+- `CadenzaImport:ReplaceDatabaseFromCsvOnStartup`: when `true`, startup prompts for a native JSON backup or CSV file and performs a full replacement import every time. This is intentionally dangerous and should normally remain unset or `false`.
 
 Runtime database configuration:
 
-- `ConnectionStrings:MusicLibrary` points to the SQL Server database used as the live store.
+- `ConnectionStrings:Cadenza` points to the SQL Server database used as the live store.
 - The installer does not ship an `appsettings.json` file and no SQL connection is assumed by default.
-- `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` stores the selected per-user connection string.
+- `%APPDATA%\visualtech.dk\Cadenza\appsettings.json` stores the selected per-user connection string.
 - The same file stores one workstation's optional `AudioStorage` base paths, displayed as the `PRIME`, `2nd SORT`, and `NEW` tiers. The internal staging property and an existing physical folder such as `CD-RIP` remain compatible. Settings exposes `Audio storage folders...`; blank disables a tier, nonblank paths must be absolute and mutually distinct, saving creates/scans/deletes nothing, and changes take effect after restart.
-- UI settings such as column widths and window state are stored in the same `%APPDATA%\visualtech.dk\MusicLibrary` folder.
+- UI settings such as column widths and window state are stored in the same `%APPDATA%\visualtech.dk\Cadenza` folder.
 - Runtime startup does not read an app-local `appsettings.json`; remove the per-user file to reset database setup.
 - If no SQL connection has been configured, startup opens the database setup dialog with LocalDB shown only as a suggestion.
 - If startup cannot connect to the configured SQL Server database, the WPF executable opens the database setup dialog and saves the chosen connection string to the per-user file.
@@ -251,8 +261,8 @@ Runtime database configuration:
 
 Native library backup:
 
-- `IMusicLibraryBackupService` is the Application export contract.
-- `MusicLibraryBackupService` in Infrastructure exports the SQL catalog and supported last-known filesystem index to a versioned `.musiclibrary.json` document, replaces SQL data from native JSON or the catalog from Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
+- `ICadenzaBackupService` is the Application export contract.
+- `CadenzaBackupService` in Infrastructure exports the SQL catalog and supported last-known filesystem index to a versioned `.cadenza.json` document, replaces SQL data from native JSON or the catalog from Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
 - Native backup export includes catalog data and, in corrected format version 6, root keys/path metadata plus disc-owned filepath observations. It does not include UI settings. On import, physical root paths are non-authoritative: observations are resolved through stable root keys to the receiving workstation's local configuration, and an unknown key fails validation rather than creating another workstation profile.
 - Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Native backup rows use `DiscIndex` plus per-disc `TrackIndex` as import identities, and include `LastModified` values for incremental import.
@@ -260,7 +270,7 @@ Native library backup:
 - The Settings menu actions `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 - JSON replacement import validates the backup before clearing existing SQL data. CSV replacement uses the existing CSV import parser and replacement path.
 - CSV replacement import supports an optional `media` column. Explicit media wins; notes-based `download`/`FLAC` inference only applies when media is missing or blank.
-- CSV replacement import accepts both headered Lotus Notes-compatible CSV files and the headerless Music Library v1 SQL export shape. Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`, with SQL `NULL` text treated as empty.
+- CSV replacement import accepts both headered Lotus Notes-compatible CSV files and the headerless legacy v1 SQL export shape. Headerless v1 rows are interpreted as `CDkey;composer;opus;title;conductor;orchestra;genre;notes;FiledAs;artist;LastModified`, with SQL `NULL` text treated as empty.
 - Native JSON, CSV, and editor input accept both `Classic` and `Classical` genres, but new data is normalized to `Classical`.
 - Incremental import validates only rows selected for import. Rows without `LastModified` are skipped before validation.
 - If any catalog track on a disc is added or updated by incremental import, that disc's complete version-6 filesystem inventory is applied once in the same SQL transaction. Unaffected discs remain untouched; versions 3-5 supply an empty inventory for participating discs.
@@ -268,7 +278,7 @@ Native library backup:
 
 Disc-owned audio locations and Folder Tree:
 
-- Application contracts under `Application/Filesystem/` describe configured roots, disc identities, scans, observations, and statuses without depending on Windows, EF Core, or WPF.
+- Application contracts under `src/Application/Filesystem/` describe configured roots, disc identities, scans, observations, and statuses without depending on Windows, EF Core, or WPF.
 - `WindowsAudioFilesystemReader` in Infrastructure recognizes disc folders by the unique `DiscIndex` token and retains every descendant FLAC under the nearest recognized disc folder. An optional leading filename number is display/order metadata only.
 - The reader distinguishes an unavailable storage location from an absent genre directory beneath a reachable parent. The latter is a successful empty, read-only scan so an unused category does not produce a false root error.
 - `AudioFileLocationRepository` persists normalized one-to-many storage-root, disc-folder, and physical-file observations. It never stores `TrackId` on a physical file.
@@ -282,26 +292,26 @@ Disc-owned audio locations and Folder Tree:
 - `AudioFolderTransformationExecutionService` owns serialized preflight, deterministic fail-fast execution, verified completion, startup recovery, and reverse-plan eligibility. `WindowsAudioFolderMutationAdapter` performs same-parent `Directory.Move`; `AudioFolderOperationRepository` persists `AudioFolderOperations`/`AudioFolderOperationEntries` and transactionally reconciles `DiscFolderLocations` only after verification.
 - The detached editor resolves every retained folder path by saved disc identity from the shared snapshot. It does not infer or display a physical-file path for a catalog track.
 - `CatalogAudioFileCandidateMatcher` is pure Application policy over catalog text and retained filename candidates. It strips the initial digit-run physical track prefix after validating it against `PhysicalTrackIndex`, consuming all following non-alphanumeric separators rather than requiring a particular delimiter. It then normalizes case and diacritics, combines composer, title, key, work-number, and opus evidence, compares structured numeric components without insignificant leading zeroes, rejects explicit work-number/opus conflicts and confidently extracted key conflicts, preserves physical order on equal scores, and returns no match below its confidence threshold. Explicit work-number parsing accepts numeric, numeric-suffix, and case-insensitive letter-first forms such as `C1` and `f1`. When the catalog title supplies a labeled work number, its immediately preceding work-type token anchors an equivalent bare filename form (`Sonata no. 20` versus `Sonata 20`); arbitrary and movement numbers remain unstructured. Catalog-number parsing retains filename punctuation and adjacency for numeric and Roman values. Whitespace may follow the scheme (`D 959`, `Hob. XV`) but ends an identity after its value; only an attached suffix, a directly attached `.`, `,`, `_`, `-`, `/`, or `:` separator, or an explicit subnumber label extends it. `no`/`nr`/`number` labels are case-insensitive, singular or plural, and accept an optional period. For the default `op` scheme only, an explicit subnumber label permits the scheme word to be omitted (`6 nr. 7`); an unlabeled whitespace pair remains unstructured. A plural labeled numeric range is containment-aware: `Op. 6 Nos. 7-9` and `6 nos 7-9` match 6.7, 6.8, and 6.9 but conflict with 6.10. Whitespace after a Roman value also terminates catalog-side parsing, so stored `Hob. XV 7` compares as `Hob. XV`; the title's `Piano Trio no. 7` remains the separate work-number evidence. Consequently `op.10.1`, `op.20,6`, `12_2`, and `D 959a` remain structured, while `op.15 - 1`, `D 959 I.`, and `Hob. XV - I.` end before their movement markers. Candidate patterns are cached per selected catalog scheme so an unrelated Roman-looking token cannot consume the real scheme. A close meaningful-title suffix within a longer compound token may contribute only when at least two structured work-number/opus/key signals also match; this admits `sonata`/`Klaviersonate` without making broad substring similarity credible by itself. A single key letter after a work number is not treated as a number suffix when followed by `major`/`minor`/`dur`/`moll`. Key comparison normalizes German `B-Dur`/`B-Moll` to English B-flat and German `H` to English B-natural; a definite conflict is a veto, while missing key evidence remains neutral. `CatalogDiscAudioTargetResolver` resolves ordinary catalog actions from the selected disc and shared SQL snapshot only. `PRIME`, `NEW`, and `2nd SORT` restrict candidates to their selected active role without cross-role fallback. `ALL` supplies every retained role to the matcher; role priority orders equal scores and the no-match fallback but cannot exclude or outrank a stronger candidate in another role. It chooses the earliest strongest credible filename candidate across eligible occurrences in the active scope and falls back to the first eligible FLAC. The resolved target exposes typed credible-match/fallback and multi-active-role metadata so Presentation can report uncertainty without reimplementing matching or storing identity. In a limiting tier, the main status line warns only when a scattered disc has no confident selected-tier target; it checks the other limiting tiers in the same snapshot and names those with a credible target, without changing selection or target. Successful fallback Play identifies the first-file choice before the Windows handoff result. The result is transient and never persists or claims a catalog-work/file relationship. `List files` routes to the matching genre Folder Tree, selects and focuses that same occurrence/file, and aligns its Disc ID/relative-folder context at the top of the physical-row viewport. `Open folder` remains occurrence-oriented and uses the first preferred eligible folder. The WPF executable establishes selection/current-cell state, realizes and measures the preceding physical-row anchor, and continues from actual layout/container-generation events until the exact geometry is true and remains true through an idle confirmation. A narrowly scoped target guard prevents late WPF `RequestBringIntoView` work from undoing completed placement. Selection completion is versioned and awaited across tab activation: the reusable pane replaces its selection subscription when its `DataContext` changes, unload cancels only the current visual attempt, and success is not reported until the exact selected item/current cell and group position are measured. A command-scoped UI-only margin on the virtualizing items panel contributes real trailing scroll extent so the final group can align at the top; it is released before ordinary navigation. Ordinary and Folder Tree result grids share standard Up/Down/Page Up/PageDown/Home/End target and boundary mechanics; Folder Tree keeps only its nested group-context and command-specific `List files` positioning.
-- `IPathRevealService` and `IExternalAudioPlayerService` are Application-owned external-action boundaries. Windows adapters validate only after explicit invocation: file-manager reveal shell-opens the selected disc folder or a selected physical file's containing folder with no arguments. Physical-FLAC playback preserves the workstation's current default `.flac` application: normal paths shell-open the exact file, while paths of 260 characters or more resolve the association executable at invocation time and start it directly with the untouched path as one structured argument. Music Library neither stores nor changes that association. Catalog views, Folder Tree, and the editor never launch anything on open or selection alone.
+- `IPathRevealService` and `IExternalAudioPlayerService` are Application-owned external-action boundaries. Windows adapters validate only after explicit invocation: file-manager reveal shell-opens the selected disc folder or a selected physical file's containing folder with no arguments. Physical-FLAC playback preserves the workstation's current default `.flac` application: normal paths shell-open the exact file, while paths of 260 characters or more resolve the association executable at invocation time and start it directly with the untouched path as one structured argument. Cadenza neither stores nor changes that association. Catalog views, Folder Tree, and the editor never launch anything on open or selection alone.
 - `ManagedNotesService` owns deterministic document rendering, target planning, create/replace/blocked policy, and fail-fast batch truth. `WindowsManagedNotesFileStore` owns streaming inspection, same-directory staging, immediate evidence revalidation, and atomic publication. Managed note files never become SQL audio observations or catalog-track/file associations and are excluded from rename inventory fingerprints.
 - `TextSizeSettingsViewModel` persists an additive `-2` through `+4` text offset in local UI state. The WPF executable applies semantic dynamic typography resources application-wide; fixed icon glyph sizes remain outside scaling.
 
 EF migration example:
 
 ```powershell
-dotnet tool run dotnet-ef migrations add MigrationName --project Infrastructure\MusicLibrary.Infrastructure.csproj --startup-project MusicLibrary.csproj --context MusicLibraryDbContext --output-dir Persistence\Migrations
+dotnet tool run dotnet-ef migrations add MigrationName --project src\Infrastructure\Cadenza.Infrastructure.csproj --startup-project src\Cadenza\Cadenza.csproj --context CadenzaDbContext --output-dir Persistence\Migrations
 ```
 
 EF database update:
 
 ```powershell
-dotnet tool run dotnet-ef database update --project Infrastructure\MusicLibrary.Infrastructure.csproj --startup-project MusicLibrary.csproj --context MusicLibraryDbContext
+dotnet tool run dotnet-ef database update --project src\Infrastructure\Cadenza.Infrastructure.csproj --startup-project src\Cadenza\Cadenza.csproj --context CadenzaDbContext
 ```
 
 ## Naming Rules
 
-- Project names use `MusicLibrary.LayerName`.
-- Application abstractions use interface names such as `IDiscRepository`, `IMusicLibraryQueryService`.
+- Project names use `Cadenza.LayerName`.
+- Application abstractions use interface names such as `IDiscRepository`, `ICadenzaQueryService`.
 - WPF view models end in `ViewModel`.
 - Application edit DTOs end in `Model`.
 - View row DTOs should describe their view purpose, for example `LibraryViewRow`.
@@ -309,8 +319,8 @@ dotnet tool run dotnet-ef database update --project Infrastructure\MusicLibrary.
 
 ## Dangerous Areas
 
-- Do not delete layer `.csproj` files. Visual Studio and `MusicLibrary.slnx` depend on them.
-- Do not let the root `MusicLibrary.csproj` compile layer source folders directly. It must exclude `Application`, `Domain`, `Infrastructure`, and `Presentation` from item globs.
+- Do not delete layer `.csproj` files. Visual Studio and `Cadenza Music Library.slnx` depend on them.
+- Do not let the executable `src\Cadenza\Cadenza.csproj` compile layer source folders directly. Its directory is separate from `Application`, `Domain`, `Infrastructure`, and `Presentation` and tests, so its default item globs stay within the executable project.
 - Be careful with `bin` and `obj` folders. They are generated and can be deleted, but source/project files in layer folders must remain.
 - Be careful changing `DiscIndex`; it is user-visible and unique.
 - Be careful changing CSV parsing; the source file uses Windows-1252 and semicolon-delimited quoted fields.
@@ -322,11 +332,11 @@ dotnet tool run dotnet-ef database update --project Infrastructure\MusicLibrary.
 - EF Core and SQL Server packages belong in Infrastructure and the WPF executable composition root.
 - Configuration and hosting packages are used by the WPF executable for startup wiring.
 - Presentation uses WPF types and should not leak them into Application or Domain.
-- `Microsoft.EntityFrameworkCore.Design` should not copy build host content files into the app output. The root project excludes `contentfiles` from its `IncludeAssets` to avoid `BuildHost-net472` and `BuildHost-netcore` folders appearing in output.
+- `Microsoft.EntityFrameworkCore.Design` should not copy build host content files into the app output. The executable project excludes `contentfiles` from its `IncludeAssets` to avoid `BuildHost-net472` and `BuildHost-netcore` folders appearing in output.
 
 ## Current Test Coverage
 
-Automated tests live in `MusicLibrary.Tests`.
+Automated tests live in `tests/Cadenza.Tests/`.
 
 Current test stack:
 
@@ -341,7 +351,7 @@ Compiled-reference architecture tests enforce the project dependency direction a
 Run the complete non-UI suite:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test tests\Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Before running the FlaUI `Phase2WpfUiAutomationTests` or `Phase3PerformanceSmokeTests`, warn the project owner and wait until the computer is free because those tests use the live desktop and may interfere with input or focus.
@@ -362,4 +372,4 @@ Known intentional limits:
 
 - SQL Server versus CSV source-of-truth is documented as a business rule, but the architecture/configuration invariant is not prioritised as a normal behaviour test.
 - Some WPF visual details, such as exact pixel positioning after virtualization, are covered by focused mechanics tests and manual checklist expectations rather than brittle full-pixel assertions.
-- The production executable includes a UI-test composition mode; keep it isolated behind `MUSICLIBRARY_UI_TEST_MODE`.
+- The production executable includes a UI-test composition mode; keep it isolated behind `CADENZA_UI_TEST_MODE`.

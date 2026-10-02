@@ -1,0 +1,17 @@
+using Cadenza.Application.Models;
+
+namespace Cadenza.Application.Abstractions;
+
+public interface ILibraryViewRowSource
+{
+    Task<IReadOnlyCollection<CatalogTrackRow>> GetPreviewTrackRowsAsync(
+        LibraryPreviewRowShape rowShape,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        int itemCount,
+        CancellationToken cancellationToken = default);
+
+    IAsyncEnumerable<CatalogTrackRow> StreamIndexTrackRowsAsync(
+        CancellationToken cancellationToken = default);
+}

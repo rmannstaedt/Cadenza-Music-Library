@@ -1,4 +1,4 @@
-# MusicLibrary Business Rules
+# Cadenza Business Rules
 
 This document describes stable application rules that should remain true even if the internal implementation changes.
 
@@ -55,7 +55,7 @@ This document describes stable application rules that should remain true even if
 - BR-09.1 Track deletes require explicit user confirmation.
 - BR-09.2 Disc deletes require explicit user confirmation and delete all tracks on the disc.
 - BR-09.3 If deleting selected tracks would leave a disc with no tracks, the confirmation must explicitly warn that the disc will also be deleted.
-- BR-09.4 A normal application delete is permanent inside Music Library; deleted discs and tracks are not recoverable through the application UI.
+- BR-09.4 A normal application delete is permanent inside Cadenza; deleted discs and tracks are not recoverable through the application UI.
 
 ## BR-10 — Disc-level catalog metadata stays on the disc
 
@@ -66,7 +66,7 @@ This document describes stable application rules that should remain true even if
 
 ## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native backups are versioned `.musiclibrary.json` files containing catalog data and, from corrected format version 6, the last-known disc-folder and physical-audio-file index. They do not contain local UI settings.
+- BR-11.1 Native backups are versioned `.cadenza.json` files containing catalog data and, from corrected format version 6, the last-known disc-folder and physical-audio-file index. They do not contain local UI settings.
 - BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
 - BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
@@ -124,14 +124,14 @@ This document describes stable application rules that should remain true even if
 
 - BR-17.1 Opening a file manager or music player requires an explicit user command; opening a view/editor or changing selection never starts an external process.
 - BR-17.2 File-manager reveal validates one retained disc folder or physical file, then asks Windows to open the disc folder or physical file's containing folder. It does not require or promise exact file highlighting.
-- BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Music Library stores no player executable and does not claim ownership of player lifetime or playback state.
+- BR-17.3 Folder Tree playback accepts exactly one retained physical FLAC and delegates that exact path to the Windows default `.flac` application. Cadenza stores no player executable and does not claim ownership of player lifetime or playback state.
 - BR-17.4 A catalog selection identifies a disc, never an individual catalog-work/FLAC mapping. Under `PRIME`, `NEW`, and `2nd SORT`, `Play disc` and `List files` use only active occurrences in the selected `MUSIC`, `INCOMING`, or `LESS GOOD` role without cross-role fallback. Under `ALL`, they compare candidates across every retained role; `MUSIC`, then `LESS GOOD`, then `INCOMING` priority breaks equal scores and determines the first-file fallback only. `Open folder` remains occurrence-oriented and uses the first preferred eligible folder. Within the playable scope, `Play disc` and `List files` use the earliest strongest credible filename match for the selected catalog composer, title, and opus. Structured numeric components ignore insignificant leading zeroes, so `No. 07` equals `no. 7`. Explicit work identifiers also recognize case-insensitive letter-first forms such as `no. C1` and `no. f1`. A bare filename number immediately after the catalog's numbered work type, such as `Sonata 20` for catalog `Sonata no. 20`, is structured work-number evidence; unrelated and movement numbers are not. A close catalog work-title suffix inside a longer filename compound, such as `sonata`/`Klaviersonate`, contributes credibility only when at least two of work number, opus, and key also match. Catalog-number identity may start after whitespace following its scheme (`D 959`, `Hob. XV`), but whitespace after a numeric or Roman value ends that identity. An attached letter or a directly attached punctuation separator such as `.`, `,`, `_`, `-`, `/`, or `:` may extend it. Case-insensitive `no`/`nr`/`number` labels, singular or plural and with an optional period, may explicitly introduce a subnumber. For the default opus scheme, the `op`/`opus` word may be omitted when such a label makes the relationship explicit, as in `6 nr. 7`; unlabeled `6 7` remains unrelated. A labeled range such as `Op. 6 Nos. 7-9` or `6 nos 7-9` contains catalog works 6.7 through 6.9 but conflicts with 6.10. Thus `op. 10.1`, `op.20,6`, `12_2`, and `D 959a` are structured identities, while `op.15 - 1. Allegro`, `D 959 I. Allegro`, and `Hob. XV - I.` end before their movement markers. Explicitly conflicting work numbers, opus values, or confidently extracted musical keys disqualify a candidate; German `B-Dur`/`B-Moll` normalize to English B-flat and German `H` normalizes to English B-natural before comparison. Missing structured evidence does not itself conflict. If no candidate is credible, they use the first eligible FLAC in deterministic role/folder/file order. The choice is transient, does not store or claim a catalog-work/file mapping, and does not claim that the player queues the remaining disc files. In a limiting tier, a still-visible uncertain entry on a disc with active locations in several storage roles reports status-line uncertainty when that tier has no credible match or no playable file. Single-role discs, credible selected-tier matches, and `ALL` selection remain quiet. After successful fallback playback, the status line explicitly says that the first available file was selected before reporting the Windows handoff.
 - BR-17.5 Ordinary catalog row double-click follows the remembered local `Double-click action` setting: `Play disc` invokes the same scoped command as `Ctrl+P`, while `Open in editor` invokes the same selected-row editor command as Enter. `Play disc` is the compatibility default when the setting is absent or invalid. Folder Tree physical-file double-click always invokes the same exact-file Play command as Folder Tree `Ctrl+P`. Ineligible rows, unavailable configured actions, and non-row surfaces do nothing; the application does not fall back to the other configured action.
 - BR-17.6 While the main browsing window is active, media play/pause invokes the same contextual playback command as `Ctrl+P`: the selected catalog disc in ordinary views or the exact selected physical FLAC in Folder Tree. Native Windows media commands are accepted in both modes and return the handled result only when playback executes; standard mode additionally accepts the WPF media-key event, while alternate mode is native-only.
 
 ## BR-18 — Managed notes are previewed disc-folder artifacts
 
-- BR-18.1 The managed filename is `MusicLibrary Notes.md`. A versioned marker identifies content Music Library may replace; a same-named file without that marker is never overwritten.
+- BR-18.1 The managed filename remains `Cadenza Notes.md` for compatibility. A versioned marker identifies content Cadenza may replace; a same-named file without that marker is never overwritten.
 - BR-18.2 Generated content contains disc notes and ordered catalog-entry notes, and must state that catalog entries are not mappings to individual physical files.
 - BR-18.3 Preparing a notes preview performs no write. `Write notes` is the explicit action and immediately revalidates the folder and prior-file evidence before same-directory atomic create or replacement.
 - BR-18.4 A multi-folder write stops after the first failure and reports completed, failed, and not-started targets truthfully.

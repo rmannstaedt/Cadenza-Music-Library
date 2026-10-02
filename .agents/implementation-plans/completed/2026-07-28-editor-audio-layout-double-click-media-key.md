@@ -31,7 +31,7 @@ Deliver three coordinated UI improvements:
    `file` and `blu-ray` media.
 2. Add a persistent Settings choice that determines whether double-clicking an ordinary catalog
    row opens its disc in the editor or plays the disc.
-3. While the main Music Library browsing window is foreground, let the keyboard media
+3. While the main Cadenza browsing window is foreground, let the keyboard media
    play/play-pause key invoke the same context-sensitive playback behavior as `Ctrl+P`, with a
    persisted compatibility option for setups that do not reliably deliver the standard WPF key
    event.
@@ -44,7 +44,7 @@ Deliver three coordinated UI improvements:
 - Do not change the meaning or storage of Format, Codec, Bit rate, Sample rate, or Bit depth.
 - Do not make Folder Tree double-click configurable. Folder Tree rows identify exact physical
   audio files and retain their exact-file playback behavior.
-- Do not register a system-wide hotkey or intercept media keys while Music Library is not
+- Do not register a system-wide hotkey or intercept media keys while Cadenza is not
   foreground.
 - Do not add transport controls for pausing or resuming an already-running external player.
 - Do not change `Ctrl+P`, Enter, `Ctrl+E`, or existing Play disc command semantics.
@@ -161,7 +161,7 @@ Resolved by the owner on 2026-07-28: all four recommendations are approved.
    editor or detached Folder Tree windows. Within that window it behaves exactly like `Ctrl+P`,
    including Folder Tree's exact-file behavior.
 4. **Alternate-option wording:** use the label `Alternate media key handling` because the option
-   changes Music Library's event route rather than installing or selecting a device driver. Use
+   changes Cadenza's event route rather than installing or selecting a device driver. Use
    the tooltip `Use this if the media key is not reliably captured on your setup.` The standard
    WPF route is the default; the option selects the native Windows route.
 
@@ -212,7 +212,7 @@ state, or supported text scaling causes overlap that cannot be solved within the
 - Verification:
 
   ```powershell
-  dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
+  dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
   ```
 
   passed: 59 tests.
@@ -272,7 +272,7 @@ persisted view/category keys.
 - Verification:
 
   ```powershell
-  dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~LibraryInteractionSettingsTests|FullyQualifiedName~JsonUserSettingsStoreTests|FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
+  dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~LibraryInteractionSettingsTests|FullyQualifiedName~JsonUserSettingsStoreTests|FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
   ```
 
   passed: 80 tests.
@@ -329,7 +329,7 @@ commands without moving business behavior into code-behind.
 - Verification:
 
   ```powershell
-  dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~EditorSelectionChangeRuleTests|FullyQualifiedName~Phase1BProjectionSearchTests|FullyQualifiedName~LibraryInteractionSettingsTests|FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
+  dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~EditorSelectionChangeRuleTests|FullyQualifiedName~Phase1BProjectionSearchTests|FullyQualifiedName~LibraryInteractionSettingsTests|FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
   ```
 
   passed: 139 tests.
@@ -367,13 +367,13 @@ commands without moving business behavior into code-behind.
 
 ### Acceptance Criteria
 
-- The owner's media play/play-pause key starts the selected Music Library target while the main
+- The owner's media play/play-pause key starts the selected Cadenza target while the main
   window is foreground.
 - At least one of the two selectable routes works reliably on the owner's setup.
 - Ordinary and Folder Tree targets match `Ctrl+P`.
 - One key press invokes at most one play action.
 - No playable selection leaves the event unhandled.
-- Music Library does not intercept the key while it is not foreground.
+- Cadenza does not intercept the key while it is not foreground.
 
 **Rollback:** remove only the media-key route; `Ctrl+P` remains authoritative.  
 **Stop criteria:** reliable handling would require a global system hook, background interception,
@@ -434,18 +434,18 @@ confirmation
 8. Run the required solution build:
 
    ```powershell
-   dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 9. Run the complete non-UI suite:
 
    ```powershell
-   dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+   dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
    ```
 
 10. Warn the owner and wait for desktop availability before running Phase 2 WPF automation,
     Phase 3 performance smoke tests, or an unfiltered suite containing them.
-11. Check for and stop only leftover `dotnet`, `MusicLibrary`, or `VBCSCompiler` processes clearly
+11. Check for and stop only leftover `dotnet`, `Cadenza`, or `VBCSCompiler` processes clearly
     created by verification.
 12. Complete the manual acceptance matrix below.
 13. Move this plan to `completed/` only after automated verification and owner-facing acceptance
@@ -494,7 +494,7 @@ confirmation
 1. A capable File/Blu-ray medium currently forces `Lossless` when Format is blank.
 2. Sample rate remains visible when no Format is selected.
 3. Format has no user-visible blank choice, so it cannot be cleared.
-4. In standard mode, Music Library starts the selected target but the underlying Windows
+4. In standard mode, Cadenza starts the selected target but the underlying Windows
    application-command continues to the shell, also toggling another media application.
 5. The audio metadata is visually one spanning bordered table; the owner wants separate left and
    right bordered tables matching the rest of the editor.
@@ -607,14 +607,14 @@ Owner acceptance:
     exact-file playback.
 12. Remove the valid selection or select a non-playable context and press the key; confirm Music
     Library does not claim success or suppress the normal system behavior.
-13. Put another application in the foreground and press the key; confirm Music Library does not
+13. Put another application in the foreground and press the key; confirm Cadenza does not
     respond.
 
 ## Final User Test Instructions
 
 **Prerequisites/setup**
 
-- Close older Music Library instances.
+- Close older Cadenza instances.
 - Use representative File and Blu-ray discs covering lossy and lossless audio metadata.
 - Ensure the keyboard media play/play-pause key works normally in Windows.
 - Choose ordinary catalog and Folder Tree entries with known playable files.
@@ -634,8 +634,8 @@ Owner acceptance:
 7. Enable `Alternate media key handling` and repeat. Expect the selected target to play once, and
    expect the option and tooltip to remain available after restart.
 8. Repeat in Folder Tree using the reliable route. Expect the selected exact file to play once.
-9. With no playable Music Library selection, and then with another application foreground, press
-   the media key. Expect Music Library not to intercept it.
+9. With no playable Cadenza selection, and then with another application foreground, press
+   the media key. Expect Cadenza not to intercept it.
 
 **Expected failure/safety result**
 

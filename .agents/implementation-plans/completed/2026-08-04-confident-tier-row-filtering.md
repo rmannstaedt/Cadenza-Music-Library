@@ -5,7 +5,7 @@ Status: Completed
 Created: 2026-08-04  
 Last updated: 2026-08-04
 
-Owner/context: MusicLibrary owner production testing after the 2.4.2 release.
+Owner/context: Cadenza owner production testing after the 2.4.2 release.
 
 Related guidance:
 
@@ -110,7 +110,7 @@ Result:
   per-track confident roles and per-scope visible Track IDs.
 - Added six focused tests covering current-only, other-only, multi-tier, nowhere, unresolved, `ALL`,
   and unidentified-row behavior.
-- Verification passed: `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter
+- Verification passed: `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter
   "FullyQualifiedName~CatalogTrackTierConfidenceIndexTests" /nodeReuse:false
   -p:UseSharedCompilation=false` (6/6). The initial sandboxed restore failed NuGet authentication;
   the approved unrestricted rerun restored successfully and passed.

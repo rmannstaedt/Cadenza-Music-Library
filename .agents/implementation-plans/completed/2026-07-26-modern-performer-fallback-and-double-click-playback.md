@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-07-26  
 **Last updated:** 2026-07-26  
-**Owner/context:** Ruben / Music Library 2.3.4 production browsing behavior
+**Owner/context:** Ruben / Cadenza 2.3.4 production browsing behavior
 
 ## Related Guidance
 
@@ -145,10 +145,10 @@ Primary implementation:
 
 Likely tests:
 
-- `MusicLibrary.Tests/Phase1BProjectionSearchTests.cs`
-- `MusicLibrary.Tests/WpfViewPaneMechanicsTests.cs`
-- `MusicLibrary.Tests/FolderTreeWpfMechanicsTests.cs`
-- `MusicLibrary.Tests/Phase2WpfUiAutomationTests.cs`
+- `Cadenza.Tests/Phase1BProjectionSearchTests.cs`
+- `Cadenza.Tests/WpfViewPaneMechanicsTests.cs`
+- `Cadenza.Tests/FolderTreeWpfMechanicsTests.cs`
+- `Cadenza.Tests/Phase2WpfUiAutomationTests.cs`
 
 Documentation/context:
 
@@ -355,11 +355,11 @@ editing regressions.
 ### Verification Commands
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 Phase 2 commands must be selected from the affected test names after implementation and run only
@@ -494,7 +494,7 @@ Post-completion user test: mandatory.
   the isolated UI-test player. Focused projection and WPF mechanics verification passes 121/121.
   Stable business/UI behavior and current context are refreshed. Complete non-UI verification
   passes 526/526, the solution build succeeds with zero warnings/errors, and `git diff --check` is
-  clean. The process audit found only the owner's installed MusicLibrary instance and left it
+  clean. The process audit found only the owner's installed Cadenza instance and left it
   untouched. Desktop-gated Phase 2 verification remains.
 - 2026-07-26: Desktop verification completed after the owner confirmed availability. Targeted
   catalog playback, Folder Tree exact-file playback, and Enter-to-edit automation passes 3/3.
@@ -504,4 +504,4 @@ Post-completion user test: mandatory.
   state predicate. The corrected complete Phase 2 suite passes 44/44. Phase 3 was not run because
   projection text and mouse command routing do not change loading/rendering topology or performance
   budgets. Final build succeeds with zero warnings/errors, `git diff --check` is clean, and the
-  final process audit found no `dotnet`, `testhost`, compiler-server, or MusicLibrary process.
+  final process audit found no `dotnet`, `testhost`, compiler-server, or Cadenza process.

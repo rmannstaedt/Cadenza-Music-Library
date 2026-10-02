@@ -3,7 +3,7 @@
 - Status: Superseded
 - Created: 2026-07-25
 - Last updated: 2026-07-25
-- Owner/context: Music Library 2.3.3 production use; Folder Tree boundary navigation exposed duplicated ordinary/catalog grid mechanics and command-specific scroll extent leaking into normal browsing
+- Owner/context: Cadenza 2.3.3 production use; Folder Tree boundary navigation exposed duplicated ordinary/catalog grid mechanics and command-specific scroll extent leaking into normal browsing
 - Related standards: `AGENTS.md`, `.agents/standards/architecture-principles.md`, `.agents/standards/coding-standards.md`, `.agents/standards/ui-mechanics.md`
 - Related behavior docs: `docs/ui-behaviour.md`
 - Related decisions: `.agents/context/decisions.md` section `Presentation Construction And Shared Grid Mechanics Stay Narrow`
@@ -92,10 +92,10 @@ Preserve all catalog data and physical inventory; all view membership, grouping,
 - `FolderTreeBottomScrollReserveConverter.cs`
 - `Presentation/ViewModels/FolderTreePaneViewModel.cs`
 - `Presentation/ViewModels/FolderTreeRowViewModel.cs`
-- `MusicLibrary.Tests/WpfViewPaneMechanicsTests.cs`
-- `MusicLibrary.Tests/ArchitectureBoundaryTests.cs`
-- `MusicLibrary.Tests/FolderTreeWpfMechanicsTests.cs`
-- `MusicLibrary.Tests/Phase2WpfUiAutomationTests.cs`
+- `Cadenza.Tests/WpfViewPaneMechanicsTests.cs`
+- `Cadenza.Tests/ArchitectureBoundaryTests.cs`
+- `Cadenza.Tests/FolderTreeWpfMechanicsTests.cs`
+- `Cadenza.Tests/Phase2WpfUiAutomationTests.cs`
 - relevant UI/architecture docs and context
 
 No schema, migration, application version, or installer change is included.
@@ -191,8 +191,8 @@ No schema, migration, application version, or installer change is included.
   6. Warn the owner and wait for explicit desktop-free confirmation before focused/full Phase 2 UI automation.
   7. Refresh architecture, decisions, UI mechanics, UI behavior, progress, and handoff truthfully.
 - Verification:
-  - `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
-  - `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
   - focused Phase 2 navigation/List-files cases after explicit desktop-free confirmation
 - Risk: UI automation timing or desktop interference. Do not run without approval; use observable state and bounded waits.
 - Rollback: last verified stage/commit boundary.

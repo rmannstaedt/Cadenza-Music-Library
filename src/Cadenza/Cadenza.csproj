@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Cadenza</AssemblyName>
+    <RootNamespace>Cadenza</RootNamespace>
+    <Title>Cadenza</Title>
+    <Product>Cadenza</Product>
+    <Description>Cadenza music catalog</Description>
+    <ApplicationIcon>Assets\Icons\Cadenza.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Cadenza.Application.csproj" />
+    <ProjectReference Include="..\Infrastructure\Cadenza.Infrastructure.csproj" />
+    <ProjectReference Include="..\Presentation\Cadenza.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Assets\Icons\Cadenza.ico" />
+    <Resource Include="Assets\Icons\Cadenza.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.8" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.8">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\.agents\context\architecture.md" Link=".agents\context\architecture.md" />
+    <None Include="..\..\.agents\context\decisions.md" Link=".agents\context\decisions.md" />
+    <None Include="..\..\.agents\context\HANDOFF.md" Link=".agents\context\HANDOFF.md" />
+    <None Include="..\..\.agents\context\progress.md" Link=".agents\context\progress.md" />
+    <None Include="..\..\.agents\implementation-plans\**\*" Link=".agents\implementation-plans\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\..\.agents\prompts\onboarding.md" Link=".agents\prompts\onboarding.md" />
+    <None Include="..\..\.agents\skills\**\*" Link=".agents\skills\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\..\.agents\standards\architecture-principles.md" Link=".agents\standards\architecture-principles.md" />
+    <None Include="..\..\.agents\standards\coding-standards.md" Link=".agents\standards\coding-standards.md" />
+    <None Include="..\..\.agents\standards\ui-mechanics.md" Link=".agents\standards\ui-mechanics.md" />
+  </ItemGroup>
+
+</Project>

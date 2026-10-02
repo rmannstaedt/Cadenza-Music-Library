@@ -1,4 +1,4 @@
-# MusicLibrary Quality Requirements
+# Cadenza Quality Requirements
 
 This document describes quality and performance requirements for user-visible behaviour in the WPF application.
 
@@ -10,7 +10,7 @@ This document describes quality and performance requirements for user-visible be
 - QR-01.4 Automated tests may use a more generous regression threshold to avoid flaky results caused by normal machine load.
 - QR-01.5 A newer ordinary view, search, or editor-lookup request must cancel superseded request-specific work. Expected supersession cancellation is silent, and stale completion must not publish rows, status, lookup suggestions, or errors.
 - QR-01.6 A newer library data-scope request must prevent cached, streamed, preloaded, or background Folder Tree results from an older scope from publishing. Scope changes use in-memory/SQL snapshot data and must not start filesystem work.
-- QR-01.7 Functional correctness must not depend on a fixed elapsed delay, dispatcher-pass count, scheduler turn, or wall-clock resolution. Asynchronous UI and test workflows must use observable state, explicit completion/generation signals, or event-driven predicates; timeouts remain diagnostic/cancellation boundaries. Shared test polling uses a monotonic clock and may scale its circuit-breaker timeout through `MUSICLIBRARY_TEST_TIMEOUT_MULTIPLIER`. Deliberate debounce intervals, artificial test-mode work, process-cleanup limits, and Phase 3 performance budgets remain separately classified.
+- QR-01.7 Functional correctness must not depend on a fixed elapsed delay, dispatcher-pass count, scheduler turn, or wall-clock resolution. Asynchronous UI and test workflows must use observable state, explicit completion/generation signals, or event-driven predicates; timeouts remain diagnostic/cancellation boundaries. Shared test polling uses a monotonic clock and may scale its circuit-breaker timeout through `CADENZA_TEST_TIMEOUT_MULTIPLIER`. Deliberate debounce intervals, artificial test-mode work, process-cleanup limits, and Phase 3 performance budgets remain separately classified.
 - QR-01.8 Ordinary catalog loads publish one complete current result rather than transient preview or partial batches. A filepath snapshot notification must wait for an older in-flight scoped load before comparing the latest requested-view membership. A redundant notification must neither cancel nor republish that load; when membership changed, the complete current rows remain visible until atomic replacement.
 
 ## QR-02 — Persistence tests should protect data integrity risks

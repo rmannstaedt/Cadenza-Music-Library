@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-07-10  
 **Last updated:** 2026-07-10  
-**Owner/context:** MusicLibrary editor usability request
+**Owner/context:** Cadenza editor usability request
 
 ## Goal
 
@@ -74,8 +74,8 @@ Document the interaction contract, run the full unit suite and solution build, a
 **Verification commands:**
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 **Continue automatically:** Yes.

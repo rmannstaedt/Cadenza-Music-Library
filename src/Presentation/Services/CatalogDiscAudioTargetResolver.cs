@@ -1,0 +1,223 @@
+using System.IO;
+using Cadenza.Application.Filesystem;
+using Cadenza.Application.Services;
+
+namespace Cadenza.Presentation.Services;
+
+public enum CatalogDiscAudioTargetResolution
+{
+    Folder,
+    CredibleFileMatch,
+    FirstFileFallback
+}
+
+public sealed record CatalogDiscAudioTarget(
+    int DiscId,
+    int DiscIndex,
+    string GenreFilter,
+    string RootKey,
+    string FolderPath,
+    string RelativeFolderPath,
+    string? SelectedFilePath,
+    string? SelectedRelativeFilePath,
+    CatalogDiscAudioTargetResolution Resolution,
+    bool DiscSpansActiveStorageRoles);
+
+public static class CatalogDiscAudioTargetResolver
+{
+    public static bool DiscSpansActiveStorageRoles(
+        AudioLocationSnapshotState state,
+        int discId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        return DiscSpansActiveStorageRolesCore(state, discId, BuildRootsByKey(state));
+    }
+
+    public static CatalogDiscAudioTarget? ResolveFolder(
+        AudioLocationSnapshotState state,
+        int discId,
+        LibraryDataScope dataScope = LibraryDataScope.All) =>
+        ResolveFolderCore(state, discId, dataScope);
+
+    public static CatalogDiscAudioTarget? ResolvePlayable(
+        AudioLocationSnapshotState state,
+        int discId,
+        LibraryDataScope dataScope = LibraryDataScope.All) =>
+        ResolvePlayable(state, discId, trackId: null, dataScope);
+
+    public static CatalogDiscAudioTarget? ResolvePlayable(
+        AudioLocationSnapshotState state,
+        int discId,
+        int? trackId,
+        LibraryDataScope dataScope = LibraryDataScope.All)
+    {
+        var rootsByKey = BuildRootsByKey(state);
+        var discSpansActiveStorageRoles = DiscSpansActiveStorageRolesCore(
+            state,
+            discId,
+            rootsByKey);
+        var locations = ResolveEligibleLocations(state, discId, dataScope, rootsByKey)
+            .Select(location => CreateResolvedLocation(location, rootsByKey))
+            .Where(location => location is not null)
+            .Select(location => location!)
+            .ToArray();
+        var selectedRootRole = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
+        var catalogTrack = trackId.HasValue
+            ? state.CatalogTracks.FirstOrDefault(track =>
+                track.DiscId == discId && track.TrackId == trackId.Value)
+            : null;
+
+        var candidates = locations
+            .SelectMany(location => state.AudioFileLocations
+                .Where(file => file.DiscLocation.CatalogDiscId == discId)
+                .Where(file => string.Equals(
+                    file.DiscLocation.RootKey,
+                    location.Location.RootKey,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(file => string.Equals(
+                    file.DiscLocation.RelativeFolderPath,
+                    location.Location.RelativeFolderPath,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(file => PathRevealEligibility.CanReveal(file.Status))
+                .Where(file => !selectedRootRole.HasValue
+                    || LibraryDataScopeClassifier.IsActive(file.Status))
+                .OrderBy(file => file.PhysicalTrackIndex)
+                .ThenBy(file => file.RelativeFilePath, StringComparer.OrdinalIgnoreCase)
+                .Select(file => new ResolvedFileCandidate(location, file)))
+            .ToArray();
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        var match = catalogTrack is null
+            ? null
+            : CatalogAudioFileCandidateMatcher.FindBestMatch(
+                catalogTrack,
+                candidates
+                    .Select(candidate => new CatalogAudioFileCandidate(
+                        candidate.File.RelativeFilePath,
+                        candidate.File.PhysicalTrackIndex))
+                    .ToArray());
+        var selected = match is null ? candidates[0] : candidates[match.CandidateIndex];
+        return CreateTarget(
+            selected.Location,
+            selected.File,
+            match is null
+                ? CatalogDiscAudioTargetResolution.FirstFileFallback
+                : CatalogDiscAudioTargetResolution.CredibleFileMatch,
+            discSpansActiveStorageRoles);
+    }
+
+    private static CatalogDiscAudioTarget? ResolveFolderCore(
+        AudioLocationSnapshotState state,
+        int discId,
+        LibraryDataScope dataScope)
+    {
+        var rootsByKey = BuildRootsByKey(state);
+        var discSpansActiveStorageRoles = DiscSpansActiveStorageRolesCore(
+            state,
+            discId,
+            rootsByKey);
+        var locations = ResolveEligibleLocations(state, discId, dataScope, rootsByKey);
+
+        foreach (var location in locations)
+        {
+            var resolved = CreateResolvedLocation(location, rootsByKey);
+            if (resolved is null)
+            {
+                continue;
+            }
+
+            return CreateTarget(
+                resolved,
+                file: null,
+                CatalogDiscAudioTargetResolution.Folder,
+                discSpansActiveStorageRoles);
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyDictionary<string, AudioStorageRoot> BuildRootsByKey(
+        AudioLocationSnapshotState state) =>
+        state.Roots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
+
+    private static bool DiscSpansActiveStorageRolesCore(
+        AudioLocationSnapshotState state,
+        int discId,
+        IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey) =>
+        state.DiscLocations
+            .Where(location => location.CatalogDiscId == discId)
+            .Where(location => LibraryDataScopeClassifier.IsActive(location.Status))
+            .Where(location => rootsByKey.ContainsKey(location.RootKey))
+            .Select(location => rootsByKey[location.RootKey].Role)
+            .Distinct()
+            .Take(2)
+            .Count() > 1;
+
+    private static IOrderedEnumerable<AudioDiscLocationObservation> ResolveEligibleLocations(
+        AudioLocationSnapshotState state,
+        int discId,
+        LibraryDataScope dataScope,
+        IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
+    {
+        var selectedRootRole = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
+        return state.DiscLocations
+            .Where(location => location.CatalogDiscId == discId)
+            .Where(location => PathRevealEligibility.CanReveal(location.Status))
+            .Where(location => rootsByKey.ContainsKey(location.RootKey))
+            .Where(location => !selectedRootRole.HasValue
+                || rootsByKey[location.RootKey].Role == selectedRootRole.Value)
+            .Where(location => !selectedRootRole.HasValue
+                || LibraryDataScopeClassifier.IsActive(location.Status))
+            .OrderBy(location => rootsByKey[location.RootKey].PreferencePriority)
+            .ThenBy(location => location.RelativeFolderPath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(location => location.RootKey, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static ResolvedLocation? CreateResolvedLocation(
+        AudioDiscLocationObservation location,
+        IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
+    {
+        if (!AudioGenreStorageCatalog.TryGetByRootKey(location.RootKey, out var scope)
+            || scope is null)
+        {
+            return null;
+        }
+
+        return new ResolvedLocation(location, rootsByKey[location.RootKey], scope.GenreFilter);
+    }
+
+    private static CatalogDiscAudioTarget CreateTarget(
+        ResolvedLocation location,
+        AudioFileLocationObservation? file,
+        CatalogDiscAudioTargetResolution resolution,
+        bool discSpansActiveStorageRoles)
+    {
+        var folderPath = Path.Combine(
+            location.Root.RootPath,
+            location.Location.RelativeFolderPath);
+        return new CatalogDiscAudioTarget(
+            location.Location.CatalogDiscId!.Value,
+            location.Location.ObservedDiscIndex,
+            location.GenreFilter,
+            location.Location.RootKey,
+            folderPath,
+            location.Location.RelativeFolderPath,
+            file is null ? null : Path.Combine(folderPath, file.RelativeFilePath),
+            file?.RelativeFilePath,
+            resolution,
+            discSpansActiveStorageRoles);
+    }
+
+    private sealed record ResolvedLocation(
+        AudioDiscLocationObservation Location,
+        AudioStorageRoot Root,
+        string GenreFilter);
+
+    private sealed record ResolvedFileCandidate(
+        ResolvedLocation Location,
+        AudioFileLocationObservation File);
+}

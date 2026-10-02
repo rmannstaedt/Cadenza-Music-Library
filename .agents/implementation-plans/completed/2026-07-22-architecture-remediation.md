@@ -1,4 +1,4 @@
-# Architecture Remediation After MusicLibrary 2.1.4
+# Architecture Remediation After Cadenza 2.1.4
 
 **Status:** Completed
 **Created:** 2026-07-22
@@ -7,9 +7,9 @@
 
 ## Goal
 
-Correct the six findings from the 2026-07-22 architecture review without changing the catalog model or accepted MusicLibrary behavior:
+Correct the six findings from the 2026-07-22 architecture review without changing the catalog model or accepted Cadenza behavior:
 
-1. make MusicLibrary explicitly single-instance so filesystem rename execution and recovery cannot race across processes;
+1. make Cadenza explicitly single-instance so filesystem rename execution and recovery cannot race across processes;
 2. make audio storage paths one workstation-local configuration set while keeping logical genre/root identities stable;
 3. separate durable SQL success from fallible in-memory audio-location snapshot publication;
 4. reduce Presentation composition and responsibility concentration through small cohesive factories/collaborators;
@@ -39,9 +39,9 @@ Correct the six findings from the 2026-07-22 architecture review without changin
 
 ## Confirmed Owner Decisions
 
-- MusicLibrary must prevent a second simultaneous application instance.
+- Cadenza must prevent a second simultaneous application instance.
 - Audio storage roots are workstation-specific.
-- MusicLibrary supports exactly one workstation configuration set; it will not model multiple named workstation profiles.
+- Cadenza supports exactly one workstation configuration set; it will not model multiple named workstation profiles.
 - Backup import must never replace the current workstation's audio-root configuration.
 - Durable SQL mutation success and snapshot-refresh failure must be reported as distinct outcomes.
 - Presentation responsibility concentration should be reduced through a planned behavior-preserving refactor.
@@ -74,8 +74,8 @@ The selected grid design is a narrow generic/template-method base class. It owns
 
 ## Assumptions
 
-- A second normal/CLI MusicLibrary process should be refused before host/database initialization. UI-test mode uses an isolated test mutex identity so the installed application does not block automation.
-- Workstation configuration is stored beneath the existing per-user `%AppData%\visualtech.dk\MusicLibrary` configuration location. This is the one supported configuration for that Windows workstation/user; no roaming or profile selector is added.
+- A second normal/CLI Cadenza process should be refused before host/database initialization. UI-test mode uses an isolated test mutex identity so the installed application does not block automation.
+- Workstation configuration is stored beneath the existing per-user `%AppData%\visualtech.dk\Cadenza` configuration location. This is the one supported configuration for that Windows workstation/user; no roaming or profile selector is added.
 - Three configurable physical base paths are sufficient: MUSIC/curated, MUSIC - LESS GOOD/secondary, and CD-RIP/staging. Genre folder names and stable root keys remain logical application policy.
 - SQL `AudioStorageRoots` remains the operational projection used by scans and retained observations. Startup synchronizes it from workstation configuration by stable root key.
 - Version 6 and older backups remain accepted. Version 6 root metadata remains readable for compatibility, but physical path/display/role/preference values from a backup are not applied to workstation configuration or local `AudioStorageRoots`.
@@ -94,7 +94,7 @@ The selected grid design is a narrow generic/template-method base class. It owns
 
 ### M2 — post-commit snapshot refresh can turn success into apparent failure
 
-`DiscRepository` and `MusicLibraryBackupService` refresh the shared snapshot after SQL commit. A refresh exception/cancellation can escape after durable success.
+`DiscRepository` and `CadenzaBackupService` refresh the shared snapshot after SQL commit. A refresh exception/cancellation can escape after durable success.
 
 ### M3 — Presentation composition/responsibility concentration
 
@@ -110,7 +110,7 @@ Several WPF tests parse C# source and assert literal private-method statements/o
 
 ## Desired End State
 
-- Only one production MusicLibrary process can exist per interactive Windows session/workstation; a second launch explains that MusicLibrary is already running and exits before host/database/filesystem initialization.
+- Only one production Cadenza process can exist per interactive Windows session/workstation; a second launch explains that Cadenza is already running and exits before host/database/filesystem initialization.
 - Logical root identities remain compiled, stable policy; physical base paths are one editable workstation-local configuration set.
 - Startup validates and synchronizes configured roots into SQL without deleting observations or creating filesystem folders.
 - Backup replacement/incremental import never changes workstation root configuration.
@@ -199,7 +199,7 @@ Intentional changes:
 
 **Goal:** Remove physical paths from logical Application policy and make one workstation configuration authoritative.
 
-**Affected files/classes:** `AudioGenreStorageCatalog`, new options/configuration models and root materializer/synchronizer, `MusicLibraryInitializer`, `AudioFileLocationRepository` or a focused root repository, EF seed configuration/migration if required, `BackupAudioLocationImporter`, backup validator/service, user configuration writer/paths, wheel-menu settings action/dialog, DI, tests.
+**Affected files/classes:** `AudioGenreStorageCatalog`, new options/configuration models and root materializer/synchronizer, `CadenzaInitializer`, `AudioFileLocationRepository` or a focused root repository, EF seed configuration/migration if required, `BackupAudioLocationImporter`, backup validator/service, user configuration writer/paths, wheel-menu settings action/dialog, DI, tests.
 
 **Steps:**
 
@@ -231,13 +231,13 @@ Intentional changes:
 
 **Goal:** A failed snapshot refresh must never make a completed SQL mutation appear uncommitted.
 
-**Affected files/classes:** `DiscRepository`, `MusicLibraryBackupService`, `MusicLibraryEditingService`, snapshot contracts/implementation, Presentation warning flow, WPF backup actions, tests/fakes.
+**Affected files/classes:** `DiscRepository`, `CadenzaBackupService`, `CadenzaEditingService`, snapshot contracts/implementation, Presentation warning flow, WPF backup actions, tests/fakes.
 
 **Steps:**
 
-1. Remove `IAudioLocationSnapshot` from persistence repositories and `MusicLibraryBackupService`; their success boundary ends at durable completion.
+1. Remove `IAudioLocationSnapshot` from persistence repositories and `CadenzaBackupService`; their success boundary ends at durable completion.
 2. Add an Application-owned post-commit snapshot publication coordinator/result that distinguishes success from failure without converting durable success into an exception.
-3. Invoke it from `MusicLibraryEditingService` only after repository mutation completes. Expose a narrow nonfatal warning event/result that Presentation can display as “saved, but file-location display could not be refreshed.”
+3. Invoke it from `CadenzaEditingService` only after repository mutation completes. Expose a narrow nonfatal warning event/result that Presentation can display as “saved, but file-location display could not be refreshed.”
 4. Invoke it from WPF backup replace/incremental-import actions after the backup service returns; display durable success plus a separate refresh warning when needed. CLI replacement may skip publication because the process exits.
 5. Keep explicit scan reconciliation strict: scan commands still fail if their required snapshot publication fails.
 6. Add tests for persistence failure, successful commit + successful refresh, successful commit + refresh exception, and cancellation after commit.
@@ -333,7 +333,7 @@ Intentional changes:
 2. Retain meaningful XAML contract tests for bindings, AutomationIds, styles/resources, command surfaces, and durable UI layout rules.
 3. Replace private C# statement/order assertions with direct tests of extracted policy/base behavior where practical.
 4. Delete redundant/stale implementation-spelling assertions; do not preserve test count as a goal.
-5. Add architecture tests against compiled assembly references: Domain references no other MusicLibrary layer; Application references only Domain; Infrastructure does not reference Presentation/WPF root; Presentation does not reference Infrastructure/WPF root.
+5. Add architecture tests against compiled assembly references: Domain references no other Cadenza layer; Application references only Domain; Infrastructure does not reference Presentation/WPF root; Presentation does not reference Infrastructure/WPF root.
 6. Add a root-composition guard that WPF/EF/Windows concrete types do not migrate into inner projects, using assembly/project metadata rather than brittle broad source scans.
 
 **Must remain unchanged:** behavioral coverage for previously accepted navigation, editor safety, transformations, backup/import, and UI accessibility.
@@ -374,10 +374,10 @@ Intentional changes:
 **Verification commands:**
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 **Rollback point:** each preceding stage remains separately revertible; documentation follows implemented truth.
@@ -407,19 +407,19 @@ Potential future gates are conditional:
 - Verify second gate acquisition and release deterministically; manually verify a real second process at completion.
 - Verify post-commit refresh failure with a faulting snapshot double and prove the catalog mutation remains durable.
 - Run FlaUI/performance only after explicit desktop availability confirmation.
-- Inspect for leftover test-created `dotnet`, `MusicLibrary`, `VBCSCompiler`, and MSBuild processes after broad runs.
+- Inspect for leftover test-created `dotnet`, `Cadenza`, `VBCSCompiler`, and MSBuild processes after broad runs.
 
 ## Final User Test Instructions
 
 ### Prerequisites
 
-- Install/run the completed build against the normal MusicLibrary database.
+- Install/run the completed build against the normal Cadenza database.
 - Pause FreeFileSync and do not begin a folder conversion during startup/single-instance testing.
 - Keep a copy of the current workstation `appsettings.json` for easy settings rollback.
 
 ### Tests
 
-1. Start MusicLibrary normally, then attempt to start it again. Expect one informational “already running” message; the original instance remains usable and no second main window appears.
+1. Start Cadenza normally, then attempt to start it again. Expect one informational “already running” message; the original instance remains usable and no second main window appears.
 2. Open the wheel menu and the audio-storage-folder settings. Confirm the three current base paths are shown. Cancel and confirm nothing changes.
 3. Reopen settings, change one path to another existing disposable/test directory if desired, save, and restart. Expect the configured path to appear in the matching Folder Tree root label; no directory is created and no automatic scan occurs. Restore the original path afterward and restart.
 4. Export a native backup. Temporarily edit only the backup's serialized physical root path to an obviously foreign path, then preview/import it on a safe test database if available. Expect local workstation root settings to remain unchanged. Do not perform this destructive replacement against the only production database.
@@ -438,7 +438,7 @@ Potential future gates are conditional:
 
 ### Inspection and cleanup
 
-- Workstation configuration: `%AppData%\visualtech.dk\MusicLibrary\appsettings.json`.
+- Workstation configuration: `%AppData%\visualtech.dk\Cadenza\appsettings.json`.
 - SQL inspection: `AudioStorageRoots` should retain stable keys and IDs while paths reflect the current workstation configuration after restart.
 - Restore any temporarily changed root and restart.
 - Delete only disposable test directories/backups created for acceptance; do not delete live audio folders or SQL data.
@@ -450,10 +450,10 @@ Post-completion user test: mandatory.
 - 2026-07-22: Plan created from the in-depth architecture review and owner decisions. Refactor-planning selected small factories/collaborators for Presentation and a narrow shared grid-manager base with an explicit composition fallback. No blocking decision remains before Stage 1.
 - 2026-07-22: Stage 1 completed. Added `SingleInstanceApplicationGate`, acquired the production/test-specific named mutex before host construction, refused a second launch before database/filesystem initialization, and held/released ownership for the WPF application lifetime. Added two direct acquisition/release tests. Focused tests passed 2/2; required solution build passed with zero warnings/errors; complete non-UI suite passed 401/401. Initial sandboxed restore failed because Windows NuGet signature credentials were unavailable, so the required verification was rerun successfully with approved elevated access. No blocking user action; Stage 2 may continue automatically.
 - 2026-07-22: Stage 2 completed. Physical audio paths were removed from logical genre policy and materialized from one per-user/per-workstation three-path configuration. Startup now synchronizes SQL roots by stable key while retaining IDs, enabled state, scan timestamps, and observations. Added the wheel-menu audio-storage settings dialog with atomic configuration writes and restart/no-create/no-scan guidance. Version 6 backup roots are now non-authoritative physical metadata: observations resolve through local stable keys and foreign paths cannot replace workstation settings; versions 1–6 remain accepted. Added configuration, startup-order, synchronizer, and foreign-backup regression tests. Required build passed with zero warnings/errors and the non-UI suite passed 406/406. One initial broad run exposed and corrected a stale hardcoded-path assertion; transient LocalDB automatic-instance failures disappeared on clean rerun. No blocking user action; Stage 3 may continue automatically.
-- 2026-07-22: Stage 3 completed with deferred broad verification. Removed snapshot publication from `DiscRepository` and `MusicLibraryBackupService`; durable persistence now returns independently. Added the Application-owned `AudioLocationSnapshotPublisher`, invoked after editing and interactive/startup import commits. Refresh exceptions and cancellation after commit become a truthful nonfatal warning surfaced by Presentation, while explicit scan refresh remains strict. Added focused success, persistence-failure, post-commit-warning, ordering, and cancellation tests; 15/15 focused tests passed and the solution build passed with zero warnings/errors. The required broad rerun was deferred after the LocalDB automatic instance became unhealthy and `sqllocaldb info MSSQLLocalDB` itself returned an API error; no production database/process was forcibly stopped. Per owner instruction, Stage 4 continues and Stage 6 will recover/verify the broad suite.
+- 2026-07-22: Stage 3 completed with deferred broad verification. Removed snapshot publication from `DiscRepository` and `CadenzaBackupService`; durable persistence now returns independently. Added the Application-owned `AudioLocationSnapshotPublisher`, invoked after editing and interactive/startup import commits. Refresh exceptions and cancellation after commit become a truthful nonfatal warning surfaced by Presentation, while explicit scan refresh remains strict. Added focused success, persistence-failure, post-commit-warning, ordering, and cancellation tests; 15/15 focused tests passed and the solution build passed with zero warnings/errors. The required broad rerun was deferred after the LocalDB automatic instance became unhealthy and `sqllocaldb info MSSQLLocalDB` itself returned an API error; no production database/process was forcibly stopped. Per owner instruction, Stage 4 continues and Stage 6 will recover/verify the broad suite.
 - 2026-07-22: Stage 4 completed. Main-window composition now uses `MainWindowWorkspaceFactory`; editor lookup/suggestion state moved to `EditorLookupSuggestionsViewModel`; and backup, workstation settings, help/about, and update checking are separate Presentation contracts with separate WPF implementations and DI registrations. The public binding/command surfaces remain stable. Focused Presentation/editor tests passed 152/152 and the required build passed with zero warnings/errors.
 - 2026-07-22: Stage 5 completed. Added the narrow `DataGridRowsViewManagerBase<TRow>` for shared selection, viewport, realized-row alignment, and visual-tree primitives. Ordinary and Folder Tree managers retain their distinct grouping, range-selection, retry, and navigation rules. Focused Presentation/editor tests passed 152/152, architecture guards passed, and the required build passed with zero warnings/errors.
 - 2026-07-22: Stage 6 completed. Removed private-method/source-spelling assertions that duplicated behavior coverage while retaining XAML, accessibility, safety, packaging, and durable UI-contract tests. Added compiled-reference architecture guards for layer direction, publication ownership, and the grid-manager base boundary. Focused mechanics/architecture tests passed 48/48 at stage completion. The recovered complete non-UI suite passed, including the Stage 3 scenarios previously deferred by the transient LocalDB failure.
-- 2026-07-22: Stage 7 reviews and documentation are complete; desktop automation remains. Code/UI/architecture follow-up found and corrected startup warning subscription order, malformed-configuration overwrite risk, accessible audio-path naming, and a still-over-broad workspace construction factory. Workspace creation is now split into Folder Tree and editor factories, and the four WPF action roles have distinct concrete implementations. Authoritative project, behavior, quality, user, installation, architecture, decision, progress, and handoff docs were refreshed; duplicate quality-rule identifiers were normalized. `git diff --check` passed, focused review tests passed 64/64, focused mechanics/architecture tests passed 43/43, the complete non-UI suite passed 408/408, and a clean disposable-output solution build passed with zero warnings/errors. The normal output build also passed but reported one transient file-copy retry because Visual Studio's background MSBuild node held a Domain output DLL; the test-created processes were gone and the owner-run installed Music Library/Visual Studio processes were left untouched. Awaiting owner confirmation before Phase 2 FlaUI and Phase 3 performance smoke tests.
-- 2026-07-22: The owner made the desktop available and Phase 2 FlaUI ran: 37/40 passed. Three tests failed because `Phase2WpfUiAutomationTests` still asserted five obsolete `F:\MUSIC` UI-test paths after Stage 2 moved the isolated test fixture to `C:\MusicLibraryUiTest\MUSIC`; the folder-conversion case timed out while searching for one of those obsolete paths. No product regression was observed, no test-created process remained, and Visual Studio-owned reusable MSBuild nodes were left untouched. Per the verification stop rule, Phase 3 performance smoke tests were not started. Recommended next action: update the five stale test expectations to derive from the isolated UI-test root, rerun Phase 2, then run Phase 3 only after Phase 2 passes.
-- 2026-07-22: Stage 7 completed. Consolidated the five stale UI-test path expectations behind the isolated `C:\MusicLibraryUiTest\MUSIC` root. The first full rerun exposed one intermittent keyboard-focus failure (39/40); that scenario passed immediately in isolation, and the next complete Phase 2 FlaUI run passed 40/40. Phase 3 performance smoke tests then passed 7/7. The final process inspection found no remaining `dotnet`, `testhost`, `MusicLibrary`, `VBCSCompiler`, or `MSBuild` process, so no cleanup was required. All automated plan gates are complete; mandatory post-completion user acceptance remains.
+- 2026-07-22: Stage 7 reviews and documentation are complete; desktop automation remains. Code/UI/architecture follow-up found and corrected startup warning subscription order, malformed-configuration overwrite risk, accessible audio-path naming, and a still-over-broad workspace construction factory. Workspace creation is now split into Folder Tree and editor factories, and the four WPF action roles have distinct concrete implementations. Authoritative project, behavior, quality, user, installation, architecture, decision, progress, and handoff docs were refreshed; duplicate quality-rule identifiers were normalized. `git diff --check` passed, focused review tests passed 64/64, focused mechanics/architecture tests passed 43/43, the complete non-UI suite passed 408/408, and a clean disposable-output solution build passed with zero warnings/errors. The normal output build also passed but reported one transient file-copy retry because Visual Studio's background MSBuild node held a Domain output DLL; the test-created processes were gone and the owner-run installed Cadenza/Visual Studio processes were left untouched. Awaiting owner confirmation before Phase 2 FlaUI and Phase 3 performance smoke tests.
+- 2026-07-22: The owner made the desktop available and Phase 2 FlaUI ran: 37/40 passed. Three tests failed because `Phase2WpfUiAutomationTests` still asserted five obsolete `F:\MUSIC` UI-test paths after Stage 2 moved the isolated test fixture to `C:\CadenzaUiTest\MUSIC`; the folder-conversion case timed out while searching for one of those obsolete paths. No product regression was observed, no test-created process remained, and Visual Studio-owned reusable MSBuild nodes were left untouched. Per the verification stop rule, Phase 3 performance smoke tests were not started. Recommended next action: update the five stale test expectations to derive from the isolated UI-test root, rerun Phase 2, then run Phase 3 only after Phase 2 passes.
+- 2026-07-22: Stage 7 completed. Consolidated the five stale UI-test path expectations behind the isolated `C:\CadenzaUiTest\MUSIC` root. The first full rerun exposed one intermittent keyboard-focus failure (39/40); that scenario passed immediately in isolation, and the next complete Phase 2 FlaUI run passed 40/40. Phase 3 performance smoke tests then passed 7/7. The final process inspection found no remaining `dotnet`, `testhost`, `Cadenza`, `VBCSCompiler`, or `MSBuild` process, so no cleanup was required. All automated plan gates are complete; mandatory post-completion user acceptance remains.

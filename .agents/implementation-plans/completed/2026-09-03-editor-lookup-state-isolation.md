@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-09-03  
 **Last updated:** 2026-09-03  
-**Owner/context:** MusicLibrary editor cross-record contamination reported during 2.4.3 acceptance
+**Owner/context:** Cadenza editor cross-record contamination reported during 2.4.3 acceptance
 
 ## Goal
 
@@ -35,7 +35,7 @@ Filtering, automatic popup thresholds, mouse/keyboard suggestion acceptance, unm
 
 - `EditorWindow.xaml`
 - `EditorWindow.xaml.cs`
-- `MusicLibrary.Tests/WpfViewPaneMechanicsTests.cs`
+- `Cadenza.Tests/WpfViewPaneMechanicsTests.cs`
 - `docs/ui-behaviour.md`
 - project progress and handoff context
 
@@ -74,9 +74,9 @@ Record the state-isolation invariant, update release-candidate status, run the r
 **Verification commands:**
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~WpfViewPaneMechanicsTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 **Continue automatically:** Yes.
@@ -105,3 +105,5 @@ Post-completion user test: mandatory.
 - Added WPF mechanics coverage for all ten fields and documented UI-29.11/UI-31.5/UI-31.9.
 - Focused WPF mechanics passed 63/63; complete non-UI passed 685/685; required Debug solution build passed with zero warnings/errors.
 - UI automation was not run because no fresh desktop-free confirmation was requested. Owner reproduction testing remains mandatory before a new version/installer.
+- Follow-on packaging produced the version 2.4.4 test candidate after the correction: `artifacts/installer/MusicLibrarySetup-2.4.4.exe` (54,786,474 bytes; SHA-256 `797C14824A8E8F9EC7E4C6089A3E27CAFA9B63D70059780D133D68108DF87A09`). Packaging tests pass 4/4, the release-time complete non-UI suite passes 685/685, and the Release solution build is clean at 0 warnings/errors. The installer remains unaccepted until the mandatory lifecycle test above is completed.
+- Version 2.4.5 supersedes 2.4.4 for current testing and packages this correction together with the later New-disc template reset. Its exact artifact evidence is recorded in `.agents/context/progress.md`; owner lifecycle acceptance remains mandatory.

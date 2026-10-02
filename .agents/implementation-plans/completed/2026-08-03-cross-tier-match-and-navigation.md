@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-08-03  
 **Last updated:** 2026-08-03  
-**Owner/context:** MusicLibrary catalog tier usability follow-up
+**Owner/context:** Cadenza catalog tier usability follow-up
 
 ## Related guidance
 
@@ -78,7 +78,7 @@
 ### Affected areas
 
 - `Presentation/ViewModels/MainWindowViewModel.cs`
-- `MusicLibrary.Tests/Phase1BProjectionSearchTests.cs`
+- `Cadenza.Tests/Phase1BProjectionSearchTests.cs`
 
 ### Steps
 
@@ -111,7 +111,7 @@
 ### Affected areas
 
 - `Presentation/ViewModels/LibraryBrowserViewModel.cs`
-- `MusicLibrary.Tests/Phase1BProjectionSearchTests.cs`
+- `Cadenza.Tests/Phase1BProjectionSearchTests.cs`
 - Existing `MainWindow.xaml.cs` restoration handler (verification only unless a gap is found)
 
 ### Steps
@@ -156,8 +156,8 @@
 ### Verification commands
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ### Behavior that remains unchanged
@@ -177,7 +177,7 @@ None. Current-session requirements establish the status content and navigation i
 
 ### Prerequisites
 
-- Start the freshly built MusicLibrary application after the startup filepath scan has completed.
+- Start the freshly built Cadenza application after the startup filepath scan has completed.
 - Use a disc known to have active occurrences in more than one tier, with a selected catalog track confidently matched in one tier but not another.
 
 ### Test cross-tier guidance

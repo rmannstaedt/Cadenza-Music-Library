@@ -3,7 +3,7 @@
 - Status: Superseded 2026-07-25
 - Created: 2026-07-25
 - Last updated: 2026-07-25
-- Owner/context: Music Library 2.3.3 production use; plain `End` clears the apparent selection without revealing the final row in large Folder Tree panes, while `Ctrl+End` works
+- Owner/context: Cadenza 2.3.3 production use; plain `End` clears the apparent selection without revealing the final row in large Folder Tree panes, while `Ctrl+End` works
 - Related standards: `AGENTS.md`, `.agents/standards/ui-mechanics.md`, `.agents/standards/coding-standards.md`
 - Related behavior docs: `docs/ui-behaviour.md`
 - Skills: `implementation-plan`; follow with `code-review`, `ui-review`, and `documentation-refresh`
@@ -44,7 +44,7 @@ All data, grouping, filtering, row ordering, commands, focus exclusions, typed j
 ## Affected Areas
 
 - `FolderTreeRowsGridViewManager.cs`
-- `MusicLibrary.Tests/Phase2WpfUiAutomationTests.cs`
+- `Cadenza.Tests/Phase2WpfUiAutomationTests.cs`
 - focused source/mechanics tests if useful
 - `.agents/standards/ui-mechanics.md`
 - `docs/ui-behaviour.md`
@@ -68,7 +68,7 @@ No schema, migration, version, or installer change is included.
 - Status: Test added; UI run pending
 - Type: Test
 - Goal: Extend UI automation from the current tiny fixtures to the existing 580-files-per-disc deep Folder Tree fixture.
-- Files: `MusicLibrary.Tests/Phase2WpfUiAutomationTests.cs`
+- Files: `Cadenza.Tests/Phase2WpfUiAutomationTests.cs`
 - Steps:
   1. Open the large Folder Tree fixture.
   2. Focus a visible early row.
@@ -116,8 +116,8 @@ No schema, migration, version, or installer change is included.
   4. Refresh durable UI mechanics and handoff/progress documentation.
   5. Run the required solution build and complete non-UI suite.
 - Verification:
-  - `dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false`
-  - `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false`
+  - `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false`
   - focused Phase 2 test after explicit desktop-free confirmation
 - Risk: Existing uncommitted 2.3.3 work must remain intact; review only feature-specific hunks.
 - Rollback: Revert boundary feature hunks and documentation only.

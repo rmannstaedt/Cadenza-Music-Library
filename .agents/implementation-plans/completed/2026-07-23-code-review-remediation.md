@@ -38,7 +38,7 @@ Correct the six accepted code-review findings without changing catalog semantics
 
 ## Current Problem / Current State
 
-- `MusicLibraryBackupService.BuildDocumentAsync` issues several independent no-tracking queries without an explicit transaction. A Folder Tree refresh can commit between them and create a backup that fails its own location validator.
+- `CadenzaBackupService.BuildDocumentAsync` issues several independent no-tracking queries without an explicit transaction. A Folder Tree refresh can commit between them and create a backup that fails its own location validator.
 - `DiscEditorWorkspaceViewModel` starts lookup tasks without request identity or cancellation, so late results can overwrite current genre suggestions.
 - `LibraryRowsLoadRequest` has no cancellation token; preview and full query work continue after view/search supersession.
 - `AudioLocationSnapshotPublisher` invokes warning observers inside its containment catch; an observer exception escapes after durable work has committed.
@@ -70,18 +70,18 @@ Correct the six accepted code-review findings without changing catalog semantics
 
 ## Affected Areas
 
-- `Infrastructure/CatalogBackup/MusicLibraryBackupService.cs`
-- backup integration tests in `MusicLibrary.Tests/MusicLibraryBackupServiceTests.cs`
+- `Infrastructure/CatalogBackup/CadenzaBackupService.cs`
+- backup integration tests in `Cadenza.Tests/CadenzaBackupServiceTests.cs`
 - `Presentation/ViewModels/DiscEditorWorkspaceViewModel.cs`
-- editor tests in `MusicLibrary.Tests/Phase1DEditorViewModelTests.cs`
+- editor tests in `Cadenza.Tests/Phase1DEditorViewModelTests.cs`
 - `Presentation/Services/LibraryRowsLoadRequest.cs`
 - `Presentation/Services/LibraryRowsLoader.cs`
 - `Presentation/ViewModels/LibraryBrowserViewModel.cs`
-- query/load tests in `MusicLibrary.Tests/Phase1BProjectionSearchTests.cs`
+- query/load tests in `Cadenza.Tests/Phase1BProjectionSearchTests.cs`
 - `Application/Services/AudioLocationSnapshotPublisher.cs`
-- `MusicLibrary.Tests/AudioLocationSnapshotPublisherTests.cs`
+- `Cadenza.Tests/AudioLocationSnapshotPublisherTests.cs`
 - `Presentation/Services/JsonUserSettingsStore.cs`
-- settings tests in `MusicLibrary.Tests/Phase1CNavigationSettingsColumnTests.cs`
+- settings tests in `Cadenza.Tests/Phase1CNavigationSettingsColumnTests.cs`
 - `scripts/Test-AudioFolderNamingMigration.ps1`
 - relevant architecture/decision/progress/quality documentation
 
@@ -129,7 +129,7 @@ Correct the six accepted code-review findings without changing catalog semantics
 
 1. Add request generation/cancellation ownership to `DiscEditorWorkspaceViewModel`.
 2. Cancel the prior lookup when a track/genre replacement starts and when the editor closes.
-3. Pass cancellation through `IMusicLibraryEditingService.GetEditorLookupsAsync` if not already supported end-to-end.
+3. Pass cancellation through `ICadenzaEditingService.GetEditorLookupsAsync` if not already supported end-to-end.
 4. Publish or clear suggestions only when the completing request is still current; treat superseded cancellation silently.
 5. Add deterministic out-of-order success and failure tests.
 
@@ -222,9 +222,9 @@ Correct the six accepted code-review findings without changing catalog semantics
 **Verification commands:**
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet-ef migrations has-pending-model-changes --context MusicLibraryDbContext --project Infrastructure\MusicLibrary.Infrastructure.csproj --startup-project MusicLibrary.csproj --no-build
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet-ef migrations has-pending-model-changes --context CadenzaDbContext --project Infrastructure\Cadenza.Infrastructure.csproj --startup-project Cadenza.csproj --no-build
 ```
 
 **Rollback point:** each preceding stage remains independently revertible.  
@@ -269,7 +269,7 @@ Resolved decisions:
 3. Rapidly switch ordinary views and type/replace search text. Expected: the newest view/search begins promptly, only its rows/status appear, and no cancellation error is shown.
 4. Cause a harmless snapshot refresh warning in a test environment if practical. Expected: the saved/imported mutation remains reported as durable success with a refresh warning, never as a persistence failure.
 5. Change text size, selected view, window placement, and one column width; close and reopen. Expected: all settings persist exactly as before.
-6. Optionally inspect `%APPDATA%\visualtech.dk\MusicLibrary` after settings changes. Expected: complete valid `ui-state.json` and `column-widths.json`, with no abandoned temporary files.
+6. Optionally inspect `%APPDATA%\visualtech.dk\Cadenza` after settings changes. Expected: complete valid `ui-state.json` and `column-widths.json`, with no abandoned temporary files.
 
 ### Expected failure/safety behavior
 

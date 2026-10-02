@@ -3,7 +3,7 @@
 **Status:** Superseded on 2026-07-12 by `2026-07-12-folder-tree-filesystem-integration.md`; do not apply the generated manifest  
 **Created:** 2026-07-11  
 **Last updated:** 2026-07-12  
-**Owner/context:** MusicLibrary filesystem integration and F-drive naming migration
+**Owner/context:** Cadenza filesystem integration and F-drive naming migration
 
 > This plan and its artifacts describe the abandoned ` -dddd[a]` target convention.
 > They remain useful as safety and inventory evidence only. The approved direction is
@@ -34,7 +34,7 @@ Beethoven - Symphonies -1777c
 - Do not rename audio files, `disk N` folders, structural category folders, or unrecognized folders.
 - Do not process `F:\CD-RIP\-incoming-` or any descendant.
 - Do not change `DiscIndex`, `Disc.Id`, database rows, FLAC tags, notes, or audio content.
-- Do not implement Resonic playback, notes export, or the permanent MusicLibrary filesystem feature in this migration.
+- Do not implement Resonic playback, notes export, or the permanent Cadenza filesystem feature in this migration.
 - Do not allow FreeFileSync or another tool to propagate changes before local verification and the rollback decision gate.
 
 ## Assumptions
@@ -120,7 +120,7 @@ Required artifacts:
 - **Partial run or interruption:** Journal every source-to-temporary and temporary-to-final transition; make verify and rollback resumable from the journal.
 - **Rename cycles/case-only changes:** Use a unique temporary directory name within the same parent before finalization when needed; never improvise temporary names during recovery.
 - **Long paths:** Record old/new lengths, component lengths, and the longest descendant file path. Reject components exceeding filesystem limits and validate the longest-path pilot through the chosen APIs and Resonic.
-- **Open handles:** Stop MusicLibrary, Resonic, FreeFileSync/RealTimeSync, rippers, taggers, and other media tools before apply or rollback.
+- **Open handles:** Stop Cadenza, Resonic, FreeFileSync/RealTimeSync, rippers, taggers, and other media tools before apply or rollback.
 - **FreeFileSync propagates an unverified mass change:** Pause scheduled/real-time jobs, complete local verification first, then inspect a comparison preview before synchronization.
 - **Remote mirror performs delete-and-copy instead of move:** Confirm that the existing FreeFileSync pair has a valid database and `Detect moved files` enabled where supported. The manual states that move detection requires the database and stable file IDs; preview the proposed operations and stop if it plans substantial retransmission or unsafe deletion.
 - **Loss of rollback after later edits:** Keep the collection frozen until local acceptance. After acceptance, rollback must re-plan and reject paths that gained new or changed content.
@@ -206,7 +206,7 @@ Required artifacts:
 
 1. Freeze rips/transfers long enough to obtain a consistent scan.
 2. Generate the manifest and reports.
-3. Cross-check recognized numeric IDs against a fresh native MusicLibrary backup or equivalent read-only SQL query.
+3. Cross-check recognized numeric IDs against a fresh native Cadenza backup or equivalent read-only SQL query.
 4. Report missing database IDs, database file-media entries with no location, ambiguous IDs, duplicate exact segment keys, unrecognized likely catalog folders, existing target paths, and path-length risks.
 5. Verify that `CD-RIP\-incoming-` contributes zero candidates.
 6. Review every rejection and a representative sample of accepted mappings.
@@ -297,7 +297,7 @@ Required artifacts:
 1. Perform a full post-migration scan.
 2. Compare pre/post identity multisets and inventory summaries.
 3. Verify all recognized directories use the new grammar and no temporary names remain.
-4. Test MusicLibrary catalog lookup assumptions with a read-only reconciliation report.
+4. Test Cadenza catalog lookup assumptions with a read-only reconciliation report.
 5. Test Resonic with ordinary, split, nested, Unicode, and longest-path examples.
 6. Manually browse representative categories for usability.
 
@@ -353,15 +353,15 @@ Required artifacts:
 - Live read-only manifest review before any F-drive mutation.
 - Database/backup identity cross-check.
 - Per-batch file-count, total-byte, timestamp, and path inventory comparison.
-- Longest-path access tests through the migration utility, MusicLibrary's future filesystem adapter, Resonic, and FreeFileSync.
+- Longest-path access tests through the migration utility, Cadenza's future filesystem adapter, Resonic, and FreeFileSync.
 - FreeFileSync Compare preview before sync and clean comparison afterward.
 - Independent protected recovery copy retained until final acceptance.
 
 Normal application build/test commands are required only if application or project source is changed:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 The migration itself does not justify running WPF UI automation unless later application UI behavior is added; warn the owner and wait for confirmation before any such run.
@@ -383,10 +383,10 @@ Resolved 2026-07-11:
 ### Prerequisites
 
 - Approved immutable migration manifest.
-- Verified pre-migration native MusicLibrary backup.
+- Verified pre-migration native Cadenza backup.
 - Verified independent audio-tree recovery copy or snapshot.
 - FreeFileSync/RealTimeSync paused.
-- MusicLibrary, Resonic, rippers, and taggers closed during apply.
+- Cadenza, Resonic, rippers, and taggers closed during apply.
 
 ### Required actions
 

@@ -30,7 +30,7 @@
 
 ## Goal
 
-Determine with reproducible evidence whether publishing Music Library as ReadyToRun improves
+Determine with reproducible evidence whether publishing Cadenza as ReadyToRun improves
 startup and early-interaction responsiveness on the owner's Windows workstation, then make
 ordinary ReadyToRun the default release setting only if the measured and perceived result is
 meaningfully better without unacceptable regressions.
@@ -46,7 +46,7 @@ meaningfully better without unacceptable regressions.
 - Do not change the application version or replace the 2.3.5 installer until the experiment has
   passed its decision gate and the owner explicitly requests a release.
 - Do not install experimental builds or modify the installed application automatically.
-- Do not run the two variants simultaneously; Music Library's single-instance invariant remains
+- Do not run the two variants simultaneously; Cadenza's single-instance invariant remains
   in force.
 - Do not treat broad Phase 3 regression thresholds as evidence that one variant is faster.
 
@@ -59,9 +59,9 @@ meaningfully better without unacceptable regressions.
 - Microsoft documents that ReadyToRun can increase individual assembly size substantially and can
   sometimes lose part of its startup benefit through additional disk I/O and working-set cost.
 - The current installer path is `installer/build-installer.ps1`; the Visual Studio path is
-  `Properties/PublishProfiles/MusicLibraryInstaller.pubxml`. They must not drift if ReadyToRun is
+  `Properties/PublishProfiles/CadenzaInstaller.pubxml`. They must not drift if ReadyToRun is
   adopted.
-- The existing Phase 3 UI tests use `MUSICLIBRARY_UI_TEST_MODE` and launch the executable copied
+- The existing Phase 3 UI tests use `CADENZA_UI_TEST_MODE` and launch the executable copied
   into the test output. That is useful for regression detection but does not currently exercise an
   exact published artifact.
 - Production-data startup runs a once-per-startup helper scan. Alternating variant order and
@@ -106,7 +106,7 @@ meaningfully better without unacceptable regressions.
   filesystem behavior.
 - No measurement-only switch may alter application scheduling, data volume, projection, or command
   behavior.
-- `MUSICLIBRARY_UI_TEST_MODE` remains test-only and must not be used as the sole basis for the
+- `CADENZA_UI_TEST_MODE` remains test-only and must not be used as the sole basis for the
   production decision.
 - Experimental outputs must not overwrite `artifacts/publish/win-x64` or
   `artifacts/installer/MusicLibrarySetup-2.3.5.exe`.
@@ -202,12 +202,12 @@ larger size and build-time tradeoffs and recommends it for narrower scenarios.
 ### Goal
 
 Extend performance verification so it can launch an explicitly selected published
-`MusicLibrary.exe` and produce useful timing evidence without changing normal Phase 3 behavior.
+`Cadenza.exe` and produce useful timing evidence without changing normal Phase 3 behavior.
 
 ### Affected Files
 
-- `MusicLibrary.Tests/Phase3PerformanceSmokeTests.cs`
-- A small focused measurement/report helper under `MusicLibrary.Tests/` or `scripts/`, chosen after
+- `Cadenza.Tests/Phase3PerformanceSmokeTests.cs`
+- A small focused measurement/report helper under `Cadenza.Tests/` or `scripts/`, chosen after
   inspecting the least invasive existing test-output pattern
 - Focused tests for path selection and report aggregation
 
@@ -258,7 +258,7 @@ code or weakening single-instance behavior.
 ### Stage Result
 
 - Added `PerformanceArtifactTarget` so Phase 3 can opt into an exact published executable through
-  `MUSICLIBRARY_PERFORMANCE_APP_PATH`, with an explicit variant label and clear invalid-path
+  `CADENZA_PERFORMANCE_APP_PATH`, with an explicit variant label and clear invalid-path
   failures.
 - Added machine-readable `PERF|...` output for all seven Phase 3 measurements, including elapsed
   milliseconds, working set, variant, and exact executable path.
@@ -268,7 +268,7 @@ code or weakening single-instance behavior.
   `-Runtime` argument; the profile and script remain explicitly pinned to `win-x64`.
 - Extended installer packaging coverage across the publish profile boundary.
 - Focused verification passed 7/7:
-  `dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter
+  `dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter
   "FullyQualifiedName~PerformanceArtifactTargetTests|FullyQualifiedName~InstallerPackagingTests"
   /nodeReuse:false -p:UseSharedCompilation=false`.
 - Exact-artifact UI smoke is deferred to Stage 3 because it requires the Stage 2 payloads and a
@@ -354,13 +354,13 @@ Compare the exact baseline and R2R payloads under controlled UI-test data.
 ### Steps
 
 1. Warn the owner and wait for explicit confirmation that the desktop is free.
-2. Ensure no Music Library instance is running.
+2. Ensure no Cadenza instance is running.
 3. Run one warm-up launch per variant.
 4. Run at least five measured repetitions per variant, alternating order between repetitions.
 5. Record all raw timings; report median and spread rather than only the fastest result.
 6. Compare startup, first view change, editor open/close, cached search, and working set.
 7. Run the complete Phase 3 suite against the candidate artifact at least once.
-8. Audit and stop only test-created `dotnet`, `MusicLibrary`, and `VBCSCompiler` processes.
+8. Audit and stop only test-created `dotnet`, `Cadenza`, and `VBCSCompiler` processes.
 
 ### Must Remain Unchanged
 
@@ -409,7 +409,7 @@ startup scan.
 ### Steps
 
 1. Provide clearly named baseline and R2R standalone launch paths.
-2. Close every Music Library instance before each launch.
+2. Close every Cadenza instance before each launch.
 3. Alternate variants across at least two cycles each rather than testing all baseline launches
    first.
 4. For each launch, judge:
@@ -456,9 +456,9 @@ behaves differently.
 If the Decision Gate passes:
 
 1. Add `PublishReadyToRun=true`, `PublishReadyToRunShowWarnings=true`, and explicit non-composite
-   behavior to `Properties/PublishProfiles/MusicLibraryInstaller.pubxml`.
+   behavior to `Properties/PublishProfiles/CadenzaInstaller.pubxml`.
 2. Add the equivalent properties to `installer/build-installer.ps1`.
-3. Extend `MusicLibrary.Tests/InstallerPackagingTests.cs` so both release entry points must agree.
+3. Extend `Cadenza.Tests/InstallerPackagingTests.cs` so both release entry points must agree.
 4. Preserve Release, self-contained, single-file, and `win-x64`.
 5. Do not bump the version or build a replacement installer until separately requested.
 
@@ -579,13 +579,13 @@ Stage 3.
 
 **Prerequisites**
 
-- No Music Library process is running.
+- No Cadenza process is running.
 - SQL Server and configured audio roots are available as on an ordinary startup.
 
 **Actions**
 
 1. Install `artifacts/installer/MusicLibrarySetup-2.3.6.exe`.
-2. Launch Music Library and wait until the initial view is usable.
+2. Launch Cadenza and wait until the initial view is usable.
 3. During the first 30 seconds, switch among two ordinary views, one data scope, and one Folder
    Tree view; open and close one editor.
 4. Confirm normal catalog data, startup scan behavior, playback commands, and editor opening.
@@ -609,7 +609,7 @@ Stage 3.
 
 **Cleanup**
 
-- Close Music Library after the smoke test. User settings and SQL data are intentionally retained.
+- Close Cadenza after the smoke test. User settings and SQL data are intentionally retained.
 
 **Post-completion user test: mandatory.**
 

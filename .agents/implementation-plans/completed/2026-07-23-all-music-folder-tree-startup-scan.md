@@ -3,7 +3,7 @@
 **Status:** Completed  
 **Created:** 2026-07-23  
 **Last updated:** 2026-07-23  
-**Owner/context:** Ruben / MusicLibrary follow-up after stale-location reconciliation
+**Owner/context:** Ruben / Cadenza follow-up after stale-location reconciliation
 
 ## Related Guidance
 
@@ -223,13 +223,13 @@ The fix belongs in `LibraryRowsGridViewManager` navigation-origin policy, not in
 - Required build:
 
 ```powershell
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 - Complete non-UI:
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName!~Phase2WpfUiAutomationTests&FullyQualifiedName!~Phase3PerformanceSmokeTests" /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 - UI automation only after the owner confirms the desktop is free.
@@ -254,11 +254,11 @@ Any request to scan repeatedly, watch the filesystem, rename persisted existing 
 
 - Use the normal configured audio roots.
 - Have at least one safe filesystem change that should be discovered at startup, or note an existing stale/missing observation.
-- Close other Music Library instances.
+- Close other Cadenza instances.
 
 ### Test
 
-1. Start Music Library and confirm the main window becomes usable without waiting for the filesystem scan.
+1. Start Cadenza and confirm the main window becomes usable without waiting for the filesystem scan.
 2. Immediately open `Music\folder tree`.
 3. Confirm four panes appear in order: `MUSIC`, `LESS GOOD`, `CD-RIP`, `Unknown`.
 4. While startup scanning is incomplete, confirm the pane status says startup scanning is in progress and that displayed rows are last-known SQL data.
@@ -267,7 +267,7 @@ Any request to scan repeatedly, watch the filesystem, rename persisted existing 
 7. Inspect each physical pane and confirm it contains rows from several genres with unambiguous genre-relative folder grouping.
 8. Inspect general `Unknown` and confirm it combines catalog gaps plus stale/missing evidence across genres.
 9. Open a genre-specific Folder Tree and confirm it still contains only that genre.
-10. Reorganize one safe physical folder/file while Music Library remains open; use `Refresh tab` and confirm the targeted pane updates.
+10. Reorganize one safe physical folder/file while Cadenza remains open; use `Refresh tab` and confirm the targeted pane updates.
 11. Restart after another safe change and confirm the startup scan discovers it without manual refresh.
 12. In an ordinary catalog search, select a row that disappears under a new filter, focus the results, press Down once, and confirm the first displayed result is selected.
 
@@ -282,7 +282,7 @@ Any request to scan repeatedly, watch the filesystem, rename persisted existing 
 ### Cleanup / Reset
 
 - Undo only the deliberate test filesystem changes if desired.
-- Use manual `Refresh tab` to reconcile any cleanup performed while Music Library remains open.
+- Use manual `Refresh tab` to reconcile any cleanup performed while Cadenza remains open.
 
 Post-completion user test: mandatory.
 
