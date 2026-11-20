@@ -1,0 +1,24 @@
+namespace Cadenza.Application.Models;
+
+public sealed class TrackEditorModel
+{
+    public int Id { get; init; }
+
+    public int DiscId { get; init; }
+
+    public string Genre { get; set; } = string.Empty;
+
+    public string Composer { get; set; } = string.Empty;
+
+    public string? Opus { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string? Conductor { get; set; }
+
+    public string? Orchestra { get; set; }
+
+    public string? PerformedBy { get; set; }
+
+    public string NotesMarkdown { get; set; } = string.Empty;
+}

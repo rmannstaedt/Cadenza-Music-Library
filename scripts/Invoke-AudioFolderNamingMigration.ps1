@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $script:SupersededMutationMessage = @'
-Apply and Rollback are permanently disabled in this superseded utility because it targets the abandoned " -dddd[a]" folder convention. Use the MusicLibrary Folder Tree workflow for approved " #dddd[a]" transformations.
+Apply and Rollback are permanently disabled in this superseded utility because it targets the abandoned " -dddd[a]" folder convention. Use the Cadenza Folder Tree workflow for approved " #dddd[a]" transformations.
 '@.Trim()
 
 if ($Mode -in @('Apply', 'Rollback')) {

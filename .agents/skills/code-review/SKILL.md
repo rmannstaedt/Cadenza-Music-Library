@@ -23,6 +23,7 @@ Catch issues such as:
 - weak verification or false success conditions;
 - overly loose, misleading, or under-specified contracts;
 - cancellation, retry, timeout, resume, idempotency, shutdown, or partial-failure bugs;
+- correctness that depends on fixed delays, polling intervals, retry/pass counts, scheduler turns, clock resolution, or assumed machine speed;
 - missing failure recording or poor error reporting;
 - resource lifetime, disposal, concurrency, async, or thread-affinity problems;
 - inefficient unbounded memory, I/O, rendering, database, network, or UI-thread work;
@@ -98,6 +99,8 @@ Default to a whole-solution impact review when the user asks for a general code 
 
 If the user provides a specific diff, file, or concern, focus there but follow consequences through callers, implementations, tests, contracts, DTOs, persistence/artifact paths, DI registrations, UI/CLI entry points, database queries/migrations, service/job paths, verification/finalization paths, and error-reporting paths when relevant.
 
+For a stateful UI or unintended-mutation defect, do not stop after finding one plausible event handler. Inventory every route by which framework or application state can write to the model, including bindings and their update triggers, selection/current-item synchronization, validation and converters, event handlers, commands, behaviors, collection-view state, and deferred callbacks. Compare the lifetime and identity of each source with the lifetime and identity of the record being edited. A programmatic or framework-generated value change is not evidence of user intent.
+
 For very large solutions, prioritize high-risk paths first and clearly state what was not reviewed. Prefer depth on high-risk paths over shallow commentary on every file.
 
 ## Review Priorities
@@ -109,13 +112,14 @@ Prioritize findings in this order:
 3. Verification correctness, proof, finalization, idempotency, and durable state truthfulness.
 4. Persistence, database, artifact, migration, queue, or cache consistency risks.
 5. Cancellation, retry, timeout, resume, shutdown, and partial-failure recovery correctness.
-6. Runtime bugs, exceptions, races, deadlocks, resource leaks, and thread/UI-affinity problems.
-7. Contract correctness and interface soundness.
-8. Unbounded memory, CPU, I/O, database, network, rendering, or concurrency cost that can hurt realistic workloads.
-9. Layer boundaries and local ownership drift.
-10. SOLID/design-standard adherence.
-11. Test coverage and verification gaps.
-12. Simplicity, readability, and maintainability.
+6. Timing, ordering, scheduling, clock, and machine-speed assumptions that can cause false success, late regressions, or hardware-dependent correctness.
+7. Runtime bugs, exceptions, races, deadlocks, resource leaks, and thread/UI-affinity problems.
+8. Contract correctness and interface soundness.
+9. Unbounded memory, CPU, I/O, database, network, rendering, or concurrency cost that can hurt realistic workloads.
+10. Layer boundaries and local ownership drift.
+11. SOLID/design-standard adherence.
+12. Test coverage and verification gaps.
+13. Simplicity, readability, and maintainability.
 
 Do not inflate minor style issues above correctness or safety.
 
@@ -142,11 +146,14 @@ Do not inflate severity. Do not report purely subjective style preferences as fi
 - Distinguish confirmed problems from plausible risks.
 - Distinguish bugs from design concerns.
 - Distinguish local code-structure issues from full architecture issues.
+- Distinguish deliberate UX timing and performance budgets from timing used as proof of functional correctness.
+- Treat a fixed elapsed delay or bounded scheduler/dispatcher pass count as a review signal, not automatically as a bug; determine what observable condition actually proves completion or stability.
 - Preserve user-visible behavior unless a behavior change was explicitly requested.
 - Prefer small targeted fixes over broad rewrites.
 - Do not propose speculative abstractions.
 - Do not recommend changing source code during review unless the user asked for fixes.
 - Group repeated symptoms under one root cause.
+- For state-leakage or unintended-edit fixes, require a lifecycle regression scenario that first creates the contaminating state and then observes the next record. A source-shape assertion or isolated happy-path test is not enough when the defect depends on save, discard, selection change, window reuse, or reopening.
 - If a finding is architectural rather than local, recommend `architecture-review`.
 - If a finding suggests structural friction, recommend `refactor-planning` before editing.
 - If documentation appears inconsistent with code, recommend `documentation-refresh`.

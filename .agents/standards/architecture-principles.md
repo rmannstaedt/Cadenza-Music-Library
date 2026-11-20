@@ -4,7 +4,7 @@ MVVM, Clean/Layered Architecture, and SOLID are hard requirements.
 
 Favor simple, explicit ownership over clever abstractions.
 
-This file defines stable architectural rules for MusicLibrary. Use it when making or reviewing changes that affect project structure, layer boundaries, ownership, dependencies, or long-term maintainability.
+This file defines stable architectural rules for Cadenza. Use it when making or reviewing changes that affect project structure, layer boundaries, ownership, dependencies, or long-term maintainability.
 
 ## Core Principles
 
@@ -34,11 +34,11 @@ Do not add interfaces, base classes, factories, or indirection unless they impro
 
 Preserve dependency direction.
 
-* `MusicLibrary.Domain` depends on nothing else in the solution.
-* `MusicLibrary.Application` depends on Domain only.
-* `MusicLibrary.Infrastructure` depends on Application and Domain.
-* `MusicLibrary.Presentation` depends on Application and Domain.
-* `MusicLibrary` is the WPF executable and composition root. It may reference all layers to wire the application together.
+* `Cadenza.Domain` depends on nothing else in the solution.
+* `Cadenza.Application` depends on Domain only.
+* `Cadenza.Infrastructure` depends on Application and Domain.
+* `Cadenza.Presentation` depends on Application and Domain.
+* `Cadenza` is the WPF executable and composition root. It may reference all layers to wire the application together.
 
 Do not introduce:
 
@@ -147,7 +147,7 @@ The WPF executable owns:
 * repository logic
 * import logic
 
-## MusicLibrary Invariants
+## Cadenza Invariants
 
 Preserve these unless the user explicitly approves a model change:
 

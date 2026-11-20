@@ -1,12 +1,16 @@
-# Music Library Installation Guide
+# Cadenza Installation Guide
 
-This guide explains how to install Music Library, connect it to SQL Server, and import the first catalog.
+This guide explains how to install Cadenza, connect it to SQL Server, and import the first catalog.
 
 ## Overview
 
-Music Library is a Windows desktop application. Version 2.1.0 is packaged as a normal Windows setup program built with Inno Setup.
+The main window title is Cadenza Music Library. Cadenza is a Windows desktop application. Version 2.4.7 is packaged as a normal Windows setup program built with Inno Setup.
 
-Music Library stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
+Cadenza stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
+
+Cadenza was formerly Music Library. The setup file is CadenzaSetup-2.4.7.exe, and the executable is Cadenza.exe. New installations default to Program Files\Cadenza. Upgrades keep the installer identity and existing physical directory, replace standard old launchers/shortcuts, and show Cadenza in Windows. An upgraded installation may still reside under Program Files\Music Library.
+
+The configured SQL database is preserved; it is never renamed or reimported. On startup, Cadenza copies missing appsettings.json, ui-state.json, and column-widths.json from %APPDATA%\visualtech.dk\MusicLibrary into %APPDATA%\visualtech.dk\Cadenza. Existing Cadenza files take precedence, and legacy files remain untouched. Canonical configuration keys are ConnectionStrings:Cadenza and CadenzaImport; legacy MusicLibrary/MusicLibraryImport keys remain readable. New database suggestions use Cadenza, but a configured MusicLibrary database remains valid. New backups use .cadenza.json; legacy .musiclibrary.json backups remain importable. New notes use Cadenza Notes.md, while existing legacy notes are previewed and updated in place.
 
 ## Requirements
 
@@ -28,26 +32,26 @@ LocalDB is supported, but it is not a required prerequisite.
 
 The configured SQL login must be able to connect to SQL Server.
 
-For the smoothest first startup, the login should also be able to create and migrate the `MusicLibrary` database. If the database already exists, the login needs permission to read and write the Music Library tables and to apply EF Core migrations.
+For the smoothest first startup, the login should also be able to create and migrate the `Cadenza` database. If the database already exists, the login needs permission to read and write the Cadenza tables and to apply EF Core migrations.
 
 If the application cannot connect to the configured SQL Server instance, it opens the Database Setup dialog.
 
-## Install Music Library
+## Install Cadenza
 
-1. Run the Music Library setup program.
+1. Run the Cadenza setup program.
 2. Choose the installation folder.
 3. Optionally create a desktop shortcut.
-4. Start Music Library from the Start Menu or the final installer page.
+4. Start Cadenza from the Start Menu or the final installer page.
 
 The installer creates:
 
-- `Music Library` Start Menu shortcut
+- `Cadenza` Start Menu shortcut
 - `Database Setup` Start Menu shortcut
 - optional desktop shortcut
 
 ## First Startup
 
-On startup, Music Library:
+On startup, Cadenza:
 
 1. reads the per-user database configuration, if present
 2. opens Database Setup if no SQL Server connection has been selected yet
@@ -55,7 +59,7 @@ On startup, Music Library:
 4. creates or migrates the database when permissions allow
 5. prompts for an initial JSON or CSV import file if the database has no discs
 
-If you cancel the import prompt, Music Library opens with an empty catalog. If the catalog is still empty next time the application starts, the import prompt appears again.
+If you cancel the import prompt, Cadenza opens with an empty catalog. If the catalog is still empty next time the application starts, the import prompt appears again.
 
 ## Database Setup Dialog
 
@@ -64,7 +68,7 @@ The Database Setup dialog appears automatically if the configured SQL connection
 Fields:
 
 - `SQL Server`: server name or instance name
-- `Database`: database name, normally `MusicLibrary`
+- `Database`: database name, normally `Cadenza`
 - `Authentication`: Windows Authentication or SQL Server Authentication
 - `User name` and `Password`: used only for SQL Server Authentication
 - `Encrypt connection`: enables SQL connection encryption
@@ -80,7 +84,7 @@ LocalDB:
 
 ```text
 Server=(localdb)\MSSQLLocalDB
-Database=MusicLibrary
+Database=Cadenza
 Authentication=Windows Authentication
 ```
 
@@ -88,7 +92,7 @@ SQL Server Express:
 
 ```text
 Server=.\SQLEXPRESS
-Database=MusicLibrary
+Database=Cadenza
 Authentication=Windows Authentication
 ```
 
@@ -96,7 +100,7 @@ Named SQL Server instance:
 
 ```text
 Server=MYPC\SQL2025
-Database=MusicLibrary
+Database=Cadenza
 Authentication=Windows Authentication
 ```
 
@@ -104,41 +108,41 @@ SQL Server Authentication:
 
 ```text
 Server=SERVERNAME
-Database=MusicLibrary
+Database=Cadenza
 Authentication=SQL Server Authentication
-User name=musiclibrary_user
+User name=cadenza_user
 Password=<your password>
 ```
 
 ## Configuration Files
 
-Music Library normally stores database configuration and local UI settings in:
+Cadenza normally stores database configuration and local UI settings in:
 
 ```text
-%APPDATA%\visualtech.dk\MusicLibrary
+%APPDATA%\visualtech.dk\Cadenza
 ```
 
-The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. Window state and column width settings are stored in the same folder.
+The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's optional `PRIME`, `2nd SORT`, and `NEW` base paths to the same file. A blank path disables that tier after restart without deleting retained SQL filepath history; nonblank paths must be absolute and mutually distinct. The existing staging configuration identity and a physical path named `CD-RIP` remain compatible. Window state, selected library data scope, and column width settings are stored in the same folder.
 
-The installer does not ship an `appsettings.json` file. On first startup, Music Library prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Music Library does not automatically connect to LocalDB when no connection has been configured.
+The installer does not ship an `appsettings.json` file. On first startup, Cadenza prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Cadenza does not automatically connect to LocalDB when no connection has been configured.
 
-Music Library does not read an app-local `appsettings.json` at runtime. To reset database setup, remove the per-user `appsettings.json` file above. To reset all local application settings, remove the folder.
+Cadenza does not read an app-local `appsettings.json` at runtime. To reset database setup, remove the per-user `appsettings.json` file above. To reset all local application settings, remove the folder.
 
 The connection string key is:
 
 ```json
 {
   "ConnectionStrings": {
-    "MusicLibrary": "Server=(localdb)\\MSSQLLocalDB;Database=MusicLibrary;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
+    "Cadenza": "Server=(localdb)\\MSSQLLocalDB;Database=Cadenza;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
   }
 }
 ```
 
 ## Initial Data Import
 
-When the database is empty, Music Library prompts for an initial import file. You may select either a native `.musiclibrary.json` / `.json` backup or a Lotus Notes-compatible `.csv` file.
+When the database is empty, Cadenza prompts for an initial import file. You may select either a native `.cadenza.json` / `.json` backup or a Lotus Notes-compatible `.csv` file.
 
-CSV files must use the Music Library export format:
+CSV files must use the Cadenza export format:
 
 - Windows-1252 encoding
 - semicolon-delimited fields
@@ -154,7 +158,7 @@ After installation and import, use:
 Settings > Export library backup...
 ```
 
-The backup file uses the `.musiclibrary.json` extension. It contains the catalog and, in corrected format version 6, the last-known SQL index of configured audio roots, disc folders, and physical audio files. It does not copy the FLAC files themselves or include local UI settings. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
+The backup file uses the `.cadenza.json` extension. It contains the catalog and, in corrected format version 6, the last-known SQL index of configured audio roots, disc folders, and physical audio files. It does not copy the FLAC files themselves or include local UI settings. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
 
 To replace the catalog from a native backup or Lotus Notes-compatible CSV file, use:
 
@@ -175,28 +179,18 @@ Settings > Select SQL server...
 Or use the Start Menu shortcut:
 
 ```text
-Music Library > Database Setup
+Cadenza > Database Setup
 ```
 
-Save the new connection, then restart Music Library.
+Save the new connection, then restart Cadenza.
 
-## Checking For Updates
+The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\Cadenza`; it is not part of the SQL catalog or native library backup. Cadenza uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
 
-Use:
-
-```text
-Settings > Check for updates...
-```
-
-Music Library checks the latest published GitHub Release for `rmannstaedt/MusicLibrary` and compares its release tag, such as `v2.1.0`, with the running application version. If a newer release is available, Music Library offers to open the release download page.
-
-The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\MusicLibrary`; it is not part of the SQL catalog or native library backup. Music Library uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
-
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `MusicLibrarySetup-2.1.0.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `CadenzaSetup-2.4.7.exe`.
 
 ## Uninstall
 
-Uninstall Music Library from Windows Settings or Control Panel.
+Uninstall Cadenza from Windows Settings or Control Panel.
 
 Uninstalling the application removes the installed program files. It does not remove:
 
@@ -216,12 +210,18 @@ Install Inno Setup 6, then run:
 .\installer\build-installer.ps1
 ```
 
-To build it from Visual Studio, publish the `MusicLibrary` project with the `MusicLibraryInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
+To build it from Visual Studio, publish the `Cadenza` project with the `CadenzaInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
 
-The script publishes a self-contained `win-x64` build and invokes the Inno Setup compiler. Other runtime targets are intentionally unsupported. Installer output is written to:
+The script publishes a self-contained, single-file `win-x64` build with ordinary non-composite
+ReadyToRun compilation and invokes the Inno Setup compiler. ReadyToRun increases the release
+payload and installer size in exchange for reducing startup JIT work. Publish warnings are enabled
+so unsupported ReadyToRun dependencies remain visible to release builders. Other runtime targets
+are intentionally unsupported. Installer output is written to:
 
 ```text
 artifacts\installer
 ```
+
+The application executable, WPF windows, installed shortcuts, uninstall entry, and setup program share `src\Cadenza\Assets\Icons\Cadenza.ico`. The installer deploys a version-named copy and binds shortcuts to that explicit path so Windows cannot reuse an older executable-icon cache entry after an upgrade. Its original SVG source is `src\Cadenza\Assets\Icons\Cadenza.svg`; release builders can regenerate the multi-resolution ICO and PNG preview with `scripts\Build-CadenzaIcon.ps1` before packaging.
 
 If Inno Setup is not installed or `ISCC.exe` is not on `PATH`, the script reports that directly.

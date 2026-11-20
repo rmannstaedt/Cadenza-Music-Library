@@ -40,9 +40,9 @@ Saving a new track refreshes and selects its browser row. That selection event c
 ## Verification
 
 ```powershell
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj --filter "FullyQualifiedName~EditorSelectionChangeRuleTests" /nodeReuse:false -p:UseSharedCompilation=false
-dotnet test MusicLibrary.Tests\MusicLibrary.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
-dotnet build MusicLibrary.slnx /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj --filter "FullyQualifiedName~EditorSelectionChangeRuleTests" /nodeReuse:false -p:UseSharedCompilation=false
+dotnet test Cadenza.Tests\Cadenza.Tests.csproj /nodeReuse:false -p:UseSharedCompilation=false
+dotnet build Cadenza.slnx /nodeReuse:false -p:UseSharedCompilation=false
 ```
 
 ## Final User Test Instructions

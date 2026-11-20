@@ -1,0 +1,23 @@
+using System.Windows;
+using Cadenza.Presentation.Services;
+
+namespace Cadenza;
+
+public sealed class WpfEditorSelectionChangePrompt : IEditorSelectionChangePrompt
+{
+    public Task<EditorSelectionChangeChoice> ConfirmSelectionChangeAsync()
+    {
+        var result = MessageBox.Show(
+            "The current editor window contains unsaved changes. Save them before continuing?",
+            "Unsaved changes",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        return Task.FromResult(result switch
+        {
+            MessageBoxResult.Yes => EditorSelectionChangeChoice.Save,
+            MessageBoxResult.No => EditorSelectionChangeChoice.Discard,
+            _ => EditorSelectionChangeChoice.Cancel
+        });
+    }
+}

@@ -1,0 +1,1073 @@
+using System.Text.Json;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
+using Cadenza.Domain.Entities;
+using Cadenza.Domain.Enums;
+using Cadenza.Infrastructure.Backup;
+using Cadenza.Infrastructure.Persistence;
+
+namespace Cadenza.Tests;
+
+public sealed class AudioFileLocationRepositoryTests
+{
+    [Fact]
+    public async Task Forgetting_stale_and_missing_locations_deletes_only_observations_and_deduplicates_targets()
+    {
+        var options = CreateOptions($"Cadenza_AudioForget_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0106 Dvorak", 106, 1),
+                cancellationToken);
+
+            await using (var arrangeContext = new CadenzaDbContext(options))
+            {
+                var locations = await arrangeContext.DiscFolderLocations
+                    .Include(location => location.AudioStorageRoot)
+                    .Include(location => location.AudioFiles)
+                    .ToArrayAsync(cancellationToken);
+                var stale = locations.Single(location => location.AudioStorageRoot.Key == "NeoclassicalMusic");
+                stale.Status = AudioLocationStatus.Stale;
+                foreach (var file in stale.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Stale;
+                }
+
+                var missing = locations.Single(location => location.AudioStorageRoot.Key == "NeoclassicalCdRip");
+                missing.Status = AudioLocationStatus.Missing;
+                foreach (var file in missing.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Missing;
+                }
+
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var staleTarget = new AudioLocationForgetTarget(
+                "NeoclassicalMusic",
+                "Dvorak #0106",
+                106);
+            var result = await repository.ForgetLocationsAsync(
+                [
+                    staleTarget,
+                    staleTarget,
+                    new AudioLocationForgetTarget("NeoclassicalCdRip", "0106 Dvorak", 106)
+                ],
+                cancellationToken);
+
+            result.Should().Be(new AudioLocationForgetResult(2, 3));
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(0);
+            (await verifyContext.Discs.SingleAsync(cancellationToken)).Id.Should().Be(seeded.DiscId);
+            (await verifyContext.Tracks.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_a_stale_child_file_preserves_its_active_folder_and_sibling_files()
+    {
+        var options = CreateOptions($"Cadenza_AudioForgetFile_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2),
+                cancellationToken);
+
+            await using (var arrangeContext = new CadenzaDbContext(options))
+            {
+                var staleFile = await arrangeContext.AudioFileLocations
+                    .OrderBy(location => location.PhysicalTrackIndex)
+                    .FirstAsync(cancellationToken);
+                staleFile.Status = AudioLocationStatus.Stale;
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var result = await repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget(
+                        "NeoclassicalMusic",
+                        "Dvorak #0106",
+                        106,
+                        "01 - Missa Muta physical track.flac")
+                ],
+                cancellationToken);
+
+            result.Should().Be(new AudioLocationForgetResult(0, 1));
+            await using var verifyContext = new CadenzaDbContext(options);
+            var folder = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            folder.Status.Should().Be(AudioLocationStatus.Known);
+            folder.DiscId.Should().Be(seeded.DiscId);
+            var remainingFile = await verifyContext.AudioFileLocations.SingleAsync(cancellationToken);
+            remainingFile.RelativeFilePath.Should().Be("02 - Missa Muta physical track.flac");
+            remainingFile.Status.Should().Be(AudioLocationStatus.Known);
+            (await verifyContext.Discs.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_an_active_child_file_without_deleting_its_folder()
+    {
+        var options = CreateOptions($"Cadenza_AudioForgetActiveFile_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget(
+                        "NeoclassicalMusic",
+                        "Dvorak #0106",
+                        106,
+                        "01 - Missa Muta physical track.flac")
+                ],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*file observation*now Known*");
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_an_active_location_without_deleting_any_observation()
+    {
+        var options = CreateOptions($"Cadenza_AudioForgetActive_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [new AudioLocationForgetTarget("NeoclassicalMusic", "Dvorak #0106", 106)],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*now Known*");
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Forgetting_rejects_a_missing_target_without_partially_deleting_valid_targets()
+    {
+        var options = CreateOptions($"Cadenza_AudioForgetMissing_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            await using (var arrangeContext = new CadenzaDbContext(options))
+            {
+                var location = await arrangeContext.DiscFolderLocations
+                    .Include(candidate => candidate.AudioFiles)
+                    .SingleAsync(cancellationToken);
+                location.Status = AudioLocationStatus.Stale;
+                foreach (var file in location.AudioFiles)
+                {
+                    file.Status = AudioLocationStatus.Stale;
+                }
+
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            Func<Task> act = () => repository.ForgetLocationsAsync(
+                [
+                    new AudioLocationForgetTarget("NeoclassicalMusic", "Dvorak #0106", 106),
+                    new AudioLocationForgetTarget("NeoclassicalMusic", "Not retained #0107", 107)
+                ],
+                cancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*no longer exists*");
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(1);
+            (await verifyContext.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(1);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Renumbering_a_disc_marks_its_complete_physical_inventory_stale()
+    {
+        var options = CreateOptions($"Cadenza_AudioRenumber_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAndLocationAsync(options, cancellationToken);
+            Disc disc;
+            await using (var dbContext = new CadenzaDbContext(options))
+            {
+                disc = await dbContext.Discs.AsNoTracking()
+                    .Include(candidate => candidate.Tracks)
+                    .SingleAsync(cancellationToken);
+            }
+
+            disc.DiscIndex = 107;
+            await new DiscRepository(new TestDbContextFactory(options))
+                .UpdateDiscAsync(disc, cancellationToken);
+
+            await using var verifyContext = new CadenzaDbContext(options);
+            var discLocation = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            var audioFile = await verifyContext.AudioFileLocations.SingleAsync(cancellationToken);
+            discLocation.DiscId.Should().Be(seeded.DiscId);
+            discLocation.Status.Should().Be(AudioLocationStatus.Stale);
+            audioFile.Status.Should().Be(AudioLocationStatus.Stale);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Editing_or_moving_a_catalog_track_does_not_reassign_disc_owned_audio_files()
+    {
+        var options = CreateOptions($"Cadenza_AudioMove_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            int sourceDiscId;
+            int targetDiscId;
+            Track trackToMove;
+            await using (var dbContext = new CadenzaDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+                var source = CreateDisc(106, "Source", 2);
+                var target = CreateDisc(107, "Target", 1);
+                dbContext.Discs.AddRange(source, target);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                sourceDiscId = source.Id;
+                targetDiscId = target.Id;
+                trackToMove = source.Tracks.OrderBy(track => track.TrackIndex).First();
+            }
+
+            var locationRepository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await locationRepository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Source #0106", 106, 2),
+                cancellationToken);
+
+            trackToMove.DiscId = targetDiscId;
+            await new DiscRepository(new TestDbContextFactory(options))
+                .UpdateDiscsAndTracksAsync([], [trackToMove], null, cancellationToken);
+
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.Tracks.SingleAsync(track => track.Id == trackToMove.Id, cancellationToken))
+                .DiscId.Should().Be(targetDiscId);
+            var discLocation = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            discLocation.DiscId.Should().Be(sourceDiscId);
+            discLocation.Status.Should().Be(AudioLocationStatus.Known);
+            (await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken))
+                .Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Disc_907_keeps_thirteen_physical_files_independent_of_seven_catalog_entries()
+    {
+        var options = CreateOptions($"Cadenza_AudioDisc907_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            int discId;
+            await using (var dbContext = new CadenzaDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+                var disc = CreateDisc(907, "Canti Seriosi Nina Jeppesen, horn Marie Ziener, organ", 7);
+                var composers = new[] { "Nielsen", "Litaize", "Strauss", "Krol", "Høeberg", "Poulenc", "Badings" };
+                foreach (var (track, index) in disc.Tracks.OrderBy(track => track.TrackIndex).Select((track, index) => (track, index)))
+                {
+                    track.Composer = composers[index];
+                    track.Title = index == 3 ? "Missa Muta: Five miniatures" : $"Work {index + 1}";
+                }
+
+                dbContext.Discs.Add(disc);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                discId = disc.Id;
+            }
+
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "0907 Canti Seriosi", 907, 13),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.CatalogTracks.Where(track => track.DiscId == discId).Should().HaveCount(7);
+            snapshot.AudioFileLocations.Should().HaveCount(13);
+            snapshot.AudioFileLocations.Select(location => location.PhysicalTrackIndex)
+                .Should().BeEquivalentTo(Enumerable.Range(1, 13).Select(index => (int?)index));
+            snapshot.AudioFileLocations.Where(location => location.PhysicalTrackIndex is >= 6 and <= 10)
+                .Should().HaveCount(5)
+                .And.OnlyContain(location => location.RelativeFilePath.Contains("Missa Muta", StringComparison.Ordinal));
+            snapshot.AudioFileLocations.Should().OnlyContain(location =>
+                location.DiscLocation.CatalogDiscId == discId
+                && location.Status == AudioLocationStatus.Known);
+
+            await using var verifyContext = new CadenzaDbContext(options);
+            verifyContext.Model.FindEntityType(typeof(AudioFileLocationEntity))!
+                .FindProperty("TrackId").Should().BeNull("physical files are never linked to catalog tracks");
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Multiple_disc_occurrences_remain_known_instead_of_becoming_conflicts()
+    {
+        var options = CreateOptions($"Cadenza_AudioMultiple_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0106 Dvorak", 106, 1),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 1),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().HaveCount(2)
+                .And.OnlyContain(location =>
+                    location.CatalogDiscId == seeded.DiscId
+                    && location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Snapshot_excludes_disabled_roots_and_observations_without_deleting_them()
+    {
+        var options = CreateOptions($"Cadenza_AudioDisabledRoot_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0106 Dvorak", 106, 1),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 1),
+                cancellationToken);
+
+            await using (var arrangeContext = new CadenzaDbContext(options))
+            {
+                var disabledRoot = await arrangeContext.AudioStorageRoots
+                    .SingleAsync(root => root.Key == "NeoclassicalCdRip", cancellationToken);
+                disabledRoot.IsEnabled = false;
+                await arrangeContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+
+            snapshot.CatalogTracks.Should().ContainSingle(track => track.DiscId == seeded.DiscId);
+            snapshot.Roots.Should().NotContain(root => root.Key == "NeoclassicalCdRip");
+            snapshot.DiscLocations.Should().ContainSingle(location =>
+                location.RootKey == "NeoclassicalMusic");
+            snapshot.AudioFileLocations.Should().ContainSingle(location =>
+                location.DiscLocation.RootKey == "NeoclassicalMusic");
+
+            await using var verification = new CadenzaDbContext(options);
+            (await verification.DiscFolderLocations.CountAsync(cancellationToken)).Should().Be(2);
+            (await verification.AudioFileLocations.CountAsync(cancellationToken)).Should().Be(2);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Failed_root_scan_preserves_last_known_disc_inventory()
+    {
+        var options = CreateOptions($"Cadenza_AudioUnavailable_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var request = new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []);
+            await repository.ReconcileScanAsync(
+                request,
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2),
+                cancellationToken);
+            var failedAt = DateTime.UtcNow;
+            await repository.ReconcileScanAsync(
+                request,
+                new AudioLocationScanResult(
+                    "NeoclassicalMusic", failedAt, failedAt, false, [], [],
+                    [new AudioLocationScanIssue(
+                        "unavailable-root", @"F:\MUSIC\NEOCLASSICAL",
+                        AudioLocationStatus.UnavailableRoot, "unavailable")]),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().ContainSingle(location => location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+            snapshot.Roots.Single(root => root.Key == "NeoclassicalMusic")
+                .LastFailedScanUtc.Should().Be(failedAt);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Successful_scan_forgets_a_fully_relocated_missing_occurrence()
+    {
+        var options = CreateOptions($"Cadenza_AudioRelocated_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac",
+                    "02 - Finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateSuccessfulEmptyScan("NeoclassicalCdRip"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - QUARTET.FLAC",
+                    "02 - Finale.flac"),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().ContainSingle()
+                .Which.Should().Match<AudioDiscLocationObservation>(location =>
+                    location.CatalogDiscId == seeded.DiscId
+                    && location.RootKey == "NeoclassicalMusic"
+                    && location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location =>
+                    location.DiscLocation.RootKey == "NeoclassicalMusic"
+                    && location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Successful_scan_keeps_only_nonmatching_files_in_a_partially_relocated_missing_occurrence()
+    {
+        var options = CreateOptions($"Cadenza_AudioPartlyRelocated_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac",
+                    "02 - Old finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - QUARTET.FLAC",
+                    "02 - New finale.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateSuccessfulEmptyScan("NeoclassicalCdRip"),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            var incoming = snapshot.DiscLocations.Single(location =>
+                location.RootKey == "NeoclassicalCdRip");
+            incoming.Status.Should().Be(AudioLocationStatus.Missing);
+            snapshot.AudioFileLocations
+                .Where(location =>
+                    location.DiscLocation.RootKey == incoming.RootKey
+                    && location.DiscLocation.RelativeFolderPath == incoming.RelativeFolderPath)
+                .Should().ContainSingle()
+                .Which.Should().Match<AudioFileLocationObservation>(location =>
+                    location.RelativeFilePath == "02 - Old finale.flac"
+                    && location.Status == AudioLocationStatus.Missing);
+            snapshot.AudioFileLocations.Should().NotContain(location =>
+                location.DiscLocation.RootKey == "NeoclassicalCdRip"
+                && location.RelativeFilePath == "01 - Quartet.flac");
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Failed_scan_does_not_forget_a_possible_relocated_occurrence()
+    {
+        var options = CreateOptions($"Cadenza_AudioRelocationUnavailable_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var incomingRequest = new AudioLocationScanRequest(
+                "NeoclassicalCdRip",
+                AudioLocationScanScope.Root,
+                []);
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                CreateScan(
+                    "NeoclassicalCdRip",
+                    "0106 Dvorak",
+                    106,
+                    "01 - Quartet.flac"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan(
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    106,
+                    "01 - Quartet.flac"),
+                cancellationToken);
+            var failedAt = DateTime.UtcNow;
+            await repository.ReconcileScanAsync(
+                incomingRequest,
+                new AudioLocationScanResult(
+                    "NeoclassicalCdRip",
+                    failedAt,
+                    failedAt,
+                    false,
+                    [],
+                    [],
+                    [new AudioLocationScanIssue(
+                        "unavailable-root",
+                        @"F:\CD-RIP\NEOCLASSICAL",
+                        AudioLocationStatus.UnavailableRoot,
+                        "unavailable")]),
+                cancellationToken);
+
+            var snapshot = await repository.LoadSnapshotAsync(cancellationToken);
+            snapshot.DiscLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+            snapshot.AudioFileLocations.Should().HaveCount(2)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Native_backup_round_trip_preserves_disc_owned_inventory_as_unverified_sql_data()
+    {
+        var options = CreateOptions($"Cadenza_AudioBackup_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, cancellationToken);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 3),
+                cancellationToken);
+            var service = new CadenzaBackupService(new TestDbContextFactory(options));
+
+            await service.ExportAsync(backupPath, cancellationToken);
+
+            await using (var stream = File.OpenRead(backupPath))
+            {
+                var document = await JsonSerializer.DeserializeAsync<CadenzaBackupDocument>(
+                    stream,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+                    cancellationToken);
+                document.Should().NotBeNull();
+                document!.FormatVersion.Should().Be(6);
+                document.DiscFileLocations.Should().ContainSingle(location =>
+                    location.CatalogDiscIndex == 106
+                    && location.RelativeFolderPath == "Dvorak #0106");
+                document.AudioFileLocations.Should().HaveCount(3);
+            }
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken))
+                .Status.Should().Be(AudioLocationStatus.Unverified);
+            (await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken))
+                .Should().HaveCount(3)
+                .And.OnlyContain(location => location.Status == AudioLocationStatus.Unverified);
+        }
+        finally
+        {
+            File.Delete(backupPath);
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Version_6_replacement_uses_root_keys_but_never_imports_foreign_physical_paths()
+    {
+        var options = CreateOptions($"Cadenza_AudioForeignRoots_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var service = new CadenzaBackupService(new TestDbContextFactory(options));
+            await service.ExportAsync(backupPath, cancellationToken);
+
+            CadenzaBackupDocument document;
+            await using (var input = File.OpenRead(backupPath))
+            {
+                document = (await JsonSerializer.DeserializeAsync<CadenzaBackupDocument>(
+                    input,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+                    cancellationToken))!;
+            }
+
+            var localPaths = document.AudioStorageRoots!
+                .ToDictionary(root => root.Key, root => root.RootPath, StringComparer.OrdinalIgnoreCase);
+            var foreignDocument = document with
+            {
+                AudioStorageRoots = document.AudioStorageRoots!
+                    .Select((root, index) => root with
+                    {
+                        RootPath = $@"X:\ForeignWorkstation\Root{index:D2}"
+                    })
+                    .ToArray()
+            };
+            await using (var output = File.Create(backupPath))
+            {
+                await JsonSerializer.SerializeAsync(output, foreignDocument, cancellationToken: cancellationToken);
+            }
+
+            await service.ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verification = new CadenzaDbContext(options);
+            var persistedRoots = await verification.AudioStorageRoots.ToArrayAsync(cancellationToken);
+            persistedRoots.Should().OnlyContain(root => localPaths[root.Key] == root.RootPath);
+            persistedRoots.Should().NotContain(root => root.RootPath.StartsWith(@"X:\ForeignWorkstation"));
+        }
+        finally
+        {
+            File.Delete(backupPath);
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Version_5_replacement_treats_missing_inventory_as_empty_and_keeps_prior_evidence_stale()
+    {
+        var options = CreateOptions($"Cadenza_AudioLegacy_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+
+        try
+        {
+            await SeedCatalogAndLocationAsync(options, cancellationToken);
+            var document = new CadenzaBackupDocument(
+                5,
+                DateTime.UtcNow,
+                "Cadenza",
+                "1.4.0",
+                107,
+                [new CadenzaBackupDisc(
+                    106,
+                    "Replacement Dvorak",
+                    "Label",
+                    null,
+                    nameof(DiscMedia.CD),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    nameof(DiscQuality.Good),
+                    string.Empty,
+                    DateTime.UtcNow,
+                    [CreateBackupTrack(1, "Quartet", DateTime.UtcNow)])]);
+            await using (var stream = File.Create(backupPath))
+            {
+                await JsonSerializer.SerializeAsync(stream, document, cancellationToken: cancellationToken);
+            }
+
+            await new CadenzaBackupService(new TestDbContextFactory(options))
+                .ReplaceFromBackupAsync(backupPath, cancellationToken);
+
+            await using var verifyContext = new CadenzaDbContext(options);
+            (await verifyContext.Discs.SingleAsync(cancellationToken)).Title.Should().Be("Replacement Dvorak");
+            var location = await verifyContext.DiscFolderLocations.SingleAsync(cancellationToken);
+            location.DiscId.Should().NotBeNull();
+            location.Status.Should().Be(AudioLocationStatus.Stale);
+            (await verifyContext.AudioFileLocations.SingleAsync(cancellationToken))
+                .Status.Should().Be(AudioLocationStatus.Stale);
+        }
+        finally
+        {
+            File.Delete(backupPath);
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Incremental_import_updates_the_complete_inventory_once_for_an_affected_disc()
+    {
+        var options = CreateOptions($"Cadenza_AudioIncremental_{Guid.NewGuid():N}");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+
+        try
+        {
+            Disc disc;
+            Disc controlDisc;
+            await using (var dbContext = new CadenzaDbContext(options))
+            {
+                await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+                disc = CreateDisc(106, "Dvorak", 2);
+                controlDisc = CreateDisc(107, "Unaffected control", 1);
+                dbContext.Discs.AddRange(disc, controlDisc);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 2, "Old"),
+                cancellationToken);
+            await repository.ReconcileScanAsync(
+                new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []),
+                CreateScan("NeoclassicalCdRip", "0107 Unaffected control", 107, 1, "Control"),
+                cancellationToken);
+
+            var tracks = disc.Tracks.OrderBy(track => track.TrackIndex).ToArray();
+            var now = DateTime.UtcNow;
+            var document = new CadenzaBackupDocument(
+                6,
+                now,
+                "Cadenza",
+                "2.0.0",
+                107,
+                [new CadenzaBackupDisc(
+                    106, disc.Title, disc.Label, null, nameof(DiscMedia.CD),
+                    null, null, null, null, null, nameof(DiscQuality.Good), string.Empty,
+                    disc.LastModified,
+                    [
+                        CreateBackupTrack(1, "Updated catalog work", tracks[0].LastModified.AddMinutes(1)),
+                        CreateBackupTrack(2, "Older catalog work", tracks[1].LastModified.AddMinutes(-1))
+                    ])],
+                [new CadenzaBackupStorageRoot(
+                    "NeoclassicalMusic", "MUSIC", @"F:\MUSIC\NEOCLASSICAL",
+                    nameof(AudioStorageRootRole.Curated), 0, true)],
+                [new CadenzaBackupDiscLocation(
+                    106, 106, "NeoclassicalMusic", "Dvorak #0106", null,
+                    nameof(AudioFolderNamingFormat.TrailingHash), nameof(AudioLocationStatus.Known), now, now)],
+                Enumerable.Range(1, 5).Select(index => new CadenzaBackupAudioFileLocation(
+                    index,
+                    "NeoclassicalMusic",
+                    "Dvorak #0106",
+                    $"{index:00} - Imported physical track.flac",
+                    nameof(AudioLocationStatus.Known),
+                    now,
+                    now)).ToArray());
+            await using (var stream = File.Create(backupPath))
+            {
+                await JsonSerializer.SerializeAsync(stream, document, cancellationToken: cancellationToken);
+            }
+
+            var result = await new CadenzaBackupService(new TestDbContextFactory(options))
+                .ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+
+            result.UpdatedTrackCount.Should().Be(1);
+            result.SkippedTrackCount.Should().Be(1);
+            await using var verifyContext = new CadenzaDbContext(options);
+            var files = await verifyContext.AudioFileLocations.ToArrayAsync(cancellationToken);
+            files.Should().Contain(location =>
+                location.RelativeFilePath == "01 - Old physical track.flac"
+                && location.Status == AudioLocationStatus.Stale);
+            files.Count(location => location.Status == AudioLocationStatus.Unverified).Should().Be(5);
+            files.Where(location => location.Status == AudioLocationStatus.Unverified)
+                .Select(location => location.PhysicalTrackIndex)
+                .Should().BeEquivalentTo(Enumerable.Range(1, 5).Select(index => (int?)index));
+            files.Should().ContainSingle(location =>
+                location.RelativeFilePath == "01 - Control physical track.flac"
+                && location.Status == AudioLocationStatus.Known);
+            (await verifyContext.Discs.SingleAsync(candidate => candidate.Id == controlDisc.Id, cancellationToken))
+                .Title.Should().Be("Unaffected control");
+        }
+        finally
+        {
+            File.Delete(backupPath);
+            await DeleteDatabaseAsync(options, cancellationToken);
+        }
+    }
+
+    private static AudioLocationScanResult CreateScan(
+        string rootKey,
+        string relativeFolderPath,
+        int discIndex,
+        int physicalFileCount,
+        string fileLabel = "Missa Muta")
+    {
+        var now = DateTime.UtcNow;
+        var disc = new AudioDiscLocationObservation(
+            rootKey,
+            relativeFolderPath,
+            discIndex,
+            null,
+            relativeFolderPath.StartsWith('0')
+                ? AudioFolderNamingFormat.Leading
+                : AudioFolderNamingFormat.TrailingHash,
+            AudioLocationStatus.Known,
+            null,
+            now,
+            now);
+        var files = Enumerable.Range(1, physicalFileCount)
+            .Select(index => new AudioFileLocationObservation(
+                disc,
+                $"{index:00} - {fileLabel} physical track.flac",
+                index,
+                AudioLocationStatus.Known,
+                now,
+                now))
+            .ToArray();
+        return new AudioLocationScanResult(rootKey, now, now, true, [disc], files, []);
+    }
+
+    private static AudioLocationScanResult CreateScan(
+        string rootKey,
+        string relativeFolderPath,
+        int discIndex,
+        params string[] relativeFilePaths)
+    {
+        var now = DateTime.UtcNow;
+        var disc = new AudioDiscLocationObservation(
+            rootKey,
+            relativeFolderPath,
+            discIndex,
+            null,
+            relativeFolderPath.StartsWith('0')
+                ? AudioFolderNamingFormat.Leading
+                : AudioFolderNamingFormat.TrailingHash,
+            AudioLocationStatus.Known,
+            null,
+            now,
+            now);
+        var files = relativeFilePaths
+            .Select((relativeFilePath, index) => new AudioFileLocationObservation(
+                disc,
+                relativeFilePath,
+                index + 1,
+                AudioLocationStatus.Known,
+                now,
+                now))
+            .ToArray();
+        return new AudioLocationScanResult(rootKey, now, now, true, [disc], files, []);
+    }
+
+    private static AudioLocationScanResult CreateSuccessfulEmptyScan(string rootKey)
+    {
+        var now = DateTime.UtcNow;
+        return new AudioLocationScanResult(rootKey, now, now, true, [], [], []);
+    }
+
+    private static async Task<SeededCatalog> SeedCatalogAndLocationAsync(
+        DbContextOptions<CadenzaDbContext> options,
+        CancellationToken cancellationToken)
+    {
+        var seeded = await SeedCatalogAsync(options, 106, 1, cancellationToken);
+        await new AudioFileLocationRepository(new TestDbContextFactory(options)).ReconcileScanAsync(
+            new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []),
+            CreateScan("NeoclassicalMusic", "Dvorak #0106", 106, 1),
+            cancellationToken);
+        return seeded;
+    }
+
+    private static async Task<SeededCatalog> SeedCatalogAsync(
+        DbContextOptions<CadenzaDbContext> options,
+        int discIndex,
+        int catalogTrackCount,
+        CancellationToken cancellationToken)
+    {
+        await using var dbContext = new CadenzaDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        var disc = CreateDisc(discIndex, "Dvorak", catalogTrackCount);
+        dbContext.Discs.Add(disc);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new SeededCatalog(disc.Id, disc.Tracks.Select(track => track.Id).ToArray());
+    }
+
+    private static CadenzaBackupTrack CreateBackupTrack(
+        int trackIndex,
+        string title,
+        DateTime lastModifiedUtc) =>
+        new(
+            trackIndex,
+            nameof(TrackGenre.Neoclassical),
+            "Dvorak",
+            null,
+            title,
+            null,
+            null,
+            null,
+            null,
+            string.Empty,
+            lastModifiedUtc);
+
+    private static Disc CreateDisc(int discIndex, string title, int catalogTrackCount)
+    {
+        var disc = new Disc
+        {
+            DiscIndex = discIndex,
+            Title = title,
+            Label = "Label",
+            Quality = DiscQuality.Good
+        };
+        foreach (var index in Enumerable.Range(1, catalogTrackCount))
+        {
+            disc.Tracks.Add(new Track
+            {
+                TrackIndex = index,
+                Genre = TrackGenre.Neoclassical,
+                Composer = "Dvorak",
+                Title = $"Catalog work {index}"
+            });
+        }
+
+        return disc;
+    }
+
+    private static DbContextOptions<CadenzaDbContext> CreateOptions(string databaseName) =>
+        new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
+            .Options;
+
+    private static async Task DeleteDatabaseAsync(
+        DbContextOptions<CadenzaDbContext> options,
+        CancellationToken cancellationToken)
+    {
+        await using var dbContext = new CadenzaDbContext(options);
+        await dbContext.Database.EnsureDeletedAsync(cancellationToken);
+    }
+
+    private sealed record SeededCatalog(int DiscId, IReadOnlyCollection<int> TrackIds);
+
+    private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
+    {
+        private readonly DbContextOptions<CadenzaDbContext> options;
+
+        public TestDbContextFactory(DbContextOptions<CadenzaDbContext> options)
+        {
+            this.options = options;
+        }
+
+        public CadenzaDbContext CreateDbContext() => new(options);
+
+        public ValueTask<CadenzaDbContext> CreateDbContextAsync(
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(CreateDbContext());
+    }
+
+}

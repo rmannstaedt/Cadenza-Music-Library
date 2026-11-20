@@ -1,0 +1,17 @@
+using Cadenza.Application.Options;
+
+namespace Cadenza.Infrastructure.Filesystem;
+
+public static class DefaultAudioStoragePaths
+{
+    public const string CuratedBasePath = @"F:\MUSIC";
+    public const string SecondaryBasePath = @"F:\MUSIC - LESS GOOD";
+    public const string StagingBasePath = @"F:\CD-RIP";
+
+    public static AudioStorageOptions CreateOptions() => new()
+    {
+        CuratedBasePath = CuratedBasePath,
+        SecondaryBasePath = SecondaryBasePath,
+        StagingBasePath = StagingBasePath
+    };
+}

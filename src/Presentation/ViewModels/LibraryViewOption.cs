@@ -1,0 +1,8 @@
+using Cadenza.Application.Models;
+
+namespace Cadenza.Presentation.ViewModels;
+
+public sealed record LibraryViewOption(string Name, LibraryViewMode Mode, string CategoryName, string? GenreFilter = null)
+{
+    public string SearchCaption => $"Search in View '{CategoryName}\\{Name}'";
+}

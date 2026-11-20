@@ -1,6 +1,6 @@
 # Onboarding Prompt
 
-Use this prompt at the start of a new Codex session for MusicLibrary.
+Use this prompt at the start of a new Codex session for Cadenza.
 
 Read first:
 
@@ -16,7 +16,7 @@ Also read these standards before making design or code changes:
 
 Read `.agents/context/decisions.md`, `.agents/context/progress.md`, and `.agents/context/HANDOFF.md` when the task needs current status, restart context, or durable decision detail.
 
-If the upcoming work may touch WPF result-grid behavior, navigation tree behavior, typed jump, keyboard routing, scrolling, column rebuilding, or column-width persistence, also read:
+Also read:
 
 * `.agents/standards/ui-mechanics.md`
 
