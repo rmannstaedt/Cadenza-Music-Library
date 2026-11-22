@@ -9,6 +9,9 @@ public sealed class CadenzaDbContext : DbContext
 {
     public const string CaseInsensitiveCollation = "Latin1_General_100_CI_AS";
 
+    // Preserve the SQL generation level used before the EF Core 11 update.
+    public const int SqlServerCompatibilityLevel = 150;
+
     public CadenzaDbContext(DbContextOptions<CadenzaDbContext> options)
         : base(options)
     {

@@ -144,7 +144,7 @@ public sealed class AudioFolderNameParserTests
         int,
         char?,
         string,
-        AudioFolderNamingFormat> RecognizedFolderNames =>
+        AudioFolderNamingFormat> RecognizedFolderNames() =>
         new()
         {
             {

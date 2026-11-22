@@ -204,7 +204,7 @@ Remove those manually if you want a completely clean machine.
 
 This section is for developers or release builders.
 
-Install Inno Setup 6, then run:
+Install the .NET 11 SDK and Inno Setup 6, then run:
 
 ```powershell
 .\installer\build-installer.ps1

@@ -135,7 +135,9 @@ namespace Cadenza
                     {
                         options.UseSqlServer(
                             connectionString,
-                            sqlServerOptions => sqlServerOptions.EnableRetryOnFailure());
+                            sqlServerOptions => sqlServerOptions
+                                .UseCompatibilityLevel(CadenzaDbContext.SqlServerCompatibilityLevel)
+                                .EnableRetryOnFailure());
                     });
 
                     services.AddScoped<IMusicDatabaseMigrator, EfCoreMusicDatabaseMigrator>();

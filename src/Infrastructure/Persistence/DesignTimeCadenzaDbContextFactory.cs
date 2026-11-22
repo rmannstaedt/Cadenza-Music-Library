@@ -20,7 +20,9 @@ public sealed class DesignTimeCadenzaDbContextFactory : IDesignTimeDbContextFact
         var optionsBuilder = new DbContextOptionsBuilder<CadenzaDbContext>();
         optionsBuilder.UseSqlServer(
             connectionString,
-            sqlServerOptions => sqlServerOptions.EnableRetryOnFailure());
+            sqlServerOptions => sqlServerOptions
+                .UseCompatibilityLevel(CadenzaDbContext.SqlServerCompatibilityLevel)
+                .EnableRetryOnFailure());
 
         return new CadenzaDbContext(optionsBuilder.Options);
     }

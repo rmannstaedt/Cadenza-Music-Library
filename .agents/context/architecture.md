@@ -1,6 +1,6 @@
 # Architecture
 
-Cadenza is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+Cadenza is a WPF .NET 11 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
 
 The solution, source projects/layer assemblies, namespaces/types, XAML/automation IDs, assets, scripts, publish profiles, and tests use Cadenza. WPF owns startup compatibility orchestration; Presentation UserSettingsDirectory copies only missing legacy configuration/UI files into the canonical Cadenza profile. WPF CadenzaConfiguration reads old connection/import keys with canonical-key precedence, preserving the configured SQL database. Production startup owns both Cadenza and legacy mutexes; UI-test/worker identities remain isolated. Native backup schema and EF migration IDs/tables/columns stay unchanged, while new exports identify Cadenza and use .cadenza.json. Application defines both managed-note marker/filename generations; Infrastructure resolves/revalidates the same target and updates legacy notes only after explicit write. Inno AppId/old-launcher cleanup remain stable; no live database or audio-folder rename is performed.
 

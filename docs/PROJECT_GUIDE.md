@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-Cadenza is a WPF .NET 10 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles.
+Cadenza is a WPF .NET 11 desktop application using MVVM with Clean/Layered Architecture and SOLID design principles. Building from source requires the .NET 11 SDK.
 
 The solution and all source projects, assemblies, namespaces, type names, XAML references, automation IDs, assets, publish profiles, scripts, and test identifiers use Cadenza. The executable project src\Cadenza\Cadenza.csproj builds Cadenza.exe with RootNamespace=Cadenza. WPF startup copies only missing legacy settings through Presentation UserSettingsDirectory, then reads canonical configuration with legacy-key fallback. Normal startup acquires both current and legacy production mutexes. New backups identify Cadenza and use .cadenza.json; the JSON schema, SQL tables/columns/migration IDs, and persisted catalog/view identities stay unchanged. Managed notes accept both marker/filename generations and revalidate the chosen target path before publication. The installer AppId remains stable.
 
@@ -295,6 +295,8 @@ Disc-owned audio locations and Folder Tree:
 - `IPathRevealService` and `IExternalAudioPlayerService` are Application-owned external-action boundaries. Windows adapters validate only after explicit invocation: file-manager reveal shell-opens the selected disc folder or a selected physical file's containing folder with no arguments. Physical-FLAC playback preserves the workstation's current default `.flac` application: normal paths shell-open the exact file, while paths of 260 characters or more resolve the association executable at invocation time and start it directly with the untouched path as one structured argument. Cadenza neither stores nor changes that association. Catalog views, Folder Tree, and the editor never launch anything on open or selection alone.
 - `ManagedNotesService` owns deterministic document rendering, target planning, create/replace/blocked policy, and fail-fast batch truth. `WindowsManagedNotesFileStore` owns streaming inspection, same-directory staging, immediate evidence revalidation, and atomic publication. Managed note files never become SQL audio observations or catalog-track/file associations and are excluded from rename inventory fingerprints.
 - `TextSizeSettingsViewModel` persists an additive `-2` through `+4` text offset in local UI state. The WPF executable applies semantic dynamic typography resources application-wide; fixed icon glyph sizes remain outside scaling.
+
+The app and the EF design-time factory generate SQL using compatibility level `150`, preserving the behavior used before EF Core 11. The installed SQL Server version and the catalog compatibility level are independent of this setting.
 
 EF migration example:
 

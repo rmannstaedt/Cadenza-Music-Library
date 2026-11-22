@@ -21,7 +21,8 @@ public sealed class CadenzaMigrationTests
         var connectionString =
             $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
         var options = new DbContextOptionsBuilder<CadenzaDbContext>()
-            .UseSqlServer(connectionString)
+            .UseSqlServer(connectionString, sqlServerOptions =>
+                sqlServerOptions.UseCompatibilityLevel(CadenzaDbContext.SqlServerCompatibilityLevel))
             .Options;
 
         try
@@ -136,7 +137,7 @@ public sealed class CadenzaMigrationTests
             dbContext.Discs.Add(disc);
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            await dbContext.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO [DiscFileLocations]
                     ([DiscId], [ObservedDiscIndex], [AudioStorageRootId], [RelativeFolderPath],
@@ -206,7 +207,7 @@ public sealed class CadenzaMigrationTests
             dbContext.Discs.Add(disc);
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            await dbContext.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO [DiscFileLocations]
                     ([DiscId], [ObservedDiscIndex], [AudioStorageRootId], [RelativeFolderPath],

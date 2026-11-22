@@ -1,6 +1,6 @@
 # Cadenza Music Library
 
-Cadenza is a WPF .NET 10 desktop application for managing a large personal music catalog, including classical and modern music.
+Cadenza is a WPF .NET 11 desktop application for managing a large personal music catalog, including classical and modern music.
 
 The solution, source projects, namespaces, assets, and executable use Cadenza. On upgrade, missing settings are copied from the former MusicLibrary profile into %APPDATA%\visualtech.dk\Cadenza, preserving the configured SQL database and preferences. Legacy configuration keys, .musiclibrary.json backups, and existing managed notes remain supported; new exports use .cadenza.json.
 
