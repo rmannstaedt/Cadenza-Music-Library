@@ -39,6 +39,11 @@ Check for:
 - brittle logic patterns such as duplicated conditionals, inverted boolean meaning, mixed inclusive/exclusive bounds, fall-through defaults, hidden side effects, stringly typed state, boolean mode flags, or partially updated state;
 - compiler, analyzer, nullable, security, or code-style warnings that indicate real correctness, contract, maintainability, efficiency, or safety issues.
 
+## Comments and XML Documentation
+
+- Do added or changed types and public methods follow the [commenting guidance](coding-standards.md#comments-and-xml-documentation)?
+- Do affected comments and data-flow descriptions still match the implementation?
+
 ## C#/.NET-Specific Checks
 
 Check for:
