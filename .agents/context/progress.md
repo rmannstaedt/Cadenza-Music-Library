@@ -12,6 +12,12 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
+* A successful scan now clears obsolete paths after a complete one-to-one work and movement match within the same disc folder. The compiled rule matched all 19 Bruch paths. The solution built cleanly and all 819 non-desktop tests passed. See .agents/implementation-plans/completed/2026-11-23-reorganized-disc-files.md for owner acceptance.
+
+* Scan reconciliation recognises renamed disc moves when the complete set of unique physical numbers matches across intact or split folders. The track-number match now accepts historical folder and file observations with independent last-seen dates. The solution built cleanly and all 807 non-desktop tests passed. The completed plan records manual acceptance in .agents/implementation-plans/completed/2026-11-23-split-disc-relocation.md.
+
+* The desktop filepath snapshot and startup scan reconciliation now coordinate in SQL before touching their tables. The restored-root concurrency regression, 33 focused tests, and all 792 non-desktop tests passed. See the completed 2026-11-23-filepath-snapshot-startup-deadlock.md plan for desktop acceptance.
+
 * Folder Tree file-status tabs are implemented. FILES and conditional MISSING use the selected tier and genre. NEW Unknown shows the configured read-only intake. Unavailable roots now show their last-known files in MISSING and a warning in FILES. The follow-up build is clean, with 791 non-desktop tests and four targeted desktop checks passed. The completed plan records the owner acceptance steps in `.agents/implementation-plans/completed/2026-11-23-folder-tree-file-status-tabs.md`.
 
 * Architecture hardening completed all 12 stages. Debug build and Release publish passed with zero compiler warnings or errors. The final run passed 787 non-UI tests, 49 FlaUI tests, and seven performance tests. EF reported no pending changes, and the isolated SQL upgrade, rollback, and migrated-profile worker rehearsals passed. The completed plan is `.agents/implementation-plans/completed/2026-11-22-architecture-hardening.md`. The validation candidate and evidence are under `artifacts/validation/stage11-architecture-b08caee2c16c423b8d2e468a2fd92f26`. Owner acceptance is pending. The release installer history is recorded below.

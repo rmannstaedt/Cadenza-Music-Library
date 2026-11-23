@@ -212,6 +212,10 @@ Opening Folder Tree, switching panes, or opening the editor does not itself star
 - **Split a folder.** Give the parts distinct suffixes such as `0123a` and `0123b`, keeping their shared Disc ID. Refresh the affected views to show both folder occurrences of the same disc.
 - **Copy a folder.** Create a new disc in Cadenza and name the copied folder with its new Disc ID before refreshing. Two distinct discs require distinct Disc IDs.
 
+You can change the filenames during a move. Keep the Disc ID and each FLAC's physical track number, such as `01 -`, and refresh the affected roots. Cadenza compares the complete set of track numbers across the old and new folders, including split parts. If the old folders are confirmed missing and the numbers match one to one, the old paths clear from **MISSING**. This also works when you split or regroup the files as part of the move.
+
+When you reorganize files into different subfolders within the same disc folder, the track numbers can change. After refresh, the old paths clear from **MISSING** if every missing FLAC has a distinct current match by work and movement, with compatible performer credits. Recognized abbreviations such as `Gm` for `G minor` are accepted. Incomplete or ambiguous title matches stay available for review.
+
 A reachable storage base with an absent genre folder is treated as an empty category. If a root cannot be reached or enumerated, **FILES** shows its warning and **MISSING** lists its previously found files as `missing (root unavailable)`. When the root is accessible again, choose **Refresh tab**. Files found by that scan return to **FILES**.
 
 In **MISSING**, use **Forget selected...** to remove selected confirmed-missing observations from SQL. The confirmation lists the affected paths. A missing folder's observations are removed together with its children, while a missing file beneath an active folder can be removed by itself.

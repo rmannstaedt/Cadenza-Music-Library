@@ -91,6 +91,58 @@ public sealed class AudioFolderMoveWorkflowTests
         files.Rows.Should().ContainSingle(row => row.FilePath == "01 Work.flac" && row.Status == "known");
     }
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task Moving_and_renaming_a_complete_disc_matches_numbers_across_split_parts(
+        bool splitSource,
+        bool splitDestination,
+        bool scanSourceFirst)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var sourceFolders = Enumerable.Range(1, 3).Select(track => fixture.CreateFolder(
+            fixture.Baroque,
+            splitSource ? (track <= 2 ? "0123a Album" : "0123b Album") : "0123 Album",
+            $"{track:00} - Original track.flac")).ToArray();
+        await fixture.ScanAsync(fixture.Baroque, token);
+
+        for (var index = 0; index < sourceFolders.Length; index++)
+        {
+            var track = index + 1;
+            var useBaroque = splitDestination && track == 1;
+            var root = useBaroque ? fixture.Baroque : fixture.Classical;
+            var folderName = splitDestination
+                ? (useBaroque ? "Moved part #0123b" : "Moved part #0123a")
+                : "Moved album #0123";
+            var destination = Directory.CreateDirectory(Path.Combine(root.RootPath, folderName));
+            File.Move(Path.Combine(sourceFolders[index], $"{track:00} - Original track.flac"),
+                Path.Combine(destination.FullName, $"{track:000} - Renamed track.flac"));
+        }
+
+        foreach (var folder in sourceFolders.Distinct())
+        {
+            Directory.Delete(folder);
+        }
+
+        await fixture.ScanAsync(scanSourceFirst ? fixture.Baroque : fixture.Classical, token);
+        fixture.Snapshot.Current.DiscLocations.Count(location => location.RelativeFolderPath.StartsWith("0123"))
+            .Should().Be(splitSource ? 2 : 1);
+        await fixture.ScanAsync(scanSourceFirst ? fixture.Classical : fixture.Baroque, token);
+
+        var snapshot = fixture.Snapshot.Current;
+        snapshot.DiscLocations.Should().HaveCount(splitDestination ? 2 : 1).And.OnlyContain(location =>
+            location.CatalogDiscId == fixture.OriginalDiscId && location.ObservedDiscIndex == 123
+            && location.Status == AudioLocationStatus.Known && location.RelativeFolderPath.StartsWith("Moved"));
+        snapshot.AudioFileLocations.Should().HaveCount(3).And.OnlyContain(location =>
+            location.Status == AudioLocationStatus.Known && location.RelativeFilePath.EndsWith("Renamed track.flac"));
+        snapshot.AudioFileLocations.Select(location => location.PhysicalTrackIndex).Should().BeEquivalentTo([1, 2, 3]);
+        snapshot.CatalogTracks.Should().ContainSingle().Which.DiscId.Should().Be(fixture.OriginalDiscId);
+    }
+
     [Fact]
     public async Task Classical_folder_tree_names_and_refreshes_a_physical_folder_for_a_baroque_catalog_disc()
     {

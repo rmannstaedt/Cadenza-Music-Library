@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
@@ -10,6 +11,7 @@ namespace Cadenza.Infrastructure.Persistence;
 
 public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, IAudioStorageRootReader
 {
+    private const string SnapshotLockResource = "Cadenza.AudioLocationSnapshot";
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
 
     public AudioFileLocationRepository(IDbContextFactory<CadenzaDbContext> dbContextFactory)
@@ -55,6 +57,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
+        await AcquireSnapshotLockAsync(dbContext, "Shared", cancellationToken);
         var roots = await ReadEnabledRootRowsAsync(dbContext, cancellationToken);
         var catalogTracks = await dbContext.Tracks
             .AsNoTracking()
@@ -86,6 +89,36 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         // Release the SQL read locks before projecting the detached rows into the shared snapshot.
         await transaction.CommitAsync(cancellationToken);
         return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities);
+    }
+
+    // Take the same database-scoped lock before either transaction touches the tables.
+    // SQL releases it on commit or rollback, including a cancelled or retried attempt.
+    private static async Task AcquireSnapshotLockAsync(
+        CadenzaDbContext dbContext,
+        string lockMode,
+        CancellationToken cancellationToken)
+    {
+        var result = new SqlParameter("@lockResult", SqlDbType.Int) { Direction = ParameterDirection.Output };
+        await dbContext.Database.ExecuteSqlAsync(
+            $"""
+            EXEC {result} = sys.sp_getapplock
+                @Resource = {SnapshotLockResource},
+                @LockMode = {lockMode},
+                @LockOwner = 'Transaction';
+            """,
+            cancellationToken);
+        if (result.Value is int lockResult && lockResult >= 0)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.Value is -1 or -3)
+        {
+            throw new TimeoutException("The SQL lock for the filepath snapshot and storage scan was unavailable.");
+        }
+
+        throw new InvalidOperationException("SQL Server could not acquire the lock for the filepath snapshot and storage scan.");
     }
 
     private static Task<AudioStorageRootEntity[]> ReadEnabledRootRowsAsync(
@@ -343,6 +376,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireSnapshotLockAsync(dbContext, "Exclusive", cancellationToken);
         var root = await dbContext.AudioStorageRoots.SingleOrDefaultAsync(
             candidate => candidate.Key == request.RootKey,
             cancellationToken)
@@ -466,6 +500,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         await ForgetRelocatedMissingFilesAsync(
             dbContext,
             affectedDiscIds,
+            reconciledDiscs.Values,
             cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -493,6 +528,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     private static async Task ForgetRelocatedMissingFilesAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<int> affectedDiscIds,
+        IEnumerable<DiscFolderLocationEntity> scannedFolders,
         CancellationToken cancellationToken)
     {
         if (affectedDiscIds.Count == 0)
@@ -504,8 +540,13 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .Where(location =>
                 location.DiscId.HasValue
                 && affectedDiscIds.Contains(location.DiscId.Value))
+            .Include(location => location.AudioStorageRoot)
             .Include(location => location.AudioFiles)
             .ToArrayAsync(cancellationToken);
+        // Compare every retained part before exact filename matches remove individual observations.
+        var foldersToDelete = locations.GroupBy(location => location.DiscId)
+            .SelectMany(FindRelocatedFoldersByTrackNumber)
+            .ToHashSet();
         var knownFileNamesByDiscId = locations
             .Where(location => location.Status == AudioLocationStatus.Known)
             .SelectMany(location => location.AudioFiles
@@ -517,11 +558,10 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
                 entry => entry.DiscId,
                 entry => entry.FileName);
 
-        var filesToDelete = new List<AudioFileLocationEntity>();
-        var foldersToDelete = new List<DiscFolderLocationEntity>();
+        var filesToDelete = scannedFolders.SelectMany(FindRelocatedFilesWithinFolder).ToHashSet();
         foreach (var location in locations)
         {
-            if (!location.DiscId.HasValue)
+            if (!location.DiscId.HasValue || foldersToDelete.Contains(location))
             {
                 continue;
             }
@@ -543,7 +583,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
                 continue;
             }
 
-            filesToDelete.AddRange(matchingMissingFiles);
+            filesToDelete.UnionWith(matchingMissingFiles);
             if (location.Status == AudioLocationStatus.Missing
                 && matchingMissingFiles.Length == location.AudioFiles.Count)
             {
@@ -553,6 +593,61 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
 
         dbContext.AudioFileLocations.RemoveRange(filesToDelete);
         dbContext.DiscFolderLocations.RemoveRange(foldersToDelete);
+    }
+
+    private static IReadOnlyCollection<AudioFileLocationEntity> FindRelocatedFilesWithinFolder(DiscFolderLocationEntity folder)
+    {
+        if (folder.Status != AudioLocationStatus.Known)
+        {
+            return [];
+        }
+
+        var missing = folder.AudioFiles.Where(file => file.Status == AudioLocationStatus.Missing).ToArray();
+        if (missing.Length == 0 || missing.Any(file => !file.LastSeenUtc.HasValue))
+        {
+            return [];
+        }
+
+        var knownPaths = folder.AudioFiles.Where(file => file.Status == AudioLocationStatus.Known)
+            .Select(file => file.RelativeFilePath)
+            .ToArray();
+        return AudioWorkAndMovementMatcher.HaveCompleteMatch(
+            missing.Select(file => file.RelativeFilePath).ToArray(), knownPaths)
+            ? missing
+            : [];
+    }
+
+    private static IReadOnlyCollection<DiscFolderLocationEntity> FindRelocatedFoldersByTrackNumber(
+        IEnumerable<DiscFolderLocationEntity> locations)
+    {
+        var enabledLocations = locations.Where(location => location.AudioStorageRoot.IsEnabled).ToArray();
+        var missing = enabledLocations.Where(location => location.Status == AudioLocationStatus.Missing).ToArray();
+        var known = enabledLocations.Where(location => location.Status == AudioLocationStatus.Known).ToArray();
+        if (missing.Length == 0 || known.Length == 0 || missing.Length + known.Length != enabledLocations.Length
+            || enabledLocations.Any(location => location.AudioStorageRoot.LastSuccessfulScanUtc is null
+                || location.AudioStorageRoot.LastFailedScanUtc > location.AudioStorageRoot.LastSuccessfulScanUtc))
+        {
+            return [];
+        }
+
+        return AudioDiscMoveMatcher.HaveMatchingTrackNumbers(
+            missing.Select(BuildTrackInventory).ToArray(),
+            known.Select(BuildTrackInventory).ToArray())
+            ? missing
+            : [];
+    }
+
+    private static AudioFolderTrackInventory BuildTrackInventory(DiscFolderLocationEntity folder)
+    {
+        var files = folder.Status == AudioLocationStatus.Missing
+            ? folder.AudioFiles
+            : folder.AudioFiles.Where(file => file.Status == AudioLocationStatus.Known);
+        // Historical folder and file observations can have independent last-seen timestamps.
+        var trackNumbers = files.Select(file =>
+            file.Status == folder.Status && file.LastSeenUtc.HasValue
+                ? file.PhysicalTrackIndex
+                : null).ToArray();
+        return new AudioFolderTrackInventory(folder.ObservedDiscIndex, folder.SegmentSuffix, trackNumbers);
     }
 
     private static void MarkMissingLocations(
