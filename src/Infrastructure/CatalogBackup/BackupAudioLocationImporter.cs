@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Persistence;
 
@@ -36,36 +37,86 @@ internal static class BackupAudioLocationImporter
 
         if (document is { FormatVersion: >= 6 })
         {
-            await ApplyPayloadAsync(dbContext, document, affectedDiscIndexes: null, cancellationToken);
+            await ApplyReplacementPayloadAsync(dbContext, document, cancellationToken);
         }
+    }
+
+    public static async Task<IncrementalAudioInventory> ReadIncrementalAsync(
+        CadenzaDbContext dbContext,
+        IncrementalImportPlan plan,
+        CancellationToken cancellationToken)
+    {
+        var indexes = plan.GetAffectedDiscIndexes();
+        if (indexes.Count == 0)
+        {
+            return IncrementalAudioInventory.Empty;
+        }
+
+        var document = plan.Document;
+        var roots = document.FormatVersion >= 6
+            ? await ResolveLocalRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken)
+            : new Dictionary<string, AudioStorageRootEntity>(StringComparer.OrdinalIgnoreCase);
+        var sourceFolders = document.FormatVersion >= 6
+            ? document.DiscFileLocations!.Where(location =>
+                location.CatalogDiscIndex is int index && indexes.Contains(index)).ToArray()
+            : [];
+        var incomingByKey = sourceFolders.ToDictionary(
+            location => LocationKey(location.RootKey, location.RelativeFolderPath), StringComparer.OrdinalIgnoreCase);
+        var sourceFiles = document.FormatVersion >= 6
+            ? document.AudioFileLocations!.Where(file =>
+                incomingByKey.ContainsKey(LocationKey(file.RootKey, file.DiscRelativeFolderPath))).ToArray()
+            : [];
+        var affectedDiscIds = indexes.Select(plan.FindExistingDisc)
+            .OfType<Domain.Entities.Disc>()
+            .Select(disc => disc.Id)
+            .ToHashSet();
+        var incomingRootIds = sourceFolders.Select(location => roots[location.RootKey].Id).Distinct().ToArray();
+        var incomingPathKeys = sourceFolders.Select(location => AudioPathKey.Create(location.RelativeFolderPath))
+            .Distinct().ToArray();
+        var discIndexes = indexes.ToArray();
+        var discIds = affectedDiscIds.ToArray();
+        var existingLocations = await dbContext.DiscFolderLocations
+            .Include(location => location.AudioFiles)
+            .Include(location => location.AudioStorageRoot)
+            .Where(location =>
+                (!location.DiscId.HasValue && EF.Parameter(discIndexes).Contains(location.ObservedDiscIndex))
+                || (location.DiscId.HasValue && EF.Parameter(discIds).Contains(location.DiscId.Value))
+                || (EF.Parameter(incomingRootIds).Contains(location.AudioStorageRootId)
+                    && EF.Parameter(incomingPathKeys).Contains(location.RelativeFolderPathKey)))
+            .ToArrayAsync(cancellationToken);
+
+        var retiringFolders = existingLocations.Where(location => location.DiscId is int id
+            ? affectedDiscIds.Contains(id)
+            : indexes.Contains(location.ObservedDiscIndex)).ToArray();
+        var matchedFolders = new List<DiscFolderLocationEntity>();
+        foreach (var folder in existingLocations)
+        {
+            if (!incomingByKey.TryGetValue(LocationKey(folder.AudioStorageRoot.Key, folder.RelativeFolderPath), out var incoming))
+            {
+                continue;
+            }
+
+            var discIndex = incoming.CatalogDiscIndex!.Value;
+            if (folder.DiscId is int ownerId && ownerId != plan.FindExistingDisc(discIndex)?.Id)
+            {
+                throw new InvalidDataException(
+                    $"The folder '{folder.RelativeFolderPath}' in '{folder.AudioStorageRoot.Key}' is already linked to another catalog disc. Review the inventory for Disc ID {discIndex}.");
+            }
+
+            matchedFolders.Add(folder);
+        }
+
+        return new IncrementalAudioInventory(
+            roots, sourceFolders, sourceFiles, retiringFolders, matchedFolders);
     }
 
     public static async Task ApplyIncrementalAsync(
         CadenzaDbContext dbContext,
-        CadenzaBackupDocument document,
-        IReadOnlyCollection<(int DiscIndex, int TrackIndex)> selectedTrackKeys,
+        IncrementalAudioInventory inventory,
+        IReadOnlySet<int> affectedDiscIndexes,
         CancellationToken cancellationToken)
     {
-        if (selectedTrackKeys.Count == 0)
-        {
-            return;
-        }
-
-        var affectedDiscIndexes = selectedTrackKeys
-            .Select(key => key.DiscIndex)
-            .ToHashSet();
-        var affectedDiscIds = await dbContext.Discs
-            .Where(disc => affectedDiscIndexes.Contains(disc.DiscIndex))
-            .Select(disc => disc.Id)
-            .ToArrayAsync(cancellationToken);
-        var existingLocations = await dbContext.DiscFolderLocations
-            .Include(location => location.AudioFiles)
-            .Where(location =>
-                affectedDiscIndexes.Contains(location.ObservedDiscIndex)
-                || (location.DiscId.HasValue && affectedDiscIds.Contains(location.DiscId.Value)))
-            .ToArrayAsync(cancellationToken);
-
-        foreach (var discLocation in existingLocations)
+        foreach (var discLocation in inventory.RetiringFolders)
         {
             discLocation.Status = AudioLocationStatus.Stale;
             foreach (var audioFile in discLocation.AudioFiles)
@@ -74,46 +125,41 @@ internal static class BackupAudioLocationImporter
             }
         }
 
-        if (document.FormatVersion >= 6)
+        if (inventory.SourceFolders.Count == 0)
         {
-            await ApplyPayloadAsync(dbContext, document, affectedDiscIndexes, cancellationToken);
+            return;
         }
+
+        var discIndexes = affectedDiscIndexes.ToArray();
+        var catalogDiscs = await dbContext.Discs.Where(disc => EF.Parameter(discIndexes).Contains(disc.DiscIndex))
+            .ToDictionaryAsync(disc => disc.DiscIndex, cancellationToken);
+        var discLocations = await UpsertDiscLocationsAsync(
+            dbContext, inventory.Roots, catalogDiscs, inventory.SourceFolders,
+            cancellationToken, inventory.MatchedFolders);
+        await UpsertAudioFileLocationsAsync(
+            dbContext, discLocations, inventory.SourceFiles, cancellationToken,
+            inventory.MatchedFolders.SelectMany(folder => folder.AudioFiles));
     }
 
-    private static async Task ApplyPayloadAsync(
+    private static async Task ApplyReplacementPayloadAsync(
         CadenzaDbContext dbContext,
         CadenzaBackupDocument document,
-        IReadOnlySet<int>? affectedDiscIndexes,
         CancellationToken cancellationToken)
     {
         var roots = await ResolveLocalRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken);
         var catalogDiscs = await dbContext.Discs
             .ToDictionaryAsync(disc => disc.DiscIndex, cancellationToken);
-        var sourceDiscLocations = affectedDiscIndexes is null
-            ? document.DiscFileLocations!
-            : document.DiscFileLocations!
-                .Where(location =>
-                    location.CatalogDiscIndex.HasValue
-                    && affectedDiscIndexes.Contains(location.CatalogDiscIndex.Value))
-                .ToArray();
-        var requiredDiscLocationKeys = sourceDiscLocations
-            .Select(location => LocationKey(location.RootKey, location.RelativeFolderPath))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var sourceAudioFileLocations = document.AudioFileLocations!
-            .Where(location => requiredDiscLocationKeys.Contains(
-                LocationKey(location.RootKey, location.DiscRelativeFolderPath)))
-            .ToArray();
         var discLocations = await UpsertDiscLocationsAsync(
             dbContext,
             roots,
             catalogDiscs,
-            sourceDiscLocations,
+            document.DiscFileLocations!,
             cancellationToken);
 
         await UpsertAudioFileLocationsAsync(
             dbContext,
             discLocations,
-            sourceAudioFileLocations,
+            document.AudioFileLocations!,
             cancellationToken);
     }
 
@@ -142,9 +188,10 @@ internal static class BackupAudioLocationImporter
         IReadOnlyDictionary<string, AudioStorageRootEntity> roots,
         IReadOnlyDictionary<int, Domain.Entities.Disc> catalogDiscs,
         IReadOnlyCollection<CadenzaBackupDiscLocation> sourceLocations,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IEnumerable<DiscFolderLocationEntity>? existingLocations = null)
     {
-        var existing = await dbContext.DiscFolderLocations
+        var existing = existingLocations ?? await dbContext.DiscFolderLocations
             .Include(location => location.AudioStorageRoot)
             .ToArrayAsync(cancellationToken);
         var existingByKey = existing.ToDictionary(
@@ -191,9 +238,10 @@ internal static class BackupAudioLocationImporter
         CadenzaDbContext dbContext,
         IReadOnlyDictionary<string, DiscFolderLocationEntity> discLocations,
         IReadOnlyCollection<CadenzaBackupAudioFileLocation> sourceLocations,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IEnumerable<AudioFileLocationEntity>? existingLocations = null)
     {
-        var existing = await dbContext.AudioFileLocations
+        var existing = existingLocations ?? await dbContext.AudioFileLocations
             .Include(location => location.DiscFolderLocation)
             .ThenInclude(location => location.AudioStorageRoot)
             .ToArrayAsync(cancellationToken);
@@ -255,12 +303,23 @@ internal static class BackupAudioLocationImporter
         Enum.Parse<AudioLocationStatus>(status, ignoreCase: true)
             is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
 
-    private static string LocationKey(string rootKey, string relativeFolderPath) =>
-        $"{rootKey}\0{relativeFolderPath}";
+    internal static string LocationKey(string rootKey, string relativeFolderPath) =>
+        $"{rootKey}\0{AudioPathKey.Create(relativeFolderPath)}";
 
     private static string AudioFileLocationKey(
         string rootKey,
         string relativeFolderPath,
         string relativeFilePath) =>
-        $"{rootKey}\0{relativeFolderPath}\0{relativeFilePath}";
+        $"{LocationKey(rootKey, relativeFolderPath)}\0{AudioPathKey.Create(relativeFilePath)}";
+}
+
+internal sealed record IncrementalAudioInventory(
+    IReadOnlyDictionary<string, AudioStorageRootEntity> Roots,
+    IReadOnlyCollection<CadenzaBackupDiscLocation> SourceFolders,
+    IReadOnlyCollection<CadenzaBackupAudioFileLocation> SourceFiles,
+    IReadOnlyCollection<DiscFolderLocationEntity> RetiringFolders,
+    IReadOnlyCollection<DiscFolderLocationEntity> MatchedFolders)
+{
+    public static IncrementalAudioInventory Empty { get; } =
+        new(new Dictionary<string, AudioStorageRootEntity>(), [], [], [], []);
 }

@@ -5,6 +5,7 @@ using Cadenza.Domain.Enums;
 public sealed class Disc
 {
     public int Id { get; set; }
+    public Guid PortableId { get; init; } = Guid.NewGuid();
 
     public int DiscIndex { get; set; }
 

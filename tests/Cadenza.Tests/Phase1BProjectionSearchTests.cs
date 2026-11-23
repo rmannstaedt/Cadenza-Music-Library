@@ -585,50 +585,6 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Modern_catalog_track_row_projection_uses_the_same_effective_performer_rule()
-    {
-        var source = new CatalogTrackRow(
-            950,
-            951,
-            1,
-            1950,
-            "Preview Album",
-            "Preview Artist",
-            null,
-            "Preview Track",
-            null,
-            null,
-            null,
-            TrackGenre.HeavyMetal);
-        var rowSource = new FakeLibraryViewRowSource([])
-            .WithPreviewRows([source]);
-        var service = new CadenzaQueryService(
-            new FakeDiscRepository([]),
-            rowSource);
-
-        var indexRows = await service.SearchPreviewRowsAsync(
-            LibraryViewMode.AllDiscs,
-            "index",
-            "HeavyMetal",
-            10,
-            TestContext.Current.CancellationToken);
-        var performerRows = await service.SearchPreviewRowsAsync(
-            LibraryViewMode.ByPerformer,
-            "performed by",
-            "HeavyMetal",
-            10,
-            TestContext.Current.CancellationToken);
-
-        indexRows.Should().ContainSingle()
-            .Which.PerformedBy.Should().Be("Preview Artist");
-        performerRows.Should().ContainSingle()
-            .Which.Should().Match<LibraryViewRow>(row =>
-                row.Category == "Preview Artist"
-                && row.PerformedBy == "Preview Artist");
-        source.PerformedBy.Should().BeNull();
-    }
-
-    [Fact]
     public async Task Classical_and_general_music_projections_do_not_apply_modern_performer_fallback()
     {
         var disc = new Disc
@@ -705,54 +661,6 @@ public sealed class Phase1BProjectionSearchTests
         rows.Should().OnlyContain(row => row.Category == "300: Neoclassical Works");
         rows.Select(row => row.Subcategory).Should().OnlyContain(subcategory => subcategory == "Composer, Example");
         rows.Select(row => row.Title).Should().Equal("First Piece", "Second Piece");
-    }
-
-    [Fact]
-    public async Task Initial_music_index_preview_uses_catalog_track_row_fast_path()
-    {
-        var repository = new FakeDiscRepository(CreateCatalog());
-        var rowSource = new FakeLibraryViewRowSource(Array.Empty<CatalogTrackRow>())
-            .WithPreviewRows(new[]
-            {
-                new CatalogTrackRow(
-                    10,
-                    101,
-                    1,
-                    400,
-                    "Preview Disc",
-                    "Preview Composer",
-                    "Op. 2",
-                    "Preview Track",
-                    null,
-                    null,
-                    "Preview Performer",
-                    TrackGenre.Baroque)
-            });
-        var service = new CadenzaQueryService(repository, rowSource);
-
-        var rows = await service.SearchPreviewRowsAsync(
-            LibraryViewMode.AllDiscs,
-            "index",
-            null,
-            150,
-            TestContext.Current.CancellationToken);
-
-        rowSource.PreviewCallCount.Should().Be(1);
-        repository.GetPreviewDiscsWithTracksCallCount.Should().Be(0);
-        rows.Should().ContainSingle()
-            .Which.Should().Be(new LibraryViewRow(
-                10,
-                101,
-                400,
-                "Preview Disc",
-                "400: Preview Disc",
-                "Preview Composer",
-                "Preview Track",
-                "Op. 2",
-                null,
-                null,
-                "Preview Performer",
-                "Baroque"));
     }
 
     [Fact]
@@ -1408,17 +1316,12 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Initial_view_load_waits_for_complete_rows_without_querying_preview_rows()
+    public async Task Initial_view_load_publishes_the_complete_result_once()
     {
-        var previewRows = new[]
-        {
-            Row(1, 100, "Preview Track", "Preview Composer")
-        };
         var fullRows = Enumerable.Range(1, 6000)
             .Select(index => Row(index, index, $"Track {index}", $"Composer {index}"))
             .ToArray();
-        var queryService = new FakeQueryService(fullRows)
-            .WithPreviewRows(previewRows);
+        var queryService = new FakeQueryService(fullRows);
         var renderYieldCount = 0;
         var backgroundYieldCount = 0;
         var rowsLoader = new LibraryRowsLoader(
@@ -1436,7 +1339,6 @@ public sealed class Phase1BProjectionSearchTests
             updates.Add);
 
         result.Should().Be(LibraryRowsLoadResult.Completed);
-        queryService.PreviewRowsCallCount.Should().Be(0);
         queryService.StreamRowsCallCount.Should().Be(1);
         renderYieldCount.Should().Be(0);
         backgroundYieldCount.Should().Be(1);
@@ -1525,24 +1427,18 @@ public sealed class Phase1BProjectionSearchTests
         firstStreamToken.IsCancellationRequested.Should().BeTrue();
         browser.SelectedView.Should().Be(targetView);
         browser.LibraryRows.Should().ContainSingle(row => row.Title == "Current row");
-        queryService.PreviewRowsCallCount.Should().Be(0);
         queryService.StreamRowsCallCount.Should().Be(2);
         errors.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Search_load_does_not_render_unfiltered_preview_rows()
+    public async Task Search_load_only_publishes_matching_rows()
     {
-        var previewRows = new[]
-        {
-            Row(1, 100, "Preview Track", "Preview Composer")
-        };
         var searchRows = new[]
         {
             Row(2, 200, "Search Result", "Search Composer")
         };
-        var queryService = new FakeQueryService(Array.Empty<LibraryViewRow>())
-            .WithPreviewRows(previewRows)
+        var queryService = new FakeQueryService([Row(1, 100, "Other track", "Other composer")])
             .WithSearchRows("bach", searchRows);
         var renderYieldCount = 0;
         var rowsLoader = new LibraryRowsLoader(
@@ -1560,7 +1456,6 @@ public sealed class Phase1BProjectionSearchTests
             updates.Add);
 
         result.Should().Be(LibraryRowsLoadResult.Completed);
-        queryService.PreviewRowsCallCount.Should().Be(0);
         queryService.StreamRowsCallCount.Should().Be(1);
         renderYieldCount.Should().Be(0);
         updates
@@ -1571,7 +1466,7 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
-    public async Task Scoped_load_filters_preview_stream_and_count_by_catalog_disc_id()
+    public async Task Scoped_load_filters_rows_and_count_by_catalog_disc_id()
     {
         var primeRow = Row(41, 9001, "Prime", "Composer");
         var incomingRow = Row(42, 9002, "Incoming", "Composer");
@@ -1582,7 +1477,7 @@ public sealed class Phase1BProjectionSearchTests
                 ScopeLocation("Music", primeRow.DiscId),
                 ScopeLocation("Incoming", incomingRow.DiscId)
             ]);
-        var queryService = new FakeQueryService(rows).WithPreviewRows(rows);
+        var queryService = new FakeQueryService(rows);
         var rowsLoader = new LibraryRowsLoader(
             queryService,
             ImmediateUiRenderScheduler.Instance,
@@ -1776,7 +1671,6 @@ public sealed class Phase1BProjectionSearchTests
             pendingUpdates.Add);
 
         pendingUpdates.Last().Message.Should().Be("Loading filepath data in the background…");
-        queryService.PreviewRowsCallCount.Should().Be(0);
         queryService.StreamRowsCallCount.Should().Be(0);
     }
 
@@ -2678,8 +2572,6 @@ public sealed class Phase1BProjectionSearchTests
 
         public int GetDiscsWithTracksCallCount { get; private set; }
 
-        public int GetPreviewDiscsWithTracksCallCount { get; private set; }
-
         public FakeDiscRepository FailNextGetDiscsWithTracks()
         {
             getDiscsWithTracksFailuresRemaining++;
@@ -2715,15 +2607,6 @@ public sealed class Phase1BProjectionSearchTests
             }
 
             return Task.FromResult(discs);
-        }
-
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            GetPreviewDiscsWithTracksCallCount++;
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
         }
 
         public Task<Disc?> GetDiscWithTracksByIdAsync(
@@ -2768,7 +2651,8 @@ public sealed class Phase1BProjectionSearchTests
         public Task<Track> UpdateDiscAndAddTrackAsync(
             Disc disc,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             track.DiscId = disc.Id;
             return Task.FromResult(track);
@@ -2782,7 +2666,8 @@ public sealed class Phase1BProjectionSearchTests
 
         public Task UpdateDiscAsync(
             Disc disc,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.CompletedTask;
         }
@@ -2791,7 +2676,8 @@ public sealed class Phase1BProjectionSearchTests
             IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());
@@ -2801,34 +2687,13 @@ public sealed class Phase1BProjectionSearchTests
     private sealed class FakeLibraryViewRowSource : ILibraryViewRowSource
     {
         private readonly IReadOnlyCollection<CatalogTrackRow> streamRows;
-        private IReadOnlyCollection<CatalogTrackRow> previewRows = Array.Empty<CatalogTrackRow>();
 
         public FakeLibraryViewRowSource(IReadOnlyCollection<CatalogTrackRow> rows)
         {
             streamRows = rows;
         }
 
-        public int PreviewCallCount { get; private set; }
-
         public int StreamCallCount { get; private set; }
-
-        public FakeLibraryViewRowSource WithPreviewRows(IReadOnlyCollection<CatalogTrackRow> rows)
-        {
-            previewRows = rows;
-            return this;
-        }
-
-        public Task<IReadOnlyCollection<CatalogTrackRow>> GetPreviewTrackRowsAsync(
-            LibraryPreviewRowShape rowShape,
-            LibraryViewMode viewMode,
-            string viewName,
-            string? genreFilter,
-            int itemCount,
-            CancellationToken cancellationToken = default)
-        {
-            PreviewCallCount++;
-            return Task.FromResult(previewRows);
-        }
 
         public async IAsyncEnumerable<CatalogTrackRow> StreamIndexTrackRowsAsync(
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -2911,9 +2776,7 @@ public sealed class Phase1BProjectionSearchTests
     {
         private readonly IReadOnlyCollection<LibraryViewRow> defaultRows;
         private readonly Dictionary<string, IReadOnlyCollection<LibraryViewRow>> rowsBySearch = new(StringComparer.OrdinalIgnoreCase);
-        private IReadOnlyCollection<LibraryViewRow> previewRows = Array.Empty<LibraryViewRow>();
         private Func<string?, CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? searchRowsOverride;
-        private Func<CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>>? previewRowsOverride;
         private Func<string?, CancellationToken, IAsyncEnumerable<LibraryViewRow>>? streamRowsOverride;
 
         public FakeQueryService(IReadOnlyCollection<LibraryViewRow> defaultRows)
@@ -2925,26 +2788,11 @@ public sealed class Phase1BProjectionSearchTests
 
         public int StreamRowsCallCount { get; private set; }
 
-        public int PreviewRowsCallCount { get; private set; }
-
         public int PreloadCatalogCallCount { get; private set; }
 
         public FakeQueryService WithSearchRows(string searchText, IEnumerable<LibraryViewRow> rows)
         {
             rowsBySearch[searchText] = rows.ToArray();
-            return this;
-        }
-
-        public FakeQueryService WithPreviewRows(IEnumerable<LibraryViewRow> rows)
-        {
-            previewRows = rows.ToArray();
-            return this;
-        }
-
-        public FakeQueryService WithPreviewRowsOverride(
-            Func<CancellationToken, Task<IReadOnlyCollection<LibraryViewRow>>> loadPreviewRows)
-        {
-            previewRowsOverride = loadPreviewRows;
             return this;
         }
 
@@ -2984,23 +2832,6 @@ public sealed class Phase1BProjectionSearchTests
             }
 
             return Task.FromResult(GetRows(searchText));
-        }
-
-        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-            LibraryViewMode viewMode,
-            string viewName,
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            PreviewRowsCallCount++;
-
-            if (previewRowsOverride is not null)
-            {
-                return previewRowsOverride(cancellationToken);
-            }
-
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(previewRows.Take(discCount).ToArray());
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
@@ -3186,14 +3017,17 @@ public sealed class Phase1BProjectionSearchTests
                 []);
         }
 
-        public AudioLocationSnapshotState Current { get; }
+        public AudioLocationSnapshotState Current { get; private set; }
         public int RefreshCount { get; private set; }
         public bool PriorityConditionWasTrue { get; private set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
             RefreshCount++;
             PriorityConditionWasTrue = priorityCondition();
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
             return Task.CompletedTask;
         }
     }
@@ -3240,13 +3074,16 @@ public sealed class Phase1BProjectionSearchTests
                 ]);
         }
 
-        public AudioLocationSnapshotState Current { get; }
+        public AudioLocationSnapshotState Current { get; private set; }
         public Task Started => started.Task;
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
         public async Task RefreshAsync(CancellationToken cancellationToken = default)
         {
             started.TrySetResult();
             await release.Task.WaitAsync(cancellationToken);
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
         }
 
         public void Release() => release.TrySetResult();
@@ -3259,10 +3096,15 @@ public sealed class Phase1BProjectionSearchTests
             Current = current;
         }
 
-        public AudioLocationSnapshotState Current { get; }
+        public AudioLocationSnapshotState Current { get; private set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
-        public Task RefreshAsync(CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class RecordingAudioPlayer : IExternalAudioPlayerService
@@ -3298,7 +3140,8 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default,
             IProgress<AudioLocationScanProgress>? progress = null,
             AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-                AudioLocationSnapshotRefreshMode.AfterScan) =>
+                AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false) =>
             Task.FromResult(new AudioLocationScanResult(
                 request.RootKey,
                 DateTime.UtcNow,

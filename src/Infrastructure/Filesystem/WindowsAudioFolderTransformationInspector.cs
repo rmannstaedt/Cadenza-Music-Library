@@ -41,12 +41,36 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
                     "The selected path escapes its configured storage root.");
             }
 
-            if (!Directory.Exists(sourcePath))
+            var parentPath = Path.GetDirectoryName(sourcePath)!;
+            if (HasReparsePointBetween(rootPath, parentPath))
             {
+                return Result(request, false, true, true, [], [],
+                    "The folder's parent path contains a reparse point.");
+            }
+
+            FileAttributes sourceAttributes;
+            try
+            {
+                sourceAttributes = File.GetAttributes(sourcePath);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // A missing leaf is useful evidence only while the containing directory is accessible.
+                _ = File.GetAttributes(parentPath);
                 return Result(request, false, true, false, [], []);
             }
 
-            var containsReparsePoint = HasReparsePointBetween(rootPath, sourcePath);
+            if ((sourceAttributes & FileAttributes.Directory) == 0)
+            {
+                return Result(request, false, true, false, [], [], "A file occupies the folder path.");
+            }
+
+            if ((sourceAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return Result(request, true, true, true, [], [], "The folder is a reparse point.");
+            }
+
+            var containsReparsePoint = false;
             var inventory = new List<AudioFolderInventoryEntry>();
             var pendingDirectories = new Stack<DirectoryInfo>();
             pendingDirectories.Push(new DirectoryInfo(sourcePath));
@@ -81,14 +105,11 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
                 }
             }
 
-            var parentPath = Path.GetDirectoryName(sourcePath);
-            var siblings = string.IsNullOrEmpty(parentPath)
-                ? []
-                : Directory.EnumerateDirectories(parentPath, "*", TopLevelEnumeration)
-                    .Select(Path.GetFileName)
-                    .Where(name => !string.IsNullOrEmpty(name))
-                    .Cast<string>()
-                    .ToArray();
+            var siblings = Directory.EnumerateDirectories(parentPath, "*", TopLevelEnumeration)
+                .Select(Path.GetFileName)
+                .Where(name => !string.IsNullOrEmpty(name))
+                .Cast<string>()
+                .ToArray();
             return Result(
                 request,
                 true,
@@ -145,8 +166,8 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
     }
 
     private static bool IsDescendant(string rootPath, string candidatePath) =>
-        candidatePath.StartsWith(
-            rootPath + Path.DirectorySeparatorChar,
+        candidatePath.Length > rootPath.Length && candidatePath.StartsWith(
+            Path.EndsInDirectorySeparator(rootPath) ? rootPath : rootPath + Path.DirectorySeparatorChar,
             StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSameOrDescendant(string rootPath, string candidatePath)

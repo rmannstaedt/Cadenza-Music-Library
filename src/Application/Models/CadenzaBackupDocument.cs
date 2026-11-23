@@ -27,7 +27,9 @@ public sealed record CadenzaBackupDisc(
     string Quality,
     string NotesMarkdown,
     DateTime? LastModifiedUtc,
-    IReadOnlyCollection<CadenzaBackupTrack> Tracks);
+    IReadOnlyCollection<CadenzaBackupTrack> Tracks,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    Guid? PortableId = null);
 
 public sealed record CadenzaBackupTrack(
     int TrackIndex,
@@ -41,7 +43,9 @@ public sealed record CadenzaBackupTrack(
     string? FiledUnder,
     string? PerformedBy,
     string NotesMarkdown,
-    DateTime? LastModifiedUtc);
+    DateTime? LastModifiedUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    Guid? PortableId = null);
 
 public sealed record CadenzaBackupStorageRoot(
     string Key,

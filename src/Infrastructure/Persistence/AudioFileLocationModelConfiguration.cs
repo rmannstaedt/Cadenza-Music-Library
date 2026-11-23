@@ -1,15 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Cadenza.Application.Filesystem;
-using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
 internal static class AudioFileLocationModelConfiguration
 {
-    public const string NeoclassicalCdRipKey = "NeoclassicalCdRip";
-    public const string NeoclassicalMusicKey = "NeoclassicalMusic";
-    public const string NeoclassicalMusicLessGoodKey = "NeoclassicalMusicLessGood";
-
     public static void Configure(ModelBuilder modelBuilder)
     {
         ConfigureRoots(modelBuilder);
@@ -43,56 +37,8 @@ internal static class AudioFileLocationModelConfiguration
         builder.HasIndex(root => root.Key).IsUnique();
         builder.HasIndex(root => root.RootPath).IsUnique();
 
-        builder.HasData(BuildSeedRoots());
+        builder.HasData(AudioStorageRootSeeds.Create());
     }
-
-    private static AudioStorageRootEntity[] BuildSeedRoots()
-    {
-        var configuredRoots = AudioGenreStorageCatalog
-            .CreateConfiguredRoots(DefaultAudioStoragePaths.CreateOptions())
-            .ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
-        var neoclassical = AudioGenreStorageCatalog.GetByGenreFilter("Neoclassical");
-        var roots = new List<AudioStorageRootEntity>();
-        roots.AddRange(neoclassical.Roots.Select((root, index) =>
-            ToSeedEntity(index + 1, configuredRoots[root.Key])));
-
-        var nextId = 4;
-        foreach (var scope in AudioGenreStorageCatalog.Scopes.Where(scope =>
-                     !string.Equals(scope.GenreFilter, "Neoclassical", StringComparison.OrdinalIgnoreCase)))
-        {
-            // Seed IDs are referenced by retained observations and must remain independent of UI pane order.
-            foreach (var root in scope.Roots.OrderBy(root => PersistenceSeedOrder(root.Role)))
-            {
-                roots.Add(ToSeedEntity(nextId++, configuredRoots[root.Key]));
-            }
-        }
-
-        return roots.ToArray();
-    }
-
-    private static int PersistenceSeedOrder(AudioStorageRootRole role) => role switch
-    {
-        AudioStorageRootRole.Staging => 0,
-        AudioStorageRootRole.Curated => 1,
-        AudioStorageRootRole.Secondary => 2,
-        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported audio storage root role.")
-    };
-
-    private static AudioStorageRootEntity ToSeedEntity(
-        int id,
-        AudioStorageRoot root) =>
-        new()
-        {
-            Id = id,
-            Key = root.Key,
-            // Preserve historical seed data so a Presentation label change does not require a schema migration.
-            // Startup synchronization applies the current configured display name to live roots.
-            DisplayName = root.Role == AudioStorageRootRole.Staging ? "CD-RIP" : root.DisplayName,
-            RootPath = root.RootPath,
-            Role = root.Role,
-            PreferencePriority = root.PreferencePriority,
-            IsEnabled = true
-        };
 
     private static void ConfigureDiscFolderLocations(ModelBuilder modelBuilder)
     {

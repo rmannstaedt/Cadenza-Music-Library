@@ -49,7 +49,7 @@ public sealed class AudioStorageRootSynchronizerTests
             updated.Id.Should().Be(originalId);
             updated.RootPath.Should().Be("C:\\Workstation\\MUSIC\\CLASSICAL");
             updated.IsEnabled.Should().BeTrue();
-            updated.LastSuccessfulScanUtc.Should().Be(successfulScan);
+            updated.LastSuccessfulScanUtc.Should().BeNull();
 
             var withoutSecondary = new AudioStorageOptions
             {
@@ -74,6 +74,8 @@ public sealed class AudioStorageRootSynchronizerTests
             secondary.RootPath.Should().Be("C:\\Workstation\\LESS GOOD\\CLASSICAL");
             secondary.IsEnabled.Should().BeTrue();
 
+            updated.LastSuccessfulScanUtc = successfulScan;
+            await verification.SaveChangesAsync(cancellationToken);
             await synchronizer.SynchronizeAsync([], cancellationToken);
             await verification.Entry(updated).ReloadAsync(cancellationToken);
             await verification.Entry(secondary).ReloadAsync(cancellationToken);
@@ -81,6 +83,10 @@ public sealed class AudioStorageRootSynchronizerTests
             secondary.IsEnabled.Should().BeFalse();
             updated.RootPath.Should().Be("C:\\Workstation\\MUSIC\\CLASSICAL");
             secondary.RootPath.Should().Be("C:\\Workstation\\LESS GOOD\\CLASSICAL");
+            await synchronizer.SynchronizeAsync(configured, cancellationToken);
+            await verification.Entry(updated).ReloadAsync(cancellationToken);
+            updated.IsEnabled.Should().BeTrue();
+            updated.LastSuccessfulScanUtc.Should().Be(successfulScan);
         }
         finally
         {

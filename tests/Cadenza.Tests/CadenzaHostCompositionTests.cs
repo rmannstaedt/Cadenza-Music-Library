@@ -1,0 +1,80 @@
+using FluentAssertions;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Cadenza.Application.Abstractions;
+using Cadenza.Application.Services;
+using Cadenza.Infrastructure.Import;
+using Cadenza.Infrastructure.Persistence;
+using Cadenza.Presentation.ViewModels;
+
+namespace Cadenza.Tests;
+
+public sealed class CadenzaHostCompositionTests
+{
+    [Theory]
+    [InlineData("--configure-database", "DatabaseSetup")]
+    [InlineData("--replace-from-file", "ReplaceFromFile")]
+    [InlineData("--replace-from-csv", "ReplaceFromFile")]
+    [InlineData("--verify-import-encoding", "VerifyImportEncoding")]
+    [InlineData("--startup-audio-scan-worker", "StartupScanWorker")]
+    public void Existing_startup_switches_select_explicit_roles(string argument, string expected)
+    {
+        CadenzaHostFactory.SelectRole([argument], uiTestMode: false).ToString().Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Desktop_and_maintenance_resolve_only_their_configured_dependencies()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("CadenzaComposition-");
+        var settings = Path.Combine(directory.FullName, "appsettings.json");
+        var coordination = Path.Combine(directory.FullName, "coordination");
+        await File.WriteAllTextAsync(settings,
+            """{"ConnectionStrings":{"Cadenza":"Server=(localdb)\\MSSQLLocalDB;Database=Cadenza_CompositionFixture;Integrated Security=True"}}""",
+            token);
+        try
+        {
+            using var interactive = CadenzaHostFactory.Build(CadenzaHostRole.Interactive, settings, coordination);
+            using var replacement = CadenzaHostFactory.Build(CadenzaHostRole.ReplaceFromFile, settings, coordination);
+            using var verification = CadenzaHostFactory.Build(CadenzaHostRole.VerifyImportEncoding, settings, coordination);
+            using var setup = CadenzaHostFactory.Build(CadenzaHostRole.DatabaseSetup, settings, coordination);
+            using var uiTest = CadenzaHostFactory.Build(CadenzaHostRole.UiTest, settings, coordination);
+
+            interactive.Services.GetRequiredService<MainWindowViewModel>().Should().NotBeNull();
+            interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()
+                .BeOfType<OutOfProcessAudioLocationStartupScanService>();
+            await using var database = await interactive.Services.GetRequiredService<IDbContextFactory<CadenzaDbContext>>()
+                .CreateDbContextAsync(token);
+            new SqlConnectionStringBuilder(database.Database.GetConnectionString()).InitialCatalog
+                .Should().Be("Cadenza_CompositionFixture");
+            using var replacementScope = replacement.Services.CreateScope();
+            replacementScope.ServiceProvider.GetRequiredService<IMusicDatabaseMigrator>().Should().NotBeNull();
+            replacementScope.ServiceProvider.GetRequiredService<CadenzaBackupOperations>().Should().NotBeNull();
+            replacement.Services.GetService<MainWindowViewModel>().Should().BeNull();
+            replacement.Services.GetService<IAudioLocationStartupScanService>().Should().BeNull();
+
+            verification.Services.GetRequiredService<MusicImportEncodingDiagnostic>().Should().NotBeNull();
+            verification.Services.GetService<ICatalogWriterAdmission>().Should().BeNull();
+            verification.Services.GetService<IAudioFolderMutationAdapter>().Should().BeNull();
+            verification.Services.GetService<MainWindowViewModel>().Should().BeNull();
+            setup.Services.GetService<IDbContextFactory<CadenzaDbContext>>().Should().BeNull();
+
+            uiTest.Services.GetRequiredService<MainWindowViewModel>().Should().NotBeNull();
+            uiTest.Services.GetService<IDbContextFactory<CadenzaDbContext>>().Should().BeNull();
+            uiTest.Services.GetService<IAudioFolderMutationAdapter>().Should().BeNull();
+            uiTest.Services.GetService<IStartupAudioScanWorkerLauncher>().Should().BeNull();
+            uiTest.Services.GetService<ICatalogWriterAdmission>().Should().BeNull();
+            CadenzaHostFactory.SelectRole(["--replace-from-file"], uiTestMode: true).Should().Be(CadenzaHostRole.UiTest);
+            Directory.Exists(coordination).Should().BeFalse();
+
+            FluentActions.Invoking(() => CadenzaHostFactory.Build(CadenzaHostRole.StartupScanWorker, settings, coordination))
+                .Should().Throw<ArgumentException>().WithMessage("*private channel*");
+        }
+        finally
+        {
+            File.Delete(settings);
+            directory.Delete();
+        }
+    }
+}

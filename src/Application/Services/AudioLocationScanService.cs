@@ -5,18 +5,20 @@ namespace Cadenza.Application.Services;
 
 public sealed class AudioLocationScanService : IAudioLocationScanService
 {
-    private readonly IAudioFilesystemReader filesystemReader;
-    private readonly IAudioFileLocationRepository repository;
+    private readonly IAudioLocationRootScanner scanner;
     private readonly IAudioLocationSnapshot snapshot;
+    private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
 
     public AudioLocationScanService(
         IAudioFilesystemReader filesystemReader,
         IAudioFileLocationRepository repository,
-        IAudioLocationSnapshot snapshot)
+        IAudioLocationSnapshot snapshot,
+        IAudioLocationOperationAdmission operationAdmission,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
-        this.filesystemReader = filesystemReader;
-        this.repository = repository;
+        scanner = new AudioLocationRootScanner(filesystemReader, repository, operationAdmission);
         this.snapshot = snapshot;
+        this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
     }
 
     public async Task<AudioLocationScanResult> ScanAsync(
@@ -24,7 +26,8 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
         CancellationToken cancellationToken = default,
         IProgress<AudioLocationScanProgress>? progress = null,
         AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-            AudioLocationSnapshotRefreshMode.AfterScan)
+            AudioLocationSnapshotRefreshMode.AfterScan,
+        bool waitForAvailability = false)
     {
         if (!Enum.IsDefined(snapshotRefreshMode))
         {
@@ -42,11 +45,10 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
             throw new InvalidOperationException($"Audio storage root '{request.RootKey}' is not configured.");
         }
 
-        var result = await filesystemReader.ScanAsync(root, request, cancellationToken, progress);
-        await repository.ReconcileScanAsync(request, result, cancellationToken);
+        var result = await scanner.ScanAsync(root, request, cancellationToken, progress, waitForAvailability);
         if (snapshotRefreshMode == AudioLocationSnapshotRefreshMode.AfterScan)
         {
-            await snapshot.RefreshAsync(cancellationToken);
+            await snapshotPublisher.PublishAsync(cancellationToken);
         }
 
         return result;

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 
 namespace Cadenza.Presentation.Services;
@@ -24,7 +25,9 @@ public sealed record AudioLocationRefreshOutcome(
     int DiscLocationsFound,
     int AudioFilesFound,
     int IssueCount,
-    IReadOnlyCollection<AudioLocationScanResult> Results);
+    IReadOnlyCollection<AudioLocationScanResult> Results,
+    string? PublicationWarning = null,
+    string? Interruption = null);
 
 public sealed class AudioLocationPresentationService
 {
@@ -33,23 +36,29 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioLocationMaintenanceService? maintenanceService;
     private readonly IAudioLocationScanBatchGate batchGate;
     private readonly IAudioLocationStartupScanService? startupScanService;
+    private readonly IAudioFolderTransformationExecutionService? transformationService;
+    private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
     private int startupScanNotificationPending;
-    private long changeVersion;
+    private long deliveredVersion;
 
     public AudioLocationPresentationService(
         IAudioLocationSnapshot snapshot,
         IAudioLocationScanService scanService,
         IAudioLocationMaintenanceService? maintenanceService = null,
         IAudioLocationScanBatchGate? batchGate = null,
-        IAudioLocationStartupScanService? startupScanService = null)
+        IAudioLocationStartupScanService? startupScanService = null,
+        IAudioFolderTransformationExecutionService? transformationService = null,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
         this.maintenanceService = maintenanceService;
         this.batchGate = batchGate ?? new AudioLocationScanBatchGate();
         this.startupScanService = startupScanService;
+        this.transformationService = transformationService;
+        this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
         synchronizationContext = SynchronizationContext.Current;
         dispatcher = synchronizationContext is DispatcherSynchronizationContext
             ? Dispatcher.CurrentDispatcher
@@ -58,10 +67,13 @@ public sealed class AudioLocationPresentationService
         {
             startupScanService.StateChanged += HandleStartupScanStateChanged;
         }
+
+        snapshot.Published += HandleSnapshotPublished;
     }
 
     public AudioLocationSnapshotState Current => snapshot.Current;
-    public long ChangeVersion => Interlocked.Read(ref changeVersion);
+    public IReadOnlyCollection<AudioFolderRecoveryIssue> PendingFolderRecovery { get; private set; } = [];
+    public long ChangeVersion => snapshot.Current.Version;
     public AudioLocationStartupScanState StartupScanState =>
         startupScanService?.Current ?? AudioLocationStartupScanState.NotStarted;
 
@@ -70,8 +82,28 @@ public sealed class AudioLocationPresentationService
 
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {
+        await RefreshRecoveryIssuesAsync(cancellationToken);
         await snapshot.RefreshAsync(cancellationToken);
-        RaiseLocationsChanged();
+    }
+
+    public async Task RefreshRecoveryIssuesAsync(CancellationToken cancellationToken = default)
+    {
+        if (transformationService is not null)
+        {
+            PendingFolderRecovery = await transformationService.ReadRecoveryIssuesAsync(cancellationToken);
+        }
+    }
+
+    public async Task<string?> RetryFolderRecoveryAsync(CancellationToken cancellationToken = default)
+    {
+        if (transformationService is null)
+        {
+            throw new InvalidOperationException("Folder recovery is unavailable.");
+        }
+
+        var results = await transformationService.RecoverIncompleteAsync(cancellationToken);
+        await RefreshRecoveryIssuesAsync(cancellationToken);
+        return results.Select(result => result.SnapshotWarning).FirstOrDefault(warning => warning is not null);
     }
 
     public AudioDiscLocationDisplay ResolveDiscLocations(IReadOnlyCollection<int> discIds)
@@ -87,11 +119,12 @@ public sealed class AudioLocationPresentationService
             return new AudioDiscLocationDisplay("multiple", "multiple", []);
         }
 
-        var discLocations = snapshot.Current.DiscLocations
+        var state = snapshot.Current;
+        var discLocations = state.DiscLocations
             .Where(location => location.CatalogDiscId == distinctDiscIds[0])
             .Select(location =>
             {
-                var root = snapshot.Current.Roots.Single(candidate => string.Equals(
+                var root = state.Roots.Single(candidate => string.Equals(
                     candidate.Key,
                     location.RootKey,
                     StringComparison.OrdinalIgnoreCase));
@@ -143,37 +176,46 @@ public sealed class AudioLocationPresentationService
             async token =>
             {
                 var batchResults = new List<AudioLocationScanResult>();
-                foreach (var root in snapshot.Current.Roots.Where(root => requestedRootKeys.Contains(root.Key)))
+                string? interruption = null;
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    batchResults.Add(await scanService.ScanAsync(
-                        new AudioLocationScanRequest(root.Key, scope, selectedDiscs),
-                        token,
-                        progress));
+                    foreach (var root in snapshot.Current.Roots.Where(root => requestedRootKeys.Contains(root.Key)))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        batchResults.Add(await scanService.ScanAsync(
+                            new AudioLocationScanRequest(root.Key, scope, selectedDiscs),
+                            token, progress, AudioLocationSnapshotRefreshMode.Deferred));
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested && batchResults.Count > 0)
+                {
+                    interruption = "The refresh was cancelled after some roots were reconciled.";
+                }
+                catch (Exception exception) when (batchResults.Count > 0)
+                {
+                    interruption = $"The refresh stopped after some roots were reconciled. {exception.Message}";
                 }
 
-                return batchResults;
+                var publication = batchResults.Count > 0
+                    ? await snapshotPublisher.PublishAsync(CancellationToken.None)
+                    : AudioLocationPublicationResult.Success;
+                return new AudioLocationRefreshOutcome(
+                    batchResults.Count,
+                    batchResults.Sum(result => result.DiscLocations.Count),
+                    batchResults.Sum(result => result.AudioFileLocations.Count),
+                    batchResults.Sum(result => result.Issues.Count),
+                    batchResults,
+                    publication.WarningMessage,
+                    interruption);
             },
             cancellationToken);
 
-        var outcome = new AudioLocationRefreshOutcome(
-            results.Count,
-            results.Sum(result => result.DiscLocations.Count),
-            results.Sum(result => result.AudioFileLocations.Count),
-            results.Sum(result => result.Issues.Count),
-            results);
-        RaiseLocationsChanged();
-        return outcome;
+        return results;
     }
 
     private void HandleStartupScanStateChanged(object? sender, EventArgs e)
     {
-        var state = StartupScanState;
         RaiseStartupScanStateChanged();
-        if (!state.IsRunning)
-        {
-            RaiseLocationsChanged();
-        }
     }
 
     public async Task<AudioLocationForgetOperationResult> ForgetAsync(
@@ -185,23 +227,49 @@ public sealed class AudioLocationPresentationService
             throw new InvalidOperationException("Audio-location maintenance is unavailable.");
         }
 
-        var result = await maintenanceService.ForgetAsync(targets, cancellationToken);
-        if (result.SnapshotPublished)
-        {
-            RaiseLocationsChanged();
-        }
-
-        return result;
+        return await maintenanceService.ForgetAsync(targets, cancellationToken);
     }
 
-    private void RaiseLocationsChanged()
+    private void HandleSnapshotPublished(object? sender, AudioLocationSnapshotPublishedEventArgs args)
     {
-        Interlocked.Increment(ref changeVersion);
+        void Deliver()
+        {
+            var version = args.State.Version;
+            long delivered;
+            do
+            {
+                delivered = Interlocked.Read(ref deliveredVersion);
+                if (version != ChangeVersion || version <= delivered)
+                {
+                    return;
+                }
+            }
+            while (Interlocked.CompareExchange(ref deliveredVersion, version, delivered) != delivered);
+
+            var handlers = LocationsChanged;
+            if (handlers is null || version != ChangeVersion)
+            {
+                return;
+            }
+
+            foreach (EventHandler handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(this, EventArgs.Empty);
+                }
+                catch (Exception)
+                {
+                    // A failed view observer cannot suppress delivery to other views.
+                }
+            }
+        }
+
         if (dispatcher is not null && !dispatcher.CheckAccess())
         {
             dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
-                new Action(() => LocationsChanged?.Invoke(this, EventArgs.Empty)));
+                new Action(Deliver));
             return;
         }
 
@@ -209,12 +277,12 @@ public sealed class AudioLocationPresentationService
             && SynchronizationContext.Current != synchronizationContext)
         {
             synchronizationContext.Post(
-                _ => LocationsChanged?.Invoke(this, EventArgs.Empty),
+                _ => Deliver(),
                 null);
             return;
         }
 
-        LocationsChanged?.Invoke(this, EventArgs.Empty);
+        Deliver();
     }
 
     private void RaiseStartupScanStateChanged()

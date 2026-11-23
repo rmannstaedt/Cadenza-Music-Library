@@ -13,6 +13,83 @@ namespace Cadenza.Tests;
 public sealed class FolderTreePresentationTests
 {
     [Fact]
+    public async Task A_detached_pane_observes_a_new_snapshot_version_without_reapplying_unchanged_rows()
+    {
+        var fixture = CreateFixture(includeMultipleOccurrence: true);
+        var initial = fixture.Snapshot.Current;
+        fixture.Snapshot.Current = initial with
+        {
+            DiscLocations = initial.DiscLocations.Where(disc => disc.RootKey == "NeoclassicalCdRip").ToArray(),
+            AudioFileLocations = initial.AudioFileLocations
+                .Where(file => file.DiscLocation.RootKey == "NeoclassicalCdRip").ToArray()
+        };
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.EnsurePreparedAsync();
+        await workspace.SetDataScopeAsync(LibraryDataScope.New);
+        var pane = workspace.DockedPanes.Single(candidate => candidate.Header == "INCOMING");
+        workspace.Detach(pane);
+        workspace.SetIsActive(false);
+        var oldRow = pane.Rows.First(row => row.Location is not null);
+
+        await fixture.Snapshot.RefreshAsync(TestContext.Current.CancellationToken);
+        await workspace.ReloadRowsAsync();
+        pane.Rows.Any(row => ReferenceEquals(row, oldRow)).Should().BeTrue();
+
+        var previous = fixture.Snapshot.Current;
+        fixture.Snapshot.Current = previous with
+        {
+            AudioFileLocations = previous.AudioFileLocations.Select(file => file == oldRow.Location
+                ? file with { RelativeFilePath = "Renamed and committed.flac" }
+                : file).ToArray()
+        };
+        await fixture.Snapshot.RefreshAsync(TestContext.Current.CancellationToken);
+
+        await WaitUntilAsync(() => pane.Rows.Any(row =>
+            row.Location?.RelativeFilePath == "Renamed and committed.flac"));
+        pane.IsDetached.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Pending_folder_recovery_disables_location_mutations_but_preserves_rows_and_can_be_retried()
+    {
+        var operationId = Guid.NewGuid();
+        var recovery = new FakeTransformationExecutionService
+        {
+            RecoveryIssues =
+            [
+                new AudioFolderRecoveryIssue(operationId, @"C:\Audio\0005 Album", @"C:\Audio\Album #0005",
+                    "Restore access to the original root.")
+            ]
+        };
+        var fixture = CreateFixture(transformationService: recovery);
+        var workspace = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await workspace.ReloadRowsAsync();
+
+        var pane = workspace.SelectedPane!;
+        pane.Rows.Should().NotBeEmpty();
+        pane.RecoveryMessage.Should().Contain(operationId.ToString()).And.Contain(@"C:\Audio\0005 Album");
+        pane.RefreshCurrentTabCommand.CanExecute(null).Should().BeFalse();
+        pane.RetryRecoveryCommand.CanExecute(null).Should().BeTrue();
+
+        var recoveryCleared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        pane.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(FolderTreePaneViewModel.RequiresRecovery) && !pane.RequiresRecovery)
+            {
+                recoveryCleared.TrySetResult();
+            }
+        };
+        pane.RetryRecoveryCommand.Execute(null);
+        await recoveryCleared.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        recovery.RecoveryCalls.Should().Be(1);
+        pane.RequiresRecovery.Should().BeFalse();
+        pane.RetryRecoveryCommand.CanExecute(null).Should().BeFalse();
+        pane.RefreshCurrentTabCommand.CanExecute(null).Should().BeTrue();
+        pane.Rows.Should().NotBeEmpty();
+    }
+
+    [Fact]
     public void General_music_folder_tree_is_stable_and_immediately_follows_index()
     {
         var views = LibraryViewCatalog.BuildViewOptions()
@@ -372,6 +449,7 @@ public sealed class FolderTreePresentationTests
             "Startup scan in progress — 27 of 54 roots scanned; showing last-known SQL rows");
         locations.ChangeVersion.Should().Be(projectedVersion);
 
+        await fixture.Snapshot.RefreshAsync(TestContext.Current.CancellationToken);
         startupScan.Publish(new AudioLocationStartupScanState(
             AudioLocationStartupScanPhase.Completed,
             54,
@@ -387,7 +465,7 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public void Startup_scan_progress_is_separate_from_one_terminal_location_change()
+    public async Task Startup_scan_progress_is_separate_from_one_terminal_location_change()
     {
         var fixture = CreateFixture();
         var startupScan = new MutableStartupScanService(
@@ -417,6 +495,7 @@ public sealed class FolderTreePresentationTests
         locationChangeCount.Should().Be(0);
         locations.ChangeVersion.Should().Be(0);
 
+        await fixture.Snapshot.RefreshAsync(TestContext.Current.CancellationToken);
         startupScan.Publish(new AudioLocationStartupScanState(
             AudioLocationStartupScanPhase.Completed,
             54,
@@ -432,7 +511,7 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public void Location_change_dispatch_does_not_depend_on_synchronization_context_object_identity()
+    public async Task Location_change_dispatch_does_not_depend_on_synchronization_context_object_identity()
     {
         var fixture = CreateFixture();
         var startupScan = new MutableStartupScanService(
@@ -456,6 +535,7 @@ public sealed class FolderTreePresentationTests
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
 
+        await fixture.Snapshot.RefreshAsync(TestContext.Current.CancellationToken);
         startupScan.Publish(new AudioLocationStartupScanState(
             AudioLocationStartupScanPhase.Completed,
             54,
@@ -1308,7 +1388,9 @@ public sealed class FolderTreePresentationTests
             "Folder Tree projection is background work and must not repeat the former 18-second row-by-row cost");
     }
 
-    private static Fixture CreateFixture(bool includeMultipleOccurrence = false)
+    private static Fixture CreateFixture(
+        bool includeMultipleOccurrence = false,
+        IAudioFolderTransformationExecutionService? transformationService = null)
     {
         var roots = new[]
         {
@@ -1361,11 +1443,13 @@ public sealed class FolderTreePresentationTests
         var repository = new FakeRepository(snapshot);
         var maintenance = new AudioLocationMaintenanceService(
             repository,
-            new AudioLocationSnapshotPublisher(snapshot));
+            new AudioLocationSnapshotPublisher(snapshot),
+            TestAudioLocationOperationAdmission.Instance);
         var service = new AudioLocationPresentationService(
             snapshot,
             scanService,
-            maintenance);
+            maintenance,
+            transformationService: transformationService);
         return new Fixture(
             service,
             snapshot,
@@ -1413,10 +1497,13 @@ public sealed class FolderTreePresentationTests
 
         public AudioLocationSnapshotState Current { get; set; }
         public int RefreshCount { get; private set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
             RefreshCount++;
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
             return Task.CompletedTask;
         }
     }
@@ -1432,7 +1519,8 @@ public sealed class FolderTreePresentationTests
             CancellationToken cancellationToken = default,
             IProgress<AudioLocationScanProgress>? progress = null,
             AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-                AudioLocationSnapshotRefreshMode.AfterScan)
+                AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false)
         {
             ScanCount++;
             Requests.Add(request);
@@ -1465,6 +1553,7 @@ public sealed class FolderTreePresentationTests
         public Task ReconcileScanAsync(
             AudioLocationScanRequest request,
             AudioLocationScanResult result,
+            string observedRootPath,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<AudioLocationForgetResult> ForgetLocationsAsync(
@@ -1600,6 +1689,13 @@ public sealed class FolderTreePresentationTests
 
     private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
     {
+        public IReadOnlyCollection<AudioFolderRecoveryIssue> RecoveryIssues { get; init; } = [];
+        public int RecoveryCalls { get; private set; }
+
+        public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyCollection<AudioFolderRecoveryIssue>>(RecoveryCalls == 0 ? RecoveryIssues : []);
+
         public int ExecuteCalls { get; private set; }
         public IReadOnlyCollection<string> ReadyEntryIds { get; private set; } = [];
 
@@ -1629,8 +1725,11 @@ public sealed class FolderTreePresentationTests
             throw new NotSupportedException();
 
         public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+            CancellationToken cancellationToken = default)
+        {
+            RecoveryCalls++;
+            return Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+        }
     }
 
     private sealed class FakeUserSettingsStore : IUserSettingsStore

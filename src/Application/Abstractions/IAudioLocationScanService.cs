@@ -9,5 +9,6 @@ public interface IAudioLocationScanService
         CancellationToken cancellationToken = default,
         IProgress<AudioLocationScanProgress>? progress = null,
         AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-            AudioLocationSnapshotRefreshMode.AfterScan);
+            AudioLocationSnapshotRefreshMode.AfterScan,
+        bool waitForAvailability = false);
 }

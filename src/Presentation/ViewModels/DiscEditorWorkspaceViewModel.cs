@@ -741,6 +741,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     {
         DiscFilePaths = display.DiscFilePaths;
         FileLocationStatus = display.Status;
+        if (DiscFileLocations.Select(location => location.DisplayItem).SequenceEqual(display.Locations))
+        {
+            return;
+        }
+
         DiscFileLocations = display.Locations
             .Select(location => new DiscFileLocationViewModel(
                 location,

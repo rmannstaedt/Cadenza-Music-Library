@@ -119,56 +119,6 @@ public sealed class DiscRepository : IDiscRepository
             .ToArrayAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-        string? genreFilter,
-        int discCount,
-        CancellationToken cancellationToken = default)
-    {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        var query = dbContext.Discs.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
-        {
-            query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
-        }
-
-        var discs = await query
-            .OrderBy(disc => disc.Title)
-            .ThenBy(disc => disc.Id)
-            .Take(discCount)
-            .ToArrayAsync(cancellationToken);
-
-        var discIds = discs
-            .Select(disc => disc.Id)
-            .ToArray();
-
-        var tracksByDiscId = (await dbContext.Tracks
-                .AsNoTracking()
-                .Where(track => discIds.Contains(track.DiscId))
-                .OrderBy(track => track.DiscId)
-                .ThenBy(track => track.Id)
-                .ToArrayAsync(cancellationToken))
-            .GroupBy(track => track.DiscId)
-            .ToDictionary(group => group.Key, group => group.ToArray());
-
-        foreach (var disc in discs)
-        {
-            if (!tracksByDiscId.TryGetValue(disc.Id, out var tracks))
-            {
-                continue;
-            }
-
-            foreach (var track in tracks)
-            {
-                disc.Tracks.Add(track);
-            }
-        }
-
-        return discs;
-    }
-
     private async Task<IReadOnlyCollection<Disc>> GetAllDiscsWithTracksAsync(
         CancellationToken cancellationToken)
     {
@@ -327,7 +277,8 @@ public sealed class DiscRepository : IDiscRepository
     public async Task<Track> UpdateDiscAndAddTrackAsync(
         Disc disc,
         Track track,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -341,6 +292,7 @@ public sealed class DiscRepository : IDiscRepository
 
         NormalizeDiscMetadata(disc);
         var discIndexChanged = entity.DiscIndex != disc.DiscIndex;
+        VerifyLocationChangesAllowed(discIndexChanged, allowLocationChanges);
         ApplyDiscMetadata(entity, disc);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
@@ -391,7 +343,8 @@ public sealed class DiscRepository : IDiscRepository
 
     public async Task UpdateDiscAsync(
         Disc disc,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -406,6 +359,7 @@ public sealed class DiscRepository : IDiscRepository
 
         NormalizeDisc(disc);
         var discIndexChanged = entity.DiscIndex != disc.DiscIndex;
+        VerifyLocationChangesAllowed(discIndexChanged, allowLocationChanges);
         ApplyDiscMetadata(entity, disc);
         await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
 
@@ -441,7 +395,8 @@ public sealed class DiscRepository : IDiscRepository
         IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false)
     {
         if (discsToUpdate.Count == 0 && tracks.Count == 0 && discToCreate is null)
         {
@@ -455,6 +410,7 @@ public sealed class DiscRepository : IDiscRepository
 
         if (discToCreate is not null)
         {
+            VerifyLocationChangesAllowed(locationChanges: true, allowLocationChanges);
             NormalizeDiscMetadata(discToCreate);
         }
 
@@ -488,7 +444,8 @@ public sealed class DiscRepository : IDiscRepository
                             cancellationToken);
                         await dbContext.SaveChangesAsync(cancellationToken);
                     }
-                    else if (!HasSameDiscMetadata(newDisc, newDiscSnapshot))
+                    else if (newDisc.PortableId != newDiscSnapshot.PortableId
+                        || !HasSameDiscMetadata(newDisc, newDiscSnapshot))
                     {
                         throw new InvalidOperationException(
                             $"Disc index {newDiscSnapshot.DiscIndex} is already in use.");
@@ -510,6 +467,7 @@ public sealed class DiscRepository : IDiscRepository
 
                     if (entity.DiscIndex != sourceDisc.DiscIndex)
                     {
+                        VerifyLocationChangesAllowed(locationChanges: true, allowLocationChanges);
                         changedDiscIndexIds.Add(entity.Id);
                     }
 
@@ -536,6 +494,7 @@ public sealed class DiscRepository : IDiscRepository
 
                     if (entity.DiscId != targetDiscId)
                     {
+                        VerifyLocationChangesAllowed(locationChanges: true, allowLocationChanges);
                         if (!movedTrackIdsBySourceDiscId.TryGetValue(entity.DiscId, out var movedTrackIds))
                         {
                             movedTrackIds = new List<int>();
@@ -602,6 +561,16 @@ public sealed class DiscRepository : IDiscRepository
         return result;
     }
 
+    // Recheck the actual SQL identity after the use case classified the edit.
+    private static void VerifyLocationChangesAllowed(bool locationChanges, bool allowLocationChanges)
+    {
+        if (locationChanges && !allowLocationChanges)
+        {
+            throw new InvalidOperationException(
+                "The catalog identity changed before the edit was saved. Reopen the affected records and try again.");
+        }
+    }
+
     private static async Task<Disc[]?> TryLoadCommittedAddRangeAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<Disc> expectedDiscs,
@@ -611,7 +580,7 @@ public sealed class DiscRepository : IDiscRepository
         var persistedDiscs = await dbContext.Discs
             .AsNoTracking()
             .Include(disc => disc.Tracks)
-            .Where(disc => discIndexes.Contains(disc.DiscIndex))
+            .Where(disc => EF.Parameter(discIndexes).Contains(disc.DiscIndex))
             .ToArrayAsync(cancellationToken);
 
         if (persistedDiscs.Length == 0)
@@ -631,7 +600,8 @@ public sealed class DiscRepository : IDiscRepository
 
     private static bool HasSameCatalogContent(Disc persisted, Disc expected)
     {
-        if (persisted.DiscIndex != expected.DiscIndex
+        if (persisted.PortableId != expected.PortableId
+            || persisted.DiscIndex != expected.DiscIndex
             || !HasSameDiscMetadata(persisted, expected)
             || persisted.Tracks.Count != expected.Tracks.Count)
         {
@@ -660,7 +630,8 @@ public sealed class DiscRepository : IDiscRepository
 
     private static bool HasSameTrackContent(Track left, Track right)
     {
-        return left.TrackIndex == right.TrackIndex
+        return left.PortableId == right.PortableId
+            && left.TrackIndex == right.TrackIndex
             && left.Genre == right.Genre
             && left.Composer == right.Composer
             && left.Opus == right.Opus

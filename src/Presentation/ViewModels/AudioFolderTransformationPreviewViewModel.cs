@@ -142,7 +142,9 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
 
             }
 
-            Summary = result.Summary;
+            Summary = result.SnapshotWarning is null
+                ? result.Summary
+                : $"{result.Summary}. {result.SnapshotWarning}";
         }
         finally
         {

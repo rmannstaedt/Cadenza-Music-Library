@@ -14,7 +14,9 @@ General `Music` and every music genre have a `folder tree` view that maintains a
 
 The project is being developed toward MVVM + Clean/Layered Architecture with clear separation between domain entities, application/use-case logic, infrastructure/persistence, presentation view models, and WPF composition.
 
-Cadenza runs as one interactive instance per Windows session. Up to three audio-storage base folders are workstation configuration stored under `%APPDATA%`; leaving a tier path blank disables that tier without deleting its stable SQL root identities or last-known observations. Native backups cannot replace the receiving workstation's physical root paths.
+Cadenza runs as one interactive instance per Windows session and binds each writable SQL catalog to one workstation profile. That profile can connect to a remote SQL Server. Its three optional audio-storage base paths are saved under `%APPDATA%`. A blank path disables the tier and retains its SQL history. Changing a root's physical path retires the previous observations as stale until the new location is scanned.
+
+New native backups use format 7 with stable disc and catalog-track identities. Incremental import previews exact changes, flags Disc ID changes and track moves for manual handling, and blocks matches against a reused track number. [User Guide](docs/USER_GUIDE.md#library-backups)
 
 ## Repository Structure
 
@@ -84,6 +86,8 @@ Cadenza requires a reachable SQL Server database engine. SQL Server LocalDB is s
 Installation and database setup instructions are in `docs/INSTALLATION.md`. Everyday application usage is documented in `docs/USER_GUIDE.md`.
 
 The installer does not ship an `appsettings.json` file. On first startup, Cadenza opens Database Setup if no SQL Server connection has been selected; the LocalDB value shown there is only a prefilled suggestion.
+
+Windows Authentication is the default. Cadenza protects saved SQL passwords for the current Windows user and upgrades an existing saved password automatically. New remote connections encrypt traffic and validate the server certificate. Database Setup offers an explicit compatibility choice for a self-signed certificate. [Installation Guide](docs/INSTALLATION.md#database-setup-dialog)
 
 The installer skeleton is under `installer/` and can be built with:
 

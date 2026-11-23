@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
@@ -116,6 +117,26 @@ public sealed class AudioFolderOperationRepositoryTests
                 cancellationToken: cancellationToken);
 
             var verifiedAt = now.AddSeconds(2);
+            var originalRoot = new AudioStorageRoot("TestRoot", "TEST", @"C:\Audio", AudioStorageRootRole.Curated, 0);
+            var remappedRoot = originalRoot with { RootPath = @"C:\Remapped" };
+            await using (var reboundContext = new CadenzaDbContext(options))
+            {
+                var reboundRoot = await reboundContext.AudioStorageRoots.SingleAsync(
+                    root => root.Key == "TestRoot", cancellationToken);
+                reboundRoot.RootPath = remappedRoot.RootPath;
+                reboundRoot.IsEnabled = false;
+                await reboundContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var reconcileAtWrongRoot = () => repository.CompleteEntryAndReconcileAsync(
+                operationId, entryId, verifiedAt, recovered: true, cancellationToken);
+            await reconcileAtWrongRoot.Should().ThrowAsync<AudioFolderReconciliationConflictException>();
+            var started = (await repository.LoadIncompleteAsync(cancellationToken)).Should().ContainSingle().Which;
+            var synchronizer = new AudioStorageRootSynchronizer(factory);
+            await synchronizer.RestoreJournalBindingsAsync([remappedRoot], [started], cancellationToken);
+            await reconcileAtWrongRoot.Should().ThrowAsync<AudioFolderReconciliationConflictException>();
+            await synchronizer.RestoreJournalBindingsAsync([originalRoot], [started], cancellationToken);
+
             await repository.CompleteEntryAndReconcileAsync(
                 operationId,
                 entryId,

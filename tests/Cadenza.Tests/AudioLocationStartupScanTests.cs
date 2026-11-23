@@ -8,7 +8,7 @@ namespace Cadenza.Tests;
 public sealed class AudioLocationStartupScanTests
 {
     [Fact]
-    public async Task Start_is_non_blocking_runs_each_root_once_and_ignores_repeated_start()
+    public async Task Worker_loads_only_enabled_roots_and_scans_each_root_once()
     {
         var snapshot = new FakeSnapshot(CreateState("One", "Two"));
         var releaseFirstScan = new TaskCompletionSource(
@@ -27,19 +27,24 @@ public sealed class AudioLocationStartupScanTests
             scan,
             new AudioLocationScanBatchGate());
 
-        service.Start(TestContext.Current.CancellationToken);
+        var progress = new List<AudioLocationStartupScanState>();
+        var run = service.RunAsync((state, _) =>
+        {
+            progress.Add(state);
+            return Task.CompletedTask;
+        }, TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => scan.Requests.Count == 1);
-        service.Current.Phase.Should().Be(AudioLocationStartupScanPhase.Running);
+        progress.Should().ContainSingle().Which.Phase.Should().Be(AudioLocationStartupScanPhase.Running);
+        run.IsCompleted.Should().BeFalse();
 
-        service.Start(TestContext.Current.CancellationToken);
         releaseFirstScan.SetResult();
-        await service.Completion;
+        var terminal = await run;
 
         scan.Requests.Select(request => request.RootKey).Should().Equal("One", "Two");
-        snapshot.RefreshCount.Should().Be(2);
-        scan.SnapshotRefreshModes.Should().OnlyContain(
-            mode => mode == AudioLocationSnapshotRefreshMode.Deferred);
-        service.Current.Should().Match<AudioLocationStartupScanState>(state =>
+        snapshot.RootLoadCount.Should().Be(1);
+        snapshot.RefreshCount.Should().Be(0);
+        scan.WaitForAvailability.Should().OnlyContain(value => value);
+        terminal.Should().Match<AudioLocationStartupScanState>(state =>
             state.Phase == AudioLocationStartupScanPhase.Completed
             && state.CompletedRootCount == 2
             && state.TotalRootCount == 2);
@@ -59,13 +64,12 @@ public sealed class AudioLocationStartupScanTests
             scan,
             new AudioLocationScanBatchGate());
 
-        service.Start(TestContext.Current.CancellationToken);
-        await service.Completion;
+        var terminal = await service.RunAsync((_, _) => Task.CompletedTask, TestContext.Current.CancellationToken);
 
         scan.Requests.Select(request => request.RootKey).Should().Equal("One", "Two", "Three");
-        service.Current.Phase.Should().Be(AudioLocationStartupScanPhase.CompletedWithIssues);
-        service.Current.CompletedRootCount.Should().Be(3);
-        service.Current.Failures.Should().ContainSingle().Which.Should().Match<AudioLocationStartupScanFailure>(
+        terminal.Phase.Should().Be(AudioLocationStartupScanPhase.CompletedWithIssues);
+        terminal.CompletedRootCount.Should().Be(3);
+        terminal.Failures.Should().ContainSingle().Which.Should().Match<AudioLocationStartupScanFailure>(
             failure => failure.RootKey == "Two" && failure.Message == "Root is unavailable");
     }
 
@@ -84,12 +88,39 @@ public sealed class AudioLocationStartupScanTests
             new AudioLocationScanBatchGate());
         using var cancellation = new CancellationTokenSource();
 
-        service.Start(cancellation.Token);
+        var run = service.RunAsync((_, _) => Task.CompletedTask, cancellation.Token);
         await WaitUntilAsync(() => scan.Requests.Count == 1);
         cancellation.Cancel();
-        await service.Completion;
+        var terminal = await run;
+
+        terminal.Phase.Should().Be(AudioLocationStartupScanPhase.Cancelled);
+        snapshot.RefreshCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_interrupted_worker_batch_publishes_confirmed_partial_results_once()
+    {
+        var snapshot = new FakeSnapshot(CreateState("One", "Two"));
+        var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launcher = new FakeWorkerLauncher(async (publishProgress, cancellationToken) =>
+        {
+            publishProgress(new AudioLocationStartupScanState(
+                AudioLocationStartupScanPhase.Running, 1, 2, "Two", [Summary("One")], [], null));
+            reported.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("The test did not cancel the worker.");
+        });
+        var service = new OutOfProcessAudioLocationStartupScanService(snapshot, launcher);
+        using var cancellation = new CancellationTokenSource();
+
+        service.Start(cancellation.Token);
+        await reported.Task.WaitAsync(TestContext.Current.CancellationToken);
+        cancellation.Cancel();
+        await service.Completion.WaitAsync(TestContext.Current.CancellationToken);
 
         service.Current.Phase.Should().Be(AudioLocationStartupScanPhase.Cancelled);
+        service.Current.Results.Should().ContainSingle();
+        snapshot.RefreshCount.Should().Be(1);
     }
 
     [Fact]
@@ -137,7 +168,7 @@ public sealed class AudioLocationStartupScanTests
             2,
             2,
             null,
-            [Result("One"), Result("Two")],
+            [Summary("One"), Summary("Two")],
             [],
             null);
         var launcher = new FakeWorkerLauncher(async (publishProgress, cancellationToken) =>
@@ -147,15 +178,15 @@ public sealed class AudioLocationStartupScanTests
                 1,
                 2,
                 "Two",
-                [Result("One")],
+                [Summary("One")],
                 [],
                 null));
             await releaseWorker.Task.WaitAsync(cancellationToken);
             return terminalState;
         });
         var service = new OutOfProcessAudioLocationStartupScanService(snapshot, launcher);
-        var observedStates = new List<AudioLocationStartupScanState>();
-        service.StateChanged += (_, _) => observedStates.Add(service.Current);
+        var observedStates = new System.Collections.Concurrent.ConcurrentQueue<AudioLocationStartupScanState>();
+        service.StateChanged += (_, _) => observedStates.Enqueue(service.Current);
 
         service.Start(TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => observedStates.Any(state => state.CompletedRootCount == 1));
@@ -178,24 +209,77 @@ public sealed class AudioLocationStartupScanTests
     }
 
     [Fact]
-    public void Isolated_worker_protocol_round_trips_terminal_state_and_ignores_other_output()
+    public async Task Protocol_preserves_one_summary_per_root_and_bounded_issue_frames_for_a_54_root_batch()
     {
-        var state = new AudioLocationStartupScanState(
-            AudioLocationStartupScanPhase.CompletedWithIssues,
-            1,
-            1,
-            null,
-            [Result("One")],
-            [new AudioLocationStartupScanFailure("One", "Unavailable")],
-            null);
+        var token = TestContext.Current.CancellationToken;
+        await using var wire = new MemoryStream();
+        var state = AudioLocationStartupScanState.Running(54) with { CurrentRootKey = "Root01" };
+        await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, StartupAudioScanWorkerProtocol.Started(state), token);
+        var expectedIssues = Enumerable.Range(1, 27).Select(index => new AudioLocationScanIssue(
+            "InvalidFolderName", $@"C:\Folder {index}", AudioLocationStatus.Unverified, $"Issue {index}")).ToArray();
+        for (var root = 1; root <= 54; root++)
+        {
+            var folderCount = root == 54 ? 153 : 152;
+            var summary = new AudioLocationStartupRootSummary(
+                $"Root{root:00}", true, folderCount, folderCount * 8, root == 42 ? expectedIssues : []);
+            state = state with
+            {
+                CompletedRootCount = root, CurrentRootKey = root == 54 ? null : $"Root{root + 1:00}",
+                Results = [.. state.Results, summary]
+            };
+            await StartupAudioScanWorkerProtocol.WriteCompletedRootAsync(wire, state, reconciled: true, token);
+        }
 
-        StartupAudioScanWorkerProtocol.TryDeserialize(
-                StartupAudioScanWorkerProtocol.Serialize(state),
-                out var restored)
-            .Should().BeTrue();
-        restored.Should().BeEquivalentTo(state);
-        StartupAudioScanWorkerProtocol.TryDeserialize("ordinary host output", out _)
-            .Should().BeFalse();
+        state = state with { Phase = AudioLocationStartupScanPhase.CompletedWithIssues };
+        await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, StartupAudioScanWorkerProtocol.Terminal(state), token);
+        wire.Length.Should().BeLessThan(30_000);
+        var wireText = System.Text.Encoding.UTF8.GetString(wire.ToArray());
+        wireText.Should().NotContain("AudioFileLocations").And.NotContain("DiscLocations");
+        wire.Position = 0;
+        var progress = new List<AudioLocationStartupScanState>();
+        var decoded = await StartupAudioScanWorkerProtocol.ReadProgressAsync(wire, progress.Add, token);
+        progress.Select(item => item.CompletedRootCount).Should().Equal(Enumerable.Range(0, 55));
+        decoded.Phase.Should().Be(AudioLocationStartupScanPhase.CompletedWithIssues);
+        decoded.Results.Sum(result => result.DiscLocationCount).Should().Be(8_209);
+        decoded.Results.Sum(result => result.AudioFileCount).Should().Be(65_672);
+        decoded.Results.Single(result => result.RootKey == "Root42").Issues.Should().Equal(expectedIssues);
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("duplicate-root")]
+    [InlineData("duplicate-terminal")]
+    [InlineData("missing-terminal")]
+    [InlineData("missing-issue")]
+    public async Task Protocol_rejects_incomplete_or_untrusted_progress(string defect)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var wire = new MemoryStream();
+        var state = AudioLocationStartupScanState.Running(1) with { CurrentRootKey = "Root" };
+        await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, StartupAudioScanWorkerProtocol.Started(state), token);
+        var root = new StartupScanProgressFrame(StartupAudioScanWorkerProtocol.Version,
+            StartupScanFrameKind.RootCompleted, 1, 1,
+            Root: new StartupScanRootFrame("Root", true, 1, 1, defect == "missing-issue" ? 1 : 0));
+        await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, root, token);
+        var terminal = new StartupScanProgressFrame(StartupAudioScanWorkerProtocol.Version,
+            StartupScanFrameKind.Terminal, 1, 1, TerminalPhase: AudioLocationStartupScanPhase.Completed);
+        if (defect == "duplicate-root")
+        {
+            await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, root, token);
+        }
+        else if (defect == "duplicate-terminal")
+        {
+            await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, terminal, token);
+            await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, terminal, token);
+        }
+        else if (defect == "malformed")
+        {
+            await wire.WriteAsync(new byte[] { 1, 0, 0, 0, 1 }, token);
+        }
+
+        wire.Position = 0;
+        var read = () => StartupAudioScanWorkerProtocol.ReadProgressAsync(wire, _ => { }, token);
+        await read.Should().ThrowAsync<InvalidDataException>();
     }
 
     private static AudioLocationSnapshotState CreateState(params string[] rootKeys) =>
@@ -218,13 +302,25 @@ public sealed class AudioLocationStartupScanTests
         return new AudioLocationScanResult(rootKey, now, now, true, [], [], []);
     }
 
+    private static AudioLocationStartupRootSummary Summary(string rootKey) =>
+        AudioLocationStartupRootSummary.FromResult(Result(rootKey));
+
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
-    private sealed class FakeSnapshot(AudioLocationSnapshotState current) : IAudioLocationSnapshot
+    private sealed class FakeSnapshot(AudioLocationSnapshotState current) : IAudioLocationSnapshot, IAudioStorageRootReader
     {
         public AudioLocationSnapshotState Current { get; } = current;
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published { add { } remove { } }
         public int RefreshCount { get; private set; }
+        public int RootLoadCount { get; private set; }
+
+        public Task<IReadOnlyList<AudioStorageRoot>> LoadEnabledRootsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RootLoadCount++;
+            return Task.FromResult<IReadOnlyList<AudioStorageRoot>>(Current.Roots.ToArray());
+        }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
@@ -236,20 +332,20 @@ public sealed class AudioLocationStartupScanTests
 
     private sealed class FakeScanService(
         Func<AudioLocationScanRequest, CancellationToken, Task<AudioLocationScanResult>> scan)
-        : IAudioLocationScanService
+        : IAudioLocationRootScanner
     {
         public List<AudioLocationScanRequest> Requests { get; } = [];
-        public List<AudioLocationSnapshotRefreshMode> SnapshotRefreshModes { get; } = [];
+        public List<bool> WaitForAvailability { get; } = [];
 
         public Task<AudioLocationScanResult> ScanAsync(
+            AudioStorageRoot root,
             AudioLocationScanRequest request,
             CancellationToken cancellationToken = default,
             IProgress<AudioLocationScanProgress>? progress = null,
-            AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-                AudioLocationSnapshotRefreshMode.AfterScan)
+            bool waitForAvailability = false)
         {
             Requests.Add(request);
-            SnapshotRefreshModes.Add(snapshotRefreshMode);
+            WaitForAvailability.Add(waitForAvailability);
             return scan(request, cancellationToken);
         }
     }

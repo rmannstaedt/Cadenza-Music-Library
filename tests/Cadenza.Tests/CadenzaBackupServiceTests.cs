@@ -1015,7 +1015,13 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            var preview = await service.PreviewNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var legacyPreview = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            legacyPreview.Summary.AppliedCount.Should().Be(0);
+            var match = legacyPreview.Changes.Single(change => change.LegacyMatch is not null);
+            match.TrackIndex.Should().Be(1);
+            var approval = (await service.ReviewLegacyImportMatchesAsync(
+                legacyPreview, [match.LegacyMatch!], Guid.NewGuid(), cancellationToken))!;
+            var preview = approval.Summary;
 
             preview.UpdatedTrackCount.Should().Be(1);
             preview.UpdatedDiscCount.Should().Be(0);
@@ -1029,7 +1035,9 @@ public sealed class CadenzaBackupServiceTests
                 previewTrack.LastModified.Should().Be(existingModified);
             }
 
-            var result = await service.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var outcome = await service.ApplyIncrementalImportAsync(approval, cancellationToken);
+            outcome.Status.Should().Be(CadenzaIncrementalImportStatus.Committed);
+            var result = outcome.Result!;
 
             result.UpdatedTrackCount.Should().Be(1);
             result.UpdatedDiscCount.Should().Be(0);
@@ -1127,7 +1135,10 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            var result = await service.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var approval = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            var outcome = await service.ApplyIncrementalImportAsync(approval, cancellationToken);
+            outcome.Status.Should().Be(CadenzaIncrementalImportStatus.Committed);
+            var result = outcome.Result!;
 
             result.AddedDiscCount.Should().Be(1);
             result.AddedTrackCount.Should().Be(1);
@@ -1717,7 +1728,10 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            await service.Invoking(candidate => candidate.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken))
+            var preview = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            var match = preview.Changes.Single(change => change.LegacyMatch is not null).LegacyMatch!;
+            await service.Invoking(candidate => candidate.ReviewLegacyImportMatchesAsync(
+                    preview, [match], Guid.NewGuid(), cancellationToken))
                 .Should().ThrowAsync<InvalidDataException>()
                 .WithMessage("*composer or performed by*");
 

@@ -666,7 +666,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitUntil(() => FindByAutomationId(window, "PlayDiscButton").AsButton().IsEnabled);
         row.DoubleClick();
 
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+        WaitForCatalogPlaybackHandoff(window);
         AutomationIdExists(automation.GetDesktop(), "DiscTitleBox").Should().BeFalse(
             "Play disc is the compatibility default for existing settings");
     }
@@ -710,7 +710,7 @@ public sealed class Phase2WpfUiAutomationTests
 
         messageResult.Should().Be(new IntPtr(1),
             "a handled WM_APPCOMMAND must return TRUE so Windows does not forward it to other media applications");
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+        WaitForCatalogPlaybackHandoff(window);
     }
 
     [Fact]
@@ -1477,6 +1477,21 @@ public sealed class Phase2WpfUiAutomationTests
     private static AutomationElement WaitForText(AutomationElement root, string text)
     {
         return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByText(text)));
+    }
+
+    private static void WaitForCatalogPlaybackHandoff(Window window)
+    {
+        // Catalog playback may prepend its first-file fallback explanation to the handoff.
+        const string handoff = "UI test handed the physical file to the Windows default music player";
+        var status = WaitForAutomationId(window, "StatusMessage");
+        try
+        {
+            TestWait.Until(() => status.Name.EndsWith(handoff, StringComparison.Ordinal));
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException($"Catalog playback did not report its handoff. Last status was '{status.Name}'.", exception);
+        }
     }
 
     private static AutomationElement WaitForGridText(AutomationElement window, string text)

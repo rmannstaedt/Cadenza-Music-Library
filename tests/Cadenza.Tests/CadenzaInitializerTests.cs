@@ -94,16 +94,47 @@ public sealed class CadenzaInitializerTests
     }
 
     [Fact]
-    public async Task Startup_synchronizes_workstation_roots_after_migration_and_before_recovery()
+    public async Task Startup_preserves_browsing_but_defers_root_changes_and_import_while_recovery_is_blocked()
+    {
+        var events = new List<string>();
+        var importPath = new FakeStartupImportFilePathProvider("pending.csv");
+        var recovery = new FakeTransformationExecutionService(events)
+        {
+            Results =
+            [
+                new AudioFolderTransformationExecutionResult(Guid.NewGuid(), AudioFolderOperationState.Interrupted,
+                    [], "Original root is unavailable")
+            ]
+        };
+        var initializer = new CadenzaInitializer(
+            new FakeMusicDatabaseMigrator(events),
+            new FakeDiscRepository(),
+            new CadenzaBackupOperations(new FakeCadenzaBackupService(), TestAudioLocationOperationAdmission.Instance),
+            importPath,
+            Options.Create(new CadenzaImportOptions { ReplaceDatabaseFromCsvOnStartup = true }),
+            TestAudioLocationOperationAdmission.Instance,
+            recovery,
+            new FakeAudioStorageRootSynchronizer(events),
+            Options.Create(new AudioStorageOptions()));
+
+        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+
+        events.Should().Equal("migrate", "recover");
+        importPath.PromptCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Startup_recovers_with_persisted_bindings_before_synchronizing_workstation_roots()
     {
         var events = new List<string>();
         var synchronizer = new FakeAudioStorageRootSynchronizer(events);
         var initializer = new CadenzaInitializer(
             new FakeMusicDatabaseMigrator(events),
             new FakeDiscRepository { HasAnyResult = true },
-            new FakeCadenzaBackupService(),
+            new CadenzaBackupOperations(new FakeCadenzaBackupService(), TestAudioLocationOperationAdmission.Instance),
             new FakeStartupImportFilePathProvider(null),
             Options.Create(new CadenzaImportOptions()),
+            TestAudioLocationOperationAdmission.Instance,
             new FakeTransformationExecutionService(events),
             synchronizer,
             Options.Create(new AudioStorageOptions
@@ -115,7 +146,7 @@ public sealed class CadenzaInitializerTests
 
         await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        events.Should().Equal("migrate", "synchronize", "recover");
+        events.Should().Equal("migrate", "recover", "synchronize");
         synchronizer.Roots.Should().NotBeEmpty();
         synchronizer.Roots.Should().OnlyContain(root => Path.IsPathFullyQualified(root.RootPath));
     }
@@ -130,14 +161,19 @@ public sealed class CadenzaInitializerTests
         return new CadenzaInitializer(
             new FakeMusicDatabaseMigrator(),
             repository,
-            backupService,
+            new CadenzaBackupOperations(backupService, TestAudioLocationOperationAdmission.Instance),
             pathProvider,
             Options.Create(options ?? new CadenzaImportOptions()),
+            TestAudioLocationOperationAdmission.Instance,
             executionService);
     }
 
     private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
     {
+        public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyCollection<AudioFolderRecoveryIssue>>([]);
+
         private readonly List<string>? events;
 
         public FakeTransformationExecutionService(List<string>? events = null)
@@ -146,6 +182,7 @@ public sealed class CadenzaInitializerTests
         }
 
         public int RecoveryCalls { get; private set; }
+        public IReadOnlyCollection<AudioFolderTransformationExecutionResult> Results { get; init; } = [];
 
         public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
             AudioFolderTransformationPlan plan,
@@ -163,7 +200,7 @@ public sealed class CadenzaInitializerTests
         {
             RecoveryCalls++;
             events?.Add("recover");
-            return Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
+            return Task.FromResult(Results);
         }
     }
 
@@ -186,6 +223,11 @@ public sealed class CadenzaInitializerTests
     private sealed class FakeAudioStorageRootSynchronizer(List<string> events)
         : IAudioStorageRootSynchronizer
     {
+        public Task RestoreJournalBindingsAsync(
+            IReadOnlyCollection<AudioStorageRoot> configuredRoots,
+            IReadOnlyCollection<AudioFolderOperationJournal> operations,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public IReadOnlyCollection<AudioStorageRoot> Roots { get; private set; } = [];
 
         public Task SynchronizeAsync(
@@ -229,31 +271,20 @@ public sealed class CadenzaInitializerTests
             return Task.CompletedTask;
         }
 
-        public Task<CadenzaBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+        public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
             string filePath,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(new CadenzaBackupImportResult(
-                AddedDiscCount: 0,
-                UpdatedDiscCount: 0,
-                AddedTrackCount: 0,
-                UpdatedTrackCount: 0,
-                SkippedDiscCount: 0,
-                SkippedTrackCount: 0));
-        }
+            Guid operationId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<CadenzaBackupImportResult> ImportNewOrModifiedFromBackupAsync(
-            string filePath,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(new CadenzaBackupImportResult(
-                AddedDiscCount: 0,
-                UpdatedDiscCount: 0,
-                AddedTrackCount: 0,
-                UpdatedTrackCount: 0,
-                SkippedDiscCount: 0,
-                SkippedTrackCount: 0));
-        }
+        public Task<CadenzaIncrementalImportApproval?> ReviewLegacyImportMatchesAsync(
+            CadenzaIncrementalImportApproval preview,
+            IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
+            Guid operationId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(
+            CadenzaIncrementalImportApproval approval,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeDiscRepository : IDiscRepository
@@ -283,14 +314,6 @@ public sealed class CadenzaInitializerTests
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
             string? genreFilter,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
-        }
-
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-            string? genreFilter,
-            int discCount,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
@@ -340,7 +363,8 @@ public sealed class CadenzaInitializerTests
         public Task<Track> UpdateDiscAndAddTrackAsync(
             Disc disc,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.FromResult(track);
         }
@@ -355,7 +379,8 @@ public sealed class CadenzaInitializerTests
 
         public Task UpdateDiscAsync(
             Disc disc,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.CompletedTask;
         }
@@ -364,7 +389,8 @@ public sealed class CadenzaInitializerTests
             IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(Array.Empty<SavedTrackIdentity>());
         }

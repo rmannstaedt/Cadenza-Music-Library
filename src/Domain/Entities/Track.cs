@@ -5,6 +5,7 @@ using Cadenza.Domain.Enums;
 public sealed class Track
 {
     public int Id { get; set; }
+    public Guid PortableId { get; init; } = Guid.NewGuid();
 
     public int TrackIndex { get; set; }
 

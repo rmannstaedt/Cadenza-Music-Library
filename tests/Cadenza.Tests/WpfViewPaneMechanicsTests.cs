@@ -14,19 +14,15 @@ public sealed class WpfViewPaneMechanicsTests
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
-    public void Database_setup_defaults_to_encrypted_trusted_connections()
+    public void Database_setup_offers_an_explicit_choice_to_trust_a_self_signed_certificate()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "DatabaseSetupWindow.xaml")));
         var encryptCheckBox = ElementForName(document, "EncryptCheckBox");
         var trustCheckBox = ElementForName(document, "TrustServerCertificateCheckBox");
-        var codeBehind = File.ReadAllText(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "DatabaseSetupWindow.xaml.cs")));
 
         encryptCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
-        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
-        codeBehind.Should().Contain("ReadBoolean(builder, \"Encrypt\", true)");
-        codeBehind.Should().Contain("ReadBoolean(builder, \"TrustServerCertificate\", true)");
-        codeBehind.Should().Contain("SqlConnectionTimeoutSeconds = 15");
-        codeBehind.Should().Contain("ConnectTimeout = SqlConnectionTimeoutSeconds");
+        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("False");
+        trustCheckBox.Attribute("ToolTip")?.Value.Should().Contain("skips certificate validation");
     }
 
     [Fact]

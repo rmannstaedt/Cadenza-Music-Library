@@ -206,6 +206,10 @@ Opening Folder Tree, switching panes, or opening the editor does not itself star
 
 `Refresh selected`, `Refresh view` on direct trees, `Refresh tab` under `NEW`, and the editor's `Refresh filepaths` remain available for changes made while Cadenza is already running. They are temporarily unavailable during the startup scan so two scan batches cannot overlap, then return when it finishes, is cancelled, or fails. The status line reports progress, completion, cancellation, and issues. After an `Unknown` refresh, its completion status separately reports catalog discs without active inventory and unresolved SQL rows rather than the number of already-associated audio files scanned across the physical roots.
 
+- **Move a folder.** Keep the Disc ID and files intact. Refresh the source and destination categories. Moving a folder from `BAROQUE` to `CLASSICAL` moves its physical row to Classical Folder Tree under the same catalog title. Its catalog genre and tracks stay as saved. `Refresh selected` follows the disc from its new physical view.
+- **Split a folder.** Give the parts distinct suffixes such as `0123a` and `0123b`, keeping their shared Disc ID. Refresh the affected views to show both folder occurrences of the same disc.
+- **Copy a folder.** Create a new disc in Cadenza and name the copied folder with its new Disc ID before refreshing. Two distinct discs require distinct Disc IDs.
+
 If a storage location is available but currently has no folder for the selected genre, refresh treats that category as empty and does not create the folder. A genuine storage or enumeration failure is shown only on the affected root tab; it is not repeated in `Unknown`.
 
 To remove irrelevant stale/missing history, select one or more unresolved rows in `Unknown` and choose `Forget selected...`. The confirmation lists the database observations and explains the exact scope. A stale/missing folder selection removes that SQL folder observation and its child file observations; a stale/missing file beneath an otherwise active folder removes only that file observation. The complete selection is revalidated and changed in one transaction.
@@ -228,7 +232,9 @@ To inspect a possible folder-name change, select one or more physical rows and c
 
 Review every ready entry, pause FreeFileSync, and close programs that may hold the folders open. The centered footer summarizes the safeguards. Choose `Perform rename` to begin directly from the preview; every ready entry is included and blocked entries are never submitted. Before the first rename, Cadenza rechecks the complete ready set. If anything changed, no rename starts. Otherwise it renames one folder at a time, never overwrites a target, verifies the target, updates the last-known SQL paths, and stops at the first failure.
 
-Every attempt has a durable SQL journal. If an unexpected error leaves an outcome uncertain, do not immediately repeat the command: restart Cadenza so startup recovery can inspect the source and target. Recovery may recognize and finalize a rename that already completed, but it never starts or repeats a rename. After a fully successful operation, `Preview reverse...` creates a new preview for restoring the ordinary leading Disc ID format through the same review and explicit execution gates.
+Every attempt has a durable SQL journal. Restart Cadenza after an uncertain result so startup recovery can inspect the original root, the exact source and target, and the expected files. If the root was remapped or is unavailable, restore access to the original binding and use `Retry folder recovery` in Folder Tree when available. A folder at the replacement path cannot verify the entry. Recovery can finalize a verified rename that already happened. Only a separately approved rename moves a folder. After successful completion, `Preview reverse...` prepares a new reviewed operation.
+
+A completed rename, refresh, or import can show a separate warning if Cadenza cannot reload display data. The last published paths remain visible. Retry the relevant filepath refresh or restart to load committed data.
 
 For a saved disc, the editor's read-only `File locations` section lists every retained disc-folder path. It deliberately does not show a physical filepath for the selected catalog track. The refresh icon scans that disc across configured roots; it does not edit the catalog fields or mark the editor dirty.
 
@@ -240,7 +246,7 @@ Use the settings button at the bottom of the view selector pane:
 Settings > Export library backup...
 ```
 
-Cadenza writes a native `.cadenza.json` backup containing the catalog and, in corrected format version 6, the last-known SQL filepath index. All backup data is read from one consistent SQL state. The backup includes discs, catalog tracks, catalog numbering state, configured audio roots, disc folders, and physical audio-file paths. It does not copy the FLAC files themselves or include local UI settings such as window position, selected view, column widths, or search text.
+Cadenza writes a native format-7 `.cadenza.json` backup from one consistent SQL state. The backup includes the catalog, stable disc and track identities, catalog numbering state, audio root keys, disc folders, and physical audio-file paths. Back up FLAC files and local settings separately.
 
 To replace the library from a file, use:
 
@@ -248,7 +254,7 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive SQL replacement. The selected file may be a native JSON backup, a Lotus Notes-compatible CSV file, or a headerless legacy v1 SQL export CSV. The filename may be anything; Cadenza uses the file type to choose the import path. Native JSON replacement preserves supplied `DiscIndex`, per-disc `TrackIndex`, `LastModified`, Media, and audio-format metadata when present; corrected version 6 also restores filepath observations as unverified SQL data. If a full replacement JSON backup has tracks without `TrackIndex`, Cadenza assigns them during import. CSV replacement uses the existing CSV import rules and assigns fresh track indexes and timestamps. If a CSV file includes a `media` column, Cadenza imports it; otherwise it may infer `file` + `Lossless` from `download` or `FLAC` notes. No import scans, moves, renames, creates, overwrites, or deletes audio files on disk.
+This is a destructive SQL replacement. Cadenza accepts native versions 3–7, Lotus Notes-compatible CSV, and headerless legacy v1 SQL export CSV. Native restore preserves supplied catalog numbers, timestamps, media, and audio metadata. Format 7 also preserves stable identities. Versions 6 and 7 restore supported filepath observations as unverified SQL data. Older backups receive stable identities when imported. CSV replacement assigns fresh track indexes and timestamps. It reads an explicit `media` column or may infer `file` and `Lossless` from `download` or `FLAC` notes when media is absent. Import operates on SQL only.
 
 To import only newer data from a native backup, use:
 
@@ -256,7 +262,9 @@ To import only newer data from a native backup, use:
 Settings > Import new or modified library data...
 ```
 
-This option is not a full catalog replacement. It requires a native JSON backup with `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values. Cadenza compares `LastModified` values and previews how many rows will be added, updated, or skipped before applying the import. Rows are imported only if you confirm the preview. Rows in the selected file without a `LastModified` value are ignored before validation, so they do not block the import. When any catalog track on a disc participates, that disc's complete filepath inventory is updated once in the same SQL transaction; unaffected discs remain unchanged. The operation still never accesses the audio filesystem.
+Incremental import uses the native backup's stable identities and timestamps to preview additions and newer edits. Disc ID changes, track moves to another disc, and track numbers already used by a different track are listed for manual handling. Eligible independent changes can still be applied. Cadenza keeps the affected catalog rows and withholds any inventory that depends on a conflict. It skips rows without a modification timestamp.
+
+When a legacy backup lacks stable identities, Cadenza asks you to confirm any match that relies on existing catalog numbers. Confirm a match only if you can identify the original record. You then review the exact resulting changes before applying them. If the backup or relevant catalog data changes after review, open a fresh preview. Imports persist the approved changes and the completion receipt together, so a verified retry reports the original outcome without repeating it.
 
 ## Database Setup
 
@@ -276,7 +284,9 @@ Start Menu > Cadenza > Database Setup
 
 Use it to change the SQL Server instance, database name, or authentication settings.
 
-After changing SQL Server settings, restart Cadenza to use the new connection.
+Windows Authentication is the default. SQL Authentication passwords are saved with Windows protection and are reused automatically on restart for the same Windows user. Cadenza upgrades an existing saved password automatically on startup. If Windows cannot open the saved password, enter it again in Database Setup.
+
+New remote connections validate the server certificate. Select `Trust a self-signed server certificate` only for a known server that requires that compatibility option. Restart Cadenza after saving new connection settings. Each catalog has one writable workstation profile. [Setup and workstation transfer](INSTALLATION.md#reconfiguring-the-database)
 
 ## Text Size And User Settings
 

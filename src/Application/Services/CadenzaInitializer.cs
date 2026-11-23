@@ -9,50 +9,57 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
 {
     private readonly IMusicDatabaseMigrator databaseMigrator;
     private readonly IDiscRepository discRepository;
-    private readonly ICadenzaBackupService backupService;
+    private readonly CadenzaBackupOperations backupOperations;
     private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
     private readonly IAudioStorageRootSynchronizer? audioStorageRootSynchronizer;
     private readonly AudioStorageOptions? audioStorageOptions;
-    private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
     private readonly CadenzaImportOptions importOptions;
 
     public CadenzaInitializer(
         IMusicDatabaseMigrator databaseMigrator,
         IDiscRepository discRepository,
-        ICadenzaBackupService backupService,
+        CadenzaBackupOperations backupOperations,
         IStartupImportFilePathProvider startupImportFilePathProvider,
         IOptions<CadenzaImportOptions> importOptions,
+        IAudioLocationOperationAdmission operationAdmission,
         IAudioFolderTransformationExecutionService? transformationExecutionService = null,
         IAudioStorageRootSynchronizer? audioStorageRootSynchronizer = null,
-        IOptions<AudioStorageOptions>? audioStorageOptions = null,
-        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+        IOptions<AudioStorageOptions>? audioStorageOptions = null)
     {
         this.databaseMigrator = databaseMigrator;
         this.discRepository = discRepository;
-        this.backupService = backupService;
+        this.backupOperations = backupOperations;
         this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
+        this.operationAdmission = operationAdmission;
         this.transformationExecutionService = transformationExecutionService;
         this.audioStorageRootSynchronizer = audioStorageRootSynchronizer;
         this.audioStorageOptions = audioStorageOptions?.Value;
-        this.snapshotPublisher = snapshotPublisher;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
 
+        // Recover with the last persisted binding before applying any new root settings.
+        if (transformationExecutionService is not null)
+        {
+            var recovery = await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
+            if (recovery.Any(result => result.State == AudioFolderOperationState.Interrupted))
+            {
+                // Keep the existing roots and catalog available for browsing until recovery succeeds.
+                return;
+            }
+        }
+
         if (audioStorageRootSynchronizer is not null && audioStorageOptions is not null)
         {
+            await using var lease = await operationAdmission.AcquireAsync(cancellationToken, waitForAvailability: true);
             await audioStorageRootSynchronizer.SynchronizeAsync(
                 AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions),
                 cancellationToken);
-        }
-
-        if (transformationExecutionService is not null)
-        {
-            await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
         }
 
         await InitializeCatalogAsync(cancellationToken);
@@ -70,8 +77,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
                 return;
             }
 
-            await backupService.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
-            await PublishSnapshotAsync(cancellationToken);
+            await backupOperations.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
             return;
         }
 
@@ -92,10 +98,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
             return;
         }
 
-        await backupService.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
-        await PublishSnapshotAsync(cancellationToken);
+        await backupOperations.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
     }
 
-    private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
-        snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 }

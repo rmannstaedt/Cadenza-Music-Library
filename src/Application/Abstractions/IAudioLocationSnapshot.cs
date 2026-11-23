@@ -10,5 +10,7 @@ public interface IAudioLocationSnapshot
 {
     AudioLocationSnapshotState Current { get; }
 
+    event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
+
     Task RefreshAsync(CancellationToken cancellationToken = default);
 }

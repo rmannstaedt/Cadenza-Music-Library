@@ -185,15 +185,29 @@ public sealed record AudioLocationStartupScanFailure(
     string RootKey,
     string Message);
 
+public sealed record AudioLocationStartupRootSummary(
+    string RootKey,
+    bool RootEnumerationSucceeded,
+    int DiscLocationCount,
+    int AudioFileCount,
+    IReadOnlyCollection<AudioLocationScanIssue> Issues)
+{
+    public static AudioLocationStartupRootSummary FromResult(AudioLocationScanResult result) =>
+        new(result.RootKey, result.RootEnumerationSucceeded, result.DiscLocations.Count,
+            result.AudioFileLocations.Count, result.Issues);
+}
+
 public sealed record AudioLocationStartupScanState(
     AudioLocationStartupScanPhase Phase,
     int CompletedRootCount,
     int TotalRootCount,
     string? CurrentRootKey,
-    IReadOnlyCollection<AudioLocationScanResult> Results,
+    IReadOnlyCollection<AudioLocationStartupRootSummary> Results,
     IReadOnlyCollection<AudioLocationStartupScanFailure> Failures,
     string? FailureMessage)
 {
+    public string? SnapshotWarning { get; init; }
+
     public static AudioLocationStartupScanState NotStarted { get; } =
         new(AudioLocationStartupScanPhase.NotStarted, 0, 0, null, [], [], null);
 
@@ -210,8 +224,16 @@ public sealed record AudioLocationSnapshotState(
     IReadOnlyCollection<AudioDiscLocationObservation> DiscLocations,
     IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations)
 {
+    public long Version { get; init; }
+
     public static AudioLocationSnapshotState Empty { get; } =
         new(DateTime.MinValue, [], [], [], []);
+}
+
+// Carries the exact immutable version made available by a successful refresh.
+public sealed class AudioLocationSnapshotPublishedEventArgs(AudioLocationSnapshotState state) : EventArgs
+{
+    public AudioLocationSnapshotState State { get; } = state;
 }
 
 public sealed record AudioLocationForgetTarget(
@@ -327,12 +349,17 @@ public sealed record AudioFolderTransformationExecutionEntryResult(
     AudioFolderOperationEntryState State,
     string Message);
 
+// Identifies the durable operation and paths that require recovery.
+public sealed record AudioFolderRecoveryIssue(Guid OperationId, string SourcePath, string TargetPath, string Reason);
+
 public sealed record AudioFolderTransformationExecutionResult(
     Guid OperationId,
     AudioFolderOperationState State,
     IReadOnlyCollection<AudioFolderTransformationExecutionEntryResult> Entries,
     string Summary)
 {
+    public string? SnapshotWarning { get; init; }
+
     public bool CanReverse => State == AudioFolderOperationState.Completed
         && Entries.Count > 0
         && Entries.All(entry => entry.State == AudioFolderOperationEntryState.Completed);

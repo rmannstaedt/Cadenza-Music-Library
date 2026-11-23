@@ -298,16 +298,15 @@ public sealed class ManagedNotesTests
         public Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(string? genreFilter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(string? genreFilter, int discCount, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> DiscIndexExistsAsync(int discIndex, int? excludingDiscId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task DeleteTracksAndDiscsAsync(IReadOnlyCollection<int> trackIds, IReadOnlyCollection<int> discIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Disc> AddDiscAsync(Disc value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Track> UpdateDiscAndAddTrackAsync(Disc value, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Track> UpdateDiscAndAddTrackAsync(Disc value, Track track, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
         public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task UpdateDiscAsync(Disc value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task UpdateDiscAsync(Disc value, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
     }
 
     private sealed class TemporaryDirectory : IDisposable

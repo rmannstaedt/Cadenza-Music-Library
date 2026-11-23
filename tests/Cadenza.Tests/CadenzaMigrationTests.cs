@@ -13,6 +13,63 @@ public sealed class CadenzaMigrationTests
     private const string RejectedTrackLocationMigration = "20260713105335_AddAudioFileLocations";
     private const string CorrectedDiscInventoryMigration = "20260713232851_ReplaceTrackLocationsWithDiscAudioFiles";
     private const string AudioFolderOperationJournalMigration = "20260715131435_AddAudioFolderOperationJournals";
+    private const string PrePortableIdMigration = "20261122235347_AddIncrementalImportReceipts";
+    private const int HistoricDiscKey = 9070;
+    private const int HistoricTrackKey = 9071;
+
+    [Fact]
+    public async Task Portable_id_migration_preserves_catalog_and_inventory_keys_and_assigns_unique_identities()
+    {
+        var databaseName = $"CadenzaPortableMigration_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            await dbContext.Database.GetService<IMigrator>().MigrateAsync(PrePortableIdMigration, token);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                SET IDENTITY_INSERT dbo.Discs ON;
+                INSERT INTO dbo.Discs (Id, DiscIndex, Title, Label, NotesMarkdown, Quality, LastModified)
+                VALUES (120, 320, N'First migration disc', N'', N'', N'Good', '2026-01-01T08:00:00'),
+                       (130, 330, N'Second migration disc', N'', N'', N'Good', '2026-01-01T09:00:00');
+                SET IDENTITY_INSERT dbo.Discs OFF;
+                SET IDENTITY_INSERT dbo.Tracks ON;
+                INSERT INTO dbo.Tracks (Id, DiscId, TrackIndex, Genre, Composer, Title, NotesMarkdown, LastModified)
+                VALUES (220, 120, 1, N'Classical', N'Composer', N'First track', N'', '2026-01-02T08:00:00'),
+                       (230, 130, 1, N'Classical', N'Composer', N'Second track', N'', '2026-01-02T09:00:00');
+                SET IDENTITY_INSERT dbo.Tracks OFF;
+                INSERT INTO dbo.DiscFolderLocations (DiscId, ObservedDiscIndex, AudioStorageRootId, RelativeFolderPath,
+                    RelativeFolderPathKey, NamingFormat, Status)
+                VALUES (120, 320, 2, N'Migration fixture #0320', REPLICATE(N'A', 64), N'TrailingHash', N'Known');
+                DECLARE @folderId bigint = SCOPE_IDENTITY();
+                INSERT INTO dbo.AudioFileLocations (DiscFolderLocationId, PhysicalTrackIndex, RelativeFilePath,
+                    RelativeFilePathKey, Status)
+                VALUES (@folderId, 1, N'01 - Migration fixture.flac', REPLICATE(N'B', 64), N'Known');
+                """, token);
+
+            await dbContext.Database.MigrateAsync(token);
+            var discs = await dbContext.Discs.Include(disc => disc.Tracks).OrderBy(disc => disc.Id).ToArrayAsync(token);
+            discs.Select(disc => (disc.Id, disc.DiscIndex)).Should().Equal((120, 320), (130, 330));
+            discs.Select(disc => disc.PortableId).Should().OnlyHaveUniqueItems().And.NotContain(Guid.Empty);
+            var tracks = discs.SelectMany(disc => disc.Tracks).ToArray();
+            tracks.Select(track => (track.Id, track.DiscId, track.TrackIndex)).Should().Equal((220, 120, 1), (230, 130, 1));
+            tracks.Select(track => track.PortableId).Should().OnlyHaveUniqueItems().And.NotContain(Guid.Empty);
+            tracks[0].LastModified.Should().Be(new DateTime(2026, 1, 2, 8, 0, 0, DateTimeKind.Unspecified));
+            var observation = await dbContext.AudioFileLocations.Include(file => file.DiscFolderLocation).SingleAsync(token);
+            observation.DiscFolderLocation.DiscId.Should().Be(120);
+            observation.RelativeFilePath.Should().Be("01 - Migration fixture.flac");
+            observation.Status.Should().Be(Cadenza.Application.Filesystem.AudioLocationStatus.Known);
+        }
+        finally
+        {
+            await using var cleanup = new CadenzaDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
 
     [Fact]
     public async Task Representative_pre_catalog_state_database_migrates_to_current_schema()
@@ -120,22 +177,7 @@ public sealed class CadenzaMigrationTests
             var migrator = dbContext.Database.GetService<IMigrator>();
             await migrator.MigrateAsync(RejectedTrackLocationMigration, cancellationToken);
 
-            var disc = new Cadenza.Domain.Entities.Disc
-            {
-                DiscIndex = 907,
-                Title = "Canti Seriosi",
-                Label = "Classcd",
-                Quality = DiscQuality.Good
-            };
-            disc.Tracks.Add(new Cadenza.Domain.Entities.Track
-            {
-                TrackIndex = 1,
-                Genre = TrackGenre.Neoclassical,
-                Composer = "Krol",
-                Title = "Missa Muta"
-            });
-            dbContext.Discs.Add(disc);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await SeedHistoricTrackAsync(dbContext, cancellationToken);
 
             await dbContext.Database.ExecuteSqlAsync(
                 $"""
@@ -144,7 +186,7 @@ public sealed class CadenzaMigrationTests
                      [RelativeFolderPathKey], [SegmentSuffix], [NamingFormat], [Status],
                      [LastSeenUtc], [LastVerifiedUtc])
                 VALUES
-                    ({disc.Id}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'A', 64), NULL,
+                    ({HistoricDiscKey}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'A', 64), NULL,
                      N'Leading', N'Known', SYSUTCDATETIME(), SYSUTCDATETIME());
 
                 DECLARE @LocationId bigint = CAST(SCOPE_IDENTITY() AS bigint);
@@ -152,7 +194,7 @@ public sealed class CadenzaMigrationTests
                     ([TrackId], [DiscFileLocationId], [ObservedTrackIndex], [RelativeFilePath],
                      [RelativeFilePathKey], [IsPreferred], [Status], [LastSeenUtc], [LastVerifiedUtc])
                 VALUES
-                    ({disc.Tracks.Single().Id}, @LocationId, 6, N'06 - Krol - Missa Muta - 1.flac',
+                    ({HistoricTrackKey}, @LocationId, 6, N'06 - Krol - Missa Muta - 1.flac',
                      REPLICATE(N'B', 64), 1, N'Known', SYSUTCDATETIME(), SYSUTCDATETIME());
                 """,
                 cancellationToken);
@@ -190,22 +232,7 @@ public sealed class CadenzaMigrationTests
             var migrator = dbContext.Database.GetService<IMigrator>();
             await migrator.MigrateAsync(CorrectedDiscInventoryMigration, cancellationToken);
 
-            var disc = new Cadenza.Domain.Entities.Disc
-            {
-                DiscIndex = 907,
-                Title = "Canti Seriosi",
-                Label = "Classcd",
-                Quality = DiscQuality.Good
-            };
-            disc.Tracks.Add(new Cadenza.Domain.Entities.Track
-            {
-                TrackIndex = 1,
-                Genre = TrackGenre.Neoclassical,
-                Composer = "Krol",
-                Title = "Missa Muta"
-            });
-            dbContext.Discs.Add(disc);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await SeedHistoricTrackAsync(dbContext, cancellationToken);
 
             await dbContext.Database.ExecuteSqlAsync(
                 $"""
@@ -214,7 +241,7 @@ public sealed class CadenzaMigrationTests
                      [RelativeFolderPathKey], [SegmentSuffix], [NamingFormat], [Status],
                      [LastSeenUtc], [LastVerifiedUtc])
                 VALUES
-                    ({disc.Id}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'C', 64), NULL,
+                    ({HistoricDiscKey}, 907, 2, N'0907 Canti Seriosi', REPLICATE(N'C', 64), NULL,
                      N'Leading', N'Known', '2026-07-14T18:00:00', '2026-07-14T18:01:00');
 
                 DECLARE @LocationId bigint = CAST(SCOPE_IDENTITY() AS bigint);
@@ -233,7 +260,7 @@ public sealed class CadenzaMigrationTests
             var folderLocation = await dbContext.DiscFolderLocations
                 .Include(location => location.AudioFiles)
                 .SingleAsync(cancellationToken);
-            folderLocation.DiscId.Should().Be(disc.Id);
+            folderLocation.DiscId.Should().Be(HistoricDiscKey);
             folderLocation.ObservedDiscIndex.Should().Be(907);
             folderLocation.RelativeFolderPath.Should().Be("0907 Canti Seriosi");
             folderLocation.Status.Should().Be(Cadenza.Application.Filesystem.AudioLocationStatus.Known);
@@ -321,4 +348,18 @@ public sealed class CadenzaMigrationTests
             await cleanupContext.Database.EnsureDeletedAsync(cancellationToken);
         }
     }
+
+    private static Task<int> SeedHistoricTrackAsync(CadenzaDbContext dbContext, CancellationToken cancellationToken) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"""
+            SET IDENTITY_INSERT [Discs] ON;
+            INSERT INTO [Discs] ([Id], [DiscIndex], [Title], [Label], [Quality], [NotesMarkdown], [LastModified])
+            VALUES ({HistoricDiscKey}, 907, N'Canti Seriosi', N'Classcd', N'Good', N'', SYSUTCDATETIME());
+            SET IDENTITY_INSERT [Discs] OFF;
+            SET IDENTITY_INSERT [Tracks] ON;
+            INSERT INTO [Tracks] ([Id], [DiscId], [TrackIndex], [Genre], [Composer], [Title], [NotesMarkdown], [LastModified])
+            VALUES ({HistoricTrackKey}, {HistoricDiscKey}, 1, N'Neoclassical', N'Krol', N'Missa Muta', N'', SYSUTCDATETIME());
+            SET IDENTITY_INSERT [Tracks] OFF;
+            """,
+            cancellationToken);
 }

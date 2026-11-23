@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using FluentAssertions;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Persistence;
@@ -32,6 +33,8 @@ public sealed class DiscRepositoryTransactionTests
             commitFailure.FailNextCommittedTransaction();
             var repository = new DiscRepository(factory);
             var disc = CreateDisc();
+            var discPortableId = disc.PortableId;
+            var trackPortableId = disc.Tracks.Single().PortableId;
 
             await repository.AddRangeAsync(new[] { disc }, TestContext.Current.CancellationToken);
 
@@ -45,7 +48,8 @@ public sealed class DiscRepositoryTransactionTests
                 .ToArrayAsync(TestContext.Current.CancellationToken);
 
             persistedDiscs.Should().ContainSingle();
-            persistedDiscs.Single().Tracks.Should().ContainSingle();
+            persistedDiscs.Single().PortableId.Should().Be(discPortableId);
+            persistedDiscs.Single().Tracks.Should().ContainSingle().Which.PortableId.Should().Be(trackPortableId);
         }
         finally
         {
@@ -200,7 +204,7 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
-    public async Task Index_preview_rows_start_at_lowest_disc_index_not_title_order()
+    public async Task Index_stream_starts_at_lowest_disc_index_not_title_order()
     {
         var databaseName = $"CadenzaTests_{Guid.NewGuid():N}";
         var connectionString =
@@ -230,18 +234,14 @@ public sealed class DiscRepositoryTransactionTests
                 TestContext.Current.CancellationToken);
 
             var rowSource = new EfCoreLibraryViewRowSource(factory);
-            var rows = await rowSource.GetPreviewTrackRowsAsync(
-                LibraryPreviewRowShape.IndexDiscTrackRows,
-                LibraryViewMode.AllDiscs,
-                "index",
-                null,
-                1,
-                TestContext.Current.CancellationToken);
+            var rows = new List<CatalogTrackRow>();
+            await foreach (var row in rowSource.StreamIndexTrackRowsAsync(TestContext.Current.CancellationToken))
+            {
+                rows.Add(row);
+            }
 
-            rows.Should().ContainSingle()
-                .Which.Should().Match<CatalogTrackRow>(row =>
-                    row.DiscIndex == 1
-                    && row.TrackTitle == "Disc One Track");
+            rows.Select(row => (row.DiscIndex, row.TrackTitle)).Should()
+                .Equal((1, "Disc One Track"), (8, "Disc Eight Track"));
         }
         finally
         {
@@ -251,7 +251,7 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
-    public async Task Conductor_preview_rows_follow_conductor_view_order()
+    public async Task Conductor_results_supply_each_conductor_category()
     {
         var databaseName = $"CadenzaTests_{Guid.NewGuid():N}";
         var connectionString =
@@ -282,20 +282,16 @@ public sealed class DiscRepositoryTransactionTests
                 new[] { firstDisc, laterDiscWithFirstConductor },
                 TestContext.Current.CancellationToken);
 
-            var rowSource = new EfCoreLibraryViewRowSource(factory);
-            var rows = await rowSource.GetPreviewTrackRowsAsync(
-                LibraryPreviewRowShape.TrackRows,
-                LibraryViewMode.ByConductor,
-                "conductor",
-                null,
-                1,
+            var query = new CadenzaQueryService(repository, new EfCoreLibraryViewRowSource(factory));
+            var rows = await query.SearchRowsAsync(null, LibraryViewMode.ByConductor, "conductor", null,
                 TestContext.Current.CancellationToken);
 
-            rows.Should().ContainSingle()
-                .Which.Should().Match<CatalogTrackRow>(row =>
-                    row.DiscIndex == 8
-                    && row.Conductor == "Aardvark Conductor"
-                    && row.TrackTitle == "Disc Eight Track");
+            rows.Select(row => (row.DiscIndex, row.Category, row.Conductor)).Should()
+                .BeEquivalentTo(new[]
+                {
+                    (8, "Aardvark Conductor", (string?)"Aardvark Conductor"),
+                    (1, "Zed Conductor", (string?)"Zed Conductor")
+                });
         }
         finally
         {
@@ -480,7 +476,8 @@ public sealed class DiscRepositoryTransactionTests
             var act = () => repository.UpdateDiscAndAddTrackAsync(
                 disc,
                 invalidTrack,
-                TestContext.Current.CancellationToken);
+                TestContext.Current.CancellationToken,
+                allowLocationChanges: true);
 
             await act.Should().ThrowAsync<DbUpdateException>();
 
@@ -534,7 +531,8 @@ public sealed class DiscRepositoryTransactionTests
                 Array.Empty<Disc>(),
                 new[] { firstTrackToMove, secondTrackToMove },
                 discToCreate: null,
-                TestContext.Current.CancellationToken);
+                TestContext.Current.CancellationToken,
+                allowLocationChanges: true);
 
             await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
             var persistedDiscs = await verificationContext.Discs
@@ -590,7 +588,8 @@ public sealed class DiscRepositoryTransactionTests
                 Array.Empty<Disc>(),
                 new[] { trackToMove },
                 discToCreate: null,
-                TestContext.Current.CancellationToken);
+                TestContext.Current.CancellationToken,
+                allowLocationChanges: true);
 
             await using var verificationContext = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
             var persistedSourceDisc = await verificationContext.Discs
@@ -674,7 +673,8 @@ public sealed class DiscRepositoryTransactionTests
                         Quality = DiscQuality.Good,
                         NotesMarkdown = ""
                     },
-                    TestContext.Current.CancellationToken);
+                    TestContext.Current.CancellationToken,
+                    allowLocationChanges: true);
 
             await act.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("One or more selected tracks no longer exist.");

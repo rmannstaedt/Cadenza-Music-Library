@@ -15,4 +15,7 @@ public interface IAudioFolderTransformationExecutionService
 
     Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
+        CancellationToken cancellationToken = default);
 }

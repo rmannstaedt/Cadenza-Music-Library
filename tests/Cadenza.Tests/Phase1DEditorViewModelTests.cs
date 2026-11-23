@@ -646,7 +646,7 @@ public sealed class Phase1DEditorViewModelTests
     public async Task Editor_save_validation_rejects_field_limit_and_required_field_violations()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateDisc();
         disc.Title = "";
         disc.Label = new string('L', 257);
@@ -1532,8 +1532,15 @@ public sealed class Phase1DEditorViewModelTests
             Current = current;
         }
 
-        public AudioLocationSnapshotState Current { get; }
-        public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public AudioLocationSnapshotState Current { get; private set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeAudioScanService : IAudioLocationScanService
@@ -1545,7 +1552,8 @@ public sealed class Phase1DEditorViewModelTests
             CancellationToken cancellationToken = default,
             IProgress<AudioLocationScanProgress>? progress = null,
             AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-                AudioLocationSnapshotRefreshMode.AfterScan)
+                AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false)
         {
             ScanCount++;
             var now = DateTime.UtcNow;
@@ -1575,14 +1583,6 @@ public sealed class Phase1DEditorViewModelTests
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
             string? genreFilter,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
-        }
-
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-            string? genreFilter,
-            int discCount,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
@@ -1630,7 +1630,8 @@ public sealed class Phase1DEditorViewModelTests
         public Task<Track> UpdateDiscAndAddTrackAsync(
             Disc disc,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             UpdatedDisc = disc;
             track.DiscId = disc.Id;
@@ -1645,7 +1646,8 @@ public sealed class Phase1DEditorViewModelTests
 
         public Task UpdateDiscAsync(
             Disc disc,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             UpdatedDisc = disc;
             return Task.CompletedTask;
@@ -1655,7 +1657,8 @@ public sealed class Phase1DEditorViewModelTests
             IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(

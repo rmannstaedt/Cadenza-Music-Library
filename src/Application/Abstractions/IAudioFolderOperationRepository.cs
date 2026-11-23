@@ -15,6 +15,8 @@ public interface IAudioFolderOperationRepository
     Task<IReadOnlyCollection<AudioFolderOperationJournal>> LoadIncompleteAsync(
         CancellationToken cancellationToken = default);
 
+    Task<bool> HasIncompleteAsync(CancellationToken cancellationToken = default);
+
     Task SetOperationStateAsync(
         Guid operationId,
         AudioFolderOperationState state,
@@ -36,4 +38,9 @@ public interface IAudioFolderOperationRepository
         DateTime verifiedAtUtc,
         bool recovered,
         CancellationToken cancellationToken = default);
+}
+
+// Reports a mismatch between durable journal evidence and the current SQL location state.
+public sealed class AudioFolderReconciliationConflictException(string message) : InvalidOperationException(message)
+{
 }

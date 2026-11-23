@@ -33,6 +33,8 @@ public sealed class CadenzaDbContext : DbContext
 
     public DbSet<AudioFolderOperationEntryEntity> AudioFolderOperationEntries => Set<AudioFolderOperationEntryEntity>();
 
+    internal DbSet<IncrementalImportReceipt> IncrementalImportReceipts => Set<IncrementalImportReceipt>();
+
     public bool PreserveSuppliedLastModified { get; set; }
 
     public override int SaveChanges()
@@ -52,8 +54,11 @@ public sealed class CadenzaDbContext : DbContext
         modelBuilder.UseCollation(CaseInsensitiveCollation);
 
         var discBuilder = modelBuilder.Entity<Disc>();
-        discBuilder.ToTable("Discs");
+        discBuilder.ToTable("Discs", table => table.HasCheckConstraint(
+            "CK_Discs_PortableId", "[PortableId] <> '00000000-0000-0000-0000-000000000000'"));
         discBuilder.HasKey(disc => disc.Id);
+        discBuilder.Property(disc => disc.PortableId).HasDefaultValueSql("NEWID()");
+        discBuilder.HasIndex(disc => disc.PortableId).IsUnique();
         discBuilder.Property(disc => disc.DiscIndex).IsRequired();
         discBuilder.Property(disc => disc.Media)
             .UseCollation(CaseInsensitiveCollation)
@@ -108,8 +113,11 @@ public sealed class CadenzaDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
 
         var trackBuilder = modelBuilder.Entity<Track>();
-        trackBuilder.ToTable("Tracks");
+        trackBuilder.ToTable("Tracks", table => table.HasCheckConstraint(
+            "CK_Tracks_PortableId", "[PortableId] <> '00000000-0000-0000-0000-000000000000'"));
         trackBuilder.HasKey(track => track.Id);
+        trackBuilder.Property(track => track.PortableId).HasDefaultValueSql("NEWID()");
+        trackBuilder.HasIndex(track => track.PortableId).IsUnique();
         trackBuilder.Property(track => track.TrackIndex).IsRequired();
         trackBuilder.Property(track => track.Genre)
             .UseCollation(CaseInsensitiveCollation)
@@ -151,6 +159,12 @@ public sealed class CadenzaDbContext : DbContext
         catalogStateBuilder.HasKey(catalogState => catalogState.Id);
         catalogStateBuilder.Property(catalogState => catalogState.Id).ValueGeneratedNever();
         catalogStateBuilder.Property(catalogState => catalogState.NextDiscIndex).IsRequired();
+
+        var receiptBuilder = modelBuilder.Entity<IncrementalImportReceipt>();
+        receiptBuilder.ToTable("IncrementalImportReceipts");
+        receiptBuilder.HasKey(receipt => receipt.OperationId);
+        receiptBuilder.Property(receipt => receipt.OperationId).ValueGeneratedNever();
+        receiptBuilder.Property(receipt => receipt.PlanSignature).IsRequired().IsUnicode(false).IsFixedLength().HasMaxLength(64);
 
         AudioFileLocationModelConfiguration.Configure(modelBuilder);
         AudioFolderOperationModelConfiguration.Configure(modelBuilder);

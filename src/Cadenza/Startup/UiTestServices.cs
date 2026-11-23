@@ -17,6 +17,27 @@ internal sealed class UiTestCadenzaInitializer : ICadenzaInitializer
     }
 }
 
+// The isolated UI fixture stores location data in memory and has no catalog or journal to lock.
+internal sealed class UiTestAudioLocationOperationAdmission : IAudioLocationOperationAdmission
+{
+    private static readonly IAsyncDisposable Lease = new InMemoryLease();
+
+    public ValueTask<IAsyncDisposable> AcquireAsync(
+        CancellationToken cancellationToken = default,
+        bool waitForAvailability = false,
+        bool allowIncompleteJournal = false)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Lease);
+    }
+
+    // The fixture has no resource to release.
+    private sealed class InMemoryLease : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
+
 internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
 {
     private readonly IReadOnlyList<LibraryViewRow> rows =
@@ -92,16 +113,6 @@ internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(FilterRows(searchText).ToArray());
-    }
-
-    public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter,
-        int discCount,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(rows.Take(discCount).ToArray());
     }
 
     public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
@@ -414,19 +425,30 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             audioFileLocations.ToArray());
     }
 
-    public AudioLocationSnapshotState Current { get; }
-    public Task RefreshAsync(CancellationToken cancellationToken = default) =>
-        string.Equals(
+    public AudioLocationSnapshotState Current { get; private set; }
+    public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
+
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.Equals(
             Environment.GetEnvironmentVariable("CADENZA_UI_TEST_SLOW_FOLDER_TREE_PREPARATION"),
             "1",
-            StringComparison.Ordinal)
-            ? Task.Delay(TimeSpan.FromSeconds(30), cancellationToken)
-            : Task.CompletedTask;
+            StringComparison.Ordinal))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        Current = Current with { Version = Current.Version + 1 };
+        Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
+    }
+
     public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Current);
     public Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
+        string observedRootPath,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task<AudioLocationForgetResult> ForgetLocationsAsync(
@@ -442,7 +464,8 @@ internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
         CancellationToken cancellationToken = default,
         IProgress<AudioLocationScanProgress>? progress = null,
         AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-            AudioLocationSnapshotRefreshMode.AfterScan)
+            AudioLocationSnapshotRefreshMode.AfterScan,
+        bool waitForAvailability = false)
     {
         var now = DateTime.UtcNow;
         return Task.FromResult(new AudioLocationScanResult(
@@ -497,6 +520,10 @@ internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTra
 
 internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
 {
+    public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyCollection<AudioFolderRecoveryIssue>>([]);
+
     public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
         AudioFolderTransformationPlan plan,
         IReadOnlyCollection<string> approvedEntryIds,

@@ -17,13 +17,6 @@ public interface ICadenzaQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter,
-        int discCount,
-        CancellationToken cancellationToken = default);
-
     IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,

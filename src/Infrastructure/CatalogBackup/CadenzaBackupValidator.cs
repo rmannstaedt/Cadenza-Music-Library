@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
+using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Backup;
 
@@ -29,11 +30,43 @@ internal static class CadenzaBackupValidator
             throw new InvalidDataException("The backup does not contain a disc collection.");
         }
 
+        if (document.FormatVersion >= 7)
+        {
+            ValidatePortableIdentities(document.Discs);
+        }
+
         ValidateAudioLocations(document);
 
         if (validateReplacementRows)
         {
             ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
+        }
+    }
+
+    private static void ValidatePortableIdentities(IReadOnlyCollection<CadenzaBackupDisc> discs)
+    {
+        var discNumbers = new HashSet<int>();
+        var discIds = new HashSet<Guid>();
+        var trackIds = new HashSet<Guid>();
+        foreach (var disc in discs)
+        {
+            if (disc is null || disc.DiscIndex < 1 || !discNumbers.Add(disc.DiscIndex)
+                || disc.PortableId is not Guid discId || discId == Guid.Empty || !discIds.Add(discId)
+                || disc.Tracks is null || disc.Tracks.Count == 0)
+            {
+                throw new InvalidDataException("The backup contains a v7 disc with a missing or duplicate identity or no tracks.");
+            }
+
+            var trackNumbers = new HashSet<int>();
+            foreach (var track in disc.Tracks)
+            {
+                if (track is null || track.TrackIndex < 1 || !trackNumbers.Add(track.TrackIndex)
+                    || track.PortableId is not Guid trackId || trackId == Guid.Empty || !trackIds.Add(trackId))
+                {
+                    throw new InvalidDataException(
+                        $"The backup contains a v7 track with a missing or duplicate identity on Disc ID {disc.DiscIndex}.");
+                }
+            }
         }
     }
 
@@ -127,7 +160,7 @@ internal static class CadenzaBackupValidator
         }
     }
 
-    private static string LocationKey(string first, string second) => $"{first}\0{second}";
+    private static string LocationKey(string first, string second) => $"{first}\0{AudioPathKey.Create(second)}";
 
     public static void ValidateImportedDiscs(IReadOnlyCollection<Disc> discs)
     {

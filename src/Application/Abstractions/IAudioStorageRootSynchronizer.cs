@@ -7,4 +7,10 @@ public interface IAudioStorageRootSynchronizer
     Task SynchronizeAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         CancellationToken cancellationToken = default);
+
+    // During recovery, only restore configured bindings that match every started journal entry for that root.
+    Task RestoreJournalBindingsAsync(
+        IReadOnlyCollection<AudioStorageRoot> configuredRoots,
+        IReadOnlyCollection<AudioFolderOperationJournal> operations,
+        CancellationToken cancellationToken = default);
 }

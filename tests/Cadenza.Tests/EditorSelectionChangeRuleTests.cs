@@ -658,16 +658,6 @@ public sealed class EditorSelectionChangeRuleTests
             return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(FilterRows(searchText).ToArray());
         }
 
-        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-            LibraryViewMode viewMode,
-            string viewName,
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Rows.Take(discCount).ToArray());
-        }
-
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
             string? searchText,
             LibraryViewMode viewMode,

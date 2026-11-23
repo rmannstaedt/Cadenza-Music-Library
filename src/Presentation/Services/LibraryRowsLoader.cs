@@ -40,6 +40,25 @@ public sealed class LibraryRowsLoader
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate)
     {
+        var snapshot = request.DataScope == LibraryDataScope.All
+            ? null
+            : getAudioLocationSnapshot();
+        var activeScopeLoad = RegisterActiveScopeLoad(request.DataScope, snapshot);
+        try
+        {
+            return await LoadRowsCoreAsync(request, applyUpdate, snapshot);
+        }
+        finally
+        {
+            UnregisterActiveScopeLoad(activeScopeLoad);
+        }
+    }
+
+    private async Task<LibraryRowsLoadResult> LoadRowsCoreAsync(
+        LibraryRowsLoadRequest request,
+        Action<LibraryRowsLoadUpdate> applyUpdate,
+        AudioLocationSnapshotState? snapshot)
+    {
         request.CancellationToken.ThrowIfCancellationRequested();
         var generation = Volatile.Read(ref cacheGeneration);
         var cacheKey = LibraryRowsCacheKey.From(
@@ -48,7 +67,8 @@ public sealed class LibraryRowsLoader
             request.DataScope);
         var projectionResolution = await ResolveProjectionAsync(
             request.DataScope,
-            request.CancellationToken);
+            request.CancellationToken,
+            snapshot);
         if (!projectionResolution.IsAvailable)
         {
             if (!request.PreserveExistingRows)
@@ -94,20 +114,12 @@ public sealed class LibraryRowsLoader
             request.View.GenreFilter,
             request.CancellationToken);
 
-        var activeScopeLoad = RegisterActiveScopeLoad(request.DataScope, projection);
-        try
-        {
-            return await LoadCompleteRowsAsync(
-                rows,
-                request,
-                projection,
-                applyUpdate,
-                generation);
-        }
-        finally
-        {
-            UnregisterActiveScopeLoad(activeScopeLoad);
-        }
+        return await LoadCompleteRowsAsync(
+            rows,
+            request,
+            projection,
+            applyUpdate,
+            generation);
     }
 
     public void Invalidate()
@@ -295,14 +307,16 @@ public sealed class LibraryRowsLoader
 
     private Task<ScopeProjectionResolution> ResolveProjectionAsync(
         LibraryDataScope dataScope,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        AudioLocationSnapshotState? snapshot = null) =>
         dataScope == LibraryDataScope.All
             ? Task.FromResult(ScopeProjectionResolution.Available(projection: null))
-            : Task.Run(() => ResolveProjection(dataScope, cancellationToken), cancellationToken);
+            : Task.Run(() => ResolveProjection(dataScope, cancellationToken, snapshot), cancellationToken);
 
     private ScopeProjectionResolution ResolveProjection(
         LibraryDataScope dataScope,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AudioLocationSnapshotState? snapshot = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -311,7 +325,7 @@ public sealed class LibraryRowsLoader
             return ScopeProjectionResolution.Available(projection: null);
         }
 
-        var snapshot = getAudioLocationSnapshot();
+        snapshot ??= getAudioLocationSnapshot();
         if (snapshot.LoadedAtUtc == DateTime.MinValue)
         {
             return ScopeProjectionResolution.Unavailable;
@@ -370,14 +384,14 @@ public sealed class LibraryRowsLoader
 
     private ActiveScopeLoad? RegisterActiveScopeLoad(
         LibraryDataScope dataScope,
-        ResolvedScopeProjection? projection)
+        AudioLocationSnapshotState? snapshot)
     {
-        if (projection is null)
+        if (snapshot is null)
         {
             return null;
         }
 
-        var activeLoad = new ActiveScopeLoad(dataScope, projection.Snapshot);
+        var activeLoad = new ActiveScopeLoad(dataScope, snapshot);
         lock (activeScopeLoadsLock)
         {
             activeScopeLoads.Add(activeLoad);

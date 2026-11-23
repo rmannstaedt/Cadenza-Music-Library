@@ -38,6 +38,17 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
   </ItemGroup>
 
+  <!-- .NET 11 WPF mixed-mode assemblies need to load from disk (dotnet/wpf#11842). -->
+  <Target Name="KeepWpfMixedModeFilesBesideExecutable"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'DirectWriteForwarder.dll' Or '%(Filename)%(Extension)' == 'System.Printing.dll' Or '%(Filename)%(Extension)' == 'ijwhost.dll'"
+                             ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <None Include="..\..\.agents\context\architecture.md" Link=".agents\context\architecture.md" />
     <None Include="..\..\.agents\context\decisions.md" Link=".agents\context\decisions.md" />

@@ -120,7 +120,18 @@ public sealed class MainWindowViewModel : ObservableObject
         this.availableDataScopes.Add(LibraryDataScope.All);
         if (audioLocationSnapshotPublisher is not null)
         {
-            audioLocationSnapshotPublisher.PublicationWarning += (_, args) => SetErrorMessage(args.Message);
+            var uiContext = SynchronizationContext.Current;
+            audioLocationSnapshotPublisher.PublicationWarning += (_, args) =>
+            {
+                if (uiContext is not null && uiContext != SynchronizationContext.Current)
+                {
+                    uiContext.Post(_ => SetErrorMessage(args.Message), null);
+                }
+                else
+                {
+                    SetErrorMessage(args.Message);
+                }
+            };
         }
         TextSize = new TextSizeSettingsViewModel(userSettingsStore);
         InteractionSettings = new LibraryInteractionSettingsViewModel(userSettingsStore, SetErrorMessage);
@@ -381,6 +392,11 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public async Task SelectRowsAndRefreshSelectionEditorAsync(IReadOnlyCollection<LibraryViewRow> rows)
     {
+        if (Browser.IsPublishingScopeRows)
+        {
+            return;
+        }
+
         SelectRows(rows);
 
         if (Editor.IsSelectionEditorOpen && !Editor.HasUnsavedChanges)
@@ -756,26 +772,28 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
-        BeginSelectionRestore();
         try
         {
-            await Browser.RefreshDataScopeMembershipAsync();
+            if (!await Browser.RefreshDataScopeMembershipAsync())
+            {
+                UpdateCatalogSelectionStatus(Browser.SelectedRow);
+                return;
+            }
         }
         catch (Exception exception)
         {
             SetErrorMessage($"Could not refresh the selected data scope: {exception.Message}");
+            return;
         }
-        finally
-        {
-            EndSelectionRestore();
-        }
-
         acceptedSelectedRow = Browser.SelectedRow;
+        var acceptedIdentities = acceptedSelectedRows
+            .Select(row => (row.DiscId, row.TrackId))
+            .ToHashSet();
         SetAcceptedSelectedRows(
-            Browser.SelectedRow is null
-                ? Array.Empty<LibraryViewRow>()
-                : [Browser.SelectedRow]);
-        RefreshCatalogAudioCommands();
+            acceptedIdentities.Count == 0 && Browser.SelectedRow is not null
+                ? [Browser.SelectedRow]
+                : Browser.LibraryRows.Where(row => acceptedIdentities.Contains((row.DiscId, row.TrackId))).ToArray());
+        OpenSelectionEditorCommand.RaiseCanExecuteChanged();
         UpdateCatalogSelectionStatus(Browser.SelectedRow);
     }
 
@@ -861,7 +879,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async void OnBrowserSelectedRowChanged(object? sender, LibraryViewRow? row)
     {
-        if (IsRestoringSelection)
+        if (IsRestoringSelection || Browser.IsPublishingScopeRows)
         {
             return;
         }

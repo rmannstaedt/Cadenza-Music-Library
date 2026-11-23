@@ -71,10 +71,10 @@ Fields:
 - `Database`: database name, normally `Cadenza`
 - `Authentication`: Windows Authentication or SQL Server Authentication
 - `User name` and `Password`: used only for SQL Server Authentication
-- `Encrypt connection`: enables SQL connection encryption
-- `Trust server certificate`: accepts the server certificate without separate certificate validation
+- `Encrypt connection` enables SQL connection encryption.
+- `Trust a self-signed server certificate` skips certificate validation with standard SQL encryption. Select it only for a server you trust.
 
-Both options are selected by default. This encrypts SQL traffic while keeping LocalDB and SQL Server installations with self-signed certificates straightforward to configure. Windows Authentication remains the default and recommended authentication mode.
+Windows Authentication remains the default. New SQL Server endpoints use encryption with certificate validation. Use the server name covered by its certificate and a certificate trusted by Windows. Previously saved connection options are preserved on upgrade. LocalDB retains its Windows Authentication and local encryption defaults.
 
 Use `Test connection` before saving. The test checks that the login can reach SQL Server. Database creation and migration still happen at normal application startup.
 
@@ -126,14 +126,18 @@ The Database Setup dialog writes `appsettings.json` in this per-user folder so n
 
 The installer does not ship an `appsettings.json` file. On first startup, Cadenza prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Cadenza does not automatically connect to LocalDB when no connection has been configured.
 
-Cadenza does not read an app-local `appsettings.json` at runtime. To reset database setup, remove the per-user `appsettings.json` file above. To reset all local application settings, remove the folder.
+Cadenza reads its runtime settings from the per-user location. Use Database Setup to change the connection while retaining the other settings. Keep the settings and coordination directories when reinstalling on the same workstation.
+
+Cadenza saves a SQL Authentication password as a Windows DPAPI `CurrentUser` value under `ProtectedSqlPasswords`. The connection string stores the server, database, login name, and connection options. On upgrade, Cadenza protects an existing plaintext password, verifies it from the staged settings file, then atomically replaces the file. Restarting under the same Windows user uses the saved password automatically. A different user or a Windows profile that cannot decrypt the saved value is prompted for sign-in in Database Setup.
+
+The former `%APPDATA%\visualtech.dk\MusicLibrary\appsettings.json` is preserved on upgrade. It and copies of older settings may still hold the original plaintext password. Once the new setup works, rotate that SQL password if a legacy copy could expose it. Save the replacement password using Database Setup and remove obsolete copies when no longer needed.
 
 The connection string key is:
 
 ```json
 {
   "ConnectionStrings": {
-    "Cadenza": "Server=(localdb)\\MSSQLLocalDB;Database=Cadenza;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
+    "Cadenza": "Server=(localdb)\\MSSQLLocalDB;Database=Cadenza;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False"
   }
 }
 ```
@@ -158,7 +162,7 @@ After installation and import, use:
 Settings > Export library backup...
 ```
 
-The backup file uses the `.cadenza.json` extension. It contains the catalog and, in corrected format version 6, the last-known SQL index of configured audio roots, disc folders, and physical audio files. It does not copy the FLAC files themselves or include local UI settings. It is intended to replace the legacy CSV shape as the long-term full-library backup format.
+The `.cadenza.json` backup contains the catalog, stable disc and track identities in format 7, and the last-known SQL index of audio roots, disc folders, and physical audio files. Keep a separate copy of the audio files and local settings. Supported native versions 3–6 and legacy CSV files also remain usable for replacement.
 
 To replace the catalog from a native backup or Lotus Notes-compatible CSV file, use:
 
@@ -183,6 +187,20 @@ Cadenza > Database Setup
 ```
 
 Save the new connection, then restart Cadenza.
+
+### Moving a catalog to another workstation
+
+Each SQL catalog has one writable Cadenza workstation profile. The profile identity lives under `%LOCALAPPDATA%\visualtech.dk\Cadenza\Coordination`. The SQL Server can be on another machine. If Cadenza reports that a different profile owns the catalog, use the owning workstation or transfer the catalog through a backup.
+
+1. On the owning workstation, finish or recover journaled folder operations, then export a native backup and close Cadenza.
+2. On the new workstation, select an empty catalog with a different database name. Configure its local audio storage folders, then restore the native backup in that catalog.
+3. Verify catalog contents and refresh the receiving workstation's audio roots. Imported paths are unverified SQL observations until scanned locally. Use the new catalog once you confirm it is ready.
+
+### Upgrading and rolling back
+
+Before upgrading a catalog, keep a SQL Server backup and a native backup made by the previous version. Keep the previous installer. Before restoring an older SQL backup, account for any catalog edits made after it. Close the app and let the scan worker exit, then have the database owner restore the pre-upgrade backup and use the matching earlier executable. The prior executable can read its supported native format. Use the pre-upgrade native backup when rolling back to a version that predates format 7.
+
+Keep the protected Cadenza settings during rollback. If the earlier executable needs a SQL Authentication password, enter it from your approved source in that version's Database Setup under an isolated rollback profile. An older executable may save the password in plaintext. When returning to the current version, use the protected current settings or re-enter the password through its Database Setup.
 
 The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\Cadenza`; it is not part of the SQL catalog or native library backup. Cadenza uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
 
@@ -213,8 +231,9 @@ Install the .NET 11 SDK and Inno Setup 6, then run:
 To build it from Visual Studio, publish the `Cadenza` project with the `CadenzaInstaller` publish profile. The profile publishes the app and then runs the Inno Setup compiler to create the installer.
 
 The script publishes a self-contained, single-file `win-x64` build with ordinary non-composite
-ReadyToRun compilation and invokes the Inno Setup compiler. ReadyToRun increases the release
-payload and installer size in exchange for reducing startup JIT work. Publish warnings are enabled
+ReadyToRun compilation and invokes the Inno Setup compiler. The publish keeps the mixed-mode
+WPF runtime DLLs alongside `Cadenza.exe` so they can load correctly on .NET 11. ReadyToRun increases
+the release payload and installer size in exchange for reducing startup JIT work. Publish warnings are enabled
 so unsupported ReadyToRun dependencies remain visible to release builders. Other runtime targets
 are intentionally unsupported. Installer output is written to:
 

@@ -27,6 +27,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private readonly bool useSourceOrdering;
     private string searchText = string.Empty;
     private string statusText = "Last-known SQL paths";
+    private string? recoveryMessage;
     private bool isRefreshing;
     private bool isPlanningTransformation;
     private bool isForgettingLocations;
@@ -60,7 +61,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         Func<FolderTreePaneViewModel, Task>? forgetLocationsAsync = null,
         IReadOnlyCollection<string>? rootKeys = null,
         bool useSourceOrdering = false,
-        string refreshAllLabel = "Refresh tab")
+        string refreshAllLabel = "Refresh tab",
+        Func<FolderTreePaneViewModel, Task>? retryRecoveryAsync = null)
     {
         Key = key;
         Header = header;
@@ -102,10 +104,14 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             () => this.refreshAsync(this, true),
             () => !IsBusy
                 && !IsStartupScanRunning
+                && !RequiresRecovery
                 && SelectedRows.Any(row => row.DiscId.HasValue));
         RefreshCurrentTabCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, false),
-            () => !IsBusy && !IsStartupScanRunning);
+            () => !IsBusy && !IsStartupScanRunning && !RequiresRecovery);
+        RetryRecoveryCommand = new AsyncRelayCommand(
+            () => retryRecoveryAsync?.Invoke(this) ?? Task.CompletedTask,
+            () => retryRecoveryAsync is not null && RequiresRecovery && !IsBusy);
         CancelRefreshCommand = new AsyncRelayCommand(
             CancelRefreshAsync,
             () => IsRefreshing);
@@ -157,6 +163,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand RefreshSelectedCommand { get; }
     public AsyncRelayCommand RefreshCurrentTabCommand { get; }
     public AsyncRelayCommand CancelRefreshCommand { get; }
+    public AsyncRelayCommand RetryRecoveryCommand { get; }
     public AsyncRelayCommand ConvertToTrailingHashCommand { get; }
     public AsyncRelayCommand ConvertToLeadingCommand { get; }
     public AsyncRelayCommand DetachCommand { get; }
@@ -190,6 +197,21 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         get => statusText;
         internal set => SetProperty(ref statusText, value);
     }
+
+    public string? RecoveryMessage
+    {
+        get => recoveryMessage;
+        internal set
+        {
+            if (SetProperty(ref recoveryMessage, value))
+            {
+                OnPropertyChanged(nameof(RequiresRecovery));
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool RequiresRecovery => !string.IsNullOrWhiteSpace(RecoveryMessage);
 
     public bool IsRefreshing
     {
@@ -242,7 +264,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public void SetRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
-        SetPreparedRows(PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
+        SetPreparedRows(FolderTreeProjector.PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
     }
 
     public bool IsDockedAsTab
@@ -257,8 +279,13 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
     }
 
-    internal void SetPreparedRows(IEnumerable<FolderTreeRowViewModel> rows)
+    internal void SetPreparedRows(IReadOnlyCollection<FolderTreeRowViewModel> rows)
     {
+        if (Rows.Count == rows.Count && Rows.SequenceEqual(rows))
+        {
+            return;
+        }
+
         var selectedIdentities = SelectedRows
             .Select(row => (row.DiscId, row.Root, row.FolderPath, row.FilePath))
             .ToHashSet();
@@ -269,42 +296,6 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
         SetSelectedRows(Rows.Where(row => selectedIdentities.Contains(
             (row.DiscId, row.Root, row.FolderPath, row.FilePath))));
-    }
-
-    internal static IReadOnlyCollection<FolderTreeRowViewModel> PrepareRows(
-        IEnumerable<FolderTreeRowViewModel> rows,
-        string activeSortColumnName,
-        ListSortDirection activeSortDirection)
-    {
-        IOrderedEnumerable<FolderTreeRowViewModel> orderedRows = rows
-            .OrderBy(row => row.DiscIndex)
-            .ThenBy(row => row.FolderCategory, StringComparer.OrdinalIgnoreCase);
-        orderedRows = activeSortColumnName switch
-        {
-            nameof(FolderTreeRowViewModel.Status) when activeSortDirection == ListSortDirection.Descending =>
-                orderedRows.ThenByDescending(row => row.Status, StringComparer.OrdinalIgnoreCase),
-            nameof(FolderTreeRowViewModel.Status) =>
-                orderedRows.ThenBy(row => row.Status, StringComparer.OrdinalIgnoreCase),
-            nameof(FolderTreeRowViewModel.FilePath) when activeSortDirection == ListSortDirection.Descending =>
-                orderedRows.ThenByDescending(row => row.FilePath, StringComparer.OrdinalIgnoreCase),
-            nameof(FolderTreeRowViewModel.FilePath) =>
-                orderedRows.ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase),
-            nameof(FolderTreeRowViewModel.PhysicalTrackIndex) when activeSortDirection == ListSortDirection.Descending =>
-                orderedRows.ThenByDescending(row => row.PhysicalTrackIndex),
-            _ => orderedRows.ThenBy(row => row.PhysicalTrackIndex)
-        };
-
-        var preparedRows = orderedRows
-            .ThenBy(row => row.PhysicalTrackIndex)
-            .ThenBy(row => row.FilePath, StringComparer.OrdinalIgnoreCase)
-            .Select(row => row with { HasTrailingViewportReserve = false })
-            .ToArray();
-        if (preparedRows.Length > 0)
-        {
-            preparedRows[^1] = preparedRows[^1] with { HasTrailingViewportReserve = true };
-        }
-
-        return preparedRows;
     }
 
     public bool IsStartupScanRunning
@@ -592,6 +583,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshSelectedCommand.RaiseCanExecuteChanged();
         RefreshCurrentTabCommand.RaiseCanExecuteChanged();
         CancelRefreshCommand.RaiseCanExecuteChanged();
+        RetryRecoveryCommand.RaiseCanExecuteChanged();
         ConvertToTrailingHashCommand.RaiseCanExecuteChanged();
         ConvertToLeadingCommand.RaiseCanExecuteChanged();
         DetachCommand.RaiseCanExecuteChanged();
@@ -605,6 +597,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private bool CanForgetSelectedLocations() =>
         IsUnknown
         && !IsBusy
+        && !RequiresRecovery
         && canForgetLocations
         && SelectedRows.Any(row => CreateForgetTarget(row) is not null);
 
@@ -638,7 +631,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     private bool CanTransform(AudioFolderTransformationTarget target)
     {
-        if (IsBusy || IsUnknown || !canPreviewTransformations)
+        if (IsBusy || IsUnknown || RequiresRecovery || !canPreviewTransformations)
         {
             return false;
         }

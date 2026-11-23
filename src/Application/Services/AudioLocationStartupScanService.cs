@@ -3,164 +3,82 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
-public sealed class AudioLocationStartupScanService : IAudioLocationStartupScanService
+public sealed class AudioLocationStartupScanService(
+    IAudioStorageRootReader rootReader,
+    IAudioLocationRootScanner scanner,
+    IAudioLocationScanBatchGate batchGate)
 {
-    private readonly IAudioLocationSnapshot snapshot;
-    private readonly IAudioLocationScanService scanService;
-    private readonly IAudioLocationScanBatchGate batchGate;
-    private readonly object stateLock = new();
-    private AudioLocationStartupScanState current = AudioLocationStartupScanState.NotStarted;
-    private Task completion = Task.CompletedTask;
-    private bool hasStarted;
-
-    public AudioLocationStartupScanService(
-        IAudioLocationSnapshot snapshot,
-        IAudioLocationScanService scanService,
-        IAudioLocationScanBatchGate batchGate)
+    public async Task<AudioLocationStartupScanState> RunAsync(
+        Func<AudioLocationStartupScanState, CancellationToken, Task> publishProgress,
+        CancellationToken cancellationToken = default)
     {
-        this.snapshot = snapshot;
-        this.scanService = scanService;
-        this.batchGate = batchGate;
-    }
-
-    public AudioLocationStartupScanState Current
-    {
-        get
-        {
-            lock (stateLock)
-            {
-                return current;
-            }
-        }
-    }
-
-    public Task Completion
-    {
-        get
-        {
-            lock (stateLock)
-            {
-                return completion;
-            }
-        }
-    }
-
-    public event EventHandler? StateChanged;
-
-    public void Start(CancellationToken cancellationToken = default)
-    {
-        lock (stateLock)
-        {
-            if (hasStarted)
-            {
-                return;
-            }
-
-            hasStarted = true;
-            current = AudioLocationStartupScanState.Running(0);
-            completion = Task.Run(() => RunContainedAsync(cancellationToken), CancellationToken.None);
-        }
-
-        StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private async Task RunContainedAsync(CancellationToken cancellationToken)
-    {
+        var current = AudioLocationStartupScanState.Running(0);
         try
         {
-            await snapshot.RefreshAsync(cancellationToken);
-            var roots = snapshot.Current.Roots.ToArray();
-            Publish(AudioLocationStartupScanState.Running(roots.Length) with
+            var roots = await rootReader.LoadEnabledRootsAsync(cancellationToken);
+            current = AudioLocationStartupScanState.Running(roots.Count) with
             {
                 CurrentRootKey = roots.FirstOrDefault()?.Key
-            });
+            };
+            await publishProgress(current, cancellationToken);
 
-            var results = new List<AudioLocationScanResult>();
+            var results = new List<AudioLocationStartupRootSummary>();
             var failures = new List<AudioLocationStartupScanFailure>();
-            await batchGate.RunAsync(
-                async token =>
+            await batchGate.RunAsync(async token =>
+            {
+                for (var index = 0; index < roots.Count; index++)
                 {
-                    for (var index = 0; index < roots.Length; index++)
+                    token.ThrowIfCancellationRequested();
+                    var root = roots[index];
+                    try
                     {
-                        token.ThrowIfCancellationRequested();
-                        var root = roots[index];
-                        try
-                        {
-                            results.Add(await scanService.ScanAsync(
-                                new AudioLocationScanRequest(
-                                    root.Key,
-                                    AudioLocationScanScope.Root,
-                                    []),
-                                token,
-                                snapshotRefreshMode: AudioLocationSnapshotRefreshMode.Deferred));
-                        }
-                        catch (OperationCanceledException) when (token.IsCancellationRequested)
-                        {
-                            throw;
-                        }
-                        catch (Exception exception)
-                        {
-                            failures.Add(new AudioLocationStartupScanFailure(
-                                root.Key,
-                                exception.Message));
-                        }
-
-                        Publish(new AudioLocationStartupScanState(
-                            AudioLocationStartupScanPhase.Running,
-                            index + 1,
-                            roots.Length,
-                            index + 1 < roots.Length ? roots[index + 1].Key : null,
-                            results.ToArray(),
-                            failures.ToArray(),
-                            null));
+                        var result = await scanner.ScanAsync(
+                            root, new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []),
+                            token, waitForAvailability: true);
+                        results.Add(AudioLocationStartupRootSummary.FromResult(result));
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        failures.Add(new AudioLocationStartupScanFailure(root.Key, exception.Message));
                     }
 
-                    return true;
-                },
-                cancellationToken);
+                    current = current with
+                    {
+                        CompletedRootCount = index + 1,
+                        CurrentRootKey = index + 1 < roots.Count ? roots[index + 1].Key : null,
+                        Results = results.ToArray(),
+                        Failures = failures.ToArray()
+                    };
+                    await publishProgress(current, token);
+                }
 
-            await snapshot.RefreshAsync(cancellationToken);
+                return true;
+            }, cancellationToken);
+
             var hasIssues = failures.Count > 0
                 || results.Any(result => !result.RootEnumerationSucceeded || result.Issues.Count > 0);
-            Publish(new AudioLocationStartupScanState(
-                hasIssues
-                    ? AudioLocationStartupScanPhase.CompletedWithIssues
-                    : AudioLocationStartupScanPhase.Completed,
-                roots.Length,
-                roots.Length,
-                null,
-                results.ToArray(),
-                failures.ToArray(),
-                null));
+            return current with
+            {
+                Phase = hasIssues ? AudioLocationStartupScanPhase.CompletedWithIssues : AudioLocationStartupScanPhase.Completed,
+                CurrentRootKey = null
+            };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            var state = Current;
-            Publish(state with
-            {
-                Phase = AudioLocationStartupScanPhase.Cancelled,
-                CurrentRootKey = null
-            });
+            return current with { Phase = AudioLocationStartupScanPhase.Cancelled, CurrentRootKey = null };
         }
         catch (Exception exception)
         {
-            var state = Current;
-            Publish(state with
+            return current with
             {
                 Phase = AudioLocationStartupScanPhase.Failed,
                 CurrentRootKey = null,
                 FailureMessage = exception.Message
-            });
+            };
         }
-    }
-
-    private void Publish(AudioLocationStartupScanState state)
-    {
-        lock (stateLock)
-        {
-            current = state;
-        }
-
-        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }

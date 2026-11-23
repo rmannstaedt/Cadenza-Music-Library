@@ -47,39 +47,6 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             .ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter,
-        int discCount,
-        CancellationToken cancellationToken = default)
-    {
-        if (libraryViewRowSource is not null)
-        {
-            var sourceRows = await libraryViewRowSource
-                .GetPreviewTrackRowsAsync(
-                    GetPreviewRowShape(viewMode, viewName, genreFilter),
-                    viewMode,
-                    viewName,
-                    genreFilter,
-                    discCount,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return sourceRows
-                .Select(row => LibraryViewProjector.BuildRow(row, viewMode, viewName, genreFilter))
-                .Where(row => row is not null)
-                .Select(row => row!)
-                .ToArray();
-        }
-
-        var discs = await discRepository.GetPreviewDiscsWithTracksAsync(genreFilter, discCount, cancellationToken)
-            .ConfigureAwait(false);
-        return await Task.Run(
-                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter),
-                cancellationToken)
-            .ConfigureAwait(false);
-    }
-
     public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -125,21 +92,6 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             && viewMode == LibraryViewMode.AllDiscs
             && viewName == "index"
             && string.IsNullOrWhiteSpace(genreFilter);
-    }
-
-    private static LibraryPreviewRowShape GetPreviewRowShape(
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter)
-    {
-        if (LibraryViewProjector.IsModernGenreFilter(genreFilter))
-        {
-            return LibraryPreviewRowShape.ModernDiscRows;
-        }
-
-        return viewMode == LibraryViewMode.AllDiscs && viewName == "index"
-            ? LibraryPreviewRowShape.IndexDiscTrackRows
-            : LibraryPreviewRowShape.TrackRows;
     }
 
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)

@@ -327,6 +327,8 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.18 Every Folder Tree filepath status exposes a plain-language mouseover and matching accessibility help text. The `Status` header points users to those explanations. In particular, `missing` means the database retains an earlier path observation but the most recent completed scan that checked it did not find it on disk; the folder or file may have been moved, renamed, or deleted.
 - UI-33.19 Folder Tree places its labeled Search field and `Clear` action at the left of the search row, separated from the right-aligned conversion actions. `Clear` and Escape from Search remove the filter and return focus to the physical rows. Outside text-entry controls, typing a numeric Disc ID uses the normal buffered typed-jump timing, searches the active pane's currently displayed rows from the beginning, selects the first matching disc occurrence, preserves its Disc ID/folder context, and focuses the physical grid.
 
+- UI-33.20 A disc in a physical genre folder keeps its catalog title and Disc ID even when its catalog genre differs. `Refresh selected` targets that disc in the physical pane. Prepared and detached panes receive the published filepath version while preserving any still-valid row selection.
+
 ## UI-34 — Folder naming conversion begins with a read-only planning preview
 
 - UI-34.1 Each physical Folder Tree pane provides `Convert selected to #dddd format...` and `Convert selected to leading dddd format...`. `Unknown` cannot plan transformations.
@@ -343,7 +345,8 @@ For this document, “editor window” means the separate window used to edit th
 - UI-35.2 While execution is active, rename and reverse commands are disabled. Each attempted entry displays its durable completed, failed, started, or not-started result, and the pane status reflects the operation summary.
 - UI-35.3 Unexpected execution errors remain inside the preview, block unsafe immediate retry, and instruct the user to restart Cadenza so startup recovery can inspect any in-progress journal.
 - UI-35.4 `Preview reverse...` becomes available only after every submitted entry completed and verified. The reverse is a new preview that requires the same review and explicit `Perform rename` action.
-- UI-35.5 Closing a preview never performs recovery or reversal. Startup recovery inspects incomplete journals before catalog initialization and never repeats a filesystem rename.
+- UI-35.5 Closing a preview performs no further operation. Startup recovery inspects incomplete journals before scanning. An unresolved journal shows its recovery status and enables `Retry folder recovery` in Folder Tree when appropriate. The action inspects the original root and reconciles SQL only.
+- UI-35.6 If a committed rename cannot publish refreshed paths, the preview retains its completed result and shows the refresh warning separately.
 
 ## UI-36 — Text size is a persistent application setting
 
@@ -381,3 +384,13 @@ For this document, “editor window” means the separate window used to edit th
 - UI-39.7 Backup, restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global. An open editor remains open when scope changes.
 - UI-39.8 In an ordinary catalog view, changing scope retains the selected view, search, sorting, and grouping. The outgoing selected row is the navigation anchor: the destination restores and visibly selects its exact catalog row when present. If only the same `Disc.Id` is present, it selects the first visible entry for that disc. If the `Disc.Id` is absent, it clears selection, resets the result viewport to the top, and reports `The selected entry is not present in <tier>; showing the top of the view.` Because `ALL` contains the complete catalog, a row carried from `PRIME`, `NEW`, or `2nd SORT` must restore exactly there. WPF completes a restored selection after the destination rows are bound and does not steal focus. Folder Tree keeps its existing scope-shaped pane/tab behavior.
 - UI-39.9 A blank storage path hides its limiting-tier control after restart and excludes that tier's roots and observations from the shared UI snapshot. The disabled tier is therefore absent from Folder Tree, membership/confidence classification, and file actions, including physical evidence used by `ALL`; `ALL` still shows the complete SQL catalog.
+
+## UI-40 — Incremental import requires review of the changes
+
+- UI-40.1 The preview reports additions, updates, skipped items, and items requiring manual handling. Disc ID changes, track reassignments, and reused-number conflicts identify the affected records.
+- UI-40.2 Legacy matches are opt-in. Cadenza recalculates the change list from the confirmed matches before offering Apply. A stale preview asks the user to reopen it. An indeterminate result is distinct from an applied or failed import.
+
+## UI-41 — Database Setup protects the saved sign-in
+
+- UI-41.1 A working saved SQL sign-in is reused automatically. If the protected password is unavailable, Database Setup retains usable connection details and requests the password.
+- UI-41.2 A newly entered remote server defaults to encrypted, certificate-validated SQL. Changing the server resets any previous trust exception and clears the prefilled password. Changing the sign-in name also clears the prefilled password.

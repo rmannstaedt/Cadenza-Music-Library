@@ -15,6 +15,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public const string AllMusicWorkspaceKey = "AllMusic";
 
     private readonly AudioGenreStorageScope? scope;
+    private readonly FolderTreeProjector projector;
     private readonly IReadOnlyCollection<AudioGenreStorageScope> scopes;
     private readonly string workspaceKey;
     private readonly AudioLocationPresentationService locations;
@@ -34,7 +35,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private FolderTreePaneViewModel? selectedPane;
     private FolderTreePaneViewModel? combinedPane;
     private FolderTreePaneViewModel? unknownPane;
-    private IReadOnlyDictionary<string, PaneProjection>? latestProjections;
+    private IReadOnlyDictionary<string, FolderTreePaneProjection>? latestProjections;
     private LibraryDataScope? latestProjectionDataScope;
     private Task? preparationTask;
     private LibraryDataScope dataScope = LibraryDataScope.All;
@@ -45,6 +46,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private int panesInitialized;
     private int projectionGeneration;
     private int appliedStartupResultCount;
+    private int appliedStartupFailureCount;
     private long lastProjectedLocationVersion;
 
     public FolderTreeWorkspaceViewModel(
@@ -63,6 +65,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             ? null
             : AudioGenreStorageCatalog.GetByGenreFilter(genreFilter);
         scopes = scope is null ? AudioGenreStorageCatalog.Scopes : [scope];
+        projector = new FolderTreeProjector(scope);
         workspaceKey = scope?.GenreFilter ?? AllMusicWorkspaceKey;
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
@@ -159,7 +162,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         ApplyStartupScanProgress();
-        if (latestProjectionDataScope == dataScope)
+        if (latestProjectionDataScope == dataScope
+            && locations.ChangeVersion == Volatile.Read(ref lastProjectedLocationVersion))
         {
             PublishVisibleProjections();
         }
@@ -299,27 +303,25 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private async Task ReloadRowsCoreAsync()
     {
-        var locationVersion = locations.ChangeVersion;
         var state = locations.Current;
         var requestedDataScope = dataScope;
         var membership = LibraryDataScopeClassifier.Classify(state, requestedDataScope);
         EnsurePanes(state);
         ApplyStartupScanState();
         var generation = Interlocked.Increment(ref projectionGeneration);
-        var issuesByPaneKey = canonicalPanes.ToDictionary(
-            pane => pane.Key,
-            pane => (IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>>)
-                pane.ScanIssuesByRootKey.ToDictionary(
-                    pair => pair.Key,
-                    pair => pair.Value,
-                    StringComparer.OrdinalIgnoreCase),
-            StringComparer.OrdinalIgnoreCase);
+        var rootKeys = WorkspaceRootKeys();
+        var panes = canonicalPanes.Select(pane => new FolderTreePaneProjectionInput(
+            pane.Key, ReferenceEquals(pane, combinedPane), pane.IsUnknown, pane.RootKeys.ToArray(),
+            pane.ActiveSortColumnName, pane.ActiveSortDirection,
+            pane.ScanIssuesByRootKey.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)))
+            .ToArray();
         var projections = uiSynchronizationContext is null
-            ? BuildProjections(state, membership, issuesByPaneKey)
-            : await Task.Run(() => BuildProjections(state, membership, issuesByPaneKey));
+            ? projector.Project(state, membership, rootKeys, panes)
+            : await Task.Run(() => projector.Project(state, membership, rootKeys, panes));
 
         if (generation != Volatile.Read(ref projectionGeneration)
-            || requestedDataScope != dataScope)
+            || requestedDataScope != dataScope
+            || state.Version != locations.ChangeVersion)
         {
             return;
         }
@@ -327,7 +329,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         latestProjections = projections;
         latestProjectionDataScope = requestedDataScope;
         PublishVisibleProjections();
-        Volatile.Write(ref lastProjectedLocationVersion, locationVersion);
+        Volatile.Write(ref lastProjectedLocationVersion, state.Version);
     }
 
     private void PublishVisibleProjections()
@@ -358,8 +360,47 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             return;
         }
 
-        pane.SetPreparedRows(projection.Rows);
+        if (pane.ActiveSortColumnName == projection.SortColumn && pane.ActiveSortDirection == projection.SortDirection)
+        {
+            pane.SetPreparedRows(projection.Rows);
+        }
+        else
+        {
+            pane.SetRows(projection.Rows);
+        }
+
+        pane.RecoveryMessage = BuildRecoveryMessage();
         pane.StatusText = BuildStartupAwareStatus(projection.StatusText);
+    }
+
+    private string? BuildRecoveryMessage()
+    {
+        var issue = locations.PendingFolderRecovery.FirstOrDefault();
+        if (issue is null)
+        {
+            return null;
+        }
+
+        var count = locations.PendingFolderRecovery.Count;
+        var additional = count > 1 ? $" {count - 1} additional entries require recovery." : string.Empty;
+        return $"Folder operation {issue.OperationId} requires recovery. {issue.Reason}{additional}"
+            + $"{Environment.NewLine}Source: {issue.SourcePath}{Environment.NewLine}Target: {issue.TargetPath}";
+    }
+
+    private async Task RetryRecoveryAsync(FolderTreePaneViewModel pane)
+    {
+        pane.StatusText = "Checking the journaled folders…";
+        try
+        {
+            var warning = await locations.RetryFolderRecoveryAsync();
+            pane.RecoveryMessage = BuildRecoveryMessage();
+            var status = pane.RequiresRecovery ? "Folder recovery still requires attention" : "Folder recovery complete";
+            pane.StatusText = warning is null ? status : $"{status}. {warning}";
+        }
+        catch (Exception exception)
+        {
+            pane.StatusText = $"Could not finish folder recovery. {exception.Message}";
+        }
     }
 
     public void Detach(FolderTreePaneViewModel pane)
@@ -407,10 +448,19 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                     .Select(row => row.DiscId!.Value)
                     .ToHashSet()
                 : null;
+            var physicalDiscIds = selectedOnly
+                ? pane.SelectedRows
+                    .Select(row => row.DiscLocation)
+                    .OfType<AudioDiscLocationObservation>()
+                    .Where(membership.IncludesLocationEvidence)
+                    .Select(location => location.CatalogDiscId)
+                    .OfType<int>()
+                    .ToHashSet()
+                : [];
             var discs = state.CatalogTracks
-                .Where(IsCatalogTrackInScope)
-                .Where(track => membership.IncludesCatalogDisc(track.DiscId))
                 .Where(track => selectedDiscIds is null || selectedDiscIds.Contains(track.DiscId))
+                .Where(track => physicalDiscIds.Contains(track.DiscId)
+                    || (IsCatalogTrackInScope(track) && membership.IncludesCatalogDisc(track.DiscId)))
                 .DistinctBy(track => track.DiscId)
                 .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
                 .ToArray();
@@ -502,7 +552,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 useSourceOrdering: useDemandDrivenPublication,
                 refreshAllLabel: definition.IsCombined || definition.Role != AudioStorageRootRole.Staging
                     ? "Refresh view"
-                    : "Refresh tab");
+                    : "Refresh tab",
+                retryRecoveryAsync: RetryRecoveryAsync);
             canonicalPanes.Add(pane);
             if (definition.Role is AudioStorageRootRole role)
             {
@@ -531,7 +582,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             PreviewManagedNotesAsync,
             ForgetSelectedLocationsAsync,
             useSourceOrdering: useDemandDrivenPublication,
-            refreshAllLabel: "Refresh tab");
+            refreshAllLabel: "Refresh tab",
+            retryRecoveryAsync: RetryRecoveryAsync);
         canonicalPanes.Add(unknownPane);
 
         MigrateStoredTabDefaults();
@@ -587,368 +639,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private bool PaneHasRole(FolderTreePaneViewModel pane, AudioStorageRootRole role) =>
         rolesByPane.TryGetValue(pane, out var paneRole) && paneRole == role;
-
-    private IReadOnlyDictionary<string, PaneProjection> BuildProjections(
-        AudioLocationSnapshotState state,
-        LibraryDataScopeMembership membership,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>>> issuesByPaneKey)
-    {
-        var rootKeys = WorkspaceRootKeys();
-        var allCatalogDiscs = state.CatalogTracks
-            .Where(IsCatalogTrackInScope)
-            .GroupBy(track => track.DiscId)
-            .Select(group => BuildCatalogDisc(group.ToArray()))
-            .ToDictionary(disc => disc.DiscId);
-        var catalogDiscs = allCatalogDiscs
-            .Where(pair => membership.IncludesCatalogDisc(pair.Key))
-            .ToDictionary();
-        var activeFileLocations = state.AudioFileLocations
-            .Where(location => IsActiveStatus(location.DiscLocation.Status))
-            .Where(location => IsActiveStatus(location.Status))
-            .Where(membership.IncludesLocationEvidence)
-            .ToArray();
-        var discPathsWithActiveFiles = activeFileLocations
-            .Select(location => DiscPathKey(
-                location.DiscLocation.RootKey,
-                location.DiscLocation.RelativeFolderPath))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var projections = new Dictionary<string, PaneProjection>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var pane in canonicalPanes.Where(pane => !pane.IsUnknown))
-        {
-            var isCombinedPane = ReferenceEquals(pane, combinedPane);
-            var paneRootKeys = pane.RootKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var paneRoots = state.Roots
-                .Where(root => paneRootKeys.Contains(root.Key))
-                .ToArray();
-            if ((membership.Scope == LibraryDataScope.All && !isCombinedPane)
-                || (membership.Scope != LibraryDataScope.All && isCombinedPane)
-                || (!isCombinedPane
-                    && membership.SelectedRootRole is AudioStorageRootRole selectedRootRole
-                    && !paneRoots.Any(root => root.Role == selectedRootRole)))
-            {
-                projections[pane.Key] = new PaneProjection(
-                    [],
-                    "This storage pane is outside the selected library data set.");
-                continue;
-            }
-
-            var rows = paneRoots
-                .SelectMany(root => activeFileLocations
-                    .Where(location => string.Equals(
-                        location.DiscLocation.RootKey,
-                        root.Key,
-                        StringComparison.OrdinalIgnoreCase))
-                    .Select(location => BuildFileRow(
-                        root,
-                        location,
-                        catalogDiscs,
-                        includeStorageRole: isCombinedPane))
-                    .Concat(BuildDiscOnlyRows(
-                        state,
-                        root,
-                        membership,
-                        discPathsWithActiveFiles,
-                        catalogDiscs,
-                        includeStorageRole: isCombinedPane)))
-                .Concat(issuesByPaneKey.GetValueOrDefault(
-                        pane.Key,
-                        new Dictionary<string, IReadOnlyCollection<AudioLocationScanIssue>>())
-                    .SelectMany(pair => pair.Value.Select(issue => BuildIssueRow(
-                        paneRoots.First(root => string.Equals(
-                            root.Key,
-                            pair.Key,
-                            StringComparison.OrdinalIgnoreCase)),
-                        issue,
-                        includeStorageRole: isCombinedPane))))
-                .ToArray();
-            var unavailableRootCount = paneRoots.Count(root => root.IsUnavailable);
-            var status = unavailableRootCount > 0
-                ? $"{unavailableRootCount} unavailable root(s) — showing {rows.Length} last-known rows"
-                : $"{rows.Length} last-known SQL rows — refresh explicitly to verify";
-            projections[pane.Key] = new PaneProjection(rows, status);
-        }
-
-        if (membership.Scope != LibraryDataScope.New)
-        {
-            projections["Unknown"] = new PaneProjection(
-                [],
-                "Unknown locations are available in the NEW data set.");
-            return PrepareProjections(projections);
-        }
-
-        var activeDiscIds = state.DiscLocations
-            .Where(location => rootKeys.Contains(location.RootKey))
-            .Where(location => IsActiveStatus(location.Status))
-            .Where(membership.IncludesLocationEvidence)
-            .Where(location => location.CatalogDiscId.HasValue)
-            .Select(location => location.CatalogDiscId!.Value)
-            .ToHashSet();
-        var unknownCatalogRows = catalogDiscs.Values
-            .Where(disc => !activeDiscIds.Contains(disc.DiscId))
-            .OrderBy(disc => disc.DiscIndex)
-            .Select(BuildUnknownRow)
-            .ToArray();
-        var rootsByKey = state.Roots
-            .Where(root => rootKeys.Contains(root.Key))
-            .ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
-        var unresolvedFiles = state.AudioFileLocations
-            .Where(location => rootKeys.Contains(location.DiscLocation.RootKey))
-            .Where(location => IsUnresolvedStatus(location.DiscLocation.Status)
-                || IsUnresolvedStatus(location.Status))
-            .Where(membership.IncludesLocationEvidence)
-            .ToArray();
-        var discPathsWithUnresolvedFiles = unresolvedFiles
-            .Select(location => DiscPathKey(
-                location.DiscLocation.RootKey,
-                location.DiscLocation.RelativeFolderPath))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unresolvedRows = unresolvedFiles
-            .Where(location => rootsByKey.ContainsKey(location.DiscLocation.RootKey))
-            .Select(location => BuildUnresolvedFileRow(
-                rootsByKey[location.DiscLocation.RootKey],
-                location,
-                allCatalogDiscs))
-            .Concat(state.DiscLocations
-                .Where(location => rootKeys.Contains(location.RootKey))
-                .Where(location => IsUnresolvedStatus(location.Status))
-                .Where(membership.IncludesLocationEvidence)
-                .Where(location => !discPathsWithUnresolvedFiles.Contains(
-                    DiscPathKey(location.RootKey, location.RelativeFolderPath)))
-                .Where(location => rootsByKey.ContainsKey(location.RootKey))
-                .Select(location => BuildUnresolvedDiscRow(
-                    rootsByKey[location.RootKey],
-                    location,
-                    allCatalogDiscs)))
-            .ToArray();
-        projections["Unknown"] = new PaneProjection(
-            unknownCatalogRows.Concat(unresolvedRows).ToArray(),
-            $"{CountText(unknownCatalogRows.Length, "catalog disc", "catalog discs")} without active filepath inventory; "
-            + $"{unresolvedRows.Length} unresolved SQL rows");
-        return PrepareProjections(projections);
-    }
-
-    private IReadOnlyDictionary<string, PaneProjection> PrepareProjections(
-        IReadOnlyDictionary<string, PaneProjection> projections) =>
-        projections.ToDictionary(
-            pair => pair.Key,
-            pair =>
-            {
-                var pane = canonicalPanes.Single(candidate => string.Equals(
-                    candidate.Key,
-                    pair.Key,
-                    StringComparison.OrdinalIgnoreCase));
-                return pair.Value with
-                {
-                    Rows = FolderTreePaneViewModel.PrepareRows(
-                        pair.Value.Rows,
-                        pane.ActiveSortColumnName,
-                        pane.ActiveSortDirection)
-                };
-            },
-            StringComparer.OrdinalIgnoreCase);
-
-    private static FolderTreeRowViewModel BuildUnknownRow(CatalogDiscProjection disc) =>
-        new(
-            disc.DiscId,
-            disc.DiscIndex,
-            null,
-            disc.DiscTitle,
-            disc.Summary,
-            string.Empty,
-            string.Empty,
-            "No scanned folder",
-            string.Empty,
-            null,
-            disc.Category,
-            disc.Summary);
-
-    private FolderTreeRowViewModel BuildFileRow(
-        AudioStorageRoot root,
-        AudioFileLocationObservation location,
-        IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId,
-        bool includeStorageRole)
-    {
-        catalogByDiscId.TryGetValue(location.DiscLocation.CatalogDiscId ?? 0, out var catalog);
-        var discIndex = catalog?.DiscIndex ?? location.DiscLocation.ObservedDiscIndex;
-        var discTitle = catalog?.DiscTitle ?? "Unmatched disc";
-        return new FolderTreeRowViewModel(
-            catalog?.DiscId ?? location.DiscLocation.CatalogDiscId,
-            discIndex,
-            location.PhysicalTrackIndex,
-            discTitle,
-            catalog?.Summary ?? string.Empty,
-            root.DisplayName,
-            Path.Combine(root.RootPath, location.DiscLocation.RelativeFolderPath),
-            location.RelativeFilePath,
-            StatusText(location.Status),
-            location,
-            catalog?.Category ?? BuildDiscCategory(discIndex, discTitle),
-            BuildFolderCategory(root, location.DiscLocation.RelativeFolderPath, includeStorageRole),
-            location.DiscLocation.NamingFormat,
-            location.DiscLocation.Status,
-            location.DiscLocation);
-    }
-
-    private IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
-        AudioLocationSnapshotState state,
-        AudioStorageRoot root,
-        LibraryDataScopeMembership membership,
-        IReadOnlySet<string> discPathsWithFiles,
-        IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId,
-        bool includeStorageRole)
-    {
-        foreach (var discLocation in state.DiscLocations.Where(location => string.Equals(
-                     location.RootKey,
-                     root.Key,
-                     StringComparison.OrdinalIgnoreCase)
-                 && IsActiveStatus(location.Status)
-                 && membership.IncludesLocationEvidence(location)))
-        {
-            if (discPathsWithFiles.Contains(DiscPathKey(root.Key, discLocation.RelativeFolderPath)))
-            {
-                continue;
-            }
-
-            catalogByDiscId.TryGetValue(discLocation.CatalogDiscId ?? 0, out var catalog);
-            var discIndex = catalog?.DiscIndex ?? discLocation.ObservedDiscIndex;
-            var discTitle = catalog?.DiscTitle ?? "Unmatched disc";
-            yield return new FolderTreeRowViewModel(
-                catalog?.DiscId ?? discLocation.CatalogDiscId,
-                discIndex,
-                null,
-                discTitle,
-                catalog?.Summary ?? string.Empty,
-                root.DisplayName,
-                Path.Combine(root.RootPath, discLocation.RelativeFolderPath),
-                "(no FLAC files)",
-                StatusText(discLocation.Status),
-                null,
-                catalog?.Category ?? BuildDiscCategory(discIndex, discTitle),
-                BuildFolderCategory(root, discLocation.RelativeFolderPath, includeStorageRole),
-                discLocation.NamingFormat,
-                discLocation.Status,
-                discLocation);
-        }
-    }
-
-    private FolderTreeRowViewModel BuildUnresolvedFileRow(
-        AudioStorageRoot root,
-        AudioFileLocationObservation location,
-        IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId)
-    {
-        catalogByDiscId.TryGetValue(location.DiscLocation.CatalogDiscId ?? 0, out var catalog);
-        var discIndex = catalog?.DiscIndex ?? location.DiscLocation.ObservedDiscIndex;
-        var discTitle = catalog?.DiscTitle ?? "Unmatched disc";
-        var effectiveStatus = IsUnresolvedStatus(location.DiscLocation.Status)
-            ? location.DiscLocation.Status
-            : location.Status;
-        return new FolderTreeRowViewModel(
-            catalog?.DiscId ?? location.DiscLocation.CatalogDiscId,
-            discIndex,
-            location.PhysicalTrackIndex,
-            discTitle,
-            catalog?.Summary ?? string.Empty,
-            root.DisplayName,
-            Path.Combine(root.RootPath, location.DiscLocation.RelativeFolderPath),
-            location.RelativeFilePath,
-            StatusText(effectiveStatus),
-            location,
-            "Unresolved locations",
-            $"{root.DisplayName}: {BuildFolderCategory(root, location.DiscLocation.RelativeFolderPath)}",
-            location.DiscLocation.NamingFormat,
-            effectiveStatus,
-            location.DiscLocation);
-    }
-
-    private FolderTreeRowViewModel BuildUnresolvedDiscRow(
-        AudioStorageRoot root,
-        AudioDiscLocationObservation location,
-        IReadOnlyDictionary<int, CatalogDiscProjection> catalogByDiscId)
-    {
-        catalogByDiscId.TryGetValue(location.CatalogDiscId ?? 0, out var catalog);
-        var discIndex = catalog?.DiscIndex ?? location.ObservedDiscIndex;
-        var discTitle = catalog?.DiscTitle ?? "Unmatched disc";
-        return new FolderTreeRowViewModel(
-            catalog?.DiscId ?? location.CatalogDiscId,
-            discIndex,
-            null,
-            discTitle,
-            catalog?.Summary ?? string.Empty,
-            root.DisplayName,
-            Path.Combine(root.RootPath, location.RelativeFolderPath),
-            "(no observed audio files)",
-            StatusText(location.Status),
-            null,
-            "Unresolved locations",
-            $"{root.DisplayName}: {BuildFolderCategory(root, location.RelativeFolderPath)}",
-            location.NamingFormat,
-            location.Status,
-            location);
-    }
-
-    private FolderTreeRowViewModel BuildIssueRow(
-        AudioStorageRoot root,
-        AudioLocationScanIssue issue,
-        bool includeStorageRole) =>
-        new(
-            null,
-            0,
-            null,
-            "Scan issue",
-            issue.Message,
-            root.DisplayName,
-            issue.Path,
-            issue.Message,
-            StatusText(issue.Status),
-            null,
-            "Scan issues",
-            BuildFolderCategory(
-                root,
-                RelativePathForDisplay(root.RootPath, issue.Path),
-                includeStorageRole),
-            LocationStatus: issue.Status);
-
-    private CatalogDiscProjection BuildCatalogDisc(IReadOnlyCollection<AudioCatalogTrack> tracks)
-    {
-        var representative = tracks.OrderBy(track => track.TrackIndex).First();
-        var summary = tracks
-            .Select(track => LibraryIndexGroupingProjector.Build(
-                track.DiscIndex,
-                track.DiscTitle,
-                track.Composer,
-                track.PerformedBy,
-                scope?.DisplayName).Subcategory)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-        return new CatalogDiscProjection(
-            representative.DiscId,
-            representative.DiscIndex,
-            representative.DiscTitle,
-            BuildDiscCategory(representative.DiscIndex, representative.DiscTitle),
-            string.Join("; ", summary));
-    }
-
-    private string BuildDiscCategory(int discIndex, string discTitle) =>
-        LibraryIndexGroupingProjector.Build(
-            discIndex,
-            discTitle,
-            composer: null,
-            performedBy: null,
-            scope?.DisplayName).Category;
-
-    private string BuildFolderCategory(
-        AudioStorageRoot root,
-        string relativeFolderPath,
-        bool includeStorageRole = false)
-    {
-        var category = IncludesAllGenres
-            ? Path.Combine(Path.GetFileName(Path.TrimEndingDirectorySeparator(root.RootPath)), relativeFolderPath)
-            : relativeFolderPath;
-        return includeStorageRole
-            ? Path.Combine(root.DisplayName, category)
-            : category;
-    }
 
     private IReadOnlyCollection<PaneDefinition> BuildPaneDefinitions(
         IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
@@ -1052,38 +742,20 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         return $"Root: {rootPath}    Category: {category}";
     }
 
-    private static string RelativePathForDisplay(string rootPath, string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return "unknown";
-        }
-
-        var relativePath = Path.GetRelativePath(rootPath, path);
-        return relativePath.StartsWith("..", StringComparison.Ordinal)
-            ? path
-            : relativePath;
-    }
-
-    private static string DiscPathKey(string rootKey, string relativeFolderPath) =>
-        $"{rootKey}\0{relativeFolderPath}";
-
     private static string BuildRefreshCompletedStatus(
         FolderTreePaneViewModel pane,
         AudioLocationRefreshOutcome outcome)
     {
-        var status = pane.IsUnknown
+        var status = outcome.Interruption ?? (pane.IsUnknown
             ? pane.StatusText
-            : $"Refresh complete: {outcome.AudioFilesFound} audio files";
-        if (outcome.IssueCount == 0)
+            : $"Refresh complete: {outcome.AudioFilesFound} audio files");
+        if (outcome.IssueCount > 0)
         {
-            return status;
+            var issueText = outcome.IssueCount == 1 ? "1 issue" : $"{outcome.IssueCount} issues";
+            status = pane.IsUnknown ? $"{status}; {issueText} in root tabs" : $"{status}; {issueText}";
         }
 
-        var issueText = outcome.IssueCount == 1 ? "1 issue" : $"{outcome.IssueCount} issues";
-        return pane.IsUnknown
-            ? $"{status}; {issueText} in root tabs"
-            : $"{status}; {issueText}";
+        return outcome.PublicationWarning is null ? status : $"{status}. {outcome.PublicationWarning}";
     }
 
     private bool IsCatalogTrackInScope(AudioCatalogTrack track) =>
@@ -1347,8 +1019,22 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         try
         {
             var result = await transformationExecutionService.ExecuteAsync(plan, readyEntryIds);
-            await locations.LoadSnapshotAsync();
-            pane.StatusText = result.Summary;
+            try
+            {
+                await locations.RefreshRecoveryIssuesAsync();
+                pane.RecoveryMessage = BuildRecoveryMessage();
+            }
+            catch (Exception exception)
+            {
+                var warning = $"The folder recovery status could not be refreshed. {exception.Message}";
+                result = result with { SnapshotWarning = result.SnapshotWarning is null
+                    ? warning
+                    : $"{result.SnapshotWarning} {warning}" };
+            }
+
+            pane.StatusText = result.SnapshotWarning is null
+                ? result.Summary
+                : $"{result.Summary}. {result.SnapshotWarning}";
             return result;
         }
         catch (Exception exception)
@@ -1454,14 +1140,17 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private void ApplyStartupScanProgress()
     {
         ApplyStartupScanState();
-        if (!locations.StartupScanState.IsRunning)
-        {
-            return;
-        }
-
+        var running = locations.StartupScanState.IsRunning;
         foreach (var pane in canonicalPanes)
         {
-            pane.StatusText = BuildStartupAwareStatus(pane.StatusText);
+            if (running)
+            {
+                pane.StatusText = BuildStartupAwareStatus(pane.StatusText);
+            }
+            else if (latestProjections?.TryGetValue(pane.Key, out var projection) == true)
+            {
+                pane.StatusText = BuildStartupAwareStatus(projection.StatusText);
+            }
         }
     }
 
@@ -1478,6 +1167,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             appliedStartupResultCount = 0;
         }
 
+        if (startupState.Failures.Count < appliedStartupFailureCount)
+        {
+            appliedStartupFailureCount = 0;
+        }
+
         foreach (var result in startupState.Results.Skip(appliedStartupResultCount))
         {
             foreach (var pane in canonicalPanes.Where(candidate =>
@@ -1488,12 +1182,23 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         appliedStartupResultCount = startupState.Results.Count;
+        foreach (var failure in startupState.Failures.Skip(appliedStartupFailureCount))
+        {
+            foreach (var pane in canonicalPanes.Where(candidate =>
+                         candidate.RootKeys.Contains(failure.RootKey, StringComparer.OrdinalIgnoreCase)))
+            {
+                pane.SetLastScanIssues(failure.RootKey,
+                    [new AudioLocationScanIssue("StartupScanFailed", failure.RootKey, AudioLocationStatus.UnavailableRoot, failure.Message)]);
+            }
+        }
+
+        appliedStartupFailureCount = startupState.Failures.Count;
     }
 
     private string BuildStartupAwareStatus(string baseStatus)
     {
         var startupState = locations.StartupScanState;
-        return startupState.Phase switch
+        var status = startupState.Phase switch
         {
             AudioLocationStartupScanPhase.Running =>
                 $"Startup scan in progress — {startupState.CompletedRootCount} of "
@@ -1506,6 +1211,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 $"Startup scan failed: {startupState.FailureMessage}; {baseStatus}",
             _ => baseStatus
         };
+        return startupState.SnapshotWarning is null ? status : $"{status}. {startupState.SnapshotWarning}";
     }
 
     private static int StartupIssueCount(AudioLocationStartupScanState state) =>
@@ -1638,34 +1344,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
         userSettingsStore.SaveUiState(state);
     }
-
-    private static string StatusText(AudioLocationStatus status) => status switch
-    {
-        AudioLocationStatus.UnavailableRoot => "unavailable root",
-        _ => status.ToString().ToLowerInvariant()
-    };
-
-    private static bool IsActiveStatus(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Known;
-
-    private static bool IsUnresolvedStatus(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Unverified
-            or AudioLocationStatus.Stale
-            or AudioLocationStatus.Missing;
-
-    private static string CountText(int count, string singular, string plural) =>
-        $"{count} {(count == 1 ? singular : plural)}";
-
-    private sealed record CatalogDiscProjection(
-        int DiscId,
-        int DiscIndex,
-        string DiscTitle,
-        string Category,
-        string Summary);
-
-    private sealed record PaneProjection(
-        IReadOnlyCollection<FolderTreeRowViewModel> Rows,
-        string StatusText);
 
     private sealed record PaneDefinition(
         string Key,

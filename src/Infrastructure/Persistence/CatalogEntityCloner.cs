@@ -9,6 +9,7 @@ internal static class CatalogEntityCloner
         var clone = new Disc
         {
             Id = source.Id,
+            PortableId = source.PortableId,
             DiscIndex = source.DiscIndex,
             Media = source.Media,
             Title = source.Title,
@@ -37,6 +38,7 @@ internal static class CatalogEntityCloner
         return new Track
         {
             Id = source.Id,
+            PortableId = source.PortableId,
             TrackIndex = source.TrackIndex,
             DiscId = source.DiscId,
             Genre = source.Genre,

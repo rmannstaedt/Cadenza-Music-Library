@@ -1,4 +1,5 @@
 using Cadenza.Domain.Entities;
+using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
@@ -15,7 +16,8 @@ internal static class IncrementalCadenzaImportApplier
         {
             var disc = CadenzaBackupMapper.ToImportedDiscWithoutTracks(
                 addedDisc.Source,
-                addedDisc.LastModifiedUtc);
+                addedDisc.LastModifiedUtc,
+                addedDisc.Source.PortableId);
             dbContext.Discs.Add(disc);
             addedDiscsByDiscIndex[addedDisc.Source.DiscIndex] = disc;
         }
@@ -32,7 +34,8 @@ internal static class IncrementalCadenzaImportApplier
         {
             var track = CadenzaBackupMapper.ToImportedTrack(
                 addedTrack.SourceTrack,
-                addedTrack.LastModifiedUtc);
+                addedTrack.LastModifiedUtc,
+                addedTrack.SourceTrack.PortableId);
 
             if (addedDiscsByDiscIndex.TryGetValue(addedTrack.SourceDisc.DiscIndex, out var newDisc))
             {

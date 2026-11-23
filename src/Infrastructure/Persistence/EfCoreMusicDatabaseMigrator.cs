@@ -6,14 +6,25 @@ namespace Cadenza.Infrastructure.Persistence;
 public sealed class EfCoreMusicDatabaseMigrator : IMusicDatabaseMigrator
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
+    private readonly ICatalogWriterAdmission writerAdmission;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
 
-    public EfCoreMusicDatabaseMigrator(IDbContextFactory<CadenzaDbContext> dbContextFactory)
+    public EfCoreMusicDatabaseMigrator(
+        IDbContextFactory<CadenzaDbContext> dbContextFactory,
+        ICatalogWriterAdmission writerAdmission,
+        IAudioLocationOperationAdmission operationAdmission)
     {
         this.dbContextFactory = dbContextFactory;
+        this.writerAdmission = writerAdmission;
+        this.operationAdmission = operationAdmission;
     }
 
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
+        await writerAdmission.ClaimOrVerifyAsync(cancellationToken);
+        // The schema has to exist before the admission policy can read the journal.
+        await using var lease = await operationAdmission.AcquireAsync(
+            cancellationToken, waitForAvailability: true, allowIncompleteJournal: true);
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         await dbContext.Database.MigrateAsync(cancellationToken);
     }

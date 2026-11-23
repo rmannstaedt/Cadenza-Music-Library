@@ -191,6 +191,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public Task LoadRowsAsync() => LoadRowsAsync(preserveExistingRows: false);
 
+    internal bool IsPublishingScopeRows { get; private set; }
+
     private async Task LoadRowsAsync(bool preserveExistingRows)
     {
         if (IsFolderTreeView)
@@ -221,7 +223,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                         cancellation.Token,
                         scope,
                         preserveExistingRows),
-                    update => ApplyRowsLoadUpdate(update, view));
+                    update => PublishRows(
+                        () => ApplyRowsLoadUpdate(update, view),
+                        preserveExistingRows && update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows));
 
                 if (result == LibraryRowsLoadResult.Superseded)
                 {
@@ -229,7 +233,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                     return;
                 }
 
-                RestoreSelectedRowAfterRowsLoaded();
+                PublishRows(RestoreSelectedRowAfterRowsLoaded, preserveExistingRows);
                 RowsLoaded?.Invoke(this, EventArgs.Empty);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -245,6 +249,25 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         if (isLoadRowsRequested && canRunCommand())
         {
             await LoadRowsAsync();
+        }
+    }
+
+    private void PublishRows(Action publish, bool isScopeRefresh)
+    {
+        if (!isScopeRefresh)
+        {
+            publish();
+            return;
+        }
+
+        IsPublishingScopeRows = true;
+        try
+        {
+            publish();
+        }
+        finally
+        {
+            IsPublishingScopeRows = false;
         }
     }
 
@@ -495,13 +518,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
-    public async Task RefreshDataScopeMembershipAsync()
+    public async Task<bool> RefreshDataScopeMembershipAsync()
     {
         var scope = DataScope;
         if (!await rowsLoader.HasScopeMembershipChangedAsync(scope)
             || DataScope != scope)
         {
-            return;
+            return false;
         }
 
         CancelActiveRowsLoad();
@@ -509,11 +532,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
         if (IsFolderTreeView)
         {
-            return;
+            return false;
         }
 
         await LoadRowsAsync(preserveExistingRows: true);
         StartCatalogPreload();
+        return DataScope == scope && !IsFolderTreeView;
     }
 
     private CancellationTokenSource StartRowsLoad()

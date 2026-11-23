@@ -237,10 +237,10 @@ public sealed class AudioLocationSnapshotTests
         snapshot.Current.Should().BeSameAs(AudioLocationSnapshotState.Empty);
 
         await snapshot.RefreshAsync(cancellationToken);
-        snapshot.Current.Should().BeSameAs(first);
+        snapshot.Current.Should().Be(first with { Version = 1 });
 
         await snapshot.RefreshAsync(cancellationToken);
-        snapshot.Current.Should().BeSameAs(second);
+        snapshot.Current.Should().Be(second with { Version = 2 });
         repository.LoadCount.Should().Be(2);
     }
 
@@ -262,14 +262,14 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
         var reader = new FakeAudioFilesystemReader(expected);
-        var service = new AudioLocationScanService(reader, repository, snapshot);
+        var service = new AudioLocationScanService(reader, repository, snapshot, TestAudioLocationOperationAdmission.Instance);
         var request = new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []);
 
         var actual = await service.ScanAsync(request, cancellationToken);
 
         actual.Should().BeSameAs(expected);
         repository.ReconciledRequest.Should().BeSameAs(request);
-        snapshot.Current.Should().BeSameAs(refreshed);
+        snapshot.Current.Should().Be(refreshed with { Version = 2 });
     }
 
     [Fact]
@@ -280,6 +280,7 @@ public sealed class AudioLocationSnapshotTests
         var repository = new FakeAudioFileLocationRepository(initial);
         var snapshot = new AudioLocationSnapshot(repository);
         await snapshot.RefreshAsync(cancellationToken);
+        var published = snapshot.Current;
         var expected = new AudioLocationScanResult(
             "test",
             DateTime.UtcNow,
@@ -289,7 +290,7 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
         var reader = new FakeAudioFilesystemReader(expected);
-        var service = new AudioLocationScanService(reader, repository, snapshot);
+        var service = new AudioLocationScanService(reader, repository, snapshot, TestAudioLocationOperationAdmission.Instance);
         var request = new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []);
 
         var actual = await service.ScanAsync(
@@ -300,7 +301,7 @@ public sealed class AudioLocationSnapshotTests
         actual.Should().BeSameAs(expected);
         repository.ReconciledRequest.Should().BeSameAs(request);
         repository.LoadCount.Should().Be(1);
-        snapshot.Current.Should().BeSameAs(initial);
+        snapshot.Current.Should().BeSameAs(published);
     }
 
     [Fact]
@@ -311,12 +312,13 @@ public sealed class AudioLocationSnapshotTests
         var repository = new FakeAudioFileLocationRepository(committed);
         var snapshot = new AudioLocationSnapshot(repository);
         await snapshot.RefreshAsync(cancellationToken);
+        var published = snapshot.Current;
         repository.FailNextLoad = true;
 
         var action = () => snapshot.RefreshAsync(cancellationToken);
 
         await action.Should().ThrowAsync<InvalidOperationException>();
-        snapshot.Current.Should().BeSameAs(committed);
+        snapshot.Current.Should().BeSameAs(published);
     }
 
     private static AudioLocationSnapshotState CreateState(string key) =>
@@ -356,6 +358,7 @@ public sealed class AudioLocationSnapshotTests
         public Task ReconcileScanAsync(
             AudioLocationScanRequest request,
             AudioLocationScanResult result,
+            string observedRootPath,
             CancellationToken cancellationToken = default)
         {
             ReconciledRequest = request;

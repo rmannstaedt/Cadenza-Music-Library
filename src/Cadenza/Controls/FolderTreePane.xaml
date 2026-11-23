@@ -30,6 +30,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
@@ -153,6 +154,24 @@
                            Text="{Binding ScopeText}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding ScopeText}" />
+                <DockPanel Grid.Row="3"
+                           Margin="0,6,0,0"
+                           Visibility="{Binding RequiresRecovery, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource PaneButton}"
+                            VerticalAlignment="Top"
+                            AutomationProperties.AutomationId="FolderTreeRetryRecoveryButton"
+                            Command="{Binding RetryRecoveryCommand}"
+                            Content="Retry folder recovery"
+                            ToolTip="Check the journaled paths and reconcile verified database observations. This action never moves folders." />
+                    <ScrollViewer MaxHeight="120"
+                                  Margin="0,0,8,0"
+                                  VerticalScrollBarVisibility="Auto">
+                        <TextBlock AutomationProperties.AutomationId="FolderTreeRecoveryMessage"
+                                   Text="{Binding RecoveryMessage}"
+                                   TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </DockPanel>
             </Grid>
         </Border>
 

@@ -10,14 +10,17 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private readonly IDiscRepository discRepository;
     private readonly CadenzaDeleteService deleteService;
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
 
     public CadenzaEditingService(
         IDiscRepository discRepository,
+        IAudioLocationOperationAdmission operationAdmission,
         IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
         this.discRepository = discRepository;
         this.snapshotPublisher = snapshotPublisher;
-        deleteService = new CadenzaDeleteService(discRepository);
+        this.operationAdmission = operationAdmission;
+        deleteService = new CadenzaDeleteService(discRepository, operationAdmission);
     }
 
     public async Task<DiscEditorModel?> GetDiscForEditingAsync(
@@ -52,7 +55,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             throw new CadenzaValidationException(new[] { "Disc id must be unique." });
         }
 
-        await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(disc), cancellationToken);
+        await SaveDiscUnderAdmissionAsync(disc, cancellationToken);
         await PublishSnapshotAsync(cancellationToken);
     }
 
@@ -63,8 +66,12 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CadenzaValidation.Validate(CreateNewDiscValidationModel(disc));
 
         var discToSave = DiscEditorMapper.ToDomain(disc);
-        discToSave.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
-        var savedDisc = await discRepository.AddDiscAsync(discToSave, cancellationToken);
+        Disc savedDisc;
+        await using (await operationAdmission.AcquireAsync(cancellationToken))
+        {
+            discToSave.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
+            savedDisc = await discRepository.AddDiscAsync(discToSave, cancellationToken);
+        }
         await PublishSnapshotAsync(cancellationToken);
         var savedTrack = savedDisc.Tracks.Single();
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
@@ -100,10 +107,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CadenzaValidation.Validate(validationModel);
         await EnsureDiscIndexIsUniqueAsync(disc, cancellationToken);
 
-        var savedTrack = await discRepository.UpdateDiscAndAddTrackAsync(
-            DiscEditorMapper.ToDomain(disc),
-            DiscEditorMapper.ToDomainTrack(track),
-            cancellationToken);
+        Track savedTrack;
+        await using (var lease = await AcquireIfRenumberingAsync(disc, cancellationToken))
+        {
+            savedTrack = await discRepository.UpdateDiscAndAddTrackAsync(
+                DiscEditorMapper.ToDomain(disc),
+                DiscEditorMapper.ToDomainTrack(track),
+                cancellationToken,
+                allowLocationChanges: lease is not null);
+        }
 
         await PublishSnapshotAsync(cancellationToken);
 
@@ -140,7 +152,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CadenzaValidation.Validate(saveModel);
         await EnsureDiscIndexIsUniqueAsync(saveModel, cancellationToken);
 
-        await discRepository.UpdateDiscAsync(DiscEditorMapper.ToDomain(saveModel), cancellationToken);
+        await SaveDiscUnderAdmissionAsync(saveModel, cancellationToken);
         await PublishSnapshotAsync(cancellationToken);
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
@@ -155,6 +167,9 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             .ToArray();
         ValidateTrackSelectionEditRequest(edit, trackIds);
 
+        await using var lease = edit.ApplyDiscIndex
+            ? await operationAdmission.AcquireAsync(cancellationToken)
+            : null;
         var discs = await discRepository.GetDiscsWithTracksAsync(null, cancellationToken);
         var selectedTracks = FindSelectedTracks(discs, trackIds).ToArray();
 
@@ -219,7 +234,8 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             discsToUpdate.Values.ToArray(),
             updatedTracks,
             discToCreate,
-            cancellationToken);
+            cancellationToken,
+            allowLocationChanges: lease is not null);
         await PublishSnapshotAsync(cancellationToken);
         var firstTrack = savedTracks.FirstOrDefault();
         return new TrackSelectionEditResult(
@@ -262,6 +278,23 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
 
     private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
         snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
+
+    private async Task SaveDiscUnderAdmissionAsync(DiscEditorModel disc, CancellationToken cancellationToken)
+    {
+        await using var lease = await AcquireIfRenumberingAsync(disc, cancellationToken);
+        await discRepository.UpdateDiscAsync(
+            DiscEditorMapper.ToDomain(disc), cancellationToken, allowLocationChanges: lease is not null);
+    }
+
+    private async ValueTask<IAsyncDisposable?> AcquireIfRenumberingAsync(
+        DiscEditorModel disc,
+        CancellationToken cancellationToken)
+    {
+        var savedDisc = await discRepository.GetDiscWithTracksByIdAsync(disc.Id, cancellationToken);
+        return savedDisc is not null && savedDisc.DiscIndex != disc.DiscIndex
+            ? await operationAdmission.AcquireAsync(cancellationToken)
+            : null;
+    }
 
     private async Task<Domain.Entities.Disc> GetRequiredDiscAsync(
         int discId,
@@ -423,6 +456,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new Track
         {
             Id = source.Id,
+            PortableId = source.PortableId,
             DiscId = discId,
             Genre = edit.ApplyGenre ? EnumDisplay.ToTrackGenre(edit.Genre) : source.Genre,
             Composer = edit.ApplyComposer ? edit.Composer : source.Composer,

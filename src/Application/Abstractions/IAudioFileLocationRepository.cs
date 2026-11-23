@@ -14,6 +14,7 @@ public interface IAudioFileLocationRepository
     Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
+        string observedRootPath,
         CancellationToken cancellationToken = default);
 
     Task<AudioLocationForgetResult> ForgetLocationsAsync(

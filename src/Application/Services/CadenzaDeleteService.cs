@@ -7,10 +7,14 @@ namespace Cadenza.Application.Services;
 internal sealed class CadenzaDeleteService
 {
     private readonly IDiscRepository discRepository;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
 
-    public CadenzaDeleteService(IDiscRepository discRepository)
+    public CadenzaDeleteService(
+        IDiscRepository discRepository,
+        IAudioLocationOperationAdmission operationAdmission)
     {
         this.discRepository = discRepository;
+        this.operationAdmission = operationAdmission;
     }
 
     public async Task<DeletePlanModel> PreviewDeleteTracksAsync(
@@ -32,6 +36,14 @@ internal sealed class CadenzaDeleteService
         CancellationToken cancellationToken = default)
     {
         var plan = await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
+        await using var lease = plan.DiscCount > 0
+            ? await operationAdmission.AcquireAsync(cancellationToken)
+            : null;
+        if (lease is not null)
+        {
+            plan = await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
+        }
+
         var discIdsToDelete = plan.Discs
             .Select(disc => disc.DiscId)
             .ToArray();
@@ -49,6 +61,7 @@ internal sealed class CadenzaDeleteService
         int discId,
         CancellationToken cancellationToken = default)
     {
+        await using var lease = await operationAdmission.AcquireAsync(cancellationToken);
         var plan = await CreateDiscDeletePlanAsync(discId, cancellationToken);
 
         await discRepository.DeleteTracksAndDiscsAsync(

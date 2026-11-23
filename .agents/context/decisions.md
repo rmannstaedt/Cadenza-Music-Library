@@ -381,10 +381,10 @@ The installer should not require LocalDB, assume a developer machine SQL Server 
 Tradeoffs:
 
 * Database setup is a WPF executable concern because it is first-run UI and configuration composition.
-* SQL reachability testing exists in the executable so it can run before a valid DI/persistence configuration exists.
+* WPF owns the setup dialog. The Infrastructure SQL probe and configuration resolver are usable before an interactive database host is configured.
 * The setup test verifies login/server reachability through `master`; database creation and migration still happen through EF Core startup migration.
-* Windows Authentication remains the default and recommended choice. New or incomplete connection settings default to encrypted transport while retaining `TrustServerCertificate=True` for LocalDB and ordinary self-signed SQL Server installations.
-* SQL-authentication credentials remain in the existing per-user connection string. This plaintext-at-rest convenience tradeoff is accepted to avoid Credential Manager, DPAPI, installation-time credential handling, and additional prompts.
+* Windows Authentication remains the default. New remote endpoints use encryption with certificate validation. LocalDB and existing explicit settings retain their setup behavior. A self-signed server needs an explicit trust selection on a new endpoint.
+* SQL passwords use Windows current-user DPAPI protection in the per-user file. The resolver verifies a staged rewrite before removing legacy plaintext from the current file. This preserves ordinary startup and keeps the separate legacy file available under the existing upgrade contract.
 
 Related:
 
@@ -571,9 +571,9 @@ Implications:
 * Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
 * JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
-* Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+* Format 7 incremental import compares portable identities and timestamps. A changed Disc ID or reassigned track requires manual handling. An occupied track number does not identify a track. Legacy matches to existing rows require explicit confirmation and exact re-review. Rows without a modification timestamp are skipped.
 * Corrected format version 6 is the first supported filepath payload and associates physical files only with their recognized disc folder. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
-* Incremental import applies the complete filepath inventory once for every disc participating through an added or updated catalog track; unaffected discs remain untouched. Versions 3-5 contribute an explicit empty inventory for participating discs.
+* An approved incremental import applies reviewed observations in the same transaction as its catalog changes and durable receipt. Unresolved identities withhold dependent inventory changes. A receipt allows a retry to report the committed counts without replaying changes.
 * Replacement and incremental import are SQL-only. They never enumerate, verify, move, rename, create, overwrite, or delete audio files on disk.
 
 Related:
@@ -646,7 +646,7 @@ Decision:
 
 The Folder Tree selection and ready/blocked preview define the batch. Ready and blocked are system-validation outcomes, not user acceptance choices, and every blocked entry displays its reason. The preview footer explains revalidation, fail-fast behavior, collision protection, journaling/reversal, and the need to pause FreeFileSync and close programs using the folders. `Perform rename` is the single explicit execution action: it submits every ready entry directly and excludes blocked entries. No redundant per-entry checkbox or second confirmation dialog is required. Application revalidates the entire ready set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
 
-Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately reviewed preview derived only from a fully verified completed journal and targets the ordinary leading form.
+Recovery verifies the original enabled root binding, exact source and target paths, catalog disc, and file inventory. It may finalize a verified completed move or establish a verified no-move outcome. Unavailable or ambiguous evidence remains pending. Recovery reconciles SQL only. A reverse requires a new separately approved preview.
 
 The former parenthetical compatibility parser and enum value were removed after the owner confirmed all such folders had already been renamed. A data-only migration removes any remaining reproducible SQL location observations carrying that obsolete format; it never accesses or changes the audio filesystem.
 
@@ -1006,7 +1006,7 @@ Several in-process coordinators and caches assume one interactive owner. Enforci
 
 Decision:
 
-Store one local set of up to three optional tier base paths in the per-user configuration file. The rows are displayed as `PRIME`, `2nd SORT`, and `NEW`; the staging path retains its internal `CD-RIP` compatibility identity. A missing configuration key receives its legacy default, while an explicitly blank path disables that tier. Logical root keys and genre scopes remain stable. Startup synchronizes enabled SQL paths and root `IsEnabled` state by key while retaining root IDs, scan history, and observations. Disabled roots are excluded from the shared UI snapshot, scans, matching, and physical actions without deleting history. Native backup import may use root keys to restore observations but must ignore foreign physical paths and must not support multiple workstation profiles.
+One Windows-local workstation profile claims each writable SQL catalog before startup migration or catalog mutation. The profile stores up to three optional tier paths and the SQL roots keep their stable logical keys. A blank tier excludes its roots and retains history. A physical remap retires previous observations as stale. Transfer uses a native backup restored into a fresh catalog after the current owner resolves journaled work. The shared workstation lease covers scans, transformations and recovery, root remaps, cleanup, import, and catalog changes that can change location identity.
 
 Rationale:
 
@@ -1048,7 +1048,7 @@ Decision:
 
 General `Music` has its own stable `folder tree` view immediately after `index`. Its `MUSIC`, `LESS GOOD`, and `CD-RIP` panes aggregate all 18 concrete genre roots by storage role, while every projected row retains the concrete root key used for refresh, transformation, reveal, playback, notes, and cleanup. General `Unknown` spans the complete catalog. Its persisted pane/column state uses the new `AllMusic` key; existing genre keys are unchanged.
 
-After the main window is shown, the WPF composition root starts one hidden helper invocation of the same executable at Idle process priority. Application `AudioLocationStartupScanService` runs inside that helper and scans every configured root using the existing reconciliation service, typed lifecycle state, host-shutdown cancellation, deferred per-root snapshot publication, and per-root failure containment. The interactive process receives prefixed line-delimited state through redirected standard output and refreshes its shared SQL snapshot once after terminal worker state. Folder Tree shows last-known SQL rows plus progress while scanning. Every manual filepath refresh surface is temporarily disabled, and the Presentation refresh boundary rejects overlap. Manual refresh returns after completion for changes made during the session. This is neither a watcher nor a recurring scan.
+After the main window is shown, the interactive role starts the same executable as a private low-priority worker. A bounded versioned same-user pipe carries root summaries and issues. Parent and child verify peer process IDs. The parent assigns a kill-on-close Windows job before granting the admitted SQL connection and writer profile. The worker verifies the existing claim and runs Application root reconciliation. Progress is coalesced on the parent dispatcher. Verified terminal or confirmed partial reconciliation triggers one parent snapshot publication.
 
 Restoring Folder Tree at startup does not make filepath preparation a startup prerequisite. Browser initialization completes first, the selected workspace is captured for contained background preparation, and snapshot loading runs outside the WPF dispatcher. Its indeterminate loading surface remains non-modal and accessible; navigation stays available, and late completion never changes the user's selected view.
 

@@ -14,6 +14,7 @@ This document describes stable application rules that should remain true even if
 - BR-02.3 There is a direct 1-to-1 relationship between the internal disc identity and the user-visible disc number.
 - BR-02.4 The disc number is a user-friendly identifier that may be edited, while the internal identity is a stable reference used for data integrity.
 - BR-02.5 Tracks belong to a disc through the internal disc identity, not through the visible disc number.
+- BR-02.6 Every disc and catalog track has an immutable portable identity. Native format 7 preserves it across exports and restores while generating the receiving database's internal keys normally.
 
 ## BR-03 — User-visible disc numbers must be positive and unique numerics
 
@@ -66,11 +67,12 @@ This document describes stable application rules that should remain true even if
 
 ## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native backups are versioned `.cadenza.json` files containing catalog data and, from corrected format version 6, the last-known disc-folder and physical-audio-file index. They do not contain local UI settings.
+- BR-11.1 Native format 7 includes catalog data, stable portable disc and track identities, and the last-known disc-folder and physical-audio-file index. Supported versions 3–6 can still be restored. Native backups exclude local UI and SQL sign-in settings.
 - BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
-- BR-11.4 Incremental import is native JSON only because it depends on stable `DiscIndex`, per-disc `TrackIndex`, and `LastModified` values.
+- BR-11.4 Incremental import is native JSON only. Format 7 matches by portable identity. A changed Disc ID, a track reassigned to another disc, or an occupied number belonging to a different identity requires manual handling. Earlier formats may add unambiguous new data, while matches to existing records require explicit confirmation and a fresh review.
 - BR-11.5 Backup export completes a staged file before replacing the chosen destination, so a failed final write does not truncate an existing backup.
+- BR-11.6 Incremental import requires approval of the exact preview. Changes to the backup or relevant SQL baseline invalidate approval before writes. Changes and an operation receipt commit together. Confirmed retries return the receipt and its original counts.
 
 ## BR-12 — Modification timestamps are persistence metadata
 
@@ -92,15 +94,16 @@ This document describes stable application rules that should remain true even if
 - BR-14.4 Several physical files may represent one catalog work, and one catalog disc may have several retained folder occurrences. Neither condition is a catalog-track conflict.
 - BR-14.5 Filepath observations are last-known SQL data. A once-per-process startup scan or an explicit refresh may enumerate the filesystem; opening Folder Tree, switching its panes, or opening an editor does not itself verify paths.
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
-- BR-14.7 Incremental import applies the complete filepath inventory once for every disc that participates through an added or updated catalog track; filepath state for unaffected discs remains untouched.
+- BR-14.7 Incremental import applies reviewed filepath inventory in the same transaction as its participating catalog changes. A conflict or unresolved identity affecting that inventory withholds the inventory changes for the disc.
 - BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
-- BR-14.9 Up to three audio-storage base paths are one workstation's configuration. A missing configuration value receives its legacy default, while an explicitly blank value disables that tier. Startup synchronizes enabled paths by stable logical root key and marks omitted roots disabled without deleting their IDs, scan history, folder observations, or file observations. Backup import may restore observations through those keys but must never replace local physical paths or create multiple workstation configurations.
+- BR-14.9 Up to three audio-storage base paths are one workstation's configuration. A missing value receives its legacy default. An explicitly blank value disables the tier and retains SQL history. When a physical root changes, observations bound to the previous path become stale. Backup observations resolve through stable root keys to local configuration.
 - BR-14.10 Only `Known` disc-folder observations are active filepath inventory. `Unverified` is imported-but-not-locally-confirmed evidence; `Unverified`, `Stale`, and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
 - BR-14.11 A user may explicitly forget selected `Stale` or `Missing` SQL observations after confirmation. Forgetting a folder observation also removes its child file observations; forgetting a stale/missing child beneath an active folder removes only that file observation.
 - BR-14.12 Forgetting observations is one transactional database-only operation that revalidates every selected target. If any target is missing, changed, or no longer stale/missing, the complete batch fails without partial deletion.
 - BR-14.13 Forgetting observations never deletes catalog discs/tracks and never reads, changes, or deletes physical folders/files. A later startup scan or explicit refresh may rediscover a forgotten location that still exists.
 - BR-14.14 After the main window is shown, normal interactive startup scans every configured genre root once in an isolated low-priority background worker through the same read-only scan and SQL-reconciliation policy as manual refresh. It is not a watcher or continuous scan, does not delay application opening, and does not remove the manual refresh actions. Manual filepath refresh remains unavailable until the startup scan is terminal so scan batches cannot overlap.
 - BR-14.15 After a successful scan has marked a retained file observation `Missing`, reconciliation automatically forgets that file observation when the same catalog disc has a `Known` file with the exact same basename and extension elsewhere. Filename comparison follows case-insensitive Windows semantics. Partial matches retain every non-matching missing file; an unavailable or failed scan never supplies missing evidence or triggers this cleanup. A missing parent folder is forgotten only when no retained child evidence remains. This cleanup changes SQL observations only, never the catalog or filesystem.
+- BR-14.16 Moving an intact disc folder preserves its Disc ID and contents, and its new parent determines the physical Folder Tree location. Splitting a disc folder uses distinct suffixes under the same Disc ID. Copying a folder to represent another disc requires assigning that copy a new catalog Disc ID before scanning.
 
 ## BR-15 — Audio folder name conversion is planned before any mutation
 
@@ -116,9 +119,9 @@ This document describes stable application rules that should remain true even if
 - BR-16.2 Before the first rename, the complete ready set is replanned from the current SQL snapshot and filesystem state. Any changed identity, inventory, collision, path, or eligibility blocks the batch before mutation.
 - BR-16.3 Renames execute one at a time in deterministic order, never overwrite or merge a target, and stop immediately after the first failure. Later entries remain durably recorded as not started.
 - BR-16.4 SQL records a unique operation and per-entry journal before mutation. A disc-folder location and its physical-file status are reconciled to the target only after the target inventory is verified.
-- BR-16.5 Recovery may finalize a journaled started entry only when the source is absent, the target is present, and its inventory fingerprint matches. Recovery never starts or repeats a directory rename.
+- BR-16.5 Recovery may finalize a started entry only when the original root binding and catalog disc match, the exact source is absent, the exact target is present, and its inventory fingerprint matches. A verified unchanged source with an absent target can establish that no move happened. Unavailable or contradictory evidence leaves recovery pending. Recovery only reads physical evidence and reconciles SQL.
 - BR-16.6 A reverse preview may be generated only from a fully verified completed journal. It restores the ordinary leading `dddd[a] <title>` form and must pass the same preview review, explicit execution, revalidation, journaling, and post-verification gates.
-- BR-16.7 Folder execution and recovery are serialized. An incomplete operation blocks another rename until recovery has inspected it.
+- BR-16.7 Startup/manual scans, rename, recovery, observation cleanup, root remaps, and catalog writes that can change location identity share one operation gate. An unresolved journal blocks conflicting writes until recovery can verify an outcome.
 
 ## BR-17 — External path and audio actions are explicit and physical-target scoped
 
@@ -156,3 +159,9 @@ This document describes stable application rules that should remain true even if
 - BR-20.1 In ordinary `index` and `performed by` views for every genre beneath the navigation divider, a blank or whitespace-only `PerformedBy` is displayed and grouped using that track's `Composer`.
 - BR-20.2 A nonblank explicit `PerformedBy` always wins. Explicit `Various` and `Traditional` retain their existing meaning and grouped-view exclusion; if both fields are blank, the performer remains blank and the disc remains absent from `performed by`.
 - BR-20.3 This fallback is view-time only. It never changes stored catalog data and does not apply to general `Music`, Baroque, Classical, Classical Compilations, Gregorian, or Neoclassical views.
+
+## BR-21 — Each SQL catalog has one writable workstation profile
+
+- BR-21.1 The first admitted workstation profile claims the SQL catalog. Subsequent writers must present that profile identity before changing the catalog or its filesystem index.
+- BR-21.2 The scan worker uses the parent application's admitted profile and an existing SQL claim. Windows and SQL sign-in identity are independent of the Cadenza profile claim.
+- BR-21.3 A workstation transfer can use a native backup restored into a new empty catalog under the receiving profile after the original profile resolves pending folder operations.

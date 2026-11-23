@@ -16,6 +16,7 @@ public sealed class DiscFileLocationViewModel
         IPathRevealService? pathRevealService,
         Action<PathRevealResult> reportResult)
     {
+        DisplayItem = location;
         Path = location.Path;
         Status = location.Status.ToString().ToLowerInvariant();
         this.pathRevealService = pathRevealService;
@@ -31,6 +32,7 @@ public sealed class DiscFileLocationViewModel
     }
 
     public string Path { get; }
+    internal AudioDiscLocationDisplayItem DisplayItem { get; }
 
     public string Status { get; }
 

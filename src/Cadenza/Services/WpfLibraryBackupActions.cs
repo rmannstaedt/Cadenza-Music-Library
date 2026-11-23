@@ -1,22 +1,19 @@
 using Microsoft.Win32;
 using System.Windows;
-using Cadenza.Application.Abstractions;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Presentation.Services;
+using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
 public sealed class WpfLibraryBackupActions : ILibraryBackupActions
 {
-    private readonly ICadenzaBackupService backupService;
-    private readonly IAudioLocationSnapshotPublisher audioLocationSnapshotPublisher;
+    private readonly CadenzaBackupOperations backupOperations;
 
-    public WpfLibraryBackupActions(
-        ICadenzaBackupService backupService,
-        IAudioLocationSnapshotPublisher audioLocationSnapshotPublisher)
+    public WpfLibraryBackupActions(CadenzaBackupOperations backupOperations)
     {
-        this.backupService = backupService;
-        this.audioLocationSnapshotPublisher = audioLocationSnapshotPublisher;
+        this.backupOperations = backupOperations;
     }
 
     public async Task ExportLibraryBackupAsync()
@@ -38,7 +35,7 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
 
         try
         {
-            await backupService.ExportAsync(dialog.FileName);
+            await backupOperations.ExportAsync(dialog.FileName);
             MessageBox.Show(
                 "Cadenza backup was exported successfully.",
                 "Export Library Backup",
@@ -71,8 +68,7 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
 
         try
         {
-            await backupService.ReplaceFromImportFileAsync(dialog.FileName);
-            var publication = await audioLocationSnapshotPublisher.PublishAsync();
+            var publication = await backupOperations.ReplaceFromImportFileAsync(dialog.FileName);
             MessageBox.Show(
                 FormatDurableSuccess("Cadenza was replaced from the selected file.", publication),
                 "Replace Library From File",
@@ -107,17 +103,56 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
 
         try
         {
-            var preview = await backupService.PreviewNewOrModifiedFromBackupAsync(dialog.FileName);
-
-            if (!ConfirmImportNewOrModifiedLibraryData(preview))
+            var approval = await Task.Run(() => backupOperations.PrepareIncrementalImportAsync(dialog.FileName));
+            var review = new IncrementalImportReviewViewModel(approval, allowLegacyReview: true);
+            if (!ConfirmImport(review))
             {
                 return null;
             }
 
-            var result = await backupService.ImportNewOrModifiedFromBackupAsync(dialog.FileName);
-            var publication = await audioLocationSnapshotPublisher.PublishAsync();
+            var confirmedMatches = review.GetConfirmedMatches();
+            if (confirmedMatches.Count > 0)
+            {
+                var reviewed = await Task.Run(() => backupOperations.ReviewLegacyImportMatchesAsync(approval, confirmedMatches));
+                if (reviewed is null)
+                {
+                    ShowStalePreview("The backup or catalog has changed. Open a new preview before applying changes.");
+                    return null;
+                }
+
+                if (!ConfirmImport(new IncrementalImportReviewViewModel(reviewed, allowLegacyReview: false)))
+                {
+                    return null;
+                }
+
+                approval = reviewed;
+            }
+
+            CadenzaIncrementalImportOutcome outcome;
+            do
+            {
+                outcome = await Task.Run(() => backupOperations.ApplyIncrementalImportAsync(approval));
+            }
+            while (outcome.Status == CadenzaIncrementalImportStatus.Indeterminate
+                && MessageBox.Show(
+                    $"{outcome.Message}\n\nRetry this approved import?",
+                    "Import outcome unconfirmed",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) == MessageBoxResult.Yes);
+
+            if (outcome.Status == CadenzaIncrementalImportStatus.StalePreview)
+            {
+                ShowStalePreview(outcome.Message);
+            }
+
+            if (outcome.Result is not { } result)
+            {
+                return null;
+            }
+
             MessageBox.Show(
-                FormatDurableSuccess("Cadenza import completed.", publication),
+                FormatDurableSuccess("Cadenza import completed.", result.Publication ?? AudioLocationPublicationResult.Success),
                 "Import New Or Modified Library Data",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -134,6 +169,12 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
         }
     }
 
+    private static bool ConfirmImport(IncrementalImportReviewViewModel review) =>
+        new IncrementalBackupPreviewWindow(review) { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog() == true;
+
+    private static void ShowStalePreview(string? message) =>
+        MessageBox.Show(message, "Import preview expired", MessageBoxButton.OK, MessageBoxImage.Warning);
+
     private static bool ConfirmReplaceLibrary()
     {
         var result = MessageBox.Show(
@@ -144,23 +185,6 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
             MessageBoxResult.Cancel);
 
         return result == MessageBoxResult.OK;
-    }
-
-    private static bool ConfirmImportNewOrModifiedLibraryData(CadenzaBackupImportResult preview)
-    {
-        var result = MessageBox.Show(
-            $"Cadenza will import the following new or modified data.\n\n{FormatImportResult(preview)}\n\nContinue?",
-            "Import New Or Modified Library Data",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Information,
-            MessageBoxResult.Cancel);
-
-        return result == MessageBoxResult.OK;
-    }
-
-    private static string FormatImportResult(CadenzaBackupImportResult result)
-    {
-        return $"Added discs: {result.AddedDiscCount}\nUpdated discs: {result.UpdatedDiscCount}\nAdded tracks: {result.AddedTrackCount}\nUpdated tracks: {result.UpdatedTrackCount}\nSkipped discs: {result.SkippedDiscCount}\nSkipped tracks: {result.SkippedTrackCount}";
     }
 
     private static string FormatDurableSuccess(

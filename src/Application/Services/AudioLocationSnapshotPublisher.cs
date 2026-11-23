@@ -5,8 +5,7 @@ namespace Cadenza.Application.Services;
 
 public sealed class AudioLocationSnapshotPublisher : IAudioLocationSnapshotPublisher
 {
-    private const string WarningPrefix =
-        "The catalog change was saved, but the file-location display could not be refreshed.";
+    private const string WarningPrefix = "The file-location display could not be refreshed.";
 
     private readonly IAudioLocationSnapshot snapshot;
 

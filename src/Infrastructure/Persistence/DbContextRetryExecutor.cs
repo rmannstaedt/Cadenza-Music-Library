@@ -27,10 +27,10 @@ internal static class DbContextRetryExecutor
         await using var strategyContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var executionStrategy = strategyContext.Database.CreateExecutionStrategy();
 
-        return await executionStrategy.ExecuteAsync(async () =>
+        return await executionStrategy.ExecuteAsync(async token =>
         {
-            await using var attemptContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            await using var attemptContext = await dbContextFactory.CreateDbContextAsync(token);
             return await operation(attemptContext);
-        });
+        }, cancellationToken);
     }
 }

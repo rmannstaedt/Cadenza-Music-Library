@@ -39,16 +39,25 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
         CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var entities = await dbContext.AudioFolderOperations
+        var entities = await IncompleteOperations(dbContext)
             .AsNoTracking()
             .Include(operation => operation.Entries)
-            .Where(operation => operation.State == AudioFolderOperationState.Prepared
-                || operation.State == AudioFolderOperationState.Running
-                || operation.State == AudioFolderOperationState.Interrupted)
             .OrderBy(operation => operation.CreatedAtUtc)
             .ToArrayAsync(cancellationToken);
         return entities.Select(ToModel).ToArray();
     }
+
+    public async Task<bool> HasIncompleteAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await IncompleteOperations(dbContext).AnyAsync(cancellationToken);
+    }
+
+    private static IQueryable<AudioFolderOperationEntity> IncompleteOperations(CadenzaDbContext dbContext) =>
+        dbContext.AudioFolderOperations.Where(operation =>
+            operation.State == AudioFolderOperationState.Prepared
+            || operation.State == AudioFolderOperationState.Running
+            || operation.State == AudioFolderOperationState.Interrupted);
 
     public Task SetOperationStateAsync(
         Guid operationId,
@@ -224,9 +233,17 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
             candidate => candidate.AudioFolderOperationId == operationId
                 && candidate.EntryId == entryId,
             cancellationToken);
-        var root = await dbContext.AudioStorageRoots.SingleAsync(
+        var root = await dbContext.AudioStorageRoots.SingleOrDefaultAsync(
             candidate => candidate.Key == entry.RootKey,
             cancellationToken);
+        if (root is null || !root.IsEnabled
+            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.SourceRelativePath, entry.SourcePath)
+            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.TargetRelativePath, entry.TargetPath))
+        {
+            throw new AudioFolderReconciliationConflictException(
+                "The journaled root binding changed. Restore access to the original root before recovering the rename.");
+        }
+
         var sourceKey = AudioPathKey.Create(entry.SourceRelativePath);
         var targetKey = AudioPathKey.Create(entry.TargetRelativePath);
         var locations = await dbContext.DiscFolderLocations
@@ -237,15 +254,18 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
             .ToArrayAsync(cancellationToken);
         if (locations.Length > 1)
         {
-            throw new InvalidOperationException("Both source and target SQL folder observations exist.");
+            throw new AudioFolderReconciliationConflictException("Both source and target SQL folder observations exist.");
         }
 
         var location = locations.SingleOrDefault()
-            ?? throw new InvalidOperationException("The journaled SQL folder observation was not found.");
+            ?? throw new AudioFolderReconciliationConflictException("The journaled SQL folder observation was not found.");
         if (location.ObservedDiscIndex != entry.ObservedDiscIndex
-            || location.DiscId != entry.CatalogDiscId)
+            || location.DiscId != entry.CatalogDiscId
+            || (entry.CatalogDiscId is int discId && !await dbContext.Discs.AnyAsync(
+                disc => disc.Id == discId && disc.DiscIndex == entry.ObservedDiscIndex,
+                cancellationToken)))
         {
-            throw new InvalidOperationException("The SQL folder identity changed after preview.");
+            throw new AudioFolderReconciliationConflictException("The SQL folder identity changed after preview.");
         }
 
         location.RelativeFolderPath = entry.TargetRelativePath;

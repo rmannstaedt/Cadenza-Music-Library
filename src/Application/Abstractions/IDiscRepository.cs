@@ -15,11 +15,6 @@ public interface IDiscRepository
         string? genreFilter,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-        string? genreFilter,
-        int discCount,
-        CancellationToken cancellationToken = default);
-
     Task<Disc?> GetDiscWithTracksByIdAsync(
         int discId,
         CancellationToken cancellationToken = default);
@@ -48,7 +43,8 @@ public interface IDiscRepository
     Task<Track> UpdateDiscAndAddTrackAsync(
         Disc disc,
         Track track,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false);
 
     Task<Track> UpdateTrackAsync(
         int discId,
@@ -57,11 +53,13 @@ public interface IDiscRepository
 
     Task UpdateDiscAsync(
         Disc disc,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false);
 
     Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
         IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool allowLocationChanges = false);
 }

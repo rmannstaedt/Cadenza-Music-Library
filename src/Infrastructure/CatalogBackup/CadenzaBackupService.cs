@@ -11,7 +11,7 @@ namespace Cadenza.Infrastructure.Backup;
 
 public sealed class CadenzaBackupService : ICadenzaBackupService
 {
-    public const int CurrentFormatVersion = 6;
+    public const int CurrentFormatVersion = 7;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -22,6 +22,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
 
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
     private readonly IMusicImportService? musicImportService;
+    private readonly IncrementalCadenzaBackupImporter incrementalImporter;
 
     public CadenzaBackupService(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
@@ -29,6 +30,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
     {
         this.dbContextFactory = dbContextFactory;
         this.musicImportService = musicImportService;
+        incrementalImporter = new IncrementalCadenzaBackupImporter(dbContextFactory);
     }
 
     public async Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
@@ -122,69 +124,23 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         await ReplaceFromBackupAsync(filePath, cancellationToken);
     }
 
-    public async Task<CadenzaBackupImportResult> ImportNewOrModifiedFromBackupAsync(
+    public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
         string filePath,
-        CancellationToken cancellationToken = default)
-    {
-        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
-        CadenzaBackupImportResult? plannedResult = null;
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.PrepareAsync(filePath, operationId, cancellationToken);
 
-        var result = await DbContextRetryExecutor.ExecuteAsync(
-            dbContextFactory,
-            async dbContext =>
-            {
-                dbContext.PreserveSuppliedLastModified = true;
-                var plan = await IncrementalCadenzaImportPlanner.BuildPlanAsync(
-                    dbContext,
-                    document,
-                    cancellationToken);
-                CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
-                plannedResult ??= plan.ToResult();
+    public Task<CadenzaIncrementalImportApproval?> ReviewLegacyImportMatchesAsync(
+        CadenzaIncrementalImportApproval preview,
+        IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.ReviewLegacyMatchesAsync(preview, matches, operationId, cancellationToken);
 
-                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-                IncrementalCadenzaImportApplier.Apply(dbContext, plan);
-
-                if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
-                {
-                    await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
-                        dbContext,
-                        plan.NextDiscIndexAfterImportedDiscs(),
-                        cancellationToken);
-                }
-
-                await dbContext.SaveChangesAsync(cancellationToken);
-                var selectedTrackKeys = plan.AddedTracks
-                    .Select(track => (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex))
-                    .Concat(plan.UpdatedTracks.Select(track =>
-                        (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex)))
-                    .ToArray();
-                await BackupAudioLocationImporter.ApplyIncrementalAsync(
-                    dbContext,
-                    document,
-                    selectedTrackKeys,
-                    cancellationToken);
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return plannedResult;
-            },
-            cancellationToken);
-        return result;
-    }
-
-    public async Task<CadenzaBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
-        string filePath,
-        CancellationToken cancellationToken = default)
-    {
-        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var plan = await IncrementalCadenzaImportPlanner.BuildPlanAsync(
-            dbContext,
-            document,
-            cancellationToken);
-        CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
-        return plan.ToResult();
-    }
+    public Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(
+        CadenzaIncrementalImportApproval approval,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.ApplyAsync(approval, cancellationToken);
 
     private async Task ReplaceWithDiscsAsync(
         IReadOnlyCollection<Disc> discs,
@@ -354,6 +310,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         }
 
         await using var stream = File.OpenRead(filePath);
+        return await ReadAndValidateDocumentAsync(stream, validateReplacementRows, cancellationToken);
+    }
+
+    internal static async Task<CadenzaBackupDocument> ReadAndValidateDocumentAsync(
+        Stream stream,
+        bool validateReplacementRows,
+        CancellationToken cancellationToken)
+    {
         var document = await JsonSerializer.DeserializeAsync<CadenzaBackupDocument>(
             stream,
             JsonOptions,

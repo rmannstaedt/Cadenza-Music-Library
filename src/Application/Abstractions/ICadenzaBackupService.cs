@@ -10,11 +10,18 @@ public interface ICadenzaBackupService
 
     Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default);
 
-    Task<CadenzaBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
+    Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
         string filePath,
+        Guid operationId,
         CancellationToken cancellationToken = default);
 
-    Task<CadenzaBackupImportResult> ImportNewOrModifiedFromBackupAsync(
-        string filePath,
+    Task<CadenzaIncrementalImportApproval?> ReviewLegacyImportMatchesAsync(
+        CadenzaIncrementalImportApproval preview,
+        IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
+        Guid operationId,
+        CancellationToken cancellationToken = default);
+
+    Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(
+        CadenzaIncrementalImportApproval approval,
         CancellationToken cancellationToken = default);
 }

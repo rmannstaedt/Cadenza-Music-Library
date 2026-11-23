@@ -618,16 +618,6 @@ public sealed class Phase1CNavigationSettingsColumnTests
             return Task.FromResult(GetRows(viewName, genreFilter));
         }
 
-        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-            LibraryViewMode viewMode,
-            string viewName,
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Array.Empty<LibraryViewRow>());
-        }
-
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
             string? searchText,
             LibraryViewMode viewMode,
