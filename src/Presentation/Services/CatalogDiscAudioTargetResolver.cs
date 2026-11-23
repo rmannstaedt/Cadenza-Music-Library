@@ -151,7 +151,7 @@ public static class CatalogDiscAudioTargetResolver
         state.DiscLocations
             .Where(location => location.CatalogDiscId == discId)
             .Where(location => LibraryDataScopeClassifier.IsActive(location.Status))
-            .Where(location => rootsByKey.ContainsKey(location.RootKey))
+            .Where(location => rootsByKey.TryGetValue(location.RootKey, out var root) && !root.IsUnavailable)
             .Select(location => rootsByKey[location.RootKey].Role)
             .Distinct()
             .Take(2)
@@ -167,7 +167,7 @@ public static class CatalogDiscAudioTargetResolver
         return state.DiscLocations
             .Where(location => location.CatalogDiscId == discId)
             .Where(location => PathRevealEligibility.CanReveal(location.Status))
-            .Where(location => rootsByKey.ContainsKey(location.RootKey))
+            .Where(location => rootsByKey.TryGetValue(location.RootKey, out var root) && !root.IsUnavailable)
             .Where(location => !selectedRootRole.HasValue
                 || rootsByKey[location.RootKey].Role == selectedRootRole.Value)
             .Where(location => !selectedRootRole.HasValue

@@ -78,7 +78,7 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Modern_folder_tree_new_scope_shows_incoming_and_genre_specific_unknown_projection()
+    public void Modern_folder_tree_new_scope_shows_files_and_the_shared_unprocessed_intake()
     {
         using var app = LaunchApplication();
         using var automation = new UIA3Automation();
@@ -88,11 +88,57 @@ public sealed class Phase2WpfUiAutomationTests
         OpenGenreFolderTree(window, "Modern");
 
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
-        WaitForText(tabs, "INCOMING");
+        WaitForText(tabs, "FILES");
         WaitForText(tabs, "Unknown").Click();
         WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be("Category: MODERN    Catalog gaps and unresolved database observations");
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
+            .Should().Be("NEW intake folder (-incoming-)");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 Unprocessed.flac");
+        tabs.FindFirstDescendant(condition => condition.ByText("MISSING")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Folder_tree_routes_missing_files_to_the_missing_tab()
+    {
+        using var app = LaunchApplication(missingFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var files = WaitForText(tabs, "FILES");
+        var missing = WaitForText(tabs, "MISSING");
+        files.Click();
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+        rows.FindFirstDescendant(condition => condition.ByText("02 - Missing fixture.flac")).Should().BeNull();
+
+        missing.Click();
+        rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "02 - Missing fixture.flac");
+        rows.FindFirstDescendant(condition => condition.ByText("01 - Concerto for Orchestra.flac")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Folder_tree_lists_last_known_files_in_missing_when_the_root_is_unavailable()
+    {
+        using var app = LaunchApplication(unavailableFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "The configured audio storage root is unavailable.");
+        rows.FindFirstDescendant(condition => condition.ByText("01 - Concerto for Orchestra.flac")).Should().BeNull();
+
+        WaitForText(tabs, "MISSING").Click();
+        rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "missing (root unavailable)");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeRefreshSelectedButton").IsEnabled);
+        FindByAutomationId(window, "FolderTreeForgetSelectedLocationsButton").IsEnabled.Should().BeFalse();
     }
 
     [Fact]
@@ -598,9 +644,9 @@ public sealed class Phase2WpfUiAutomationTests
         OpenNeoclassicalFolderTree(window);
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
         var desktop = automation.GetDesktop();
-        var incomingTab = WaitForText(tabs, "INCOMING");
-        incomingTab.Click();
-        incomingTab.RightClick();
+        var filesTab = WaitForText(tabs, "FILES");
+        filesTab.Click();
+        filesTab.RightClick();
         var detach = WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem();
         detach.IsEnabled.Should().BeTrue();
         detach.Invoke();
@@ -614,14 +660,14 @@ public sealed class Phase2WpfUiAutomationTests
                 + $"[{element.Properties.AutomationId.ValueOrDefault}]")
             .ToArray();
         detached.Should().NotBeNull(
-            "the detach command should create its peer window. INCOMING tab still docked: {0}. Top-level windows: {1}",
-            tabs.FindAllDescendants().Any(element => element.Name == "INCOMING"),
+            "the detach command should create its peer window. FILES tab still docked: {0}. Top-level windows: {1}",
+            tabs.FindAllDescendants().Any(element => element.Name == "FILES"),
             string.Join(", ", topLevelWindows));
         WaitForAutomationId(detached!, "FolderTreeRowsGrid");
         FindByAutomationId(detached!, "ReattachFolderTreeTabButton").AsButton().Invoke();
 
         WaitUntil(() => !AutomationIdExists(desktop, "DetachedFolderTreeWindow"));
-        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "INCOMING");
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "FILES");
         desktop.FindAllDescendants(condition => condition.ByAutomationId("DetachedFolderTreeWindow"))
             .Should().BeEmpty();
     }
@@ -1315,7 +1361,9 @@ public sealed class Phase2WpfUiAutomationTests
         bool deepFolderTree = false,
         bool nonDefaultFolderTree = false,
         bool startInFolderTree = false,
-        bool slowFolderTreePreparation = false)
+        bool slowFolderTreePreparation = false,
+        bool missingFolderTree = false,
+        bool unavailableFolderTree = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "Cadenza.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -1344,6 +1392,14 @@ public sealed class Phase2WpfUiAutomationTests
         if (slowFolderTreePreparation)
         {
             startInfo.Environment["CADENZA_UI_TEST_SLOW_FOLDER_TREE_PREPARATION"] = "1";
+        }
+        if (missingFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_MISSING_FOLDER_TREE"] = "1";
+        }
+        if (unavailableFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_UNAVAILABLE_FOLDER_TREE"] = "1";
         }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));

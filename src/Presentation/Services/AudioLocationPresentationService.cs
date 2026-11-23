@@ -38,6 +38,7 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioLocationStartupScanService? startupScanService;
     private readonly IAudioFolderTransformationExecutionService? transformationService;
     private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
+    private readonly AudioIntakeSnapshot? intakeSnapshot;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
     private int startupScanNotificationPending;
@@ -50,7 +51,8 @@ public sealed class AudioLocationPresentationService
         IAudioLocationScanBatchGate? batchGate = null,
         IAudioLocationStartupScanService? startupScanService = null,
         IAudioFolderTransformationExecutionService? transformationService = null,
-        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null,
+        AudioIntakeSnapshot? intakeSnapshot = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
@@ -59,6 +61,7 @@ public sealed class AudioLocationPresentationService
         this.startupScanService = startupScanService;
         this.transformationService = transformationService;
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
+        this.intakeSnapshot = intakeSnapshot;
         synchronizationContext = SynchronizationContext.Current;
         dispatcher = synchronizationContext is DispatcherSynchronizationContext
             ? Dispatcher.CurrentDispatcher
@@ -72,6 +75,7 @@ public sealed class AudioLocationPresentationService
     }
 
     public AudioLocationSnapshotState Current => snapshot.Current;
+    public AudioIntakeState Intake => intakeSnapshot?.Current ?? AudioIntakeState.NotScanned;
     public IReadOnlyCollection<AudioFolderRecoveryIssue> PendingFolderRecovery { get; private set; } = [];
     public long ChangeVersion => snapshot.Current.Version;
     public AudioLocationStartupScanState StartupScanState =>
@@ -79,6 +83,26 @@ public sealed class AudioLocationPresentationService
 
     public event EventHandler? LocationsChanged;
     public event EventHandler? StartupScanStateChanged;
+    public event EventHandler? IntakeChanged
+    {
+        add
+        {
+            if (intakeSnapshot is not null)
+            {
+                intakeSnapshot.Published += value;
+            }
+        }
+        remove
+        {
+            if (intakeSnapshot is not null)
+            {
+                intakeSnapshot.Published -= value;
+            }
+        }
+    }
+
+    public Task RefreshIntakeAsync(CancellationToken cancellationToken) =>
+        intakeSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
 
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {

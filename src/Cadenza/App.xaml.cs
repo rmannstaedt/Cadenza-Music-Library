@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Data.SqlClient;
 using System.Windows;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Configuration;
 using Cadenza.Infrastructure.Import;
@@ -20,7 +21,7 @@ namespace Cadenza
         private readonly SingleInstanceApplicationGate? singleInstanceGate;
         private readonly CadenzaHostRole role;
         private IHost? host;
-        private IAudioLocationStartupScanService? startupScan;
+        private Task? startupWork;
 
         public App()
         {
@@ -124,8 +125,11 @@ namespace Cadenza
                     MainWindow = mainWindow;
                     ShutdownMode = ShutdownMode.OnMainWindowClose;
                     mainWindow.Show();
-                    startupScan = currentHost.Services.GetRequiredService<IAudioLocationStartupScanService>();
-                    startupScan.Start(currentHost.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+                    var stopping = currentHost.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                    var startupScan = currentHost.Services.GetRequiredService<IAudioLocationStartupScanService>();
+                    startupScan.Start(stopping);
+                    var intake = currentHost.Services.GetRequiredService<AudioIntakeSnapshot>();
+                    startupWork = Task.WhenAll(startupScan.Completion, intake.RefreshAsync(stopping));
                     return;
                 }
                 catch (CatalogWriterAdmissionException exception)
@@ -208,9 +212,9 @@ namespace Cadenza
                     {
                         try
                         {
-                            if (startupScan is not null)
+                            if (startupWork is not null)
                             {
-                                await startupScan.Completion.WaitAsync(deadline.Token);
+                                await startupWork.WaitAsync(deadline.Token);
                             }
                         }
                         finally

@@ -9,6 +9,14 @@ using Cadenza.Presentation.Commands;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Determines which evidence and actions a Folder Tree tab exposes.
+public enum FolderTreePaneKind
+{
+    Files,
+    Missing,
+    Unknown
+}
+
 public sealed class FolderTreePaneViewModel : ObservableObject
 {
     private readonly Func<FolderTreePaneViewModel, bool, Task> refreshAsync;
@@ -33,7 +41,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private bool isForgettingLocations;
     private bool isStartupScanRunning;
     private bool isDetached;
-    private bool isDockedAsTab;
+    private bool canDetach;
     private IReadOnlyCollection<FolderTreeRowViewModel> selectedRows = [];
     private CancellationTokenSource? refreshCancellation;
     private string activeSortColumnName = nameof(FolderTreeRowViewModel.PhysicalTrackIndex);
@@ -62,13 +70,15 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         IReadOnlyCollection<string>? rootKeys = null,
         bool useSourceOrdering = false,
         string refreshAllLabel = "Refresh tab",
-        Func<FolderTreePaneViewModel, Task>? retryRecoveryAsync = null)
+        Func<FolderTreePaneViewModel, Task>? retryRecoveryAsync = null,
+        FolderTreePaneKind kind = FolderTreePaneKind.Files)
     {
         Key = key;
         Header = header;
         ToolTip = toolTip;
         RootKey = rootKey;
         RootKeys = rootKeys ?? (rootKey is null ? [] : [rootKey]);
+        Kind = kind;
         ScopeText = scopeText;
         RefreshAllLabel = refreshAllLabel;
         this.refreshAsync = refreshAsync;
@@ -123,7 +133,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             () => CanTransform(AudioFolderTransformationTarget.Leading));
         DetachCommand = new AsyncRelayCommand(
             RequestDetachAsync,
-            () => !IsDetached && IsDockedAsTab);
+            () => !IsDetached && CanDetach);
         ReattachCommand = new AsyncRelayCommand(
             RequestReattachAsync,
             () => IsDetached);
@@ -146,17 +156,18 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public string ToolTip { get; }
     public string? RootKey { get; }
     public IReadOnlyCollection<string> RootKeys { get; }
+    public FolderTreePaneKind Kind { get; }
     public string ScopeText { get; }
     public string RefreshAllLabel { get; }
     public string RefreshAllAutomationName =>
         string.Equals(RefreshAllLabel, "Refresh view", StringComparison.Ordinal)
             ? "Refresh current view"
             : "Refresh current tab";
-    public string RefreshAllToolTip =>
-        string.Equals(RefreshAllLabel, "Refresh view", StringComparison.Ordinal)
-            ? "Rescan this complete storage view and update its last-known SQL file information."
-            : "Rescan this complete storage-root tab and update its last-known SQL file information.";
-    public bool IsUnknown => RootKeys.Count == 0;
+    public string RefreshAllToolTip => IsUnknown
+        ? "Read the NEW intake folder again."
+        : "Rescan the configured roots for this tab and update their last-known SQL file information.";
+    public bool IsUnknown => Kind == FolderTreePaneKind.Unknown;
+    public bool IsMissing => Kind == FolderTreePaneKind.Missing;
     public ObservableCollection<FolderTreeRowViewModel> Rows { get; }
     public ListCollectionView RowsView { get; }
     public RelayCommand ClearSearchCommand { get; }
@@ -267,12 +278,12 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         SetPreparedRows(FolderTreeProjector.PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
     }
 
-    public bool IsDockedAsTab
+    internal bool CanDetach
     {
-        get => isDockedAsTab;
-        internal set
+        get => canDetach;
+        set
         {
-            if (SetProperty(ref isDockedAsTab, value))
+            if (SetProperty(ref canDetach, value))
             {
                 RefreshCommands();
             }
@@ -526,11 +537,16 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
 
         var row = SelectedRows.Single();
+        if (row.IntakeFilePath is { } intakePath)
+        {
+            return new PathRevealTarget(intakePath, PathRevealTargetKind.File);
+        }
+
         return PathRevealEligibility.Create(
             row.FolderPath,
             row.Location?.RelativeFilePath,
             row.Location is not null,
-            row.Location?.Status ?? row.LocationStatus);
+            row.LocationStatus ?? row.Location?.Status);
     }
 
     private async Task PlayInMusicPlayerAsync()
@@ -566,9 +582,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
 
         var row = SelectedRows.Single();
-        return row.Location is not null && PathRevealEligibility.CanReveal(row.Location.Status)
-            ? Path.Combine(row.FolderPath, row.Location.RelativeFilePath)
-            : null;
+        return row.IntakeFilePath ?? (row.Location is { } file && PathRevealEligibility.CanReveal(row.LocationStatus ?? file.Status)
+            ? Path.Combine(row.FolderPath, file.RelativeFilePath)
+            : null);
     }
 
     private bool CanPreviewManagedNotes() =>
@@ -595,7 +611,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     }
 
     private bool CanForgetSelectedLocations() =>
-        IsUnknown
+        IsMissing
         && !IsBusy
         && !RequiresRecovery
         && canForgetLocations
@@ -609,7 +625,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             return null;
         }
 
-        if (IsForgettableStatus(discLocation.Status))
+        if (discLocation.Status == AudioLocationStatus.Missing)
         {
             return new AudioLocationForgetTarget(
                 discLocation.RootKey,
@@ -617,7 +633,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
                 discLocation.ObservedDiscIndex);
         }
 
-        return row.Location is { } fileLocation && IsForgettableStatus(fileLocation.Status)
+        return row.Location is { Status: AudioLocationStatus.Missing } fileLocation
             ? new AudioLocationForgetTarget(
                 discLocation.RootKey,
                 discLocation.RelativeFolderPath,
@@ -626,12 +642,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             : null;
     }
 
-    private static bool IsForgettableStatus(AudioLocationStatus status) =>
-        status is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
-
     private bool CanTransform(AudioFolderTransformationTarget target)
     {
-        if (IsBusy || IsUnknown || RequiresRecovery || !canPreviewTransformations)
+        if (IsBusy || RequiresRecovery || !canPreviewTransformations)
         {
             return false;
         }

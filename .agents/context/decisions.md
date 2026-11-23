@@ -599,9 +599,9 @@ Implications:
 * Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
-* `Folder Tree` known-role projections group `Known` physical files by catalog disc and relative folder. `NEW > Unknown` contains one catalog-gap row per identity without known inventory plus retained `Unverified`/`Stale`/`Missing` evidence, never one row per catalog track.
+* Folder Tree groups FILES and MISSING by catalog disc and relative folder. NEW's Unknown tab lists the physical intake independently of catalog IDs.
 * A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by Cadenza. An unreachable parent or enumeration failure remains an unavailable-root result.
-* Scan issues belong to every affected role/combined projection. They are not duplicated into `Unknown`, whose additional physical rows are limited to unresolved `Unverified`/`Stale`/`Missing` SQL observations.
+* Scan issues belong to FILES for the affected role or combined projection. An unavailable root contributes its warning in place of cached rows.
 * The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
 * Manual refresh is disc/root scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and initiates no scan; the independent once-per-startup scan may already be running.
 * The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
@@ -1032,21 +1032,25 @@ Rationale:
 
 This reduces dependency clusters and prevents ordinary and Folder Tree keyboard behavior from drifting without inventing a generic workspace model or forcing distinct grid semantics into one abstraction. Command-specific trailing scroll extent may support `List files`, but shared End/PageDown/Down boundary placement must compensate for it and leave the final row at the viewport bottom.
 
-## Stale And Missing Audio Observations Are Reconciled In Unknown
+## NEW Shows The Physical Intake In Unknown
+
+Unknown is dedicated to unprocessed FLACs in the configured NEW base's `-incoming-` subdirectory. The workstation reads this directory at startup and on explicit refresh. Every genre shows the same intake because these files await filing. Unknown offers exact-file playback and opening the containing folder. The scan result is session-local and carries no catalog IDs.
+
+## Folder Tree Shows Missing Audio By Scope
 
 Decision:
 
-Known-role projections show only active `Known` observations. `NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, and `Missing` folder/file evidence. Successful scan reconciliation automatically forgets an already-missing file observation when the same catalog `Disc.Id` has a `Known` file elsewhere whose basename and extension match under case-insensitive Windows semantics. Partial matches retain every non-matching missing file, and failed or unavailable scans cannot trigger cleanup. A missing parent folder is removed only when no retained child evidence remains. `Forget selected...` remains an explicitly confirmed database-only cleanup for other stale/missing rows: stale/missing folders are removed with their child file observations, while stale/missing child files beneath a known folder may be removed independently. Every mixed manual target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
+Every scope has FILES for recorded locations from a successful scan. MISSING shows confirmed missing files and previously found files under unavailable roots in the selected tier and genre. The display uses `missing (root unavailable)` for previously found files while SQL retains their last-known status. Unverified and stale evidence stays in SQL pending local reconciliation. Successful reconciliation automatically retires a confirmed missing file observation when the same catalog `Disc.Id` has a `Known` file elsewhere whose basename and extension match under case-insensitive Windows semantics. Partial matches retain every non-matching missing file. A missing parent folder is removed only when no retained child evidence remains. `Forget selected...` in MISSING confirms SQL-only cleanup of eligible confirmed missing observations. A missing folder is removed with its child observations, and a missing child under a known folder can be removed independently. The repository revalidates every target in the same transaction.
 
 Rationale:
 
-Unresolved observations must be visible where catalog/filepath reconciliation already occurs, but irrelevant history should not permanently clutter that surface. Same-disc exact-filename evidence is sufficient to recognize a moved file without inventing catalog-track association or fuzzy matching; requiring prior successful missing verification prevents unavailable storage from causing cleanup. Status-gated transactional cleanup preserves unmatched evidence and active inventory, and prevents the word “delete” from implying filesystem or catalog deletion. A location that still exists can be rediscovered by a later startup scan or explicit refresh.
+Showing confirmed missing files in their actual storage scope keeps routine browsing focused on available audio and gives operators a specific place to investigate absences. Exact filenames for the same disc provide sufficient move evidence after a successful scan has confirmed the previous file missing. An unavailable root contributes its warning to FILES. Showing its last-known files in MISSING keeps these paths visible until recovery while preserving the earlier observations in SQL. A subsequent scan can rediscover an observation removed by a manual forget operation.
 
 ## General Music Aggregates Folder Trees And Startup Scans Once
 
 Decision:
 
-General `Music` has its own stable `folder tree` view immediately after `index`. Its `MUSIC`, `LESS GOOD`, and `CD-RIP` panes aggregate all 18 concrete genre roots by storage role, while every projected row retains the concrete root key used for refresh, transformation, reveal, playback, notes, and cleanup. General `Unknown` spans the complete catalog. Its persisted pane/column state uses the new `AllMusic` key; existing genre keys are unchanged.
+General `Music` has its own stable `folder tree` view immediately after `index`. It aggregates all 18 genre roots in the selected tier and all enabled roles under ALL. Every location row keeps its concrete root key for refresh, transformation, reveal, playback, notes, and cleanup. General Music keeps its `AllMusic` persisted key. Under NEW it shares the same intake as each genre.
 
 After the main window is shown, the interactive role starts the same executable as a private low-priority worker. A bounded versioned same-user pipe carries root summaries and issues. Parent and child verify peer process IDs. The parent assigns a kill-on-close Windows job before granting the admitted SQL connection and writer profile. The worker verifies the existing claim and runs Application root reconciliation. Progress is coalesced on the parent dispatcher. Verified terminal or confirmed partial reconciliation triggers one parent snapshot publication.
 
@@ -1093,10 +1097,9 @@ retains the complete current rows until their atomic replacement is ready. A dir
 row identity into the destination: exact identity wins; if only the `Disc.Id` survives, the first
 visible entry for that disc is selected; and if the disc is absent, selection is cleared and the view
 is reset to the top with a truthful status message. Because `ALL` is the complete catalog, a row
-arriving from a limiting tier must restore exactly there. Folder Tree exposes direct `MUSIC`, `LESS GOOD`, and combined
-known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMING | Unknown`.
-`Unknown` retains unresolved unverified/stale/missing evidence, even for a disc known elsewhere,
-except exact same-disc filenames removed by proven-relocation reconciliation. Scoped
+arriving from a limiting tier must restore exactly there. Folder Tree uses FILES and conditional MISSING for each storage scope.
+NEW also shows Unknown for the shared intake of physical FLACs.
+Scoped
 catalog Play/List/Open uses only the selected storage role; `ALL` Play/List compares all retained roles while role preference breaks equal matches and determines fallback. A still-visible uncertain scattered-disc row may report that the current tier lacks confidence without changing scope or targeting. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
 global. Switching scope performs no filesystem scan. A blank configured tier path removes its selector and physical evidence from the shared UI snapshot, including `ALL` physical matching, but never removes catalog rows or retained SQL observations. A persisted selection for a disabled tier normalizes to `ALL`.

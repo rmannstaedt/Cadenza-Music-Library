@@ -21,7 +21,11 @@ public sealed record FolderTreeRowViewModel(
 {
     public string DiscIndexText => DiscIndex > 0 ? DiscIndex.ToString("D4") : string.Empty;
 
-    public string? StatusExplanation => LocationStatus switch
+    public string? IntakeFilePath { get; init; }
+
+    public string? StatusExplanation => IntakeFilePath is not null
+        ? "Unprocessed: Found in the NEW intake folder and awaiting filing."
+        : LocationStatus switch
     {
         AudioLocationStatus.Unknown =>
             "Unknown: Cadenza has no usable classification for this filepath observation.",
@@ -39,6 +43,8 @@ public sealed record FolderTreeRowViewModel(
             "Ambiguous: The folder name did not provide one unambiguous Disc ID, so the scanner did not add it as active inventory.",
         AudioLocationStatus.Excluded =>
             "Excluded: This path is intentionally outside the scanned inventory and was not examined.",
+        AudioLocationStatus.UnavailableRoot when Location is not null =>
+            "This file was found in an earlier scan. Refresh to check it again when the storage root is available.",
         AudioLocationStatus.UnavailableRoot =>
             "Unavailable root: The configured storage root could not be reached or enumerated. Existing database observations were retained; this scan does not prove that their folders or files are missing.",
         _ => null

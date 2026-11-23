@@ -58,13 +58,47 @@ public sealed class AudioFolderMoveWorkflowTests
     }
 
     [Fact]
+    public async Task Renaming_the_storage_base_lists_known_files_in_missing_until_the_base_returns()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        fixture.CreateFolder(fixture.Baroque, "0123 Album", "01 Work.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+        var workspace = fixture.CreateWorkspace("Baroque");
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
+        await workspace.EnsurePreparedAsync();
+        var files = workspace.DockedPanes.Should().ContainSingle().Which;
+        files.Rows.Should().ContainSingle(row => row.FilePath == "01 Work.flac" && row.Status == "known");
+
+        var offlinePath = fixture.MakeBaroqueUnavailable();
+        files.RefreshCurrentTabCommand.CanExecute(null).Should().BeTrue();
+        files.RefreshCurrentTabCommand.Execute(null);
+        await TestWait.UntilAsync(() => !files.IsRefreshing, cancellationToken: token);
+        fixture.Snapshot.Current.Roots.Single(root => root.Key == fixture.Baroque.Key).IsUnavailable.Should().BeTrue();
+
+        files.Rows.Should().ContainSingle().Which.LocationStatus.Should().Be(AudioLocationStatus.UnavailableRoot);
+        var missing = workspace.DockedPanes.Single(pane => pane.IsMissing);
+        workspace.SelectedPane = missing;
+        missing.Rows.Should().ContainSingle(row => row.FilePath == "01 Work.flac" && row.Status == "missing (root unavailable)");
+        fixture.Snapshot.Current.AudioFileLocations.Should().ContainSingle().Which.Status.Should().Be(AudioLocationStatus.Known);
+
+        Directory.Move(offlinePath, Path.GetDirectoryName(fixture.Baroque.RootPath)!);
+        missing.RefreshCurrentTabCommand.CanExecute(null).Should().BeTrue();
+        missing.RefreshCurrentTabCommand.Execute(null);
+        await TestWait.UntilAsync(() => !missing.IsRefreshing, cancellationToken: token);
+        workspace.DockedPanes.Should().ContainSingle().Which.Should().BeSameAs(files);
+        workspace.SelectedPane.Should().BeSameAs(files);
+        files.Rows.Should().ContainSingle(row => row.FilePath == "01 Work.flac" && row.Status == "known");
+    }
+
+    [Fact]
     public async Task Classical_folder_tree_names_and_refreshes_a_physical_folder_for_a_baroque_catalog_disc()
     {
         var token = TestContext.Current.CancellationToken;
         await using var fixture = await WorkflowFixture.CreateAsync(token);
         var folder = fixture.CreateFolder(fixture.Classical, "0123 Album", "01 Work.flac");
         await fixture.ScanAsync(fixture.Classical, token);
-        var workspace = fixture.CreateClassicalWorkspace();
+        var workspace = fixture.CreateWorkspace("Classical");
         await workspace.EnsurePreparedAsync();
         var pane = workspace.SelectedPane!;
         var physicalRow = pane.Rows.Should().ContainSingle().Subject;
@@ -189,16 +223,20 @@ public sealed class AudioFolderMoveWorkflowTests
         public Task<AudioLocationScanResult> ScanAsync(AudioStorageRoot root, CancellationToken cancellationToken) =>
             scanner.ScanAsync(new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []), cancellationToken);
 
-        public FolderTreeWorkspaceViewModel CreateClassicalWorkspace() =>
+        public FolderTreeWorkspaceViewModel CreateWorkspace(string genre) =>
             new(new AudioLocationPresentationService(Snapshot, scanner),
-                new JsonUserSettingsStore(directory.FullName), genreFilter: "Classical");
+                new JsonUserSettingsStore(directory.FullName), genreFilter: genre);
 
         public Task<IReadOnlyCollection<LibraryViewRow>> LoadCatalogRowsAsync(string genre, CancellationToken cancellationToken) =>
             new CadenzaQueryService(new DiscRepository(factory), new EfCoreLibraryViewRowSource(factory))
                 .SearchRowsAsync(null, LibraryViewMode.AllDiscs, "index", genre, cancellationToken);
 
-        public void MakeBaroqueUnavailable() =>
-            Directory.Move(Path.GetDirectoryName(Baroque.RootPath)!, Path.Combine(directory.FullName, "Offline storage"));
+        public string MakeBaroqueUnavailable()
+        {
+            var offlinePath = Path.Combine(directory.FullName, "Offline storage");
+            Directory.Move(Path.GetDirectoryName(Baroque.RootPath)!, offlinePath);
+            return offlinePath;
+        }
 
         public async Task<int> AddDiscAsync(int index, CancellationToken cancellationToken)
         {

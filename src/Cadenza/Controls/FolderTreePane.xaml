@@ -59,11 +59,11 @@
                                 ToolTip="Preview managed notes for the selected disc folders before writing them." />
                         <Button Style="{StaticResource PaneButton}"
                                 AutomationProperties.AutomationId="FolderTreeForgetSelectedLocationsButton"
-                                AutomationProperties.Name="Forget selected stale or missing database observations"
+                                AutomationProperties.Name="Forget selected missing database observations"
                                 Command="{Binding ForgetSelectedLocationsCommand}"
                                 Content="Forget selected..."
-                                ToolTip="Remove only the selected stale or missing filepath observations from the Cadenza database. Folders, files, catalog discs, and catalog tracks are not changed."
-                                Visibility="{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                ToolTip="Remove the selected missing filepath observations from the Cadenza database."
+                                Visibility="{Binding IsMissing, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1"
                                Margin="8,0"

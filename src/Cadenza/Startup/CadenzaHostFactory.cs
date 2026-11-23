@@ -167,6 +167,8 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
         services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
         services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
+        services.AddSingleton<IAudioIntakeReader>(provider =>
+            new WindowsAudioIntakeReader(provider.GetRequiredService<IOptions<AudioStorageOptions>>().Value.StagingBasePath));
         services.AddSingleton<IStartupAudioScanWorkerLauncher>(provider => new StartupAudioScanWorkerLauncher(
             connectionString, coordinationDirectory, provider.GetRequiredService<WindowsCatalogWriterProfile>()));
         services.AddSingleton<IAudioLocationStartupScanService, OutOfProcessAudioLocationStartupScanService>();
@@ -205,6 +207,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
         services.AddSingleton<IAudioLocationOperationAdmission, UiTestAudioLocationOperationAdmission>();
         services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
+        services.AddSingleton<IAudioIntakeReader, UiTestAudioIntakeReader>();
         services.AddSingleton<IAudioLocationStartupScanService, CompletedAudioLocationStartupScanService>();
         services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
         services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
@@ -222,6 +225,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
         services.AddSingleton<IAudioLocationMaintenanceService, AudioLocationMaintenanceService>();
         services.AddSingleton<IAudioLocationScanBatchGate, AudioLocationScanBatchGate>();
+        services.AddSingleton<AudioIntakeSnapshot>();
         services.AddSingleton<AudioLocationPresentationService>();
         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
         services.AddSingleton(provider => new LibraryRowsLoader(

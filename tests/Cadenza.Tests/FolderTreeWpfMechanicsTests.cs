@@ -20,10 +20,8 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)tabs.Attribute("PreviewKeyDown")).Should().Be("OnFolderTreeTabsPreviewKeyDown");
         ((string?)tabs.Attribute("PreviewMouseDoubleClick")).Should().Be("OnFolderTreeTabPreviewMouseDoubleClick");
         tabs.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
-        var directPane = FindByAutomationId(document, "FolderTreeDirectPane");
-        ((string?)directPane.Attribute("Content")).Should().Be("{Binding FolderTree.SelectedPane}");
-        directPane.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
-        document.ToString().Should().Contain("{Binding FolderTree.ShowsPaneTabs}");
+        document.Descendants()
+            .Should().ContainSingle(element => element.Name.LocalName == "FolderTreePane");
     }
 
     [Fact]
@@ -95,7 +93,7 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)clearSearch.Attribute("Click")).Should().Be("OnClearSearchButtonClick");
         play.Parent.Should().BeSameAs(reveal.Parent).And.BeSameAs(notes.Parent).And.BeSameAs(forget.Parent);
         ((string?)forget.Attribute("Visibility")).Should()
-            .Be("{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}");
+            .Be("{Binding IsMissing, Converter={StaticResource BooleanToVisibilityConverter}}");
         refreshSelected.Parent.Should().BeSameAs(refreshTab.Parent);
         ((string?)refreshTab.Attribute("Content")).Should().Be("{Binding RefreshAllLabel}");
         GridColumn(play.Parent!).Should().BeLessThan(GridColumn(status));

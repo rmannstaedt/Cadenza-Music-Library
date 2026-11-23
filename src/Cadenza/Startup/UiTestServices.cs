@@ -38,6 +38,21 @@ internal sealed class UiTestAudioLocationOperationAdmission : IAudioLocationOper
     }
 }
 
+// Models the NEW intake without opening filesystem paths in desktop automation.
+internal sealed class UiTestAudioIntakeReader : IAudioIntakeReader
+{
+    public Task<AudioIntakeState> ReadAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var isLargeFixture = Environment.GetEnvironmentVariable("CADENZA_UI_TEST_LARGE_FOLDER_TREE") == "1";
+        IReadOnlyList<string> files = isLargeFixture
+            ? Enumerable.Range(1, 8209).Select(index => $@"Intake {index:D4}\01 Unprocessed.flac").ToArray()
+            : [@"New recording\01 Unprocessed.flac"];
+        return Task.FromResult(new AudioIntakeState(
+            AudioIntakeStatus.Available, @"C:\CadenzaUiTest\CD-RIP\-incoming-", files));
+    }
+}
+
 internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
 {
     private readonly IReadOnlyList<LibraryViewRow> rows =
@@ -327,6 +342,12 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             SecondaryBasePath = @"C:\CadenzaUiTest\LESS GOOD",
             StagingBasePath = @"C:\CadenzaUiTest\CD-RIP"
         });
+        if (Environment.GetEnvironmentVariable("CADENZA_UI_TEST_UNAVAILABLE_FOLDER_TREE") == "1")
+        {
+            roots = roots.Select(root => root.Key == "NeoclassicalMusic"
+                ? root with { LastFailedScanUtc = DateTime.UtcNow }
+                : root).ToArray();
+        }
         var catalogTracks = new List<AudioCatalogTrack>
         {
             new AudioCatalogTrack(5, 5, "Bela Bartok", 501, 1, "Concerto for Orchestra", "Neoclassical", "Bela Bartok"),
@@ -379,6 +400,13 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
                 discLocation20, "01 - Symphony No. 5.flac", 1,
                 AudioLocationStatus.Known, DateTime.UtcNow, DateTime.UtcNow)
         };
+        if (Environment.GetEnvironmentVariable("CADENZA_UI_TEST_MISSING_FOLDER_TREE") == "1")
+        {
+            audioFileLocations.Add(new AudioFileLocationObservation(
+                discLocation5, "02 - Missing fixture.flac", 2,
+                AudioLocationStatus.Missing, DateTime.UtcNow, DateTime.UtcNow));
+        }
+
         if (string.Equals(
                 Environment.GetEnvironmentVariable("CADENZA_UI_TEST_DEEP_FOLDER_TREE"),
                 "1",
