@@ -4,11 +4,11 @@ This guide explains how to install Cadenza, connect it to SQL Server, and import
 
 ## Overview
 
-The main window title is Cadenza Music Library. Cadenza is a Windows desktop application. Version 2.5.0 is packaged as a Windows setup program built with Inno Setup.
+The main window title is Cadenza Music Library. Cadenza is a Windows desktop application. Version 2.5.1 is packaged as a Windows setup program built with Inno Setup.
 
 Cadenza stores its live catalog in SQL Server. Native JSON backups and CSV files are used only for initial import, replacement import, or recovery.
 
-Cadenza was formerly Music Library. The setup file is CadenzaSetup-2.5.0.exe, and the executable is Cadenza.exe. New installations default to Program Files\Cadenza. Upgrades keep the installer identity and existing physical directory, replace standard old launchers/shortcuts, and show Cadenza in Windows. An upgraded installation may still reside under Program Files\Music Library.
+Cadenza was formerly Music Library. The setup file is CadenzaSetup-2.5.1.exe, and the executable is Cadenza.exe. New installations default to Program Files\Cadenza. Upgrades keep the installer identity and existing physical directory, replace standard old launchers/shortcuts, and show Cadenza in Windows. An upgraded installation may still reside under Program Files\Music Library.
 
 The configured SQL database is preserved; it is never renamed or reimported. On startup, Cadenza copies missing appsettings.json, ui-state.json, and column-widths.json from %APPDATA%\visualtech.dk\MusicLibrary into %APPDATA%\visualtech.dk\Cadenza. Existing Cadenza files take precedence, and legacy files remain untouched. Canonical configuration keys are ConnectionStrings:Cadenza and CadenzaImport; legacy MusicLibrary/MusicLibraryImport keys remain readable. New database suggestions use Cadenza, but a configured MusicLibrary database remains valid. New backups use .cadenza.json; legacy .musiclibrary.json backups remain importable. New notes use Cadenza Notes.md, while existing legacy notes are previewed and updated in place.
 
@@ -206,7 +206,7 @@ Keep the protected Cadenza settings during rollback. If the earlier executable n
 
 The text-size offset is a per-user UI setting under `%APPDATA%\visualtech.dk\Cadenza`; it is not part of the SQL catalog or native library backup. Cadenza uses the Windows default application for `.flac` playback and does not install, bundle, or store a path to a music player.
 
-To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `CadenzaSetup-2.5.0.exe`.
+To publish an update, create a GitHub Release whose tag matches the application version and attach the generated installer, for example `CadenzaSetup-2.5.1.exe`.
 
 ## Uninstall
 

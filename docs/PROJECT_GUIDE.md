@@ -309,7 +309,7 @@ Disc-owned audio locations and Folder Tree:
 
 The app and the EF design-time factory generate SQL using compatibility level `150`, preserving the behavior used before EF Core 11. The installed SQL Server version and the catalog compatibility level are independent of this setting.
 
-The 2.5.0 upgrade adds the enabled-root path filter, catalog restore evidence, and verified genre move records and receipts. The earlier schema cannot represent shared paths among retained history or the new evidence tables. Keep a pre-upgrade SQL backup and use the matching executable when rolling back. [SQL backup and recovery](INSTALLATION.md#reconfiguring-the-database)
+The 2.5.1 upgrade adds the enabled-root path filter, catalog restore evidence, and verified genre move records and receipts. The earlier schema cannot represent shared paths among retained history or the new evidence tables. Keep a pre-upgrade SQL backup and use the matching executable when rolling back. [SQL backup and recovery](INSTALLATION.md#reconfiguring-the-database)
 
 `SqlConnectionSettings` resolves per-user connection settings for each production host. It protects legacy plaintext with Windows DPAPI and verifies the staged settings before publication. The worker uses the parent's resolved connection from its private grant. The EF design-time factory reads its tool-local settings without rewriting them. Only Database Setup probes or saves changed connection details.
 
