@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Options;
 using Cadenza.Infrastructure.Configuration;
 using Cadenza.Presentation.Services;
@@ -10,16 +11,18 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
 {
     private readonly WpfDatabaseSetup databaseSetup;
     private readonly UserConfigurationWriter configurationWriter;
-    private readonly AudioStorageOptions audioStorageOptions;
+    private readonly AudioStorageApplyResult storage;
+    private AudioStorageOptions pendingStorageOptions;
 
     public WpfWorkstationSettingsActions(
         SqlConnectionSettings databaseSettings,
         UserConfigurationFile configurationFile,
-        Microsoft.Extensions.Options.IOptions<AudioStorageOptions> audioStorageOptions)
+        AudioStorageApplyResult storage)
     {
         databaseSetup = new WpfDatabaseSetup(databaseSettings);
         configurationWriter = new UserConfigurationWriter(configurationFile);
-        this.audioStorageOptions = audioStorageOptions.Value;
+        this.storage = storage;
+        pendingStorageOptions = storage.Requested;
     }
 
     public Task SelectSqlServerAsync()
@@ -38,7 +41,7 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
 
     public Task ConfigureAudioStorageFoldersAsync()
     {
-        var dialog = new AudioStorageSettingsWindow(audioStorageOptions)
+        var dialog = new AudioStorageSettingsWindow(pendingStorageOptions, storage)
         {
             Owner = System.Windows.Application.Current.MainWindow
         };
@@ -51,8 +54,9 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
         try
         {
             configurationWriter.SaveAudioStorageOptions(dialog.SelectedOptions);
+            pendingStorageOptions = dialog.SelectedOptions;
             MessageBox.Show(
-                "The workstation audio storage folders were saved. Restart Cadenza to apply them. No folders were created or scanned.",
+                "The requested audio storage folders were saved and are pending restart. Restart Cadenza to apply and verify them.",
                 "Audio Storage Folders",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);

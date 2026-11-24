@@ -317,8 +317,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             pane.ScanIssuesByRootKey.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)))
             .ToArray();
         var projections = uiSynchronizationContext is null
-            ? projector.Project(state, intake, panes)
-            : await Task.Run(() => projector.Project(state, intake, panes));
+            ? projector.Project(state, intake, panes, requestedDataScope)
+            : await Task.Run(() => projector.Project(state, intake, panes, requestedDataScope));
 
         if (generation != Volatile.Read(ref projectionGeneration)
             || requestedDataScope != dataScope
@@ -548,6 +548,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         canonicalPanes.Add(new FolderTreePaneViewModel(
+            $"{workspaceKey}Errors", "ERRORS", "Catalog and audio filepath issues that need repair",
+            null, RefreshAsync, RequestDetach, RequestReattach, SaveColumnWidth,
+            "Catalog and filepath issues", useSourceOrdering: useDemandDrivenPublication,
+            kind: FolderTreePaneKind.Errors, editCatalogEntryAsync: editCatalogEntryAsync));
+
+        canonicalPanes.Add(new FolderTreePaneViewModel(
             "Unknown",
             "Unknown",
             "Unprocessed FLACs in the NEW intake folder",
@@ -606,7 +612,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         var visiblePanes = canonicalPanes.Where(IsPaneInScope)
-            .Where(pane => !pane.IsMissing
+            .Where(pane => (!pane.IsMissing && !pane.IsErrors)
                 || latestProjections?.GetValueOrDefault(pane.Key)?.Rows.Count > 0)
             .ToArray();
         var docked = visiblePanes.Where(pane => !pane.IsDetached).ToArray();
@@ -618,7 +624,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
         foreach (var pane in canonicalPanes)
         {
-            pane.CanDetach = dataScope == LibraryDataScope.New && !pane.IsMissing && visiblePanes.Contains(pane);
+            pane.CanDetach = dataScope == LibraryDataScope.New && !pane.IsMissing && !pane.IsErrors && visiblePanes.Contains(pane);
         }
 
         // Keep existing tabs and their visual state when only MISSING appears or disappears.
@@ -640,6 +646,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private bool IsPaneInScope(FolderTreePaneViewModel pane)
     {
+        if (pane.IsErrors)
+        {
+            return true;
+        }
+
         if (pane.IsUnknown)
         {
             return dataScope == LibraryDataScope.New;
@@ -651,7 +662,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     }
 
     private bool IsCombinedPane(FolderTreePaneViewModel pane) =>
-        !pane.IsUnknown && !rolesByPane.ContainsKey(pane);
+        !pane.IsUnknown && !pane.IsErrors && !rolesByPane.ContainsKey(pane);
 
     private IReadOnlyCollection<PaneDefinition> BuildPaneDefinitions(
         IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
@@ -760,6 +771,10 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         if (outcome.UpdatedGenreDiscCount > 0)
         {
             status += $". Updated the genre for {outcome.UpdatedGenreDiscCount} disc(s)";
+        }
+        if (outcome.RepairGenreDiscCount > 0)
+        {
+            status += $". {outcome.RepairGenreDiscCount} disc(s) need genre repair";
         }
 
         return outcome.PublicationWarning is null ? status : $"{status}. {outcome.PublicationWarning}";
@@ -1230,12 +1245,22 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         {
             status += $". Updated the genre for {startupState.UpdatedGenreDiscCount} disc(s)";
         }
+        if (startupState.RepairGenreDiscCount > 0)
+        {
+            status += $". {startupState.RepairGenreDiscCount} disc(s) need genre repair";
+        }
+        if (startupState.GenreOutcomeWarning is not null)
+        {
+            status += $". {startupState.GenreOutcomeWarning}";
+        }
 
         return startupState.SnapshotWarning is null ? status : $"{status}. {startupState.SnapshotWarning}";
     }
 
     private static int StartupIssueCount(AudioLocationStartupScanState state) =>
         state.Failures.Count
+        + state.RepairGenreDiscCount
+        + (state.GenreOutcomeWarning is null ? 0 : 1)
         + state.Results.Sum(result => result.Issues.Count)
         + state.Results.Count(result => !result.RootEnumerationSucceeded && result.Issues.Count == 0);
 

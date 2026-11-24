@@ -243,72 +243,107 @@ public sealed class DiscRepository : IDiscRepository
         Disc disc,
         CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
         NormalizeDisc(disc);
         AssignMissingTrackIndexes(disc);
-        await dbContext.Discs.AddAsync(disc, cancellationToken);
-        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return disc;
+        var saved = await EditorInsertTransaction.ExecuteAsync(
+            dbContextFactory,
+            (dbContext, token) => dbContext.Discs.AsNoTracking()
+                .Include(candidate => candidate.Tracks)
+                .SingleOrDefaultAsync(candidate => candidate.PortableId == disc.PortableId, token),
+            async (dbContext, token) =>
+            {
+                var attempt = CatalogEntityCloner.CloneDisc(disc);
+                if (attempt.DiscIndex == 0)
+                {
+                    attempt.DiscIndex = await DiscIndexAllocator.StageNextDiscIndexAsync(dbContext, token);
+                }
+                else
+                {
+                    await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, attempt.DiscIndex + 1, token);
+                }
+
+                dbContext.Discs.Add(attempt);
+                return attempt;
+            },
+            cancellationToken);
+
+        disc.DiscIndex = saved.DiscIndex;
+        disc.Id = saved.Id;
+        disc.LastModified = saved.LastModified;
+        foreach (var track in disc.Tracks)
+        {
+            ApplyTrackInsertIdentity(track, saved.Tracks.Single(candidate => candidate.PortableId == track.PortableId));
+        }
+
+        return saved;
     }
 
-    public async Task<Track> AddTrackAsync(
+    public Task<Track> AddTrackAsync(
         int discId,
         Track track,
         CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        if (!await dbContext.Discs.AnyAsync(disc => disc.Id == discId, cancellationToken))
-        {
-            throw new InvalidOperationException("The selected disc no longer exists.");
-        }
-
-        track.Id = 0;
-        track.DiscId = discId;
-        track.TrackIndex = await GetNextTrackIndexAsync(dbContext, discId, cancellationToken);
-        NormalizeTrack(track);
-        await dbContext.Tracks.AddAsync(track, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return track;
+        return InsertTrackAsync(discId, track, discEdit: null, allowLocationChanges: false, cancellationToken);
     }
 
-    public async Task<Track> UpdateDiscAndAddTrackAsync(
+    public Task<Track> UpdateDiscAndAddTrackAsync(
         Disc disc,
         Track track,
         CancellationToken cancellationToken = default,
         bool allowLocationChanges = false)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        var entity = await dbContext.Discs
-            .SingleOrDefaultAsync(candidate => candidate.Id == disc.Id, cancellationToken);
-
-        if (entity is null)
-        {
-            throw new InvalidOperationException("The selected disc no longer exists.");
-        }
-
         NormalizeDiscMetadata(disc);
-        var discIndexChanged = entity.DiscIndex != disc.DiscIndex;
-        VerifyLocationChangesAllowed(discIndexChanged, allowLocationChanges);
-        ApplyDiscMetadata(entity, disc);
-        await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, disc.DiscIndex + 1, cancellationToken);
+        return InsertTrackAsync(disc.Id, track, disc, allowLocationChanges, cancellationToken);
+    }
 
-        track.Id = 0;
-        track.DiscId = entity.Id;
-        track.TrackIndex = await GetNextTrackIndexAsync(dbContext, entity.Id, cancellationToken);
+    private async Task<Track> InsertTrackAsync(
+        int discId,
+        Track track,
+        Disc? discEdit,
+        bool allowLocationChanges,
+        CancellationToken cancellationToken)
+    {
         NormalizeTrack(track);
-        await dbContext.Tracks.AddAsync(track, cancellationToken);
+        var saved = await EditorInsertTransaction.ExecuteAsync(
+            dbContextFactory,
+            (dbContext, token) => dbContext.Tracks.AsNoTracking().SingleOrDefaultAsync(
+                candidate => candidate.PortableId == track.PortableId && candidate.DiscId == discId, token),
+            async (dbContext, token) =>
+            {
+                var disc = await dbContext.Discs.SingleOrDefaultAsync(candidate => candidate.Id == discId, token)
+                    ?? throw new InvalidOperationException("The selected disc no longer exists.");
 
-        if (discIndexChanged)
-        {
-            await MarkDiscLocationsStaleAsync(dbContext, [entity.Id], cancellationToken);
-        }
+                if (discEdit is not null)
+                {
+                    var discIndexChanged = disc.DiscIndex != discEdit.DiscIndex;
+                    VerifyLocationChangesAllowed(discIndexChanged, allowLocationChanges);
+                    ApplyDiscMetadata(disc, discEdit);
+                    await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(dbContext, discEdit.DiscIndex + 1, token);
+                    if (discIndexChanged)
+                    {
+                        await MarkDiscLocationsStaleAsync(dbContext, [discId], token);
+                    }
+                }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return track;
+                var attempt = CatalogEntityCloner.CloneTrack(track);
+                attempt.Id = 0;
+                attempt.DiscId = discId;
+                attempt.TrackIndex = await GetNextTrackIndexAsync(dbContext, discId, token);
+                dbContext.Tracks.Add(attempt);
+                return attempt;
+            },
+            cancellationToken);
+
+        ApplyTrackInsertIdentity(track, saved);
+        return saved;
+    }
+
+    private static void ApplyTrackInsertIdentity(Track track, Track saved)
+    {
+        track.Id = saved.Id;
+        track.DiscId = saved.DiscId;
+        track.TrackIndex = saved.TrackIndex;
+        track.LastModified = saved.LastModified;
     }
 
     public async Task<Track> UpdateTrackAsync(

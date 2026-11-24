@@ -295,12 +295,14 @@
                 Background="#F3F4F6">
             <TextBlock AutomationProperties.AutomationId="EditorStatusText"
                        Style="{StaticResource EditorStatusText}"
+                       TextWrapping="Wrap"
                        Text="{Binding EditorStatusText}" />
         </Border>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="28,18,28,24">
+            <Grid Margin="28,18,28,24"
+                  IsEnabled="{Binding CanEditFields}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.1*" />
                     <ColumnDefinition Width="28" />

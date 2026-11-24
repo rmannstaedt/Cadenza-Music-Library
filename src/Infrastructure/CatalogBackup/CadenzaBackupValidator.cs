@@ -14,6 +14,18 @@ internal static class CadenzaBackupValidator
         int currentFormatVersion,
         bool validateReplacementRows)
     {
+        ValidateStructure(document, currentFormatVersion, validateLegacyIdentities: validateReplacementRows);
+        ValidateAudioLocations(document);
+
+        if (validateReplacementRows)
+        {
+            ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
+        }
+    }
+
+    public static void ValidateStructure(
+        CadenzaBackupDocument document, int currentFormatVersion, bool validateLegacyIdentities = true)
+    {
         if (document.FormatVersion < 3 || document.FormatVersion > currentFormatVersion)
         {
             throw new InvalidDataException(
@@ -30,42 +42,49 @@ internal static class CadenzaBackupValidator
             throw new InvalidDataException("The backup does not contain a disc collection.");
         }
 
-        if (document.FormatVersion >= 7)
+        if (document.FormatVersion >= 7 || validateLegacyIdentities)
         {
-            ValidatePortableIdentities(document.Discs);
+            ValidateIdentities(document);
         }
-
-        ValidateAudioLocations(document);
-
-        if (validateReplacementRows)
+        if (document.FormatVersion >= 6 && (document.AudioStorageRoots is null
+            || document.DiscFileLocations is null || document.AudioFileLocations is null))
         {
-            ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
+            throw new InvalidDataException(
+                "The backup format requires audio storage roots and filepath collections.");
         }
     }
 
-    private static void ValidatePortableIdentities(IReadOnlyCollection<CadenzaBackupDisc> discs)
+    private static void ValidateIdentities(CadenzaBackupDocument document)
     {
+        var requirePortable = document.FormatVersion >= 7;
         var discNumbers = new HashSet<int>();
         var discIds = new HashSet<Guid>();
         var trackIds = new HashSet<Guid>();
-        foreach (var disc in discs)
+        foreach (var disc in document.Discs)
         {
-            if (disc is null || disc.DiscIndex < 1 || !discNumbers.Add(disc.DiscIndex)
-                || disc.PortableId is not Guid discId || discId == Guid.Empty || !discIds.Add(discId)
+            if (disc is null || disc.DiscIndex is < 1 or int.MaxValue || !discNumbers.Add(disc.DiscIndex)
+                || (requirePortable && (disc.PortableId is not Guid discId || discId == Guid.Empty || !discIds.Add(discId)))
                 || disc.Tracks is null || disc.Tracks.Count == 0)
             {
-                throw new InvalidDataException("The backup contains a v7 disc with a missing or duplicate identity or no tracks.");
+                throw new InvalidDataException("The backup contains a disc with a missing or duplicate identity or no tracks.");
             }
 
             var trackNumbers = new HashSet<int>();
             foreach (var track in disc.Tracks)
             {
-                if (track is null || track.TrackIndex < 1 || !trackNumbers.Add(track.TrackIndex)
-                    || track.PortableId is not Guid trackId || trackId == Guid.Empty || !trackIds.Add(trackId))
+                if (track is null || (track.TrackIndex > 0 && !trackNumbers.Add(track.TrackIndex))
+                    || (requirePortable && (track.TrackIndex < 1 || track.PortableId is not Guid trackId
+                        || trackId == Guid.Empty || !trackIds.Add(trackId))))
                 {
                     throw new InvalidDataException(
-                        $"The backup contains a v7 track with a missing or duplicate identity on Disc ID {disc.DiscIndex}.");
+                        $"The backup contains a track with a missing or duplicate identity on Disc ID {disc.DiscIndex}.");
                 }
+            }
+
+            if (!requirePortable && (long)trackNumbers.DefaultIfEmpty(0).Max()
+                + disc.Tracks.Count - trackNumbers.Count > int.MaxValue)
+            {
+                throw new InvalidDataException($"Cadenza cannot assign track numbers on Disc ID {disc.DiscIndex}.");
             }
         }
     }
@@ -87,16 +106,16 @@ internal static class CadenzaBackupValidator
 
         var rootsByKey = new Dictionary<string, CadenzaBackupStorageRoot>(
             StringComparer.OrdinalIgnoreCase);
-        var rootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var enabledRootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var root in document.AudioStorageRoots)
         {
             if (string.IsNullOrWhiteSpace(root.Key)
                 || string.IsNullOrWhiteSpace(root.DisplayName)
                 || string.IsNullOrWhiteSpace(root.RootPath)
-                || !Path.IsPathRooted(root.RootPath)
+                || !AudioStorageRootBinding.TryNormalizeAbsolutePath(root.RootPath, out var normalized)
                 || !rootsByKey.TryAdd(root.Key, root)
-                || !rootPaths.Add(Path.GetFullPath(root.RootPath)))
+                || (root.IsEnabled && !enabledRootPaths.Add(normalized)))
             {
                 throw new InvalidDataException("The backup contains an invalid or duplicate audio storage root.");
             }

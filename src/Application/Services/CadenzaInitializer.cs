@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Services;
@@ -39,33 +40,97 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         this.audioStorageOptions = audioStorageOptions?.Value;
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public async Task<CadenzaInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
 
         // Recover with the last persisted binding before applying any new root settings.
-        if (transformationExecutionService is not null)
+        var recoveryProblem = await FindRecoveryProblemAsync(cancellationToken);
+        if (recoveryProblem is not null)
         {
-            var recovery = await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
-            if (recovery.Any(result => result.State == AudioFolderOperationState.Interrupted))
-            {
-                // Keep the existing roots and catalog available for browsing until recovery succeeds.
-                return;
-            }
+            var storage = await ReadStorageOutcomeAsync(requested: null, recoveryProblem, cancellationToken);
+            return new CadenzaInitializationResult(storage, null);
         }
 
+        AudioStorageApplyResult? storageOutcome = null;
         if (audioStorageRootSynchronizer is not null && audioStorageOptions is not null)
         {
-            await using var lease = await operationAdmission.AcquireAsync(cancellationToken, waitForAvailability: true);
-            await audioStorageRootSynchronizer.SynchronizeAsync(
-                AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions),
-                cancellationToken);
+            IReadOnlyCollection<AudioStorageRoot>? requested = null;
+            string? applyProblem = null;
+            try
+            {
+                requested = AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions);
+                await using var lease = await operationAdmission.AcquireAsync(cancellationToken, waitForAvailability: true);
+                await audioStorageRootSynchronizer.SynchronizeAsync(requested, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                applyProblem = exception.Message;
+            }
+
+            storageOutcome = await ReadStorageOutcomeAsync(requested, applyProblem, cancellationToken);
         }
 
-        await InitializeCatalogAsync(cancellationToken);
+        var replacement = await InitializeCatalogAsync(cancellationToken);
+        return new CadenzaInitializationResult(storageOutcome, replacement);
     }
 
-    private async Task InitializeCatalogAsync(CancellationToken cancellationToken)
+    private async Task<string?> FindRecoveryProblemAsync(CancellationToken cancellationToken)
+    {
+        if (transformationExecutionService is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var recovery = await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
+            return recovery.Any(result => result.State == AudioFolderOperationState.Interrupted)
+                ? "Recover the interrupted folder operation before applying new audio storage settings."
+                : null;
+        }
+        catch (Exception exception) when (audioStorageRootSynchronizer is not null
+            && audioStorageOptions is not null && exception is not OperationCanceledException)
+        {
+            return $"Audio folder recovery prevented the storage settings from applying. {exception.Message}";
+        }
+    }
+
+    private async Task<AudioStorageApplyResult?> ReadStorageOutcomeAsync(
+        IReadOnlyCollection<AudioStorageRoot>? requested,
+        string? applyProblem,
+        CancellationToken cancellationToken)
+    {
+        if (audioStorageRootSynchronizer is null || audioStorageOptions is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<AudioStorageBinding> committed;
+        try
+        {
+            committed = await audioStorageRootSynchronizer.ReadCommittedBindingsAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Recheck the catalog itself so connectivity failures still go through Database Setup.
+            await discRepository.HasAnyAsync(cancellationToken);
+            var verificationProblem = $"Cadenza could not verify the current SQL audio storage folders. {exception.Message}";
+            return new AudioStorageApplyResult(audioStorageOptions, null,
+                applyProblem is null ? verificationProblem : $"{applyProblem} {verificationProblem}");
+        }
+
+        if (requested is not null)
+        {
+            var matches = AudioStorageRootBinding.HaveSameBindings(
+                committed.Where(binding => binding.IsEnabled).Select(binding => binding.Root), requested);
+            applyProblem = matches ? null : applyProblem ?? "The committed SQL audio storage folders differ from the request.";
+        }
+
+        return new AudioStorageApplyResult(audioStorageOptions, committed, applyProblem);
+    }
+
+    private async Task<CadenzaReplacementResult?> InitializeCatalogAsync(CancellationToken cancellationToken)
     {
 
         if (importOptions.ReplaceDatabaseFromCsvOnStartup)
@@ -74,31 +139,30 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
 
             if (string.IsNullOrWhiteSpace(replacementFilePath))
             {
-                return;
+                return null;
             }
 
-            await backupOperations.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
-            return;
+            return await backupOperations.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
         }
 
         if (!importOptions.ImportOnStartupWhenDatabaseIsEmpty)
         {
-            return;
+            return null;
         }
 
         if (await discRepository.HasAnyAsync(cancellationToken))
         {
-            return;
+            return null;
         }
 
         var importFilePath = await startupImportFilePathProvider.SelectImportFilePathAsync(cancellationToken);
 
         if (string.IsNullOrWhiteSpace(importFilePath))
         {
-            return;
+            return null;
         }
 
-        await backupOperations.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
+        return await backupOperations.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
     }
 
 }

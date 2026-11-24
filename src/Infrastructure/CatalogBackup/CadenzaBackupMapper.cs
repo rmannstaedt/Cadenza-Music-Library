@@ -137,7 +137,7 @@ internal static class CadenzaBackupMapper
             : DateTime.SpecifyKind(value, DateTimeKind.Utc);
     }
 
-    private static CadenzaBackupTrack ToBackupTrack(Track track)
+    public static CadenzaBackupTrack ToBackupTrack(Track track)
     {
         return new CadenzaBackupTrack(
             track.TrackIndex,

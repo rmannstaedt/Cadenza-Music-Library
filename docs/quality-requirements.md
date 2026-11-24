@@ -25,6 +25,8 @@ This document describes quality and performance requirements for user-visible be
 - QR-02.8 Normal modified `Disc` and `Track` persistence stamps must advance strictly beyond the entity's retained `LastModified`, even when consecutive writes observe the same UTC clock value or the clock moves backward. Backup restore and incremental import continue to preserve explicitly supplied timestamps.
 - QR-02.9 A filepath snapshot must read roots, folders, and files in one consistent SQL transaction and publish one immutable version. A failed refresh retains the previous complete version, and one failing observer cannot prevent other subscribers from receiving an update.
 - QR-02.10 Incremental import coverage must exercise stale approval, concurrent approval, and an uncertain commit. It must assert exact row and inventory effects, including protection against structure changes and reused numbers.
+- QR-02.11 Full replacement coverage verifies that unreadable, structurally unsafe, stale, and empty CSV inputs preserve the previous catalog. Native versions 3–7 must handle recoverable issues. Tests verify the retained originals and isolated filepath evidence through re-export.
+- QR-02.12 Storage and genre migrations need disposable upgrade and downgrade checks. Tests cover enabled path uniqueness, preserved disabled history, and protected downgrade when the earlier schema would discard data.
 
 ## QR-03 — Filesystem views remain responsive and non-destructive by default
 
@@ -73,3 +75,4 @@ This document describes quality and performance requirements for user-visible be
 - QR-08.1 The configured SQL catalog admits one writable workstation profile before schema or catalog changes. Worker startup verifies the existing claim and authenticates the same-user parent before accepting its grant.
 - QR-08.2 Saved SQL passwords use Windows current-user protection. Plaintext upgrade verifies the staged file before replacement, preserves the previous file on failure, and reports an unavailable secret without exposing it. Settings messages, worker output, and native backups exclude credentials.
 - QR-08.3 Newly entered SQL Server endpoints require encryption and validate the certificate by default. The explicit self-signed compatibility choice is available in Database Setup. LocalDB and previously saved options retain their intended settings.
+- QR-08.4 Closing Database Setup cancels its active probe and prevents late results from accepting settings. Controlled tests exercise delayed success, failure, and cancellation.

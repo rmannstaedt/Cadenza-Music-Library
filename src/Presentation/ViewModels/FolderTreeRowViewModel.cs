@@ -1,4 +1,5 @@
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
@@ -23,7 +24,13 @@ public sealed record FolderTreeRowViewModel(
 
     public string? IntakeFilePath { get; init; }
 
-    public string? StatusExplanation => IntakeFilePath is not null
+    public CatalogRepairIssue? RepairIssue { get; init; }
+
+    public bool HasRepairIssue => RepairIssue is not null;
+
+    public bool IsRepairRow => RepairIssue is not null && Location is null && DiscLocation is null;
+
+    public string? StatusExplanation => RepairIssue?.Reason ?? (IntakeFilePath is not null
         ? "Unprocessed: Found in the NEW intake folder and awaiting filing."
         : LocationStatus switch
     {
@@ -48,7 +55,7 @@ public sealed record FolderTreeRowViewModel(
         AudioLocationStatus.UnavailableRoot =>
             "Unavailable root: The configured storage root could not be reached or enumerated. Existing database observations were retained; this scan does not prove that their folders or files are missing.",
         _ => null
-    };
+    });
 
     public bool HasTrailingViewportReserve { get; init; }
 }

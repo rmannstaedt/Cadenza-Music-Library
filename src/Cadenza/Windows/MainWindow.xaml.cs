@@ -701,7 +701,7 @@ namespace Cadenza
                 return;
             }
 
-            if (IsTextEntryControl(originalSource))
+            if (IsTextEntryControl(originalSource) || StorageErrorScrollViewer.IsKeyboardFocusWithin)
             {
                 return;
             }

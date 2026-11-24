@@ -15,7 +15,8 @@
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="*" MinHeight="88" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,12">
@@ -28,6 +29,7 @@
                   AutomationProperties.Name="Changes in the import preview"
                   AutomationProperties.AutomationId="IncrementalBackupChangesGrid"
                   ItemsSource="{Binding Rows}"
+                  SelectedItem="{Binding SelectedChange, Mode=TwoWay}"
                   AutoGenerateColumns="False"
                   IsReadOnly="True"
                   CanUserAddRows="False"
@@ -59,7 +61,16 @@
                 </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+        <TextBox Grid.Row="2" Margin="0,10,0,0"
+                 AutomationProperties.Name="Selected import change details"
+                 AutomationProperties.AutomationId="IncrementalBackupChangeDetails"
+                 Text="{Binding SelectedDetails, Mode=OneWay}"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Disabled"
+                 IsReadOnly="True"
+                 AcceptsReturn="True" />
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button MinWidth="118" MinHeight="30" Margin="0,0,8,0"
                     AutomationProperties.AutomationId="ApplyIncrementalBackupButton"
                     Content="{Binding ContinueLabel}" IsEnabled="{Binding CanContinue}" Click="OnApplyClick"

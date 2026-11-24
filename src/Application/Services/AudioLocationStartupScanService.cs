@@ -26,7 +26,7 @@ public sealed class AudioLocationStartupScanService(
             var results = new List<AudioLocationStartupRootSummary>();
             var genreScans = new List<AudioLocationScanResult>();
             var failures = new List<AudioLocationStartupScanFailure>();
-            var updatedGenreCount = await batchGate.RunAsync(async token =>
+            var genreOutcome = await batchGate.RunAsync(async token =>
             {
                 for (var index = 0; index < roots.Count; index++)
                 {
@@ -64,16 +64,19 @@ public sealed class AudioLocationStartupScanService(
 
                 return failures.Count == 0 && genreSynchronizer is not null
                     ? await genreSynchronizer.SynchronizeAsync(genreScans, selectedDiscs: null, token)
-                    : 0;
+                    : AudioDiscGenreApplyResult.NoChanges;
             }, cancellationToken);
 
             var hasIssues = failures.Count > 0
-                || results.Any(result => !result.RootEnumerationSucceeded || result.Issues.Count > 0);
+                || results.Any(result => !result.RootEnumerationSucceeded || result.Issues.Count > 0)
+                || genreOutcome.RepairDiscCount > 0 || genreOutcome.WarningMessage is not null;
             return current with
             {
                 Phase = hasIssues ? AudioLocationStartupScanPhase.CompletedWithIssues : AudioLocationStartupScanPhase.Completed,
                 CurrentRootKey = null,
-                UpdatedGenreDiscCount = updatedGenreCount
+                UpdatedGenreDiscCount = genreOutcome.UpdatedDiscCount,
+                RepairGenreDiscCount = genreOutcome.RepairDiscCount,
+                GenreOutcomeWarning = genreOutcome.WarningMessage
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

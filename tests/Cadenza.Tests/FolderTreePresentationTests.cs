@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows.Controls;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Options;
 using Cadenza.Application.Services;
 using Cadenza.Presentation.Services;
@@ -12,6 +13,35 @@ namespace Cadenza.Tests;
 
 public sealed class FolderTreePresentationTests
 {
+    [Fact]
+    public async Task Error_tabs_route_catalog_and_path_issues_to_the_correct_genre_and_tier()
+    {
+        var fixture = CreateFixture(includeMultipleOccurrence: true);
+        var track = fixture.Snapshot.Current.CatalogTracks.First();
+        var missingCredits = new CatalogRepairIssue("Enter a composer or performer.", track.DiscIndex,
+            track.TrackIndex, "Neoclassical", DiscId: track.DiscId, TrackId: track.TrackId);
+        var unknownGenre = missingCredits with { Reason = "Choose a genre.", Genre = string.Empty };
+        var unsafePath = new CatalogRepairIssue("The backup file path is unsafe.", RootKey: "NeoclassicalMusic",
+            RelativePath: @"..\outside.flac");
+        fixture.Snapshot.Current = fixture.Snapshot.Current with { RepairIssues = [missingCredits, unknownGenre, unsafePath] };
+
+        var neoclassical = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings);
+        await neoclassical.SetDataScopeAsync(LibraryDataScope.Prime);
+        await neoclassical.EnsurePreparedAsync();
+        neoclassical.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "ERRORS");
+        var errors = neoclassical.DockedPanes.Single(pane => pane.IsErrors);
+        errors.Rows.Select(row => row.RepairIssue).Should().BeEquivalentTo(new[] { missingCredits, unsafePath });
+        errors.Rows.Should().OnlyContain(row => row.Location == null && row.DiscLocation == null);
+        await neoclassical.SetDataScopeAsync(LibraryDataScope.New);
+        neoclassical.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "ERRORS", "Unknown");
+        errors.Rows.Select(row => row.RepairIssue).Should().Equal(missingCredits);
+
+        var allMusic = new FolderTreeWorkspaceViewModel(fixture.Service, fixture.Settings, includeAllGenres: true);
+        await allMusic.EnsurePreparedAsync();
+        allMusic.DockedPanes.Single(pane => pane.IsErrors).Rows
+            .Select(row => row.RepairIssue).Should().BeEquivalentTo(new[] { missingCredits, unsafePath, unknownGenre });
+    }
+
     [Fact]
     public async Task A_detached_pane_observes_a_new_snapshot_version_without_reapplying_unchanged_rows()
     {
@@ -717,6 +747,8 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "MISSING");
+        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current.Roots).Should()
+            .Contain("PRIME audio folder unavailable");
         workspace.SelectedPane!.Rows.Should().ContainSingle()
             .Which.LocationStatus.Should().Be(AudioLocationStatus.UnavailableRoot);
         var missing = workspace.DockedPanes.Single(pane => pane.IsMissing);
@@ -740,6 +772,7 @@ public sealed class FolderTreePresentationTests
 
         fixture.Snapshot.Current = initial;
         await workspace.ReloadRowsAsync();
+        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current.Roots).Should().BeNull();
         workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES");
         workspace.SelectedPane!.Kind.Should().Be(FolderTreePaneKind.Files);
         workspace.SelectedPane!.Rows.Should().HaveCount(2)
@@ -747,7 +780,8 @@ public sealed class FolderTreePresentationTests
     }
 
     [Fact]
-    public async Task Unknown_updates_from_the_shared_intake_without_scanning_genres_or_creating_catalog_rows()
+    public void Unknown_updates_from_the_shared_intake_without_scanning_genres_or_creating_catalog_rows() =>
+        WpfTestThread.RunWithDispatcher(async () =>
     {
         var reader = new FakeIntakeReader(@"A new recording\01 - Work.flac");
         using var intake = new AudioIntakeSnapshot(reader);
@@ -765,6 +799,7 @@ public sealed class FolderTreePresentationTests
         unknown.Rows.Should().BeEmpty();
         unknown.RefreshCurrentTabCommand.Execute(null);
         await WaitUntilAsync(() => !unknown.IsRefreshing);
+        await WaitUntilAsync(() => second.DockedPanes.Single(pane => pane.IsUnknown).Rows.Count == 1);
 
         unknown.Rows.Should().ContainSingle().Which.Should().Match<FolderTreeRowViewModel>(row =>
             row.DiscId == null && row.Location == null && row.Status == "unprocessed"
@@ -778,10 +813,11 @@ public sealed class FolderTreePresentationTests
         reader.Files = [];
         unknown.RefreshCurrentTabCommand.Execute(null);
         await WaitUntilAsync(() => !unknown.IsRefreshing);
+        await WaitUntilAsync(() => second.DockedPanes.Single(pane => pane.IsUnknown).Rows.Count == 0);
         unknown.Rows.Should().BeEmpty();
         second.DockedPanes.Single(pane => pane.IsUnknown).Rows.Should().BeEmpty();
         first.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "Unknown");
-    }
+    });
 
     [Fact]
     public async Task Cancelling_an_intake_refresh_still_applies_a_location_update_received_while_busy()

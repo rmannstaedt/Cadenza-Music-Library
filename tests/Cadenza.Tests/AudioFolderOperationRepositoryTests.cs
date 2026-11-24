@@ -2,8 +2,10 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
+using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
@@ -171,6 +173,93 @@ public sealed class AudioFolderOperationRepositoryTests
         {
             await using var dbContext = new CadenzaDbContext(options);
             await dbContext.Database.EnsureDeletedAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_changed_mid_batch_keeps_its_source_and_a_terminal_sql_journal()
+    {
+        var options = CreateOptions($"Cadenza_RenameRecheck_{Guid.NewGuid():N}");
+        var directory = Directory.CreateTempSubdirectory("Cadenza-RenameRecheck-");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var root = new AudioStorageRoot("RenameFixture", "TEST", directory.FullName, AudioStorageRootRole.Curated, 0);
+
+        try
+        {
+            await using (var setup = new CadenzaDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync(cancellationToken);
+                setup.AudioStorageRoots.Add(new AudioStorageRootEntity
+                {
+                    Key = root.Key, DisplayName = root.DisplayName, RootPath = root.RootPath, Role = root.Role
+                });
+                foreach (var index in new[] { 106, 107, 108 })
+                {
+                    setup.Discs.Add(new Disc { DiscIndex = index, Title = $"Fixture {index}" });
+                    var folder = directory.CreateSubdirectory($"{index:D4} Album");
+                    await File.WriteAllTextAsync(Path.Combine(folder.FullName, "01 Track.flac"), "initial", cancellationToken);
+                }
+
+                await setup.SaveChangesAsync(cancellationToken);
+            }
+
+            var factory = new TestDbContextFactory(options);
+            var locations = new AudioFileLocationRepository(factory);
+            var parser = new AudioFolderNameParser();
+            var filesystem = new WindowsAudioFilesystemReader(parser, new AudioTrackFileNameParser());
+            var request = new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []);
+            var scan = await filesystem.ScanAsync(root, request, cancellationToken);
+            await locations.ReconcileScanAsync(request, scan, root.RootPath, cancellationToken);
+            var inspector = new WindowsAudioFolderTransformationInspector();
+            var planning = new AudioFolderTransformationPlanningService(
+                inspector, new AudioFolderTransformationPlanner(parser, new AudioFolderNameFormatter()));
+            var snapshot = await locations.LoadSnapshotAsync(cancellationToken);
+            var plan = await planning.CreatePlanAsync(
+                snapshot, snapshot.DiscLocations.Select(folder => new AudioFolderTransformationSelection(
+                    folder.RootKey, folder.RelativeFolderPath)).ToArray(),
+                AudioFolderTransformationTarget.TrailingHash, cancellationToken);
+            var changedFile = Path.Combine(root.RootPath, "0107 Album", "02 Added.flac");
+            var journal = new AudioFolderOperationRepository(factory);
+            var executor = new AudioFolderTransformationExecutionService(
+                locations, planning, inspector, new ChangeSecondFolderAfterMove(changedFile),
+                journal, TestAudioLocationOperationAdmission.Instance);
+
+            var result = await executor.ExecuteAsync(
+                plan, plan.Entries.Select(entry => entry.EntryId).ToArray(), cancellationToken);
+
+            File.Exists(changedFile).Should().BeTrue();
+            Directory.Exists(Path.Combine(root.RootPath, "Album #0107")).Should().BeFalse();
+            var saved = await journal.LoadAsync(result.OperationId, cancellationToken);
+            saved!.State.Should().Be(AudioFolderOperationState.Failed);
+            saved.Entries.OrderBy(entry => entry.Sequence).Select(entry => entry.State).Should().Equal(
+                AudioFolderOperationEntryState.Completed,
+                AudioFolderOperationEntryState.Failed,
+                AudioFolderOperationEntryState.NotStarted);
+            (await journal.LoadIncompleteAsync(cancellationToken)).Should().BeEmpty();
+            var verified = await locations.LoadSnapshotAsync(cancellationToken);
+            verified.DiscLocations.OrderBy(folder => folder.ObservedDiscIndex).Select(folder => folder.RelativeFolderPath)
+                .Should().Equal("Album #0106", "0107 Album", "0108 Album");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+            await using var cleanup = new CadenzaDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
+    // Simulates an external change while the first approved rename is being processed.
+    private sealed class ChangeSecondFolderAfterMove(string changedFile) : IAudioFolderMutationAdapter
+    {
+        private readonly WindowsAudioFolderMutationAdapter inner = new();
+
+        public async Task RenameAsync(string sourcePath, string targetPath, CancellationToken cancellationToken = default)
+        {
+            await inner.RenameAsync(sourcePath, targetPath, cancellationToken);
+            if (Path.GetFileName(sourcePath) == "0106 Album")
+            {
+                await File.WriteAllTextAsync(changedFile, "changed after first move", cancellationToken);
+            }
         }
     }
 

@@ -267,6 +267,37 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Persistent_storage_errors_are_collapsible_and_scroll_beside_settings()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var scroll = ElementForAutomationId(document, "PersistentStorageErrors");
+        var border = scroll.Parent!;
+        var gear = ElementForAutomationId(document, "SettingsButton");
+
+        border.Parent.Should().BeSameAs(gear.Parent);
+        gear.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
+        border.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
+        border.Attribute("Visibility")!.Value.Should().Contain("HasPersistentStorageErrors");
+        border.Attribute("MaxHeight")!.Value.Should().Be("135");
+        border.Attribute("MaxWidth")!.Value.Should().Be("240");
+        scroll.Attribute("VerticalScrollBarVisibility")!.Value.Should().Be("Auto");
+        scroll.Attribute("Focusable")!.Value.Should().Be("True");
+        var text = scroll.Element(PresentationNamespace + "TextBlock")!;
+        text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
+        text.Attribute("Foreground")!.Value.Should().Be("DarkRed");
+    }
+
+    [Fact]
+    public void Folder_tree_error_reason_is_readable_without_hovering()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Controls", "FolderTreePane.xaml")));
+        var text = ElementForAutomationId(document, "FolderTreeSelectedRepairReason");
+        text.Attribute("Text")!.Value.Should().Contain("SelectedRepairReason");
+        text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
+        text.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
+    }
+
+    [Fact]
     public void Audio_storage_settings_uses_tier_labels_and_explains_blank_paths()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "AudioStorageSettingsWindow.xaml")));

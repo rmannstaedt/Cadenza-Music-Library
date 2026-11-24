@@ -117,10 +117,11 @@ public sealed class CadenzaInitializerTests
             new FakeAudioStorageRootSynchronizer(events),
             Options.Create(new AudioStorageOptions()));
 
-        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+        var outcome = await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
         events.Should().Equal("migrate", "recover");
         importPath.PromptCount.Should().Be(0);
+        outcome.Storage!.FailureMessage.Should().Contain("interrupted folder operation");
     }
 
     [Fact]
@@ -144,11 +145,55 @@ public sealed class CadenzaInitializerTests
                 StagingBasePath = "C:\\Audio\\CD-RIP"
             }));
 
-        await initializer.InitializeAsync(TestContext.Current.CancellationToken);
+        var outcome = await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
         events.Should().Equal("migrate", "recover", "synchronize");
         synchronizer.Roots.Should().NotBeEmpty();
         synchronizer.Roots.Should().OnlyContain(root => Path.IsPathFullyQualified(root.RootPath));
+        outcome.Storage!.EffectiveRoots.Should().BeEquivalentTo(synchronizer.Roots);
+        outcome.Storage.FailureMessage.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_storage_write_failure_preserves_catalog_startup_with_only_verified_roots(bool failRead)
+    {
+        var repository = new FakeDiscRepository { HasAnyResult = true };
+        var current = new AudioStorageRoot("ClassicalCdRip", "INCOMING",
+            @"D:\Committed\CLASSICAL", AudioStorageRootRole.Staging, 2);
+        var synchronizer = new FakeAudioStorageRootSynchronizer([])
+        {
+            ExistingRoots = [current],
+            ApplyException = new InvalidOperationException("Test blocked the storage update."),
+            ReadException = failRead ? new InvalidOperationException("Test blocked the root read.") : null
+        };
+        var initializer = new CadenzaInitializer(
+            new FakeMusicDatabaseMigrator(),
+            repository,
+            new CadenzaBackupOperations(new FakeCadenzaBackupService(), TestAudioLocationOperationAdmission.Instance),
+            new FakeStartupImportFilePathProvider(null),
+            Options.Create(new CadenzaImportOptions()),
+            TestAudioLocationOperationAdmission.Instance,
+            audioStorageRootSynchronizer: synchronizer,
+            audioStorageOptions: Options.Create(new AudioStorageOptions { StagingBasePath = @"E:\Requested" }));
+
+        var outcome = (await initializer.InitializeAsync(TestContext.Current.CancellationToken)).Storage;
+
+        outcome!.FailureMessage.Should().Contain("Test blocked the storage update.");
+        outcome.Requested.StagingBasePath.Should().Be(@"E:\Requested");
+        if (failRead)
+        {
+            outcome.CommittedBindings.Should().BeNull();
+            outcome.EffectiveRoots.Should().BeEmpty();
+            outcome.EffectiveStagingBasePath.Should().BeNull();
+            outcome.FailureMessage.Should().Contain("Test blocked the root read.");
+        }
+        else
+        {
+            outcome.EffectiveRoots.Should().Equal(current);
+            outcome.EffectiveStagingBasePath.Should().Be(@"D:\Committed");
+        }
     }
 
     private static CadenzaInitializer CreateInitializer(
@@ -230,11 +275,35 @@ public sealed class CadenzaInitializerTests
 
         public IReadOnlyCollection<AudioStorageRoot> Roots { get; private set; } = [];
 
+        public IReadOnlyCollection<AudioStorageRoot> ExistingRoots { get; init; } = [];
+
+        public Exception? ApplyException { get; init; }
+
+        public Exception? ReadException { get; init; }
+
+        public Task<IReadOnlyList<AudioStorageBinding>> ReadCommittedBindingsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            if (ReadException is not null)
+            {
+                return Task.FromException<IReadOnlyList<AudioStorageBinding>>(ReadException);
+            }
+
+            var committed = ApplyException is null ? Roots : ExistingRoots;
+            return Task.FromResult<IReadOnlyList<AudioStorageBinding>>(
+                committed.Select(root => new AudioStorageBinding(root, true)).ToArray());
+        }
+
         public Task SynchronizeAsync(
             IReadOnlyCollection<AudioStorageRoot> configuredRoots,
             CancellationToken cancellationToken = default)
         {
             events.Add("synchronize");
+            if (ApplyException is not null)
+            {
+                return Task.FromException(ApplyException);
+            }
+
             Roots = configuredRoots;
             return Task.CompletedTask;
         }
@@ -260,16 +329,18 @@ public sealed class CadenzaInitializerTests
             return Task.CompletedTask;
         }
 
-        public Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default)
+        public Task<CadenzaReplacementPreview> PrepareReplacementAsync(
+            string filePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CadenzaReplacementPreview>(new Preview(filePath));
+
+        public Task<CadenzaReplacementResult> ApplyReplacementAsync(
+            CadenzaReplacementPreview preview, CancellationToken cancellationToken = default)
         {
-            return ReplaceFromImportFileAsync(filePath, cancellationToken);
+            ReplacedImportFilePaths.Add(((Preview)preview).Path);
+            return Task.FromResult(new CadenzaReplacementResult(0, 0, []));
         }
 
-        public Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default)
-        {
-            ReplacedImportFilePaths.Add(filePath);
-            return Task.CompletedTask;
-        }
+        private sealed record Preview(string Path) : CadenzaReplacementPreview(0, 0, []);
 
         public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
             string filePath,

@@ -170,7 +170,7 @@ To replace the catalog from a native backup or Lotus Notes-compatible CSV file, 
 Settings > Replace library from file...
 ```
 
-This clears and replaces the SQL catalog. Native JSON files are validated before replacement and may restore supported filepath observations as unverified SQL data; CSV files use the legacy CSV parser and replacement rules. Import never scans or changes audio files on disk. Keep a separate backup if you might need the current catalog again.
+Cadenza previews the disc and track counts and repair issues before replacing the SQL catalog. Unreadable or structurally unsafe backups and CSVs with no records leave the catalog in place. Native restore keeps repairable records and isolates unsafe filepath evidence. Usable restored paths begin unverified. Keep a separate backup if you might need the current catalog again.
 
 ## Reconfiguring The Database
 
@@ -199,6 +199,8 @@ Each SQL catalog has one writable Cadenza workstation profile. The profile ident
 ### Upgrading and rolling back
 
 Before upgrading a catalog, keep a SQL Server backup and a native backup made by the previous version. Keep the previous installer. Before restoring an older SQL backup, account for any catalog edits made after it. Close the app and let the scan worker exit, then have the database owner restore the pre-upgrade backup and use the matching earlier executable. The prior executable can read its supported native format. Use the pre-upgrade native backup when rolling back to a version that predates format 7.
+
+Cadenza 2.5.0 rejects native backups with repeated root paths. Use the updated reader for a format-7 backup made after a tier handover that retains a shared historical path. An older reader can also reject rows with recoverable metadata. SQL downgrade checks protect repeated root paths, original restore evidence, and pending verified genre moves. Use the pre-upgrade SQL backup when the older schema cannot represent the current data.
 
 Keep the protected Cadenza settings during rollback. If the earlier executable needs a SQL Authentication password, enter it from your approved source in that version's Database Setup under an isolated rollback profile. An older executable may save the password in plaintext. When returning to the current version, use the protected current settings or re-enter the password through its Database Setup.
 

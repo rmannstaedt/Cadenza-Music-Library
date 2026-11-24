@@ -287,6 +287,20 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    internal async Task<bool> ApplyGenreProjectionChangeAsync(CatalogGenreProjectionChangedEventArgs change)
+    {
+        rowsLoader.InvalidateGenreProjections(change);
+        if (IsFolderTreeView || !change.Includes(SelectedView.GenreFilter))
+        {
+            return false;
+        }
+
+        CancelActiveRowsLoad();
+        await LoadRowsAsync(preserveExistingRows: true);
+        StartCatalogPreload();
+        return true;
+    }
+
     public string ActiveSortColumnName => activeSortColumnName;
 
     public ListSortDirection ActiveSortDirection => activeSortDirection;
@@ -530,7 +544,6 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
 
         CancelActiveRowsLoad();
-        rowsLoader.InvalidateScopeMembership();
 
         if (IsFolderTreeView)
         {

@@ -25,6 +25,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isBusy;
     private string statusMessage = "Ready";
     private string? errorMessage;
+    private string? persistentStorageErrors;
+    private readonly AudioStorageApplyResult? storage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly ILibraryBackupActions? backupActions;
@@ -60,7 +62,8 @@ public sealed class MainWindowViewModel : ObservableObject
         IExternalAudioPlayerService? externalAudioPlayerService = null,
         IManagedNotesService? managedNotesService = null,
         IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
-        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null)
+        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null,
+        AudioStorageApplyResult? storage = null)
         : this(
             queryService,
             userSettingsStore,
@@ -88,7 +91,8 @@ public sealed class MainWindowViewModel : ObservableObject
             pathRevealService,
             externalAudioPlayerService,
             audioLocationSnapshotPublisher,
-            availableDataScopes)
+            availableDataScopes,
+            storage)
     {
     }
 
@@ -106,7 +110,8 @@ public sealed class MainWindowViewModel : ObservableObject
         IPathRevealService? pathRevealService = null,
         IExternalAudioPlayerService? externalAudioPlayerService = null,
         IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
-        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null)
+        IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null,
+        AudioStorageApplyResult? storage = null)
     {
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.userSettingsStore = userSettingsStore;
@@ -114,6 +119,7 @@ public sealed class MainWindowViewModel : ObservableObject
         this.workstationSettingsActions = workstationSettingsActions;
         this.helpActions = helpActions;
         this.audioLocations = audioLocations;
+        this.storage = storage;
         this.pathRevealService = pathRevealService;
         this.externalAudioPlayerService = externalAudioPlayerService;
         this.availableDataScopes = availableDataScopes is null
@@ -215,6 +221,8 @@ public sealed class MainWindowViewModel : ObservableObject
             this.audioLocations.LocationsChanged += OnAudioLocationsChanged;
             this.audioLocations.CatalogGenresChanged += OnCatalogGenresChanged;
         }
+
+        UpdateStorageErrors();
     }
 
     public LibraryBrowserViewModel Browser { get; }
@@ -251,6 +259,10 @@ public sealed class MainWindowViewModel : ObservableObject
     public bool IsSecondSortDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.SecondSort);
 
     public int VisibleDataScopeCount => availableDataScopes.Count;
+
+    public string? PersistentStorageErrors => persistentStorageErrors;
+
+    public bool HasPersistentStorageErrors => persistentStorageErrors is not null;
 
     public TextSizeSettingsViewModel TextSize { get; }
 
@@ -426,13 +438,14 @@ public sealed class MainWindowViewModel : ObservableObject
     private async Task EditFolderTreeCatalogEntryAsync(FolderTreeRowViewModel row)
     {
         if (!CanRunCommand() || isOpeningFolderTreeEditor || audioLocations is null
-            || row.Location is not { } file || file.DiscLocation.CatalogDiscId is not int discId)
+            || row.DiscId is not int discId || (row.Location is null && !row.IsRepairRow))
         {
             return;
         }
 
+        var file = row.Location;
         var tracks = audioLocations.Current.CatalogTracks
-            .Where(track => track.DiscId == discId && track.DiscIndex == file.DiscLocation.ObservedDiscIndex)
+            .Where(track => track.DiscId == discId && (file is null || track.DiscIndex == file.DiscLocation.ObservedDiscIndex))
             .OrderBy(track => track.TrackIndex).ThenBy(track => track.TrackId).ToArray();
         if (tracks.Length == 0)
         {
@@ -440,8 +453,17 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var match = tracks.Length == 1 ? tracks[0] : CatalogAudioFileCandidateMatcher.FindUniqueBestTrack(
-            tracks, new CatalogAudioFileCandidate(file.RelativeFilePath, file.PhysicalTrackIndex));
+        var match = row.IsRepairRow
+            ? tracks.FirstOrDefault(track => row.RepairIssue?.TrackId is not int trackId || track.TrackId == trackId)
+            : tracks.Length == 1
+                ? tracks[0]
+                : CatalogAudioFileCandidateMatcher.FindUniqueBestTrack(
+                    tracks, new CatalogAudioFileCandidate(file!.RelativeFilePath, file.PhysicalTrackIndex));
+        if (row.IsRepairRow && match is null)
+        {
+            SetStatusMessage($"The catalog track for this repair issue is no longer available.");
+            return;
+        }
         var target = match ?? tracks[0];
         if (Editor.IsEditorOpen && !Editor.IsSelectionEditorOpen
             && Editor.SelectedDisc?.Id == discId && Editor.SelectedTrack?.Id == target.TrackId)
@@ -824,25 +846,43 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private async void OnAudioLocationsChanged(object? sender, EventArgs e) =>
-        await RefreshCatalogAfterAudioChangeAsync(genresChanged: false);
+    private async void OnAudioLocationsChanged(object? sender, EventArgs e)
+    {
+        UpdateStorageErrors();
+        await RefreshCatalogAfterAudioChangeAsync();
+    }
+
+    private void UpdateStorageErrors()
+    {
+        var current = audioLocations?.Current;
+        var roots = current is { Version: > 0 } ? current.Roots : storage?.EffectiveRoots ?? [];
+        if (SetProperty(ref persistentStorageErrors, AudioStorageMessages.BuildPersistentErrors(storage, roots),
+                nameof(PersistentStorageErrors)))
+        {
+            OnPropertyChanged(nameof(HasPersistentStorageErrors));
+        }
+    }
 
     private async void OnCatalogGenresChanged(object? sender, EventArgs e) =>
-        await RefreshCatalogAfterAudioChangeAsync(genresChanged: true);
+        await RefreshCatalogAfterAudioChangeAsync(e as CatalogGenreProjectionChangedEventArgs
+            ?? new CatalogGenreProjectionChangedEventArgs(null, true));
 
-    private async Task RefreshCatalogAfterAudioChangeAsync(bool genresChanged)
+    private async Task RefreshCatalogAfterAudioChangeAsync(CatalogGenreProjectionChangedEventArgs? genreChange = null)
     {
         RefreshCatalogAudioCommands();
-        if (SelectedDataScope == LibraryDataScope.All && !genresChanged)
+        if (SelectedDataScope == LibraryDataScope.All && genreChange is null)
         {
             return;
         }
 
         try
         {
-            if (genresChanged)
+            if (genreChange is not null)
             {
-                await Browser.ReloadRowsAsync(preserveExistingRows: true);
+                if (!await Browser.ApplyGenreProjectionChangeAsync(genreChange))
+                {
+                    return;
+                }
             }
             else if (!await Browser.RefreshDataScopeMembershipAsync())
             {

@@ -49,6 +49,7 @@ internal static class DiscEditorMapper
         var disc = new Disc
         {
             Id = model.Id,
+            PortableId = model.InsertPortableId ?? Guid.NewGuid(),
             DiscIndex = model.DiscIndex,
             Media = EnumDisplay.ToDiscMedia(model.Media),
             Title = model.Title,
@@ -67,19 +68,7 @@ internal static class DiscEditorMapper
 
         foreach (var trackModel in model.Tracks)
         {
-            disc.Tracks.Add(new Track
-            {
-                Id = trackModel.Id,
-                DiscId = trackModel.DiscId,
-                Genre = EnumDisplay.ToTrackGenre(trackModel.Genre),
-                Composer = trackModel.Composer,
-                Opus = trackModel.Opus,
-                Title = trackModel.Title,
-                Conductor = trackModel.Conductor,
-                Orchestra = trackModel.Orchestra,
-                PerformedBy = trackModel.PerformedBy,
-                NotesMarkdown = trackModel.NotesMarkdown
-            });
+            disc.Tracks.Add(ToDomainTrack(trackModel));
         }
 
         return disc;
@@ -91,6 +80,7 @@ internal static class DiscEditorMapper
         {
             Id = model.Id,
             DiscId = model.DiscId,
+            PortableId = model.InsertPortableId ?? Guid.NewGuid(),
             Genre = EnumDisplay.ToTrackGenre(model.Genre),
             Composer = model.Composer,
             Opus = model.Opus,

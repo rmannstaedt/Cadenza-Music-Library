@@ -21,11 +21,27 @@ public partial class DatabaseSetupWindow : Window
     ];
 
     private readonly SqlConnectionStringBuilder savedOptions;
+    private readonly Func<string, CancellationToken, Task> testConnection;
+    private readonly Func<string, CancellationToken, Task<IReadOnlyList<string>>> readDatabaseNames;
+    private readonly Action acceptDialog;
     private string displayedServer;
-    private bool isBusy;
+    private CancellationTokenSource? activeProbe;
+    private bool closing;
 
     public DatabaseSetupWindow(SqlConnectionStringBuilder connection, string? initialErrorMessage)
+        : this(connection, initialErrorMessage, SqlServerSetupProbe.TestAsync, SqlServerSetupProbe.ReadDatabaseNamesAsync)
     {
+    }
+
+    internal DatabaseSetupWindow(
+        SqlConnectionStringBuilder connection, string? initialErrorMessage,
+        Func<string, CancellationToken, Task> testConnection,
+        Func<string, CancellationToken, Task<IReadOnlyList<string>>> readDatabaseNames,
+        Action? acceptDialog = null)
+    {
+        this.testConnection = testConnection;
+        this.readDatabaseNames = readDatabaseNames;
+        this.acceptDialog = acceptDialog ?? (() => DialogResult = true);
         WindowResizeHitTarget.Attach(this);
         InitializeComponent();
         foreach (var suggestion in DefaultServerSuggestions.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -61,6 +77,16 @@ public partial class DatabaseSetupWindow : Window
     }
 
     public string? ConnectionString { get; private set; }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel)
+        {
+            closing = true;
+            activeProbe?.Cancel();
+        }
+    }
 
     private void OnServerChanged(object? sender, EventArgs e)
     {
@@ -100,26 +126,20 @@ public partial class DatabaseSetupWindow : Window
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (await TestConnectionAsync(saving: true) is { } verified)
-        {
-            ConnectionString = verified;
-            DialogResult = true;
-        }
+        await TestConnectionAsync(saving: true);
     }
 
     private async void LoadDatabasesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (isBusy)
-        {
-            return;
-        }
+        await LoadDatabasesAsync();
+    }
 
-        try
+    internal Task LoadDatabasesAsync() => RunProbeAsync(
+        "Loading databases...",
+        token => readDatabaseNames(BuildConnectionString(requireDatabase: false), token),
+        names =>
         {
-            SetBusy(true);
-            SetStatus("Loading databases...", Brushes.Black);
             var currentText = DatabaseComboBox.Text;
-            var names = await SqlServerSetupProbe.ReadDatabaseNamesAsync(BuildConnectionString(requireDatabase: false));
             DatabaseComboBox.Items.Clear();
             foreach (var name in names)
             {
@@ -129,16 +149,7 @@ public partial class DatabaseSetupWindow : Window
             DatabaseComboBox.Text = string.IsNullOrWhiteSpace(currentText) ? "Cadenza" : currentText;
             DatabaseComboBox.IsDropDownOpen = names.Count > 0;
             SetStatus("Database list loaded.", Brushes.DarkGreen);
-        }
-        catch (Exception exception) when (IsExpectedSetupException(exception))
-        {
-            SetStatus(WpfDatabaseSetup.DescribeFailure(exception), Brushes.DarkRed);
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-    }
+        });
 
     private void UpdateAuthenticationFields()
     {
@@ -152,34 +163,64 @@ public partial class DatabaseSetupWindow : Window
         PasswordBox.IsEnabled = usesSqlAuthentication;
     }
 
-    private async Task<string?> TestConnectionAsync(bool saving)
-    {
-        if (isBusy)
+    internal Task TestConnectionAsync(bool saving) => RunProbeAsync(
+        "Testing connection...",
+        async token =>
         {
-            return null;
-        }
-
-        try
-        {
-            SetBusy(true);
-            SetStatus("Testing connection...", Brushes.Black);
             var connectionString = BuildConnectionString(requireDatabase: saving);
-            await SqlServerSetupProbe.TestAsync(connectionString);
-            if (!saving)
+            await testConnection(connectionString, token);
+            return connectionString;
+        },
+        verified =>
+        {
+            if (saving)
+            {
+                ConnectionString = verified;
+                acceptDialog();
+            }
+            else
             {
                 SetStatus("Connection succeeded. Cadenza will create or migrate the selected database at startup if the login has permission.", Brushes.DarkGreen);
             }
+        });
 
-            return connectionString;
-        }
-        catch (Exception exception) when (IsExpectedSetupException(exception))
+    private async Task RunProbeAsync<T>(
+        string pendingStatus, Func<CancellationToken, Task<T>> probe, Action<T> onSuccess)
+    {
+        if (closing || activeProbe is not null)
         {
-            SetStatus(WpfDatabaseSetup.DescribeFailure(exception), Brushes.DarkRed);
-            return null;
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        activeProbe = cancellation;
+        try
+        {
+            SetBusy(true);
+            SetStatus(pendingStatus, Brushes.Black);
+            var result = await probe(cancellation.Token);
+            if (!closing && !cancellation.IsCancellationRequested)
+            {
+                onSuccess(result);
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (closing || IsExpectedSetupException(exception))
+        {
+            if (!closing)
+            {
+                SetStatus(WpfDatabaseSetup.DescribeFailure(exception), Brushes.DarkRed);
+            }
         }
         finally
         {
-            SetBusy(false);
+            activeProbe = null;
+            if (!closing)
+            {
+                SetBusy(false);
+            }
         }
     }
 
@@ -235,7 +276,6 @@ public partial class DatabaseSetupWindow : Window
 
     private void SetBusy(bool value)
     {
-        isBusy = value;
         ConnectionFields.IsEnabled = !value;
         TestConnectionButton.IsEnabled = !value;
         SaveButton.IsEnabled = !value;
@@ -248,5 +288,6 @@ public partial class DatabaseSetupWindow : Window
     }
 
     private static bool IsExpectedSetupException(Exception exception) =>
-        exception is ArgumentException or InvalidOperationException || WpfDatabaseSetup.IsConnectionFailure(exception);
+        exception is ArgumentException or InvalidOperationException or OperationCanceledException
+        || WpfDatabaseSetup.IsConnectionFailure(exception);
 }

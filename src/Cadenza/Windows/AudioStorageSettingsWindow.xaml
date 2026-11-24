@@ -4,7 +4,7 @@
         Title="Audio Storage Folders"
         Icon="/Cadenza;component/Assets/Icons/Cadenza.ico"
         Width="720"
-        Height="330"
+        Height="400"
         MinWidth="620"
         MinHeight="300"
         FontSize="{DynamicResource TextSize.Body}"
@@ -19,63 +19,72 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Audio storage folders"
-                       FontSize="{DynamicResource TextSize.Heading}"
-                       FontWeight="SemiBold" />
             <TextBlock Margin="0,4,0,0"
                        TextWrapping="Wrap"
-                       Text="These are this workstation's optional tier folders. Cadenza adds each genre folder underneath them. Saving does not create or scan folders; restart Cadenza to apply changes." />
+                       Text="Choose this workstation's optional tier folders. Leave a tier blank to disable it. Save, then restart Cadenza to apply changes." />
         </StackPanel>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="120" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="PRIME" VerticalAlignment="Center" Margin="0,0,12,10"
-                       ToolTip="Leave this blank to omit PRIME from the interface and filesystem scanning." />
-            <TextBox x:Name="CuratedPathTextBox" Grid.Row="0" Grid.Column="1" Margin="0,0,8,10"
-                     AutomationProperties.Name="PRIME base folder"
-                     ToolTip="Leave this blank to omit PRIME from the interface and filesystem scanning."
-                     AutomationProperties.AutomationId="CuratedAudioStoragePath" />
-            <Button Grid.Row="0" Grid.Column="2" Content="Browse..." Width="88" Margin="0,0,0,10"
-                    AutomationProperties.Name="Browse for PRIME base folder"
-                    ToolTip="Choose the PRIME base folder. Leave its entry blank to omit the tier."
-                    Click="BrowseCurated_Click" />
+                <TextBlock Grid.Row="0" Text="PRIME" VerticalAlignment="Center" Margin="0,0,12,10"
+                           ToolTip="Leave this blank to omit PRIME from the interface and filesystem scanning." />
+                <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,8,10">
+                    <TextBox x:Name="CuratedPathTextBox"
+                             AutomationProperties.Name="PRIME requested base folder"
+                             ToolTip="Leave this blank to omit PRIME from the interface and filesystem scanning."
+                             AutomationProperties.AutomationId="CuratedAudioStoragePath" />
+                    <TextBlock x:Name="EffectiveCuratedPath" TextWrapping="Wrap" Margin="0,3,0,0" />
+                </StackPanel>
+                <Button Grid.Row="0" Grid.Column="2" Content="Browse..." Width="88" Margin="0,0,0,10" VerticalAlignment="Top"
+                        AutomationProperties.Name="Browse for PRIME base folder"
+                        ToolTip="Choose the PRIME base folder. Leave its entry blank to omit the tier."
+                        Click="BrowseCurated_Click" />
 
-            <TextBlock Grid.Row="1" Text="2nd SORT" VerticalAlignment="Center" Margin="0,0,12,10"
-                       ToolTip="Leave this blank to omit 2nd SORT from the interface and filesystem scanning." />
-            <TextBox x:Name="SecondaryPathTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,8,10"
-                     AutomationProperties.Name="2nd SORT base folder"
-                     ToolTip="Leave this blank to omit 2nd SORT from the interface and filesystem scanning."
-                     AutomationProperties.AutomationId="SecondaryAudioStoragePath" />
-            <Button Grid.Row="1" Grid.Column="2" Content="Browse..." Width="88" Margin="0,0,0,10"
-                    AutomationProperties.Name="Browse for 2nd SORT base folder"
-                    ToolTip="Choose the 2nd SORT base folder. Leave its entry blank to omit the tier."
-                    Click="BrowseSecondary_Click" />
+                <TextBlock Grid.Row="1" Text="2nd SORT" VerticalAlignment="Center" Margin="0,0,12,10"
+                           ToolTip="Leave this blank to omit 2nd SORT from the interface and filesystem scanning." />
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,8,10">
+                    <TextBox x:Name="SecondaryPathTextBox"
+                             AutomationProperties.Name="2nd SORT requested base folder"
+                             ToolTip="Leave this blank to omit 2nd SORT from the interface and filesystem scanning."
+                             AutomationProperties.AutomationId="SecondaryAudioStoragePath" />
+                    <TextBlock x:Name="EffectiveSecondaryPath" TextWrapping="Wrap" Margin="0,3,0,0" />
+                </StackPanel>
+                <Button Grid.Row="1" Grid.Column="2" Content="Browse..." Width="88" Margin="0,0,0,10" VerticalAlignment="Top"
+                        AutomationProperties.Name="Browse for 2nd SORT base folder"
+                        ToolTip="Choose the 2nd SORT base folder. Leave its entry blank to omit the tier."
+                        Click="BrowseSecondary_Click" />
 
-            <TextBlock Grid.Row="2" Text="NEW" VerticalAlignment="Center" Margin="0,0,12,0"
-                       ToolTip="Leave this blank to omit NEW from the interface and filesystem scanning." />
-            <TextBox x:Name="StagingPathTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,8,0"
-                     AutomationProperties.Name="NEW base folder"
-                     ToolTip="Leave this blank to omit NEW from the interface and filesystem scanning."
-                     AutomationProperties.AutomationId="StagingAudioStoragePath" />
-            <Button Grid.Row="2" Grid.Column="2" Content="Browse..." Width="88"
-                    AutomationProperties.Name="Browse for NEW base folder"
-                    ToolTip="Choose the NEW base folder. Leave its entry blank to omit the tier."
-                    Click="BrowseStaging_Click" />
-        </Grid>
+                <TextBlock Grid.Row="2" Text="NEW" VerticalAlignment="Center" Margin="0,0,12,0"
+                           ToolTip="Leave this blank to omit NEW from the interface and filesystem scanning." />
+                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,8,0">
+                    <TextBox x:Name="StagingPathTextBox"
+                             AutomationProperties.Name="NEW requested base folder"
+                             ToolTip="Leave this blank to omit NEW from the interface and filesystem scanning."
+                             AutomationProperties.AutomationId="StagingAudioStoragePath" />
+                    <TextBlock x:Name="EffectiveStagingPath" TextWrapping="Wrap" Margin="0,3,0,0" />
+                </StackPanel>
+                <Button Grid.Row="2" Grid.Column="2" Content="Browse..." Width="88" VerticalAlignment="Top"
+                        AutomationProperties.Name="Browse for NEW base folder"
+                        ToolTip="Choose the NEW base folder. Leave its entry blank to omit the tier."
+                        Click="BrowseStaging_Click" />
+            </Grid>
+        </ScrollViewer>
 
         <TextBlock x:Name="ValidationTextBlock"
                    Grid.Row="2"
                    Foreground="DarkRed"
+                   AutomationProperties.LiveSetting="Polite"
                    TextWrapping="Wrap"
                    Margin="0,14,0,10" />
 

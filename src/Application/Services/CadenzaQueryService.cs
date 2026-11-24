@@ -1,4 +1,5 @@
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
@@ -9,15 +10,18 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
 {
     private readonly IDiscRepository discRepository;
     private readonly ILibraryViewRowSource? libraryViewRowSource;
+    private readonly Func<AudioLocationSnapshotState>? getAudioLocations;
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
     public CadenzaQueryService(
         IDiscRepository discRepository,
-        ILibraryViewRowSource? libraryViewRowSource = null)
+        ILibraryViewRowSource? libraryViewRowSource = null,
+        Func<AudioLocationSnapshotState>? getAudioLocations = null)
     {
         this.discRepository = discRepository;
         this.libraryViewRowSource = libraryViewRowSource;
+        this.getAudioLocations = getAudioLocations;
     }
 
     public async Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
@@ -26,7 +30,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        var destinations = GetDestinationDiscs(genreFilter);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
         return await Task.Run(
                 () => LibraryViewProjector.BuildSummaries(discs, viewMode),
                 cancellationToken)
@@ -40,9 +45,10 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        var destinations = GetDestinationDiscs(genreFilter);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
         return await Task.Run(
-                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter),
+                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter, destinations),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -69,9 +75,10 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             yield break;
         }
 
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, cancellationToken).ConfigureAwait(false);
+        var destinations = GetDestinationDiscs(genreFilter);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
         var projectedRows = await Task.Run(
-                () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter).ToArray(),
+                () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter, destinations).ToArray(),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -110,16 +117,17 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
     private async Task<IReadOnlyCollection<Disc>> GetDiscsForQueryAsync(
         string? searchText,
         string? genreFilter,
+        IReadOnlySet<int>? destinations,
         CancellationToken cancellationToken)
     {
         var searchTerms = SearchTerms.Parse(searchText);
-        var catalogTask = GetExistingCatalogLoadTask();
+        var catalogTask = destinations is null ? GetExistingCatalogLoadTask() : GetCatalogLoadTask();
         IReadOnlyCollection<Disc> discs;
 
         if (catalogTask is not null)
         {
             discs = await catalogTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-            return await ApplyFiltersAsync(discs, searchTerms, genreFilter, cancellationToken).ConfigureAwait(false);
+            return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
         }
 
         if (searchTerms.Count == 0 && string.IsNullOrWhiteSpace(genreFilter))
@@ -129,16 +137,39 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
 
         discs = await discRepository.GetDiscsWithTracksAsync(genreFilter, cancellationToken)
             .ConfigureAwait(false);
-        return await ApplyFiltersAsync(discs, searchTerms, genreFilter, cancellationToken).ConfigureAwait(false);
+        return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+    }
+
+    private IReadOnlySet<int>? GetDestinationDiscs(string? genreFilter)
+    {
+        if (string.IsNullOrWhiteSpace(genreFilter) || !EnumDisplay.TryParseTrackGenre(genreFilter, out var genre)
+            || getAudioLocations?.Invoke() is not { GenreMoves.Count: > 0 } state)
+        {
+            return null;
+        }
+
+        var pending = state.GenreMoves.Where(move => move.DestinationStillBound && move.DestinationGenre == genre)
+            .Select(move => move.DiscId).ToHashSet();
+        if (pending.Count == 0)
+        {
+            return null;
+        }
+
+        var destinations = state.CatalogTracks.Where(track => pending.Contains(track.DiscId))
+            .GroupBy(track => track.DiscId)
+            .Where(group => group.All(track => track.Genre == group.First().Genre))
+            .Select(group => group.Key).ToHashSet();
+        return destinations.Count == 0 ? null : destinations;
     }
 
     private static Task<IReadOnlyCollection<Disc>> ApplyFiltersAsync(
         IReadOnlyCollection<Disc> discs,
         IReadOnlyCollection<string> searchTerms,
         string? genreFilter,
+        IReadOnlySet<int>? destinations,
         CancellationToken cancellationToken)
     {
-        return Task.Run(() => ApplyFilters(discs, searchTerms, genreFilter), cancellationToken);
+        return Task.Run(() => ApplyFilters(discs, searchTerms, genreFilter, destinations), cancellationToken);
     }
 
     private Task<IReadOnlyCollection<Disc>>? GetExistingCatalogLoadTask()
@@ -171,20 +202,23 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
     private static IReadOnlyCollection<Disc> ApplyFilters(
         IReadOnlyCollection<Disc> discs,
         IReadOnlyCollection<string> searchTerms,
-        string? genreFilter)
+        string? genreFilter,
+        IReadOnlySet<int>? destinations)
     {
         var query = discs.AsEnumerable();
 
         if (!string.IsNullOrWhiteSpace(genreFilter)
             && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
         {
-            query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
+            query = query.Where(disc => destinations?.Contains(disc.Id) == true
+                || disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
 
         if (searchTerms.Count > 0)
         {
             query = query
-                .Select(disc => FilterDiscTracks(disc, searchTerms))
+                .Select(disc => FilterDiscTracks(disc, searchTerms,
+                    destinations?.Contains(disc.Id) == true ? genreFilter : null))
                 .Where(disc => disc.Tracks.Count > 0);
         }
 
@@ -194,7 +228,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             .ToArray();
     }
 
-    private static Disc FilterDiscTracks(Disc disc, IReadOnlyCollection<string> searchTerms)
+    private static Disc FilterDiscTracks(Disc disc, IReadOnlyCollection<string> searchTerms, string? destinationGenre)
     {
         var filteredDisc = new Disc
         {
@@ -213,7 +247,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             NotesMarkdown = disc.NotesMarkdown
         };
 
-        foreach (var track in disc.Tracks.Where(track => MatchesSearch(disc, track, searchTerms)))
+        foreach (var track in disc.Tracks.Where(track => MatchesSearch(disc, track, searchTerms, destinationGenre)))
         {
             filteredDisc.Tracks.Add(new Track
             {
@@ -233,7 +267,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         return filteredDisc;
     }
 
-    private static bool MatchesSearch(Disc disc, Track track, IReadOnlyCollection<string> searchTerms)
+    private static bool MatchesSearch(Disc disc, Track track, IReadOnlyCollection<string> searchTerms, string? destinationGenre)
     {
         return SearchTerms.MatchesAllTerms(
             new[]
@@ -251,6 +285,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
                 EnumDisplay.FromDiscQuality(disc.Quality),
                 disc.NotesMarkdown,
                 EnumDisplay.FromTrackGenre(track.Genre),
+                destinationGenre,
                 track.Title,
                 track.Composer,
                 track.Opus,

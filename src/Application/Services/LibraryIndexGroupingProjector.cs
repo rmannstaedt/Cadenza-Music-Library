@@ -12,7 +12,7 @@ public static class LibraryIndexGroupingProjector
         string? genreFilter)
     {
         var subcategory = string.IsNullOrWhiteSpace(composer)
-            ? performedBy
+            ? (string.IsNullOrWhiteSpace(performedBy) ? null : performedBy)
             : string.IsNullOrWhiteSpace(genreFilter)
                 ? composer
                 : FormatComposerName(composer);

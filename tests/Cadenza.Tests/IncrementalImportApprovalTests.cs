@@ -11,6 +11,7 @@ using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Backup;
 using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Persistence;
+using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
@@ -42,6 +43,55 @@ public sealed class IncrementalImportApprovalTests
             .Should().ThrowAsync<OperationCanceledException>();
 
         await fixture.VerifyInitialStateAsync(token);
+    }
+
+    [Fact]
+    public async Task Notes_and_same_count_inventory_changes_show_the_exact_values_before_apply()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await ImportFixture.CreateAsync(token);
+        var original = JsonSerializer.Deserialize<CadenzaBackupDocument>(
+            await File.ReadAllTextAsync(fixture.BackupPath, token))!;
+        var disc = original.Discs.Single();
+        var oldNotes = "Previous note with\nits second line.";
+        var newNotes = $"Proposed note with\n{new string('a', 540)}\nits final line.";
+        await using (var catalog = fixture.Factory.CreateDbContext())
+        {
+            await catalog.Tracks.ExecuteUpdateAsync(update => update.SetProperty(track => track.NotesMarkdown, oldNotes), token);
+        }
+        var changed = original with
+        {
+            Discs = [disc with
+            {
+                LastModifiedUtc = null,
+                Tracks = [disc.Tracks.First() with { Title = "Old track", NotesMarkdown = newNotes }]
+            }]
+        };
+        await File.WriteAllTextAsync(fixture.BackupPath, JsonSerializer.Serialize(changed), token);
+
+        var approval = await fixture.PrepareAsync(token);
+        var trackChange = approval.Changes.Single(change => change.Action == CadenzaIncrementalImportChangeKind.Update);
+        trackChange.FieldChanges.Should().Contain(new CadenzaIncrementalFieldChange("Notes", oldNotes, newNotes));
+        trackChange.FieldChanges.Should().NotContain(change => change.Field == "Title");
+        var inventory = approval.Changes.Single(change => change.Action == CadenzaIncrementalImportChangeKind.Inventory);
+        inventory.InventoryEffects.Should().Contain(effect => effect.Action == CadenzaIncrementalInventoryAction.Keep
+            && effect.RelativeFolderPath == FolderPath && effect.RelativeFilePath == null);
+        inventory.InventoryEffects.Should().Contain(effect => effect.Action == CadenzaIncrementalInventoryAction.Retire
+            && effect.RelativeFilePath == "01 - Old.flac" && effect.ProposedStatus == nameof(AudioLocationStatus.Stale));
+        inventory.InventoryEffects.Should().Contain(effect => effect.Action == CadenzaIncrementalInventoryAction.Add
+            && effect.RelativeFilePath == "01 - New.flac" && effect.ProposedStatus == nameof(AudioLocationStatus.Unverified));
+
+        var review = new IncrementalImportReviewViewModel(approval, allowLegacyReview: false);
+        review.SelectedDetails.Should().Contain(oldNotes).And.Contain(newNotes);
+        review.SelectedChange = review.Rows.Single(row => row.Change == inventory);
+        review.SelectedDetails.Should().Contain(Path.Combine(changed.AudioStorageRoots!.Single().RootPath, FolderPath, "01 - Old.flac"))
+            .And.Contain("01 - New.flac");
+        (await fixture.Service.ApplyIncrementalImportAsync(approval, token)).Status.Should().Be(CadenzaIncrementalImportStatus.Committed);
+
+        await using var verification = fixture.Factory.CreateDbContext();
+        (await verification.Tracks.SingleAsync(token)).NotesMarkdown.Should().Be(newNotes);
+        (await verification.AudioFileLocations.OrderBy(file => file.Id).Select(file => file.Status).ToArrayAsync(token))
+            .Should().Equal(AudioLocationStatus.Stale, AudioLocationStatus.Unverified);
     }
 
     [Fact]

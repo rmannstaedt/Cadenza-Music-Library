@@ -7,7 +7,29 @@ public enum CadenzaIncrementalImportChangeKind
     Skip,
     Conflict,
     ManualReview,
-    Inventory
+    Inventory,
+    RepairIssue
+}
+
+public enum CadenzaIncrementalInventoryAction
+{
+    Add,
+    Keep,
+    Retire
+}
+
+public sealed record CadenzaIncrementalFieldChange(string Field, string? PreviousValue, string? ProposedValue);
+
+public sealed record CadenzaIncrementalInventoryEffect(
+    CadenzaIncrementalInventoryAction Action,
+    string RootKey,
+    string RootPath,
+    string RelativeFolderPath,
+    string? RelativeFilePath,
+    string? PreviousStatus,
+    string ProposedStatus)
+{
+    public IReadOnlyCollection<CadenzaIncrementalFieldChange> FieldChanges { get; init; } = [];
 }
 
 public sealed record CadenzaLegacyImportMatch(
@@ -21,7 +43,12 @@ public sealed record CadenzaIncrementalImportChange(
     int DiscIndex,
     int? TrackIndex,
     string Description,
-    CadenzaLegacyImportMatch? LegacyMatch = null);
+    CadenzaLegacyImportMatch? LegacyMatch = null)
+{
+    public IReadOnlyCollection<CadenzaIncrementalFieldChange> FieldChanges { get; init; } = [];
+
+    public IReadOnlyCollection<CadenzaIncrementalInventoryEffect> InventoryEffects { get; init; } = [];
+}
 
 public abstract class CadenzaIncrementalImportApproval(
     Guid operationId,

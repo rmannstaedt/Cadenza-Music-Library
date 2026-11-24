@@ -1,3 +1,5 @@
+using Cadenza.Application.Models;
+
 namespace Cadenza.Application.Filesystem;
 
 public enum AudioStorageRootRole
@@ -215,6 +217,10 @@ public sealed record AudioLocationStartupScanState(
 
     public int UpdatedGenreDiscCount { get; init; }
 
+    public int RepairGenreDiscCount { get; init; }
+
+    public string? GenreOutcomeWarning { get; init; }
+
     public static AudioLocationStartupScanState NotStarted { get; } =
         new(AudioLocationStartupScanPhase.NotStarted, 0, 0, null, [], [], null);
 
@@ -232,6 +238,10 @@ public sealed record AudioLocationSnapshotState(
     IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations)
 {
     public long Version { get; init; }
+
+    public IReadOnlyCollection<CatalogRepairIssue> RepairIssues { get; init; } = [];
+
+    public IReadOnlyCollection<AudioGenreMoveEvidence> GenreMoves { get; init; } = [];
 
     public static AudioLocationSnapshotState Empty { get; } =
         new(DateTime.MinValue, [], [], [], []);

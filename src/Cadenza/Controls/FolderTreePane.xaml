@@ -17,6 +17,11 @@
             <Setter Property="ToolTip" Value="{Binding StatusExplanation}" />
             <Setter Property="AutomationProperties.HelpText" Value="{Binding StatusExplanation}" />
             <Setter Property="ToolTipService.ShowDuration" Value="30000" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasRepairIssue}" Value="True">
+                    <Setter Property="Foreground" Value="DarkRed" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
     <DockPanel Background="White">
@@ -175,6 +180,18 @@
             </Grid>
         </Border>
 
+        <Border DockPanel.Dock="Bottom"
+                Background="#FFF7F7"
+                BorderBrush="#E5CACA"
+                BorderThickness="0,1,0,0"
+                Padding="8,4"
+                Visibility="{Binding HasSelectedRepairReason, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding SelectedRepairReason}"
+                       TextWrapping="Wrap"
+                       Foreground="DarkRed"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="FolderTreeSelectedRepairReason" />
+        </Border>
         <DataGrid x:Name="RowsGrid"
                   Margin="8"
                   AutomationProperties.AutomationId="FolderTreeRowsGrid"

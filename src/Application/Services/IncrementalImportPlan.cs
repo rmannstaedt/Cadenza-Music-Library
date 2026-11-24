@@ -40,8 +40,28 @@ public sealed class IncrementalImportPlan
         .Where(index => !BlockedInventoryDiscIndexes.Contains(index))
         .ToHashSet();
 
-    public void AddInventoryChange(int discIndex, string description) =>
-        RowChanges.Add(new(CadenzaIncrementalImportChangeKind.Inventory, discIndex, null, description));
+    public void AddInventoryChange(int discIndex, string description, IReadOnlyCollection<CadenzaIncrementalInventoryEffect>? effects = null) =>
+        RowChanges.Add(new(CadenzaIncrementalImportChangeKind.Inventory, discIndex, null, description)
+        {
+            InventoryEffects = effects ?? []
+        });
+
+    public void SetFieldChanges(IReadOnlyDictionary<(int DiscIndex, int? TrackIndex),
+        IReadOnlyCollection<CadenzaIncrementalFieldChange>> changes)
+    {
+        for (var index = 0; index < RowChanges.Count; index++)
+        {
+            var row = RowChanges[index];
+            if (row.Action is CadenzaIncrementalImportChangeKind.Add or CadenzaIncrementalImportChangeKind.Update
+                && changes.TryGetValue((row.DiscIndex, row.TrackIndex), out var fields))
+            {
+                RowChanges[index] = row with { FieldChanges = fields };
+            }
+        }
+    }
+
+    public void AddRepairNotice(int discIndex, int? trackIndex, string reason) =>
+        RowChanges.Add(new(CadenzaIncrementalImportChangeKind.RepairIssue, discIndex, trackIndex, reason));
 
     public Disc? FindExistingDisc(int discIndex)
     {

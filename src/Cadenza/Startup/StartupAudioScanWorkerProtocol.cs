@@ -32,7 +32,9 @@ internal sealed record StartupScanProgressFrame(
     AudioLocationScanIssue[]? Issues = null,
     AudioLocationStartupScanPhase? TerminalPhase = null,
     string? FailureMessage = null,
-    int UpdatedGenreDiscCount = 0);
+    int UpdatedGenreDiscCount = 0,
+    int RepairGenreDiscCount = 0,
+    string? GenreOutcomeWarning = null);
 
 internal sealed record StartupScanWorkerGrant(
     int Version,
@@ -48,7 +50,7 @@ internal static class StartupAudioScanWorkerProtocol
 {
     public const string Argument = "--startup-audio-scan-worker";
     public const string PipeEnvironmentVariable = "CADENZA_STARTUP_SCAN_PIPE";
-    public const int Version = 1;
+    public const int Version = 2;
     public const int MaximumFrameBytes = 1024 * 1024;
     private const int MaximumIssuesPerFrame = 24;
     private static readonly TimeSpan TerminalCloseTimeout = TimeSpan.FromSeconds(5);
@@ -62,7 +64,8 @@ internal static class StartupAudioScanWorkerProtocol
     public static StartupScanProgressFrame Terminal(AudioLocationStartupScanState state) =>
         new(Version, StartupScanFrameKind.Terminal, state.TotalRootCount, state.CompletedRootCount,
             TerminalPhase: state.Phase, FailureMessage: state.FailureMessage,
-            UpdatedGenreDiscCount: state.UpdatedGenreDiscCount);
+            UpdatedGenreDiscCount: state.UpdatedGenreDiscCount,
+            RepairGenreDiscCount: state.RepairGenreDiscCount, GenreOutcomeWarning: state.GenreOutcomeWarning);
 
     public static async Task WriteCompletedRootAsync(
         Stream stream,
@@ -224,14 +227,18 @@ internal static class StartupAudioScanWorkerProtocol
         var phase = frame.TerminalPhase;
         var successful = phase is AudioLocationStartupScanPhase.Completed or AudioLocationStartupScanPhase.CompletedWithIssues;
         var hasIssues = state.Failures.Count > 0 || state.Results.Any(result =>
-            !result.RootEnumerationSucceeded || result.Issues.Count > 0);
+            !result.RootEnumerationSucceeded || result.Issues.Count > 0)
+            || frame.RepairGenreDiscCount > 0 || frame.GenreOutcomeWarning is not null;
+        var hasGenreOutcome = frame.UpdatedGenreDiscCount > 0 || frame.RepairGenreDiscCount > 0
+            || frame.GenreOutcomeWarning is not null;
         if (frame.CompletedRoots != state.CompletedRootCount || frame.TotalRoots != state.TotalRootCount
             || (!successful && phase is not (AudioLocationStartupScanPhase.Failed or AudioLocationStartupScanPhase.Cancelled))
             || (successful && (!started || frame.CompletedRoots != frame.TotalRoots
                 || (phase == AudioLocationStartupScanPhase.CompletedWithIssues) != hasIssues))
             || (phase == AudioLocationStartupScanPhase.Failed && string.IsNullOrWhiteSpace(frame.FailureMessage))
-            || frame.UpdatedGenreDiscCount < 0
-            || (frame.UpdatedGenreDiscCount > 0 && (!successful || state.TotalRootCount == 0
+            || frame.UpdatedGenreDiscCount < 0 || frame.RepairGenreDiscCount < 0
+            || frame.GenreOutcomeWarning is { Length: 0 or > 512 }
+            || (hasGenreOutcome && (!successful || state.TotalRootCount == 0
                 || state.Failures.Count > 0 || state.Results.Any(result => !result.RootEnumerationSucceeded))))
         {
             throw new InvalidDataException("The startup scan sent an invalid terminal message.");
@@ -242,7 +249,9 @@ internal static class StartupAudioScanWorkerProtocol
             Phase = phase!.Value,
             FailureMessage = frame.FailureMessage,
             CurrentRootKey = null,
-            UpdatedGenreDiscCount = frame.UpdatedGenreDiscCount
+            UpdatedGenreDiscCount = frame.UpdatedGenreDiscCount,
+            RepairGenreDiscCount = frame.RepairGenreDiscCount,
+            GenreOutcomeWarning = frame.GenreOutcomeWarning
         };
     }
 

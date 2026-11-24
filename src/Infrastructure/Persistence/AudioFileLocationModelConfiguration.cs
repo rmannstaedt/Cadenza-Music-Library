@@ -35,7 +35,7 @@ internal static class AudioFileLocationModelConfiguration
         builder.Property(root => root.PreferencePriority).IsRequired();
         builder.Property(root => root.IsEnabled).IsRequired();
         builder.HasIndex(root => root.Key).IsUnique();
-        builder.HasIndex(root => root.RootPath).IsUnique();
+        builder.HasIndex(root => root.RootPath).IsUnique().HasFilter("[IsEnabled] = 1");
 
         builder.HasData(AudioStorageRootSeeds.Create());
     }

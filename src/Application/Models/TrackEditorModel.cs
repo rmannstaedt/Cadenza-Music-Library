@@ -6,6 +6,8 @@ public sealed class TrackEditorModel
 
     public int DiscId { get; init; }
 
+    public Guid? InsertPortableId { get; set; }
+
     public string Genre { get; set; } = string.Empty;
 
     // An explicit editor save can leave the stored genre alone even if its copy is older.

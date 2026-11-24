@@ -4,6 +4,7 @@ using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Domain.Enums;
 
 namespace Cadenza.Presentation.Services;
 
@@ -28,7 +29,18 @@ public sealed record AudioLocationRefreshOutcome(
     IReadOnlyCollection<AudioLocationScanResult> Results,
     string? PublicationWarning = null,
     string? Interruption = null,
-    int UpdatedGenreDiscCount = 0);
+    int UpdatedGenreDiscCount = 0,
+    int RepairGenreDiscCount = 0);
+
+internal sealed class CatalogGenreProjectionChangedEventArgs(
+    IReadOnlySet<TrackGenre>? affectedGenres, bool savedGenresChanged) : EventArgs
+{
+    public bool SavedGenresChanged { get; } = savedGenresChanged;
+
+    public bool Includes(string? genreFilter) => affectedGenres is null || (string.IsNullOrWhiteSpace(genreFilter)
+        ? SavedGenresChanged
+        : EnumDisplay.TryParseTrackGenre(genreFilter, out var genre) && affectedGenres.Contains(genre));
+}
 
 public sealed class AudioLocationPresentationService
 {
@@ -41,11 +53,16 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
     private readonly AudioIntakeSnapshot? intakeSnapshot;
     private readonly AudioDiscGenreSynchronizer? genreSynchronizer;
+    private readonly bool storageBindingsVerified;
+    private readonly AudioLocationSnapshotState? snapshotBeforeStorageApply;
+    private readonly AudioLocationSnapshotState? initialEffectiveSnapshot;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
     private int startupScanNotificationPending;
     private long deliveredVersion;
-    private int deliveredStartupGenreChange;
+    private AudioLocationSnapshotState? lastDeliveredSnapshot;
+    private int startupComparedSnapshots;
+    private int deliveredInitialStartupInvalidation;
 
     public AudioLocationPresentationService(
         IAudioLocationSnapshot snapshot,
@@ -56,7 +73,8 @@ public sealed class AudioLocationPresentationService
         IAudioFolderTransformationExecutionService? transformationService = null,
         IAudioLocationSnapshotPublisher? snapshotPublisher = null,
         AudioIntakeSnapshot? intakeSnapshot = null,
-        AudioDiscGenreSynchronizer? genreSynchronizer = null)
+        AudioDiscGenreSynchronizer? genreSynchronizer = null,
+        AudioStorageApplyResult? storage = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
@@ -67,6 +85,19 @@ public sealed class AudioLocationPresentationService
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
         this.intakeSnapshot = intakeSnapshot;
         this.genreSynchronizer = genreSynchronizer;
+        storageBindingsVerified = storage is null || storage.CommittedBindings is not null;
+        var startupSnapshot = snapshot.Current;
+        if (storage is not null && storageBindingsVerified
+            && !AudioStorageRootBinding.HaveSameBindings(storage.EffectiveRoots, startupSnapshot.Roots))
+        {
+            // Journal recovery may have published a snapshot before the startup rebinding transaction.
+            snapshotBeforeStorageApply = startupSnapshot;
+            initialEffectiveSnapshot = AudioLocationSnapshotState.Empty with { Roots = storage.EffectiveRoots };
+        }
+        if (Current.LoadedAtUtc != DateTime.MinValue)
+        {
+            lastDeliveredSnapshot = Current;
+        }
         synchronizationContext = SynchronizationContext.Current;
         dispatcher = synchronizationContext is DispatcherSynchronizationContext
             ? Dispatcher.CurrentDispatcher
@@ -79,10 +110,22 @@ public sealed class AudioLocationPresentationService
         snapshot.Published += HandleSnapshotPublished;
     }
 
-    public AudioLocationSnapshotState Current => snapshot.Current;
+    public AudioLocationSnapshotState Current
+    {
+        get
+        {
+            if (!storageBindingsVerified)
+            {
+                return AudioLocationSnapshotState.Empty;
+            }
+
+            var state = snapshot.Current;
+            return ReferenceEquals(state, snapshotBeforeStorageApply) ? initialEffectiveSnapshot! : state;
+        }
+    }
     public AudioIntakeState Intake => intakeSnapshot?.Current ?? AudioIntakeState.NotScanned;
     public IReadOnlyCollection<AudioFolderRecoveryIssue> PendingFolderRecovery { get; private set; } = [];
-    public long ChangeVersion => snapshot.Current.Version;
+    public long ChangeVersion => Current.Version;
     public AudioLocationStartupScanState StartupScanState =>
         startupScanService?.Current ?? AudioLocationStartupScanState.NotStarted;
 
@@ -112,6 +155,11 @@ public sealed class AudioLocationPresentationService
 
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {
+        if (!storageBindingsVerified)
+        {
+            return;
+        }
+
         await RefreshRecoveryIssuesAsync(cancellationToken);
         await snapshot.RefreshAsync(cancellationToken);
     }
@@ -149,7 +197,7 @@ public sealed class AudioLocationPresentationService
             return new AudioDiscLocationDisplay("multiple", "multiple", []);
         }
 
-        var state = snapshot.Current;
+        var state = Current;
         var discLocations = state.DiscLocations
             .Where(location => location.CatalogDiscId == distinctDiscIds[0])
             .Select(location =>
@@ -203,10 +251,10 @@ public sealed class AudioLocationPresentationService
         var results = await batchGate.RunAsync(
             async token =>
             {
-                var beforeRefresh = snapshot.Current;
+                var beforeRefresh = Current;
                 var batchResults = new List<AudioLocationScanResult>();
                 string? interruption = null;
-                var updatedGenreCount = 0;
+                var genreOutcome = AudioDiscGenreApplyResult.NoChanges;
                 try
                 {
                     foreach (var root in beforeRefresh.Roots.Where(
@@ -218,9 +266,10 @@ public sealed class AudioLocationPresentationService
                             token, progress, AudioLocationSnapshotRefreshMode.Deferred));
                     }
 
-                    updatedGenreCount = await VerifyDiscGenresAsync(
+                    genreOutcome = await VerifyDiscGenresAsync(
                         beforeRefresh, scope == AudioLocationScanScope.Selected ? selectedDiscs : null,
                         batchResults, progress, token);
+                    interruption = genreOutcome.WarningMessage;
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested && batchResults.Count > 0)
                 {
@@ -242,19 +291,15 @@ public sealed class AudioLocationPresentationService
                     batchResults,
                     publication.WarningMessage,
                     interruption,
-                    updatedGenreCount);
+                    genreOutcome.UpdatedDiscCount,
+                    genreOutcome.RepairDiscCount);
             },
             cancellationToken);
-
-        if (results.UpdatedGenreDiscCount > 0)
-        {
-            CatalogGenresChanged?.Invoke(this, EventArgs.Empty);
-        }
 
         return results;
     }
 
-    private async Task<int> VerifyDiscGenresAsync(
+    private async Task<AudioDiscGenreApplyResult> VerifyDiscGenresAsync(
         AudioLocationSnapshotState beforeRefresh,
         IReadOnlyCollection<AudioCatalogDiscIdentity>? selection,
         List<AudioLocationScanResult> results,
@@ -263,7 +308,7 @@ public sealed class AudioLocationPresentationService
     {
         if (genreSynchronizer is null)
         {
-            return 0;
+            return AudioDiscGenreApplyResult.NoChanges;
         }
 
         if (results.Count < beforeRefresh.Roots.Count)
@@ -271,7 +316,7 @@ public sealed class AudioLocationPresentationService
             selection = AudioDiscGenreSynchronizer.FindDiscsToVerify(beforeRefresh, results, selection);
             if (selection.Count == 0)
             {
-                return 0;
+                return AudioDiscGenreApplyResult.NoChanges;
             }
 
             // Reuse the pane's observations. Checking only these discs keeps other roots' inventory scoped.
@@ -321,22 +366,20 @@ public sealed class AudioLocationPresentationService
             }
             while (Interlocked.CompareExchange(ref deliveredVersion, version, delivered) != delivered);
 
-            var handlers = LocationsChanged;
-            if (handlers is null || version != ChangeVersion)
+            if (version != ChangeVersion)
             {
                 return;
             }
 
-            foreach (EventHandler handler in handlers.GetInvocationList())
+            var previous = Interlocked.Exchange(ref lastDeliveredSnapshot, args.State);
+            if (previous is not null && StartupScanState.Phase != AudioLocationStartupScanPhase.NotStarted)
             {
-                try
-                {
-                    handler(this, EventArgs.Empty);
-                }
-                catch (Exception)
-                {
-                    // A failed view observer cannot suppress delivery to other views.
-                }
+                Interlocked.Exchange(ref startupComparedSnapshots, 1);
+            }
+            NotifyLocationObservers(LocationsChanged);
+            if (previous is not null && GetGenreChanges(previous, args.State) is { } change)
+            {
+                NotifyLocationObservers(CatalogGenresChanged, change);
             }
         }
 
@@ -392,13 +435,65 @@ public sealed class AudioLocationPresentationService
 
     private void DeliverStartupScanStateChanged()
     {
-        if (StartupScanState.UpdatedGenreDiscCount > 0
-            && Interlocked.Exchange(ref deliveredStartupGenreChange, 1) == 0)
+        var startup = StartupScanState;
+        if (!startup.IsRunning && startup.TotalRootCount > 0 && Current.Version > 0
+            && Volatile.Read(ref startupComparedSnapshots) == 0
+            && Interlocked.Exchange(ref deliveredInitialStartupInvalidation, 1) == 0)
         {
-            CatalogGenresChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLocationObservers(CatalogGenresChanged, new CatalogGenreProjectionChangedEventArgs(null, true));
         }
 
         StartupScanStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static CatalogGenreProjectionChangedEventArgs? GetGenreChanges(
+        AudioLocationSnapshotState before, AudioLocationSnapshotState after)
+    {
+        var previous = before.CatalogTracks.ToDictionary(track => track.TrackId, track => track.Genre);
+        var affected = new HashSet<TrackGenre>();
+        var savedGenresChanged = false;
+        foreach (var track in after.CatalogTracks)
+        {
+            if (!previous.TryGetValue(track.TrackId, out var oldGenre)
+                || string.Equals(oldGenre, track.Genre, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            savedGenresChanged = true;
+            if (EnumDisplay.TryParseTrackGenre(oldGenre, out var parsedOld))
+            {
+                affected.Add(parsedOld);
+            }
+            if (EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedNew))
+            {
+                affected.Add(parsedNew);
+            }
+        }
+
+        var changedPlacements = ActivePlacements(before).ToHashSet();
+        changedPlacements.SymmetricExceptWith(ActivePlacements(after));
+        affected.UnionWith(changedPlacements.Select(move => move.DestinationGenre));
+        return affected.Count > 0 || savedGenresChanged
+            ? new CatalogGenreProjectionChangedEventArgs(affected, savedGenresChanged) : null;
+    }
+
+    private static IEnumerable<(int DiscId, TrackGenre DestinationGenre)> ActivePlacements(AudioLocationSnapshotState state) =>
+        state.GenreMoves.Where(move => move.DestinationStillBound).Select(move => (move.DiscId, move.DestinationGenre));
+
+    private void NotifyLocationObservers(EventHandler? handlers, EventArgs? args = null)
+    {
+        foreach (EventHandler handler in handlers?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                handler(this, args ?? EventArgs.Empty);
+            }
+            catch (Exception)
+            {
+                // A view observer cannot suppress delivery to other views.
+            }
+        }
     }
 
     private static string CommonValue(IEnumerable<string> values)

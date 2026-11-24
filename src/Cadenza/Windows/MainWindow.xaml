@@ -263,74 +263,100 @@
                                  Style="{StaticResource DataScopeSelectorButton}" />
                 </UniformGrid>
 
-                <Button x:Name="SettingsButton"
-                        DockPanel.Dock="Bottom"
-                        AutomationProperties.AutomationId="SettingsButton"
-                        Style="{StaticResource SettingsButton}"
-                        Content="&#xE713;"
-                        ToolTip="Open the settings menu."
-                        Click="OnSettingsButtonClick">
-                    <Button.ContextMenu>
-                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                            <MenuItem Header="Export library backup..."
-                                      AutomationProperties.AutomationId="ExportLibraryBackupMenuItem"
-                                      Command="{Binding ExportLibraryBackupCommand}" />
-                            <MenuItem Header="Replace library from file..."
-                                      AutomationProperties.AutomationId="ReplaceLibraryFromBackupMenuItem"
-                                      Command="{Binding ReplaceLibraryFromBackupCommand}" />
-                            <MenuItem Header="Import new or modified library data..."
-                                      AutomationProperties.AutomationId="ImportNewOrModifiedLibraryBackupMenuItem"
-                                      Command="{Binding ImportNewOrModifiedLibraryBackupCommand}" />
-                            <Separator />
-                            <MenuItem Header="Select SQL server..."
-                                      AutomationProperties.AutomationId="SelectSqlServerMenuItem"
-                                      Command="{Binding SelectSqlServerCommand}" />
-                            <MenuItem Header="Audio storage folders..."
-                                      AutomationProperties.AutomationId="AudioStorageFoldersMenuItem"
-                                      Command="{Binding ConfigureAudioStorageFoldersCommand}" />
-                            <Separator />
-                            <MenuItem Header="Quick Reference..."
-                                      AutomationProperties.AutomationId="QuickReferenceMenuItem"
-                                      Command="{Binding ShowQuickReferenceCommand}" />
-                            <Separator />
-                            <MenuItem Header="{Binding TextSize.MenuHeader}"
-                                      AutomationProperties.AutomationId="TextSizeMenuItem">
-                                <MenuItem Header="Decrease"
-                                          AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
-                                          Command="{Binding TextSize.DecreaseCommand}" />
-                                <MenuItem Header="Reset"
-                                          AutomationProperties.AutomationId="ResetTextSizeMenuItem"
-                                          Command="{Binding TextSize.ResetCommand}" />
-                                <MenuItem Header="Increase"
-                                          AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
-                                          Command="{Binding TextSize.IncreaseCommand}" />
-                            </MenuItem>
-                            <MenuItem Header="Double-click action"
-                                      AutomationProperties.AutomationId="DoubleClickActionMenuItem">
-                                <MenuItem Header="Open in editor"
-                                          AutomationProperties.AutomationId="DoubleClickOpenInEditorMenuItem"
+                <DockPanel DockPanel.Dock="Bottom">
+                    <Button x:Name="SettingsButton"
+                            DockPanel.Dock="Left"
+                            AutomationProperties.AutomationId="SettingsButton"
+                            Style="{StaticResource SettingsButton}"
+                            VerticalAlignment="Bottom"
+                            Content="&#xE713;"
+                            ToolTip="Open the settings menu."
+                            Click="OnSettingsButtonClick">
+                        <Button.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="Export library backup..."
+                                          AutomationProperties.AutomationId="ExportLibraryBackupMenuItem"
+                                          Command="{Binding ExportLibraryBackupCommand}" />
+                                <MenuItem Header="Replace library from file..."
+                                          AutomationProperties.AutomationId="ReplaceLibraryFromBackupMenuItem"
+                                          Command="{Binding ReplaceLibraryFromBackupCommand}" />
+                                <MenuItem Header="Import new or modified library data..."
+                                          AutomationProperties.AutomationId="ImportNewOrModifiedLibraryBackupMenuItem"
+                                          Command="{Binding ImportNewOrModifiedLibraryBackupCommand}" />
+                                <Separator />
+                                <MenuItem Header="Select SQL server..."
+                                          AutomationProperties.AutomationId="SelectSqlServerMenuItem"
+                                          Command="{Binding SelectSqlServerCommand}" />
+                                <MenuItem Header="Audio storage folders..."
+                                          AutomationProperties.AutomationId="AudioStorageFoldersMenuItem"
+                                          Command="{Binding ConfigureAudioStorageFoldersCommand}" />
+                                <Separator />
+                                <MenuItem Header="Quick Reference..."
+                                          AutomationProperties.AutomationId="QuickReferenceMenuItem"
+                                          Command="{Binding ShowQuickReferenceCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding TextSize.MenuHeader}"
+                                          AutomationProperties.AutomationId="TextSizeMenuItem">
+                                    <MenuItem Header="Decrease"
+                                              AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
+                                              Command="{Binding TextSize.DecreaseCommand}" />
+                                    <MenuItem Header="Reset"
+                                              AutomationProperties.AutomationId="ResetTextSizeMenuItem"
+                                              Command="{Binding TextSize.ResetCommand}" />
+                                    <MenuItem Header="Increase"
+                                              AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
+                                              Command="{Binding TextSize.IncreaseCommand}" />
+                                </MenuItem>
+                                <MenuItem Header="Double-click action"
+                                          AutomationProperties.AutomationId="DoubleClickActionMenuItem">
+                                    <MenuItem Header="Open in editor"
+                                              AutomationProperties.AutomationId="DoubleClickOpenInEditorMenuItem"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding InteractionSettings.IsOpenInEditorSelected, Mode=OneWay}"
+                                              Command="{Binding InteractionSettings.SelectOpenInEditorCommand}" />
+                                    <MenuItem Header="Play disc"
+                                              AutomationProperties.AutomationId="DoubleClickPlayDiscMenuItem"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding InteractionSettings.IsPlayDiscSelected, Mode=OneWay}"
+                                              Command="{Binding InteractionSettings.SelectPlayDiscCommand}" />
+                                </MenuItem>
+                                <MenuItem Header="Alternate media key handling"
+                                          AutomationProperties.AutomationId="AlternateMediaKeyHandlingMenuItem"
+                                          AutomationProperties.Name="Alternate media key handling"
                                           IsCheckable="True"
-                                          IsChecked="{Binding InteractionSettings.IsOpenInEditorSelected, Mode=OneWay}"
-                                          Command="{Binding InteractionSettings.SelectOpenInEditorCommand}" />
-                                <MenuItem Header="Play disc"
-                                          AutomationProperties.AutomationId="DoubleClickPlayDiscMenuItem"
-                                          IsCheckable="True"
-                                          IsChecked="{Binding InteractionSettings.IsPlayDiscSelected, Mode=OneWay}"
-                                          Command="{Binding InteractionSettings.SelectPlayDiscCommand}" />
-                            </MenuItem>
-                            <MenuItem Header="Alternate media key handling"
-                                      AutomationProperties.AutomationId="AlternateMediaKeyHandlingMenuItem"
-                                      AutomationProperties.Name="Alternate media key handling"
-                                      IsCheckable="True"
-                                      IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
-                                      Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
-                                      ToolTip="Use this if the media key is not reliably captured on your setup." />
-                            <MenuItem Header="About Cadenza"
-                                      AutomationProperties.AutomationId="AboutCadenzaMenuItem"
-                                      Command="{Binding ShowAboutCommand}" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+                                          IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
+                                          Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
+                                          ToolTip="Use this if the media key is not reliably captured on your setup." />
+                                <MenuItem Header="About Cadenza"
+                                          AutomationProperties.AutomationId="AboutCadenzaMenuItem"
+                                          Command="{Binding ShowAboutCommand}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Border Margin="0,6,8,8"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            MaxWidth="240"
+                            MaxHeight="135"
+                            BorderBrush="#B91C1C"
+                            BorderThickness="1"
+                            Background="#FFF7F7"
+                            Visibility="{Binding HasPersistentStorageErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ScrollViewer x:Name="StorageErrorScrollViewer"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="True"
+                                      AutomationProperties.AutomationId="PersistentStorageErrors"
+                                      AutomationProperties.Name="Audio storage errors">
+                            <TextBlock Margin="5,3"
+                                       Foreground="DarkRed"
+                                       FontSize="{DynamicResource TextSize.Body}"
+                                       TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Text="{Binding PersistentStorageErrors}" />
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
 
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"

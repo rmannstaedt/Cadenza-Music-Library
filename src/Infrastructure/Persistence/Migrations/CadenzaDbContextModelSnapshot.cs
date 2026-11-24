@@ -16,7 +16,7 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261123001050_AddPortableCatalogIds";
+    public override string LastMigrationId => "20261124173944_PersistVerifiedGenreMoves";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -392,6 +392,40 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AudioFolderOperationEntries");
             });
 
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.AudioGenreBatchReceipt", b =>
+            {
+                b.Property<Guid>("BatchId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("OutcomeJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.HasKey("BatchId");
+
+                b.ToTable("AudioGenreBatchReceipts");
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.AudioGenreMoveIssue", b =>
+            {
+                b.Property<int>("DiscId")
+                    .HasColumnType("int");
+
+                b.Property<string>("DestinationGenre")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("FoldersJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.HasKey("DiscId");
+
+                b.ToTable("AudioGenreMoveIssues");
+            });
+
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.AudioStorageRootEntity", b =>
             {
                 var id = b.Property<int>("Id")
@@ -441,7 +475,8 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("RootPath")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("[IsEnabled] = 1");
 
                 b.ToTable("AudioStorageRoots");
 
@@ -988,6 +1023,55 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.CatalogRestoreEvidence", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<Guid?>("DiscPortableId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Field")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("int");
+
+                b.Property<int?>("ObservedDiscIndex")
+                    .HasColumnType("int");
+
+                b.Property<string>("OriginalJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("RelativePath")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("RootKey")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("StoredJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<Guid?>("TrackPortableId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiscPortableId");
+
+                b.HasIndex("TrackPortableId");
+
+                b.ToTable("CatalogRestoreEvidence");
+            });
+
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.CatalogState", b =>
             {
                 b.Property<int>("Id")
@@ -1129,6 +1213,17 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("AudioFolderOperation");
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.AudioGenreMoveIssue", b =>
+            {
+                b.HasOne("Cadenza.Domain.Entities.Disc", "Disc")
+                    .WithOne()
+                    .HasForeignKey("Cadenza.Infrastructure.Persistence.AudioGenreMoveIssue", "DiscId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Disc");
             });
 
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.DiscFolderLocationEntity", b =>

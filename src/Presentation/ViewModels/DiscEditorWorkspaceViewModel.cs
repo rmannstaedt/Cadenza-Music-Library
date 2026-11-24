@@ -26,6 +26,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private TrackEditViewModel? selectedTrack;
     private DiscEditorModel? baselineDisc;
     private TrackEditorModel? baselineTrack;
+    private Guid? newDiscPortableId;
+    private Guid? newTrackPortableId;
+    private PendingEditorInsert? pendingInsert;
+    private bool isSubmittingInsert;
     private IReadOnlyCollection<int> selectedTrackIds = Array.Empty<int>();
     private IReadOnlyCollection<int> selectedDiscIds = Array.Empty<int>();
     private readonly EditorLookupSuggestionsViewModel lookupSuggestions;
@@ -96,7 +100,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SaveCommand = new AsyncRelayCommand(SaveAndCloseAsync, CanSave);
         NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
         NewDiscCommand = new AsyncRelayCommand(SaveAndStartNewDiscAsync, CanSave);
-        EditDiscCommand = new AsyncRelayCommand(EnableDiscEditingAsync, () => CanSave() && !IsDiscEditable);
+        EditDiscCommand = new AsyncRelayCommand(
+            EnableDiscEditingAsync, () => CanSave() && CanEditFields && !IsDiscEditable);
         EditDiscIndexCommand = new AsyncRelayCommand(
             EnableDiscIndexEditingAsync,
             () => CanSave()
@@ -279,6 +284,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public string EditorStatusText => editorMode switch
     {
+        _ when pendingInsert is not null => "Save unconfirmed. Save again to check the same entry.",
         EditorMode.NewDisc => "New disc (unsaved)",
         EditorMode.NewTrack => "New track (unsaved)",
         EditorMode.EditTrack => "Editing track",
@@ -289,6 +295,8 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     };
 
     public bool IsEditorStatusWarning => editorMode is EditorMode.NewDisc or EditorMode.NewTrack;
+
+    public bool CanEditFields => pendingInsert is null && !isSubmittingInsert;
 
     public bool HasDiscTitleValidationError => saveValidationFields.Contains(DiscEditorValidationFields.DiscTitle);
 
@@ -402,10 +410,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     public bool HasUnsavedChanges => IsEditorOpen
         && SelectedDisc is not null
         && SelectedTrack is not null
-        && (editorMode == EditorMode.EditSelection
-            ? HasSelectionEditChanges()
-            : !DiscEquals(SelectedDisc.ToModel(), baselineDisc)
-                || !TrackEquals(SelectedTrack.ToModel(), baselineTrack));
+        && (pendingInsert is not null
+            || (editorMode == EditorMode.EditSelection
+                ? HasSelectionEditChanges()
+                : !DiscEquals(SelectedDisc.ToModel(), baselineDisc)
+                    || !TrackEquals(SelectedTrack.ToModel(), baselineTrack)));
 
     public void SelectRow(LibraryViewRow? row)
     {
@@ -427,6 +436,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         SelectedTrack = null;
         baselineDisc = null;
         baselineTrack = null;
+        SetInsertState(submitting: false, pending: null);
         selectedTrackIds = Array.Empty<int>();
         selectedDiscIds = Array.Empty<int>();
         ApplyAudioLocationDisplay(AudioDiscLocationDisplay.Unknown());
@@ -636,6 +646,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private void SetEditorState(EditorMode mode, DiscEditViewModel disc, TrackEditViewModel track)
     {
         editorMode = mode;
+        newDiscPortableId = mode == EditorMode.NewDisc ? Guid.NewGuid() : null;
+        newTrackPortableId = mode is EditorMode.NewDisc or EditorMode.NewTrack ? Guid.NewGuid() : null;
+        SetInsertState(submitting: false, pending: null);
         isDiscEditingEnabled = mode is EditorMode.NewDisc or EditorMode.EditSelection;
         isDiscIndexEditingEnabled = false;
         OnPropertyChanged(nameof(ModeTitle));
@@ -695,6 +708,10 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             if (result.UpdatedGenreDiscCount > 0)
             {
                 status += $". Updated the genre for {result.UpdatedGenreDiscCount} disc(s)";
+            }
+            if (result.RepairGenreDiscCount > 0)
+            {
+                status += $". {result.RepairGenreDiscCount} disc(s) need genre repair";
             }
 
             setStatusMessage(result.PublicationWarning is null ? status : $"{status}. {result.PublicationWarning}");
@@ -1013,22 +1030,24 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     private async Task<SavedTrackIdentity?> SaveCurrentAsync()
     {
-        if (SelectedDisc is null || SelectedTrack is null)
+        if (SelectedDisc is not { } activeDisc || SelectedTrack is not { } activeTrack)
         {
             return null;
         }
 
         var mode = editorMode;
-        var disc = SelectedDisc.ToModel();
-        var track = SelectedTrack.ToModel();
+        var disc = pendingInsert?.Disc ?? activeDisc.ToModel();
+        var track = pendingInsert?.Track ?? activeTrack.ToModel();
+        disc.InsertPortableId = newDiscPortableId;
+        track.InsertPortableId = newTrackPortableId;
         if (mode == EditorMode.EditTrack)
         {
             track.ApplyGenre = baselineTrack is null || track.Genre != baselineTrack.Genre;
         }
 
-        var isDiscEditable = IsDiscEditable;
+        var isDiscEditable = pendingInsert?.IsDiscEditable ?? IsDiscEditable;
         var discIndexChanged = baselineDisc is not null
-            && SelectedDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex);
+            && activeDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex);
         var closeVersion = editorCloseVersion;
         var selectionEdit = mode switch
         {
@@ -1038,10 +1057,15 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             _ => null
         };
         SavedTrackIdentity? identity = null;
+        var isInsert = mode is EditorMode.NewDisc or EditorMode.NewTrack;
 
         await runBusyAsync(async () =>
         {
             ClearSaveValidationFields();
+            if (isInsert)
+            {
+                SetInsertState(submitting: true, pendingInsert);
+            }
 
             try
             {
@@ -1067,6 +1091,22 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
                 return;
             }
+            catch (CadenzaEditorInsertUnconfirmedException)
+            {
+                if (IsCurrentDraft())
+                {
+                    SetInsertState(submitting: false, new PendingEditorInsert(disc, track, isDiscEditable));
+                }
+
+                throw;
+            }
+            finally
+            {
+                if (isInsert && IsCurrentDraft())
+                {
+                    SetInsertState(submitting: false, identity is null ? pendingInsert : null);
+                }
+            }
 
             if (identity is not null)
             {
@@ -1075,7 +1115,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                     setStatusMessage($"Saved {track.Title}");
                 }
 
-                if (IsEditorOpen && editorCloseVersion == closeVersion)
+                if (IsCurrentDraft())
                 {
                     if (track.ApplyGenre == false && baselineTrack is not null)
                     {
@@ -1090,7 +1130,27 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         });
 
         return identity;
+
+        bool IsCurrentDraft() => IsEditorOpen && editorCloseVersion == closeVersion
+            && ReferenceEquals(SelectedDisc, activeDisc) && ReferenceEquals(SelectedTrack, activeTrack);
     }
+
+    private void SetInsertState(bool submitting, PendingEditorInsert? pending)
+    {
+        if (isSubmittingInsert == submitting && pendingInsert == pending)
+        {
+            return;
+        }
+
+        isSubmittingInsert = submitting;
+        pendingInsert = pending;
+        OnPropertyChanged(nameof(CanEditFields));
+        OnPropertyChanged(nameof(EditorStatusText));
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        EditDiscCommand.RaiseCanExecuteChanged();
+    }
+
+    private sealed record PendingEditorInsert(DiscEditorModel Disc, TrackEditorModel Track, bool IsDiscEditable);
 
     private void SetSaveValidationFields(IEnumerable<string> errors)
     {

@@ -23,4 +23,7 @@ public sealed class AudioStorageRootEntity
     public DateTime? LastFailedScanUtc { get; set; }
 
     public ICollection<DiscFolderLocationEntity> DiscFolderLocations { get; } = [];
+
+    internal AudioStorageRoot ToModel() => new(
+        Key, DisplayName, RootPath, Role, PreferencePriority, LastSuccessfulScanUtc, LastFailedScanUtc);
 }

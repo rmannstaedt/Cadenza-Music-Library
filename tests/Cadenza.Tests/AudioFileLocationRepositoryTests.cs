@@ -807,6 +807,62 @@ public sealed class AudioFileLocationRepositoryTests
     }
 
     [Fact]
+    public async Task Exact_filename_waits_for_verified_available_replacement_storage()
+    {
+        var options = CreateOptions($"Cadenza_ExactMoveUnavailable_{Guid.NewGuid():N}");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            await SeedCatalogAsync(options, 106, 1, token);
+            var repository = new AudioFileLocationRepository(new TestDbContextFactory(options));
+            var source = new AudioLocationScanRequest("NeoclassicalCdRip", AudioLocationScanScope.Root, []);
+            var destination = new AudioLocationScanRequest("NeoclassicalMusic", AudioLocationScanScope.Root, []);
+            const string commonName = "01 - Quartet.flac";
+            await repository.ReconcileScanAsync(source,
+                CreateScan(source.RootKey, "0106 Dvorak", 106, commonName, "02 - Remaining.flac"), token);
+            var currentScan = CreateScan(destination.RootKey, "Dvorak #0106", 106, commonName);
+            await repository.ReconcileScanAsync(destination, currentScan, token);
+
+            await using var verification = new CadenzaDbContext(options);
+            var mirror = await verification.AudioStorageRoots.SingleAsync(root => root.Key == destination.RootKey, token);
+            var successfulScan = mirror.LastSuccessfulScanUtc;
+            mirror.IsEnabled = false;
+            await verification.SaveChangesAsync(token);
+            await CheckMissingFilesAsync();
+
+            mirror.IsEnabled = true;
+            mirror.LastFailedScanUtc = successfulScan!.Value.AddSeconds(1);
+            await verification.SaveChangesAsync(token);
+            await CheckMissingFilesAsync();
+
+            mirror.LastFailedScanUtc = null;
+            mirror.LastSuccessfulScanUtc = null;
+            await verification.SaveChangesAsync(token);
+            await CheckMissingFilesAsync();
+
+            await repository.ReconcileScanAsync(destination,
+                CreateScan(destination.RootKey, "Dvorak #0106", 106, commonName), token);
+            var recovered = await repository.LoadSnapshotAsync(token);
+            recovered.AudioFileLocations.Should().ContainSingle(file => file.DiscLocation.RootKey == source.RootKey)
+                .Which.RelativeFilePath.Should().Be("02 - Remaining.flac");
+            recovered.AudioFileLocations.Should().ContainSingle(file => file.DiscLocation.RootKey == destination.RootKey)
+                .Which.RelativeFilePath.Should().Be(commonName);
+
+            async Task CheckMissingFilesAsync()
+            {
+                await repository.ReconcileScanAsync(source, CreateSuccessfulEmptyScan(source.RootKey), token);
+                var snapshot = await repository.LoadSnapshotAsync(token);
+                snapshot.AudioFileLocations.Where(file => file.DiscLocation.RootKey == source.RootKey)
+                    .Should().HaveCount(2).And.OnlyContain(file => file.Status == AudioLocationStatus.Missing);
+            }
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, token);
+        }
+    }
+
+    [Fact]
     public async Task Failed_scan_does_not_forget_a_possible_relocated_occurrence()
     {
         var options = CreateOptions($"Cadenza_AudioRelocationUnavailable_{Guid.NewGuid():N}");

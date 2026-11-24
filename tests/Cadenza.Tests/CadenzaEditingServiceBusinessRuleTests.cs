@@ -759,6 +759,11 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
 
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
         {
+            if (disc.DiscIndex == 0)
+            {
+                disc.DiscIndex = NextDiscIndex;
+            }
+
             disc.Id = disc.Id == 0 ? 11 : disc.Id;
             foreach (var track in disc.Tracks.Where(track => track.Id == 0))
             {

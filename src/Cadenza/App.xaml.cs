@@ -1,9 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Data.SqlClient;
+using System.IO;
 using System.Windows;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Configuration;
 using Cadenza.Infrastructure.Import;
@@ -117,17 +119,28 @@ namespace Cadenza
                         return;
                     }
 
-                    var mainWindow = currentHost.Services.GetRequiredService<MainWindow>();
                     var initializer = scope.ServiceProvider.GetRequiredService<ICadenzaInitializer>();
-                    await initializer.InitializeAsync(
-                        currentHost.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+                    var stopping = currentHost.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                    var initialized = await initializer.InitializeAsync(stopping);
+                    var storage = initialized.Storage;
+                    if (storage is not null)
+                    {
+                        currentHost.Services.GetRequiredService<InteractiveAudioStorage>().Result = storage;
+                    }
 
+                    var mainWindow = currentHost.Services.GetRequiredService<MainWindow>();
                     MainWindow = mainWindow;
                     ShutdownMode = ShutdownMode.OnMainWindowClose;
                     mainWindow.Show();
-                    var stopping = currentHost.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                    if (initialized.Replacement is { Issues.Count: > 0 } replacement)
+                    {
+                        WpfLibraryBackupActions.ShowReplacementResult(replacement);
+                    }
                     var startupScan = currentHost.Services.GetRequiredService<IAudioLocationStartupScanService>();
-                    startupScan.Start(stopping);
+                    if (storage is null || storage.CommittedBindings is not null)
+                    {
+                        startupScan.Start(stopping);
+                    }
                     var intake = currentHost.Services.GetRequiredService<AudioIntakeSnapshot>();
                     startupWork = Task.WhenAll(startupScan.Completion, intake.RefreshAsync(stopping));
                     return;
@@ -143,6 +156,13 @@ namespace Cadenza
                         MessageBox.Show(exception.Message, "Cadenza", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
 
+                    Shutdown(1);
+                    return;
+                }
+                catch (Exception exception) when ((exception is InvalidDataException or CadenzaReplacementExpiredException)
+                    && (role is CadenzaHostRole.Interactive or CadenzaHostRole.ReplaceFromFile))
+                {
+                    MessageBox.Show(exception.Message, "Replace Library From File", MessageBoxButton.OK, MessageBoxImage.Error);
                     Shutdown(1);
                     return;
                 }
@@ -184,10 +204,14 @@ namespace Cadenza
                 return;
             }
 
-            var publication = await backupOperations.ReplaceFromImportFileAsync(filePath);
-            if (publication.WarningMessage is not null)
+            var result = await backupOperations.ReplaceFromImportFileAsync(filePath);
+            if (result.Issues.Count > 0)
             {
-                Console.Error.WriteLine(publication.WarningMessage);
+                WpfLibraryBackupActions.ShowReplacementResult(result);
+            }
+            if (result.Publication.WarningMessage is not null)
+            {
+                Console.Error.WriteLine(result.Publication.WarningMessage);
             }
         }
 

@@ -31,6 +31,7 @@ public interface IDiscRepository
         IReadOnlyCollection<int> discIds,
         CancellationToken cancellationToken = default);
 
+    // A zero DiscIndex requests allocation in the same transaction as the insert.
     Task<Disc> AddDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default);

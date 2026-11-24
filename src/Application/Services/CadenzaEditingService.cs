@@ -66,14 +66,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CadenzaValidation.Validate(CreateNewDiscValidationModel(disc));
 
         var discToSave = DiscEditorMapper.ToDomain(disc);
+        discToSave.DiscIndex = 0;
+        var trackPortableId = discToSave.Tracks.Single().PortableId;
         Disc savedDisc;
         await using (await operationAdmission.AcquireAsync(cancellationToken))
         {
-            discToSave.DiscIndex = await discRepository.AllocateNextDiscIndexAsync(cancellationToken);
             savedDisc = await discRepository.AddDiscAsync(discToSave, cancellationToken);
         }
         await PublishSnapshotAsync(cancellationToken);
-        var savedTrack = savedDisc.Tracks.Single();
+        var savedTrack = savedDisc.Tracks.Single(track => track.PortableId == trackPortableId);
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
     }
 

@@ -115,6 +115,8 @@ Editor keyboard controls:
 
 If a required field is missing or invalid, Cadenza marks the failing field border in red. Correct the marked fields and save again.
 
+If Cadenza cannot confirm a new entry's save, the editor keeps the submitted values and shows a retry message. Save again to check the same entry. A confirmed save returns the original catalog entry.
+
 Required save rules include:
 
 - disc title is required
@@ -200,6 +202,8 @@ The `folder tree` view follows `index` under general `Music` and every genre. **
 
 **MISSING** lists confirmed missing files and last-known files from unavailable roots in the selected tier and genre. It closes when its last row is resolved, and the view returns to **FILES**. A restored `Unverified` path or a `Stale` path from a root remap becomes eligible for either tab once a local scan establishes its status.
 
+**ERRORS** appears when the selected tier and genre have catalog or backup filepath issues. Select a row to read the full reason. Use **Edit Music** when the row identifies a catalog entry. Unsafe restored paths are displayed as evidence and have no filesystem actions. Issues with an unknown genre are available under **ALL > Music > folder tree**.
+
 **Unknown** is available under **NEW**. It shows unprocessed FLACs in the `-incoming-` directory beneath the configured NEW storage base, for example `F:\CD-RIP\-incoming-`. It shows the same intake list in every genre because the files have yet to be assigned to a genre. After filing the FLACs in a genre under a recognized disc folder, refresh **Unknown** and **FILES** to see both changes.
 
 Cadenza does not assume that a physical CD track is the same thing as a catalog track. A composition may span several FLAC files, so physical files are linked only to their disc. The optional number at the beginning of a filename is shown only for ordering and reference.
@@ -212,13 +216,15 @@ Opening Folder Tree, switching panes, or opening the editor does not itself star
 - **Split a folder.** Give the parts distinct suffixes such as `0123a` and `0123b`, keeping their shared Disc ID. Refresh the affected views to show both folder occurrences of the same disc.
 - **Copy a folder.** Create a new disc in Cadenza and name the copied folder with its new Disc ID before refreshing. Two distinct discs require distinct Disc IDs.
 
-Folder Tree checks for a genre change when the source folder disappears or when a refresh finds the disc in a different genre. The startup scan and **Refresh filepaths** in the editor also check for genre changes. When a complete scan finds the entire disc in a single genre, Cadenza updates the Genre field on each catalog track, including for past moves whose old paths have already cleared. Move every split part to the same genre. If a root is unavailable, the Disc ID is ambiguous or found in more than one genre, a split part is still missing, or the catalog tracks already have different genres, Cadenza keeps the catalog genre as saved.
+Folder Tree, the startup scan, and **Refresh filepaths** in the editor check for genre changes. When a complete scan finds the entire disc in a single genre, Cadenza checks the destination's requirements before changing the saved genre. Move every split part to the same genre. An unavailable root, an ambiguous Disc ID, a missing split part, placements in multiple genres, or mixed saved genres prevent verification.
+
+If the placement is verified but a track lacks a required credit, Cadenza keeps the saved genre and the original genre views. The disc also appears in the destination **Index** and **FILES**, and **ERRORS** explains what to repair. A track without a composer still appears in Index and can appear in a conductor view when it has a conductor. Enter the missing credit and refresh the folders to apply the move and clear the issue.
 
 You can change the filenames during a move. Keep the Disc ID and each FLAC's physical track number, such as `01 -`, and refresh the affected roots. Cadenza compares the complete set of track numbers across the old and new folders, including split parts. If the old folders are confirmed missing and the numbers match one to one, the old paths clear from **MISSING**. This also works when you split or regroup the files as part of the move.
 
 When you reorganize files into different subfolders within the same disc folder, the track numbers can change. After refresh, the old paths clear from **MISSING** if every missing FLAC has a distinct current match by work and movement, with compatible performer credits. Recognized abbreviations such as `Gm` for `G minor` are accepted. Incomplete or ambiguous title matches stay available for review.
 
-A reachable storage base with an absent genre folder is treated as an empty category. If a root cannot be reached or enumerated, **FILES** shows its warning and **MISSING** lists its previously found files as `missing (root unavailable)`. When the root is accessible again, choose **Refresh tab**. Files found by that scan return to **FILES**.
+A reachable storage base with an absent genre folder is treated as an empty category. An unavailable root is reported in **FILES** and in the red error panel beside Settings. **MISSING** lists its previously found files as `missing (root unavailable)`. When the root is accessible again, choose **Refresh tab** to check it and clear the warning.
 
 In **MISSING**, use **Forget selected...** to remove selected confirmed-missing observations from SQL. The confirmation lists the affected paths. A missing folder's observations are removed together with its children, while a missing file beneath an active folder can be removed by itself.
 
@@ -262,7 +268,9 @@ To replace the library from a file, use:
 Settings > Replace library from file...
 ```
 
-This is a destructive SQL replacement. Cadenza accepts native versions 3–7, Lotus Notes-compatible CSV, and headerless legacy v1 SQL export CSV. Native restore preserves supplied catalog numbers, timestamps, media, and audio metadata. Format 7 also preserves stable identities. Versions 6 and 7 restore supported filepath observations as unverified SQL data. Older backups receive stable identities when imported. CSV replacement assigns fresh track indexes and timestamps. It reads an explicit `media` column or may infer `file` and `Lossless` from `download` or `FLAC` notes when media is absent. Import operates on SQL only.
+Before asking you to confirm replacement, Cadenza checks the selected file and shows its disc and track counts and any repair issues. An unreadable file or a backup with unusable catalog identities leaves the current catalog in place. A change to the file or relevant SQL storage paths requires a fresh review. An empty or header-only CSV also leaves the current catalog in place.
+
+Cadenza accepts native versions 3–7, Lotus Notes-compatible CSV, and headerless legacy v1 SQL export CSV. Native restore preserves catalog numbers and supplied timestamps. Format 7 also preserves portable identities. Missing credits, an unfamiliar genre, and other repairable values appear in Folder Tree **ERRORS** after a successful restore. Re-export preserves original values that could not be stored in the catalog and isolated filepath evidence. Versions 6 and 7 restore usable filepath observations as unverified SQL data. Refresh the folders to establish local evidence. CSV replacement assigns fresh track indexes and timestamps.
 
 To import only newer data from a native backup, use:
 
@@ -270,7 +278,7 @@ To import only newer data from a native backup, use:
 Settings > Import new or modified library data...
 ```
 
-Incremental import uses the native backup's stable identities and timestamps to preview additions and newer edits. Disc ID changes, track moves to another disc, and track numbers already used by a different track are listed for manual handling. Eligible independent changes can still be applied. Cadenza keeps the affected catalog rows and withholds any inventory that depends on a conflict. It skips rows without a modification timestamp.
+Incremental import uses the native backup's stable identities and timestamps to preview additions and newer edits. Select a change to see the full current and proposed values, including notes. Inventory rows list exact local folders and files and show which observations will be added, kept, or marked stale. Disc ID changes, track moves to another disc, and track numbers already used by a different track are listed for manual handling. Cadenza withholds inventory that depends on a conflict and skips rows without a modification timestamp.
 
 When a legacy backup lacks stable identities, Cadenza asks you to confirm any match that relies on existing catalog numbers. Confirm a match only if you can identify the original record. You then review the exact resulting changes before applying them. If the backup or relevant catalog data changes after review, open a fresh preview. Imports persist the approved changes and the completion receipt together, so a verified retry reports the original outcome without repeating it.
 
@@ -292,6 +300,8 @@ Start Menu > Cadenza > Database Setup
 
 Use it to change the SQL Server instance, database name, or authentication settings.
 
+**Cancel**, **Escape**, and closing the dialog cancel a pending connection test or database list request. Only a verified Save writes new settings.
+
 Windows Authentication is the default. SQL Authentication passwords are saved with Windows protection and are reused automatically on restart for the same Windows user. Cadenza upgrades an existing saved password automatically on startup. If Windows cannot open the saved password, enter it again in Database Setup.
 
 New remote connections validate the server certificate. Select `Trust a self-signed server certificate` only for a known server that requires that compatibility option. Restart Cadenza after saving new connection settings. Each catalog has one writable workstation profile. [Setup and workstation transfer](INSTALLATION.md#reconfiguring-the-database)
@@ -304,7 +314,9 @@ Use `Settings > Double-click action` to choose whether an ordinary catalog row d
 
 The media play/pause key performs the same contextual playback as `Ctrl+P` while the main Cadenza window is active. Cadenza consumes a successfully handled Windows media command so it is not also forwarded to YouTube or another media application. Standard mode additionally accepts the normal WPF media-key event. If your keyboard or media-key software does not deliver that event reliably, enable `Settings > Alternate media key handling` to use the native-only route.
 
-Use `Settings > Audio storage folders...` to view or change this workstation's optional `PRIME`, `2nd SORT`, and `NEW` base folders. The configured physical staging folder may retain an existing name such as `CD-RIP`; the settings label follows the tier name. Leave a path blank to omit that tier from the interface and all filesystem scanning after restart. Cadenza adds the genre directory beneath every nonblank base path. Nonblank paths must be absolute and mutually distinct. Saving does not create, scan, or delete folders; disabling a tier retains its stable SQL root identities and observations so restoring the path can re-enable it. This is one local configuration, not a set of transferable workstation profiles.
+Use `Settings > Audio storage folders...` to change this workstation's optional `PRIME`, `2nd SORT`, and `NEW` base folders. The dialog shows the current SQL folder beneath each requested value. Paths must be absolute and each active tier needs a distinct path. Leave a tier blank to disable it and retain its SQL history. You can assign its former path to another tier. Cadenza names the previous and receiving tiers before you save.
+
+Saved folder requests are pending restart. At startup, Cadenza uses the verified SQL bindings for browsing and scanning. A rejected request leaves those bindings in use and appears in the red error panel beside Settings. The panel grows upward as messages are added, scrolls when full, and disappears when it has no errors.
 
 Cadenza also remembers window position, selected view, selected library data set, double-click action, media-key handling mode, Folder Tree pane state, and column widths. Music-player choice is owned by the Windows `.flac` association and is not stored by Cadenza.
 

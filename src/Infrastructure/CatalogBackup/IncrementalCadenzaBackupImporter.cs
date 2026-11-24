@@ -231,6 +231,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         var plan = IncrementalCatalogImportPlanner.Create(document, catalog, confirmedMatches);
         CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
         var inventory = await BackupAudioLocationImporter.ReadIncrementalAsync(dbContext, plan, cancellationToken);
+        IncrementalImportFieldDetails.Describe(plan);
         IncrementalImportEvidence.AddInventoryChanges(plan, inventory);
         var signature = await IncrementalImportEvidence.CreateSignatureAsync(
             dbContext, plan, inventory, sourceDigest, cancellationToken);

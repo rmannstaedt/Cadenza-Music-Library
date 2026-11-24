@@ -447,6 +447,100 @@ public sealed class DiscRepositoryTransactionTests
     }
 
     [Fact]
+    public async Task New_disc_recovers_committed_identity_without_allocating_another_number()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var databaseName = $"CadenzaTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var commitFailure = new CommitFailureInterceptor();
+        var factory = new TestDbContextFactory(connectionString, commitFailure);
+        await using var setup = await factory.CreateDbContextAsync(cancellationToken);
+        try
+        {
+            await setup.Database.EnsureCreatedAsync(cancellationToken);
+            var repository = new DiscRepository(factory);
+            var draft = CreateDisc();
+            draft.DiscIndex = 0;
+            factory.ResetCreatedContextCount();
+            commitFailure.FailNextCommittedTransaction();
+
+            var saved = await repository.AddDiscAsync(draft, cancellationToken);
+
+            factory.CreatedContextCount.Should().BeGreaterThanOrEqualTo(3);
+            saved.DiscIndex.Should().Be(1);
+            saved.Id.Should().BePositive();
+            saved.Tracks.Should().ContainSingle().Which.Id.Should().BePositive();
+            await using var verification = await factory.CreateDbContextAsync(cancellationToken);
+            (await verification.Discs.CountAsync(cancellationToken)).Should().Be(1);
+            (await verification.Tracks.CountAsync(cancellationToken)).Should().Be(1);
+            (await verification.CatalogStates.SingleAsync(cancellationToken)).NextDiscIndex.Should().Be(2);
+        }
+        finally
+        {
+            await setup.Database.EnsureDeletedAsync(cancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task New_track_verifies_acknowledgement_loss_and_recovers_when_verification_is_unavailable(
+        bool verificationUnavailable)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var databaseName = $"CadenzaTests_{Guid.NewGuid():N}";
+        var connectionString =
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False";
+        var commitFailure = new CommitFailureInterceptor();
+        var factory = new TestDbContextFactory(connectionString, commitFailure);
+        await using var setup = await factory.CreateDbContextAsync(cancellationToken);
+        try
+        {
+            await setup.Database.EnsureCreatedAsync(cancellationToken);
+            var repository = new DiscRepository(factory);
+            var disc = CreateDisc();
+            await repository.AddRangeAsync([disc], cancellationToken);
+            disc.Title = "Edited with new track";
+            var track = new Track { Genre = TrackGenre.Classical, Composer = "Composer", Title = "New track" };
+            commitFailure.OnNextCommittedTransaction(() =>
+            {
+                factory.ContextCreationBlocked = verificationUnavailable;
+                throw new CommitAcknowledgementException();
+            });
+            factory.ResetCreatedContextCount();
+
+            if (verificationUnavailable)
+            {
+                var save = () => repository.UpdateDiscAndAddTrackAsync(disc, track, cancellationToken);
+                await save.Should().ThrowAsync<CadenzaEditorInsertUnconfirmedException>();
+                track.Id.Should().Be(0);
+                factory.ContextCreationBlocked = false;
+            }
+            else
+            {
+                await repository.UpdateDiscAndAddTrackAsync(disc, track, cancellationToken);
+                factory.CreatedContextCount.Should().BeGreaterThanOrEqualTo(4);
+            }
+
+            await using var verification = await factory.CreateDbContextAsync(cancellationToken);
+            var savedDisc = await verification.Discs.Include(d => d.Tracks).SingleAsync(cancellationToken);
+            savedDisc.Title.Should().Be(disc.Title);
+            savedDisc.Tracks.Should().HaveCount(2);
+            var persistedTrack = savedDisc.Tracks.Single(candidate => candidate.PortableId == track.PortableId);
+            var retried = await repository.UpdateDiscAndAddTrackAsync(disc, track, cancellationToken);
+            retried.Id.Should().Be(persistedTrack.Id);
+            retried.DiscId.Should().Be(savedDisc.Id);
+            retried.TrackIndex.Should().Be(2);
+            (await verification.Tracks.CountAsync(cancellationToken)).Should().Be(2);
+        }
+        finally
+        {
+            await setup.Database.EnsureDeletedAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Disc_update_and_track_add_roll_back_together_when_track_insert_fails()
     {
         var databaseName = $"CadenzaTests_{Guid.NewGuid():N}";
@@ -745,6 +839,8 @@ public sealed class DiscRepositoryTransactionTests
 
         public int CreatedContextCount => Volatile.Read(ref createdContextCount);
 
+        public bool ContextCreationBlocked { get; set; }
+
         public void ResetCreatedContextCount()
         {
             Volatile.Write(ref createdContextCount, 0);
@@ -752,6 +848,11 @@ public sealed class DiscRepositoryTransactionTests
 
         public CadenzaDbContext CreateDbContext()
         {
+            if (ContextCreationBlocked)
+            {
+                throw new InvalidOperationException("Test verification connection unavailable.");
+            }
+
             Interlocked.Increment(ref createdContextCount);
             var optionsBuilder = new DbContextOptionsBuilder<CadenzaDbContext>()
                 .UseSqlServer(
@@ -788,11 +889,16 @@ public sealed class DiscRepositoryTransactionTests
 
     private sealed class CommitFailureInterceptor : DbTransactionInterceptor
     {
-        private int failNextCommit;
+        private Action? onNextCommittedTransaction;
 
         public void FailNextCommittedTransaction()
         {
-            Volatile.Write(ref failNextCommit, 1);
+            OnNextCommittedTransaction(() => throw new RetryableCommitException());
+        }
+
+        public void OnNextCommittedTransaction(Action onCommitted)
+        {
+            Interlocked.Exchange(ref onNextCommittedTransaction, onCommitted);
         }
 
         public override Task TransactionCommittedAsync(
@@ -800,13 +906,13 @@ public sealed class DiscRepositoryTransactionTests
             TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
-            if (Interlocked.Exchange(ref failNextCommit, 0) == 1)
-            {
-                throw new RetryableCommitException();
-            }
-
+            Interlocked.Exchange(ref onNextCommittedTransaction, null)?.Invoke();
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class CommitAcknowledgementException : Exception
+    {
     }
 
     private sealed class RetryableCommitException : Exception

@@ -34,6 +34,7 @@ public sealed class AudioDiscGenreSynchronizer(
             .Select(folder => folder.CatalogDiscId).OfType<int>().ToHashSet();
         var foundGenres = FindCandidates(results, selectedDiscs).ToDictionary(
             candidate => candidate.DiscIndex, candidate => EnumDisplay.FromTrackGenre(candidate.Genre));
+        var pendingMoves = beforeRefresh.GenreMoves.Select(move => move.DiscId).ToHashSet();
         var selection = selectedDiscs?.ToHashSet();
 
         return beforeRefresh.CatalogTracks
@@ -41,31 +42,31 @@ public sealed class AudioDiscGenreSynchronizer(
             .Where(disc => (selection is null || selection.Contains(disc.Key))
                 && (missingDiscIds.Contains(disc.Key.DiscId)
                     || (foundGenres.TryGetValue(disc.Key.DiscIndex, out var foundGenre)
-                        && HasDifferentCatalogGenre(disc, foundGenre))))
+                        && (pendingMoves.Contains(disc.Key.DiscId) || HasDifferentCatalogGenre(disc, foundGenre)))))
             .Select(disc => disc.Key).ToArray();
     }
 
     // A null selection represents a full-root scan. The repository checks coverage against current SQL bindings.
-    public async Task<int> SynchronizeAsync(
+    public async Task<AudioDiscGenreApplyResult> SynchronizeAsync(
         IReadOnlyCollection<AudioLocationScanResult> results,
         IReadOnlyCollection<AudioCatalogDiscIdentity>? selectedDiscs,
         CancellationToken cancellationToken)
     {
         if (results.Count == 0 || results.Any(result => !HasVerifiedRoot(result)))
         {
-            return 0;
+            return AudioDiscGenreApplyResult.NoChanges;
         }
 
         var candidates = FindCandidates(results, selectedDiscs).ToArray();
         if (candidates.Length == 0)
         {
-            return 0;
+            return AudioDiscGenreApplyResult.NoChanges;
         }
 
         var coverage = results.Select(result => new AudioGenreScanCoverage(
             result.RootKey, result.ScannedRootPath!, result.CompletedAtUtc)).ToArray();
         await using var lease = await operationAdmission.AcquireAsync(cancellationToken, waitForAvailability: true);
-        return await repository.ApplyVerifiedGenresAsync(coverage, candidates, cancellationToken);
+        return await repository.ApplyVerifiedGenresAsync(Guid.NewGuid(), coverage, candidates, cancellationToken);
     }
 
     private static bool HasVerifiedRoot(AudioLocationScanResult result) =>

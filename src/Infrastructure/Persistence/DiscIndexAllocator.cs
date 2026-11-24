@@ -18,14 +18,20 @@ internal static class DiscIndexAllocator
                     IsolationLevel.Serializable,
                     cancellationToken);
 
-                var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
-                var nextDiscIndex = catalogState.NextDiscIndex;
-                catalogState.NextDiscIndex++;
+                var nextDiscIndex = await StageNextDiscIndexAsync(dbContext, cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return nextDiscIndex;
             },
             cancellationToken);
+    }
+
+    public static async Task<int> StageNextDiscIndexAsync(
+        CadenzaDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
+        return catalogState.NextDiscIndex++;
     }
 
     public static int GetNextDiscIndexAfter(IReadOnlyCollection<Disc> discs)

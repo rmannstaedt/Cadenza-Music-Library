@@ -11,9 +11,9 @@ namespace Cadenza;
 
 internal sealed class UiTestCadenzaInitializer : ICadenzaInitializer
 {
-    public Task InitializeAsync(CancellationToken cancellationToken = default)
+    public Task<CadenzaInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(new CadenzaInitializationResult(null, null));
     }
 }
 

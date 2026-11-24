@@ -3,6 +3,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
+using Cadenza.Application.Options;
 using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Import;
 using Cadenza.Infrastructure.Persistence;
@@ -41,7 +43,18 @@ public sealed class CadenzaHostCompositionTests
             using var setup = CadenzaHostFactory.Build(CadenzaHostRole.DatabaseSetup, settings, coordination);
             using var uiTest = CadenzaHostFactory.Build(CadenzaHostRole.UiTest, settings, coordination);
 
-            interactive.Services.GetRequiredService<MainWindowViewModel>().Should().NotBeNull();
+            var stagingBase = Path.Combine(directory.FullName, "Applied");
+            interactive.Services.GetRequiredService<InteractiveAudioStorage>().Result = new AudioStorageApplyResult(
+                new AudioStorageOptions { CuratedBasePath = @"D:\Rejected" },
+                [new AudioStorageBinding(new AudioStorageRoot("ClassicalCdRip", "INCOMING",
+                    Path.Combine(stagingBase, "CLASSICAL"), AudioStorageRootRole.Staging, 2), true)],
+                "The requested binding failed.");
+            var workspace = interactive.Services.GetRequiredService<MainWindowViewModel>();
+            workspace.IsPrimeDataScopeAvailable.Should().BeFalse();
+            workspace.IsNewDataScopeAvailable.Should().BeTrue();
+            workspace.PersistentStorageErrors.Should().Contain(@"D:\Rejected").And.Contain(stagingBase);
+            var intake = await interactive.Services.GetRequiredService<IAudioIntakeReader>().ReadAsync(token);
+            intake.RootPath.Should().Be(Path.Combine(stagingBase, "-incoming-"));
             interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()
                 .BeOfType<OutOfProcessAudioLocationStartupScanService>();
             await using var database = await interactive.Services.GetRequiredService<IDbContextFactory<CadenzaDbContext>>()

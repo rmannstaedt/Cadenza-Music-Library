@@ -2,12 +2,83 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Options;
+using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
 public sealed class AudioStorageRootSynchronizerTests
 {
+    [Fact]
+    public async Task Tier_handover_and_swap_are_atomic_and_preserve_disabled_history()
+    {
+        var databaseName = $"Cadenza_AudioRoots_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer(
+                $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        var synchronizer = new AudioStorageRootSynchronizer(new TestDbContextFactory(options));
+        var prime = new AudioStorageRoot("ClassicalMusic", "MUSIC", @"C:\Workstation\A\CLASSICAL", AudioStorageRootRole.Curated, 0);
+        var secondary = new AudioStorageRoot("ClassicalMusicLessGood", "LESS GOOD", @"C:\Workstation\B\CLASSICAL", AudioStorageRootRole.Secondary, 1);
+        var oldScan = DateTime.UtcNow.AddDays(-1);
+
+        await using var setup = new CadenzaDbContext(options);
+        try
+        {
+            await setup.Database.EnsureCreatedAsync(token);
+            await synchronizer.SynchronizeAsync([prime, secondary], token);
+            var original = await setup.AudioStorageRoots.SingleAsync(root => root.Key == prime.Key, token);
+            original.LastSuccessfulScanUtc = oldScan;
+            setup.DiscFolderLocations.Add(new DiscFolderLocationEntity
+            {
+                AudioStorageRootId = original.Id,
+                ObservedDiscIndex = 61,
+                RelativeFolderPath = "0061 Album",
+                RelativeFolderPathKey = AudioPathKey.Create("0061 Album"),
+                NamingFormat = AudioFolderNamingFormat.Leading,
+                Status = AudioLocationStatus.Known,
+                LastVerifiedUtc = oldScan
+            });
+            await setup.SaveChangesAsync(token);
+
+            await synchronizer.SynchronizeAsync([secondary with { RootPath = prime.RootPath }], token);
+            var committed = await synchronizer.ReadCommittedBindingsAsync(token);
+            var retained = committed.Single(binding => binding.Root.Key == prime.Key);
+            retained.IsEnabled.Should().BeFalse();
+            retained.Root.RootPath.Should().Be(prime.RootPath);
+            retained.Root.LastSuccessfulScanUtc.Should().Be(oldScan);
+            committed.Should().ContainSingle(binding => binding.IsEnabled)
+                .Which.Root.Should().Be(secondary with { RootPath = prime.RootPath });
+            var folder = await setup.DiscFolderLocations.AsNoTracking().SingleAsync(token);
+            folder.AudioStorageRootId.Should().Be(original.Id);
+            folder.Status.Should().Be(AudioLocationStatus.Known);
+            folder.LastVerifiedUtc.Should().Be(oldScan);
+
+            await synchronizer.SynchronizeAsync([prime, secondary], token);
+            var swapped = new[] { prime with { RootPath = secondary.RootPath }, secondary with { RootPath = prime.RootPath } };
+            await synchronizer.SynchronizeAsync(swapped, token);
+            committed = await synchronizer.ReadCommittedBindingsAsync(token);
+            committed.Where(binding => binding.IsEnabled).Select(binding => binding.Root).Should().BeEquivalentTo(swapped);
+            (await setup.DiscFolderLocations.AsNoTracking().SingleAsync(token)).Status.Should().Be(AudioLocationStatus.Stale);
+
+            await setup.Database.ExecuteSqlRawAsync(
+                """
+                ALTER TABLE dbo.AudioStorageRoots ADD CONSTRAINT CK_TestRejectBinding
+                CHECK (RootPath <> N'C:\Workstation\Rejected\CLASSICAL');
+                """, token);
+            var attempt = () => synchronizer.SynchronizeAsync(
+                [prime with { RootPath = @"C:\Workstation\Rejected\CLASSICAL" }], token);
+            await attempt.Should().ThrowAsync<DbUpdateException>();
+            committed = await synchronizer.ReadCommittedBindingsAsync(token);
+            committed.Where(binding => binding.IsEnabled).Select(binding => binding.Root).Should().BeEquivalentTo(swapped);
+        }
+        finally
+        {
+            await setup.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
     [Fact]
     public async Task Synchronize_updates_paths_and_enablement_by_stable_key_without_replacing_observations()
     {

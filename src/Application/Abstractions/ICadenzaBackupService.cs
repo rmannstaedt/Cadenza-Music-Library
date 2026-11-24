@@ -6,9 +6,11 @@ public interface ICadenzaBackupService
 {
     Task ExportAsync(string filePath, CancellationToken cancellationToken = default);
 
-    Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default);
+    Task<CadenzaReplacementPreview> PrepareReplacementAsync(
+        string filePath, CancellationToken cancellationToken = default);
 
-    Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default);
+    Task<CadenzaReplacementResult> ApplyReplacementAsync(
+        CadenzaReplacementPreview preview, CancellationToken cancellationToken = default);
 
     Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
         string filePath,

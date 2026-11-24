@@ -2,6 +2,7 @@ using FluentAssertions;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Services;
+using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
@@ -124,6 +125,60 @@ public sealed class AudioLocationStartupScanTests
     }
 
     [Fact]
+    public async Task Lost_terminal_acknowledgement_still_publishes_the_committed_genre()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var track = new AudioCatalogTrack(10, 23, "Disc", 100, 1, "Work", "Baroque");
+        var baseline = CreateState("One") with { CatalogTracks = [track] };
+        var snapshot = new FakeSnapshot(baseline);
+        var launcher = new FakeWorkerLauncher((progress, _) =>
+        {
+            progress(AudioLocationStartupScanState.Running(1) with
+            {
+                CompletedRootCount = 1,
+                Results = [Summary("One")]
+            });
+            snapshot.NextState = baseline with { CatalogTracks = [track with { Genre = "Classical" }] };
+            throw new InvalidOperationException("The worker sent no terminal acknowledgement.");
+        });
+        var service = new OutOfProcessAudioLocationStartupScanService(snapshot, launcher);
+        var presentation = new AudioLocationPresentationService(snapshot, new UnusedRefreshService(), startupScanService: service);
+        var invalidations = 0;
+        presentation.CatalogGenresChanged += (_, _) => Interlocked.Increment(ref invalidations);
+
+        service.Start(token);
+        await service.Completion.WaitAsync(token);
+        await WaitUntilAsync(() => Volatile.Read(ref invalidations) == 1);
+        service.Current.UpdatedGenreDiscCount.Should().Be(0);
+        presentation.Current.CatalogTracks.Single().Genre.Should().Be("Classical");
+
+        await snapshot.RefreshAsync(token);
+        invalidations.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_first_startup_snapshot_without_a_baseline_invalidates_catalog_rows_once()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var snapshot = new FakeSnapshot(AudioLocationSnapshotState.Empty)
+        {
+            NextState = CreateState("One")
+        };
+        var launcher = new FakeWorkerLauncher((_, _) => Task.FromResult(new AudioLocationStartupScanState(
+            AudioLocationStartupScanPhase.Completed, 1, 1, null, [Summary("One")], [], null)));
+        var worker = new OutOfProcessAudioLocationStartupScanService(snapshot, launcher);
+        var presentation = new AudioLocationPresentationService(snapshot, new UnusedRefreshService(), startupScanService: worker);
+        var invalidations = 0;
+        presentation.CatalogGenresChanged += (_, _) => Interlocked.Increment(ref invalidations);
+
+        worker.Start(token);
+        await worker.Completion.WaitAsync(token);
+        await WaitUntilAsync(() => Volatile.Read(ref invalidations) == 1);
+        await snapshot.RefreshAsync(token);
+        invalidations.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Batch_gate_prevents_manual_and_startup_batches_from_interleaving()
     {
         var gate = new AudioLocationScanBatchGate();
@@ -230,7 +285,12 @@ public sealed class AudioLocationStartupScanTests
             await StartupAudioScanWorkerProtocol.WriteCompletedRootAsync(wire, state, reconciled: true, token);
         }
 
-        state = state with { Phase = AudioLocationStartupScanPhase.CompletedWithIssues };
+        state = state with
+        {
+            Phase = AudioLocationStartupScanPhase.CompletedWithIssues,
+            UpdatedGenreDiscCount = 2,
+            RepairGenreDiscCount = 3
+        };
         await StartupAudioScanWorkerProtocol.WriteFrameAsync(wire, StartupAudioScanWorkerProtocol.Terminal(state), token);
         wire.Length.Should().BeLessThan(30_000);
         var wireText = System.Text.Encoding.UTF8.GetString(wire.ToArray());
@@ -240,6 +300,8 @@ public sealed class AudioLocationStartupScanTests
         var decoded = await StartupAudioScanWorkerProtocol.ReadProgressAsync(wire, progress.Add, token);
         progress.Select(item => item.CompletedRootCount).Should().Equal(Enumerable.Range(0, 55));
         decoded.Phase.Should().Be(AudioLocationStartupScanPhase.CompletedWithIssues);
+        decoded.UpdatedGenreDiscCount.Should().Be(2);
+        decoded.RepairGenreDiscCount.Should().Be(3);
         decoded.Results.Sum(result => result.DiscLocationCount).Should().Be(8_209);
         decoded.Results.Sum(result => result.AudioFileCount).Should().Be(65_672);
         decoded.Results.Single(result => result.RootKey == "Root42").Issues.Should().Equal(expectedIssues);
@@ -310,8 +372,9 @@ public sealed class AudioLocationStartupScanTests
 
     private sealed class FakeSnapshot(AudioLocationSnapshotState current) : IAudioLocationSnapshot, IAudioStorageRootReader
     {
-        public AudioLocationSnapshotState Current { get; } = current;
-        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published { add { } remove { } }
+        public AudioLocationSnapshotState Current { get; private set; } = current;
+        public AudioLocationSnapshotState? NextState { get; set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
         public int RefreshCount { get; private set; }
         public int RootLoadCount { get; private set; }
 
@@ -326,8 +389,19 @@ public sealed class AudioLocationStartupScanTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             RefreshCount++;
+            Current = (NextState ?? Current) with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class UnusedRefreshService : IAudioLocationScanService
+    {
+        public Task<AudioLocationScanResult> ScanAsync(
+            AudioLocationScanRequest request, CancellationToken cancellationToken = default,
+            IProgress<AudioLocationScanProgress>? progress = null,
+            AudioLocationSnapshotRefreshMode snapshotRefreshMode = AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false) => throw new NotSupportedException();
     }
 
     private sealed class FakeScanService(

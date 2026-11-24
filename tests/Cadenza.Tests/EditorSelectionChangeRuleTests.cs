@@ -107,6 +107,33 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Folder_tree_catalog_only_error_opens_the_exact_track_without_a_filepath()
+    {
+        var track = new AudioCatalogTrack(20, 200, "Beethoven Symphonies", 2000, 1, "Symphony No. 5", "Neoclassical");
+        var issue = new CatalogRepairIssue("Enter a composer or performer.", 200, 1, "Neoclassical",
+            DiscId: track.DiscId, TrackId: track.TrackId);
+        var state = new AudioLocationSnapshotState(DateTime.UtcNow, [], [track], [], []) { RepairIssues = [issue] };
+        var fixture = await CreateFixtureAsync(audioLocations: new AudioLocationPresentationService(
+            new EditorFolderTreeSnapshot(state), new UnusedScanService()));
+        fixture.ViewModel.Browser.SelectedView = fixture.ViewModel.Browser.ViewOptions.Single(view =>
+            view.GenreFilter == "Neoclassical" && view.Name == "folder tree");
+        var workspace = fixture.ViewModel.FolderTree!;
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.DockedPanes.Single(item => item.IsErrors);
+        workspace.SelectedPane = pane;
+        var row = pane.Rows.Should().ContainSingle().Which;
+        pane.SetSelectedRows([row]);
+        pane.SelectedRepairReason.Should().Be(issue.Reason);
+        pane.EditCatalogEntryCommand.CanExecute(null).Should().BeTrue();
+        pane.RevealInFileManagerCommand.CanExecute(null).Should().BeFalse();
+        pane.RefreshSelectedCommand.CanExecute(null).Should().BeFalse();
+
+        pane.EditCatalogEntryCommand.Execute(null);
+        await WaitUntilAsync(() => fixture.ViewModel.Editor.IsEditorOpen);
+        fixture.ViewModel.Editor.SelectedTrack!.Id.Should().Be(track.TrackId);
+    }
+
+    [Fact]
     public async Task Selection_editor_command_opens_selection_editor_for_multiple_track_rows()
     {
         var fixture = await CreateFixtureAsync();
@@ -425,6 +452,68 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     [Fact]
+    public async Task Retrying_an_unconfirmed_insert_submits_the_same_payload_and_selects_the_saved_track()
+    {
+        var fixture = await CreateFixtureAsync();
+        var editor = fixture.ViewModel.Editor;
+        fixture.ViewModel.Browser.SelectedRow = fixture.FirstRow;
+        editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => editor.IsEditorOpen);
+        var draft = editor.SelectedTrack!;
+        draft.Title = "Submitted title";
+        fixture.EditingService.LoseNextInsertAcknowledgement = true;
+        fixture.EditingService.AfterAddTrack = track =>
+            fixture.QueryService.Rows.Add(Row(10, 100, "Bela Bartok", track.Title, track.Id));
+
+        (await editor.SaveCurrentAndReloadBrowserSelectionAsync()).Should().BeFalse();
+
+        editor.SelectedTrack.Should().BeSameAs(draft);
+        editor.HasUnsavedChanges.Should().BeTrue();
+        editor.CanEditFields.Should().BeFalse();
+        editor.EditorStatusText.Should().Contain("Save unconfirmed");
+        fixture.ViewModel.Browser.SelectedRow!.TrackId.Should().Be(fixture.FirstRow.TrackId);
+        draft.Title = "Changed outside the disabled editor fields";
+
+        (await editor.SaveCurrentAndReloadBrowserSelectionAsync()).Should().BeTrue();
+
+        var saved = fixture.EditingService.AddedTracks.Should().ContainSingle().Which;
+        saved.Title.Should().Be("Submitted title");
+        saved.InsertPortableId.Should().NotBeNull();
+        fixture.EditingService.InsertAttempts.Select(track => track.InsertPortableId)
+            .Should().Equal(saved.InsertPortableId, saved.InsertPortableId);
+        fixture.EditingService.InsertAttempts.Select(track => track.Title)
+            .Should().Equal("Submitted title", "Submitted title");
+        fixture.ViewModel.Browser.SelectedRow!.TrackId.Should().Be(saved.Id);
+        editor.CanEditFields.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Discarding_an_unconfirmed_insert_gives_the_reopened_draft_its_own_identity()
+    {
+        var fixture = await CreateFixtureAsync(EditorSelectionChangeChoice.Discard);
+        var editor = fixture.ViewModel.Editor;
+        fixture.ViewModel.Browser.SelectedRow = fixture.FirstRow;
+        editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => editor.IsEditorOpen);
+        fixture.EditingService.LoseNextInsertAcknowledgement = true;
+
+        (await editor.SaveCurrentWithoutBrowserReloadAsync()).Should().BeFalse();
+        (await fixture.ViewModel.ConfirmEditorExternalCloseAsync()).Should().BeTrue();
+        editor.CloseEditor();
+        editor.StartNewTrackCommand.Execute(null);
+        await WaitUntilAsync(() => editor.IsEditorOpen);
+        fixture.EditingService.NextAddedTrackId++;
+        editor.CanEditFields.Should().BeTrue();
+
+        (await editor.SaveCurrentWithoutBrowserReloadAsync()).Should().BeTrue();
+
+        fixture.Prompt.RequestCount.Should().Be(1);
+        fixture.EditingService.AddedTracks.Should().HaveCount(2);
+        fixture.EditingService.InsertAttempts.Select(track => track.InsertPortableId).Should().OnlyHaveUniqueItems();
+        fixture.EditingService.Discs[fixture.FirstRow.DiscId].Tracks.Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task Ctrl_n_keeps_successive_tracks_in_new_track_mode_during_saved_row_refresh()
     {
         const int firstNewTrackId = 3000;
@@ -487,6 +576,8 @@ public sealed class EditorSelectionChangeRuleTests
         await WaitUntilAsync(() => fixture.EditingService.AddedTracks.Count == 2);
         fixture.EditingService.AddedTracks.Select(track => track.Title)
             .Should().Equal("Symphony no. 2", "Symphony no. 3");
+        fixture.EditingService.AddedTracks.Select(track => track.InsertPortableId)
+            .Should().OnlyHaveUniqueItems();
         fixture.EditingService.UpdatedTracks.Should().BeEmpty();
     }
 
@@ -757,6 +848,10 @@ public sealed class EditorSelectionChangeRuleTests
 
         public List<TrackEditorModel> AddedTracks { get; } = new();
 
+        public List<TrackEditorModel> InsertAttempts { get; } = new();
+
+        public bool LoseNextInsertAcknowledgement { get; set; }
+
         public Exception? ThrowOnSave { get; set; }
 
         public int NextAddedTrackId { get; set; } = 3000;
@@ -811,10 +906,22 @@ public sealed class EditorSelectionChangeRuleTests
             TrackEditorModel track,
             CancellationToken cancellationToken = default)
         {
+            InsertAttempts.Add(CloneTrack(track, track.Id, discId));
+            if (AddedTracks.SingleOrDefault(saved => saved.InsertPortableId == track.InsertPortableId) is { } committed)
+            {
+                return Task.FromResult(new SavedTrackIdentity(discId, committed.Id));
+            }
+
             var savedTrack = CloneTrack(track, NextAddedTrackId, discId);
             Discs[discId].Tracks.Add(CloneTrack(savedTrack, savedTrack.Id, savedTrack.DiscId));
             AddedTracks.Add(savedTrack);
             AfterAddTrack?.Invoke(savedTrack);
+            if (LoseNextInsertAcknowledgement)
+            {
+                LoseNextInsertAcknowledgement = false;
+                throw new CadenzaEditorInsertUnconfirmedException(new InvalidOperationException("Lookup unavailable"));
+            }
+
             return Task.FromResult(new SavedTrackIdentity(discId, savedTrack.Id));
         }
 
@@ -945,6 +1052,7 @@ public sealed class EditorSelectionChangeRuleTests
             {
                 Id = trackId,
                 DiscId = discId,
+                InsertPortableId = source.InsertPortableId,
                 Genre = source.Genre,
                 Composer = source.Composer,
                 Opus = source.Opus,

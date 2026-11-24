@@ -1351,6 +1351,41 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task A_pending_genre_move_invalidates_only_the_destination_projection()
+    {
+        var query = new FakeQueryService([Row(1, 1, "Work", "Composer")]);
+        var loader = new LibraryRowsLoader(query, ImmediateUiRenderScheduler.Instance);
+        var baseline = new AudioLocationSnapshotState(DateTime.UtcNow, [], [], [], []);
+        var snapshot = new FixedAudioSnapshot(baseline);
+        var locations = new AudioLocationPresentationService(snapshot, new StartupAudioScanService());
+        var mainWindow = new MainWindowViewModel(query, new FakeEditingService(new DiscEditorModel()),
+            new FakeUserSettingsStore(), rowsLoader: loader, audioLocations: locations);
+        mainWindow.Browser.SelectedView.GenreFilter.Should().BeNull();
+        var options = LibraryViewCatalog.BuildViewOptions();
+        var source = options.Single(option => option.GenreFilter == "Baroque" && option.Name == "index");
+        var destination = options.Single(option => option.GenreFilter == "Classical" && option.Name == "index");
+        var general = options.Single(option => option.CategoryName == "Music" && option.Name == "index");
+        var token = TestContext.Current.CancellationToken;
+        Task<LibraryRowsLoadResult> LoadAsync(LibraryViewOption view) =>
+            loader.LoadRowsAsync(new LibraryRowsLoadRequest(view, string.Empty, () => true, token), _ => { });
+
+        await LoadAsync(source);
+        await LoadAsync(destination);
+        await LoadAsync(general);
+        query.StreamRowsCallCount.Should().Be(3);
+        snapshot.Publish(baseline with
+        {
+            GenreMoves = [new AudioGenreMoveEvidence(1, 1, TrackGenre.Classical, [], true)]
+        });
+
+        await LoadAsync(source);
+        await LoadAsync(general);
+        query.StreamRowsCallCount.Should().Be(3);
+        await LoadAsync(destination);
+        query.StreamRowsCallCount.Should().Be(4);
+    }
+
+    [Fact]
     public async Task Canceling_a_rows_load_reaches_the_stream_and_publishes_no_rows()
     {
         var streamStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -3107,9 +3142,14 @@ public sealed class Phase1BProjectionSearchTests
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
-            Current = Current with { Version = Current.Version + 1 };
-            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
+            Publish(Current);
             return Task.CompletedTask;
+        }
+
+        public void Publish(AudioLocationSnapshotState state)
+        {
+            Current = state with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
         }
     }
 

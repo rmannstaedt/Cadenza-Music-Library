@@ -13,6 +13,21 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
         this.dbContextFactory = dbContextFactory;
     }
 
+    public Task<IReadOnlyList<AudioStorageBinding>> ReadCommittedBindingsAsync(
+        CancellationToken cancellationToken = default) =>
+        DbContextRetryExecutor.ExecuteAsync<IReadOnlyList<AudioStorageBinding>>(
+            dbContextFactory,
+            async dbContext =>
+            {
+                var roots = await dbContext.AudioStorageRoots.AsNoTracking()
+                    .OrderBy(root => root.PreferencePriority).ThenBy(root => root.Id)
+                    .ToArrayAsync(cancellationToken);
+                var enabled = roots.Where(root => root.IsEnabled).Select(root => root.ToModel()).ToArray();
+                EnsureValidConfiguration(enabled);
+                return roots.Select(root => new AudioStorageBinding(root.ToModel(), root.IsEnabled)).ToArray();
+            },
+            cancellationToken);
+
     public Task SynchronizeAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         CancellationToken cancellationToken = default)
@@ -54,20 +69,23 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
         CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Exclusive", cancellationToken);
         var existingRoots = await dbContext.AudioStorageRoots.ToArrayAsync(cancellationToken);
         var rootsByKey = existingRoots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
-        var configuredRootKeys = configuredRoots
-            .Select(root => root.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var configuredByKey = configuredRoots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
         var changedBindingIds = new List<int>();
 
-        if (!restoreOnly)
+        // Release every path that is about to change before enabling incoming paths, including swaps.
+        foreach (var existing in existingRoots.Where(root => root.IsEnabled))
         {
-            foreach (var existingRoot in existingRoots)
+            if (configuredByKey.TryGetValue(existing.Key, out var incoming)
+                ? !PathsMatch(existing.RootPath, incoming.RootPath)
+                : !restoreOnly)
             {
-                existingRoot.IsEnabled = configuredRootKeys.Contains(existingRoot.Key);
+                existing.IsEnabled = false;
             }
         }
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         foreach (var configured in configuredRoots)
         {
@@ -87,10 +105,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
                 dbContext.AudioStorageRoots.Add(entity);
                 rootsByKey.Add(configured.Key, entity);
             }
-            else if (!Path.IsPathFullyQualified(entity.RootPath) || !string.Equals(
-                         AudioStorageRootBinding.Normalize(entity.RootPath),
-                         configuredPath,
-                         StringComparison.OrdinalIgnoreCase))
+            else if (!PathsMatch(entity.RootPath, configuredPath))
             {
                 changedBindingIds.Add(entity.Id);
                 entity.LastSuccessfulScanUtc = null;
@@ -122,6 +137,11 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    private static bool PathsMatch(string existing, string configured) =>
+        AudioStorageRootBinding.TryNormalizeAbsolutePath(existing, out var normalized) && string.Equals(
+            normalized, AudioStorageRootBinding.Normalize(configured),
+            StringComparison.OrdinalIgnoreCase);
 
     private static void EnsureValidConfiguration(IReadOnlyCollection<AudioStorageRoot> roots)
     {

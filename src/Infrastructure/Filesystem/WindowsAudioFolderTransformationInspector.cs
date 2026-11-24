@@ -90,18 +90,16 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
                         entry is FileInfo file ? file.Length : null,
                         entry.LastWriteTimeUtc));
 
-                    if (!isDirectory)
-                    {
-                        continue;
-                    }
-
                     if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
                     {
                         containsReparsePoint = true;
                         continue;
                     }
 
-                    pendingDirectories.Push((DirectoryInfo)entry);
+                    if (entry is DirectoryInfo subdirectory)
+                    {
+                        pendingDirectories.Push(subdirectory);
+                    }
                 }
             }
 

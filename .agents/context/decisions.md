@@ -1191,3 +1191,9 @@ A scoped Folder Tree refresh uses newly absent or retained missing disc folders 
 ## Folder Tree Double-Click Opens Edit Music (2026-11-24)
 
 A double-click on a catalog-linked file in a docked or detached Folder Tree opens Edit Music. Cadenza chooses the strongest unique credible filename match on the linked disc and uses the first catalog track when the filename is inconclusive. The editor uses its existing unsaved-changes prompt. Explicit Play and playback shortcuts target the selected physical file. The editor groups its read-only paths under a single Disc filepaths heading, with the field spanning the area beside Open folder. See BR-17.5, UI-33.7, and UI-37.8.
+
+## Code Review Remediation (2026-11-24)
+
+Enabled SQL bindings have unique normalized paths. An inactive binding keeps its stable key and observations while another tier uses that path. Startup reads back the committed roots and uses them for tier controls, scans, intake, and path actions. The main-window panel persists unresolved storage failures and offline warnings. The previous 2.5.0 reader rejects repeated root paths even in native v7.
+
+Full replacement prepares an immutable payload before confirmation and checks its digest and relevant SQL bindings before writing. Readable native backups with reconstructible identities restore repairable catalog values and isolated filepath evidence. The existing version 7 record fields carry original values during re-export. SQL persists local verified move evidence for destination projection and receipts for ambiguous commit recovery. A later successful local scan can verify a move after restore or repair. SQL downgrade guards protect evidence the earlier schema cannot represent.

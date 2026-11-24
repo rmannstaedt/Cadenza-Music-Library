@@ -23,16 +23,30 @@ public sealed class CadenzaBackupOperations(
         CancellationToken cancellationToken = default) =>
         backupService.ReviewLegacyImportMatchesAsync(preview, matches, Guid.NewGuid(), cancellationToken);
 
-    public async Task<AudioLocationPublicationResult> ReplaceFromImportFileAsync(
+    public async Task<CadenzaReplacementResult> ReplaceFromImportFileAsync(
         string filePath,
         CancellationToken cancellationToken = default)
     {
+        var preview = await PrepareReplacementAsync(filePath, cancellationToken);
+        return await ApplyReplacementAsync(preview, cancellationToken);
+    }
+
+    public Task<CadenzaReplacementPreview> PrepareReplacementAsync(
+        string filePath,
+        CancellationToken cancellationToken = default) =>
+        backupService.PrepareReplacementAsync(filePath, cancellationToken);
+
+    public async Task<CadenzaReplacementResult> ApplyReplacementAsync(
+        CadenzaReplacementPreview preview,
+        CancellationToken cancellationToken = default)
+    {
+        CadenzaReplacementResult result;
         await using (await operationAdmission.AcquireAsync(cancellationToken))
         {
-            await backupService.ReplaceFromImportFileAsync(filePath, cancellationToken);
+            result = await backupService.ApplyReplacementAsync(preview, cancellationToken);
         }
 
-        return await PublishAsync(cancellationToken);
+        return result with { Publication = await PublishAsync(cancellationToken) };
     }
 
     public async Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(

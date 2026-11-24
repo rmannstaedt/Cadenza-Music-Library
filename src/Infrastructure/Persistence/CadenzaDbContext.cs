@@ -35,6 +35,12 @@ public sealed class CadenzaDbContext : DbContext
 
     internal DbSet<IncrementalImportReceipt> IncrementalImportReceipts => Set<IncrementalImportReceipt>();
 
+    internal DbSet<CatalogRestoreEvidence> CatalogRestoreEvidence => Set<CatalogRestoreEvidence>();
+
+    internal DbSet<AudioGenreMoveIssue> AudioGenreMoveIssues => Set<AudioGenreMoveIssue>();
+
+    internal DbSet<AudioGenreBatchReceipt> AudioGenreBatchReceipts => Set<AudioGenreBatchReceipt>();
+
     public bool PreserveSuppliedLastModified { get; set; }
 
     public override int SaveChanges()
@@ -65,7 +71,8 @@ public sealed class CadenzaDbContext : DbContext
             .HasConversion<string>()
             .HasMaxLength(32)
             .IsRequired()
-            .HasDefaultValue(DiscMedia.CD);
+            .HasDefaultValue(DiscMedia.CD)
+            .HasSentinel((DiscMedia)(-1));
         discBuilder.Property(disc => disc.Title)
             .UseCollation(CaseInsensitiveCollation)
             .HasMaxLength(256)
@@ -168,6 +175,14 @@ public sealed class CadenzaDbContext : DbContext
 
         AudioFileLocationModelConfiguration.Configure(modelBuilder);
         AudioFolderOperationModelConfiguration.Configure(modelBuilder);
+        var repairEvidence = modelBuilder.Entity<CatalogRestoreEvidence>();
+        repairEvidence.HasIndex(evidence => evidence.DiscPortableId);
+        repairEvidence.HasIndex(evidence => evidence.TrackPortableId);
+        var genreIssue = modelBuilder.Entity<AudioGenreMoveIssue>();
+        genreIssue.HasKey(issue => issue.DiscId);
+        genreIssue.Property(issue => issue.DestinationGenre).HasConversion<string>().HasMaxLength(64);
+        genreIssue.HasOne(issue => issue.Disc).WithOne().HasForeignKey<AudioGenreMoveIssue>(issue => issue.DiscId);
+        modelBuilder.Entity<AudioGenreBatchReceipt>().HasKey(receipt => receipt.BatchId);
 
         base.OnModelCreating(modelBuilder);
     }
@@ -205,7 +220,7 @@ public sealed class CadenzaDbContext : DbContext
         }
     }
 
-    private static DateTime GetNextLastModified(DateTime now, DateTime previous)
+    internal static DateTime GetNextLastModified(DateTime now, DateTime previous)
     {
         if (now > previous)
         {

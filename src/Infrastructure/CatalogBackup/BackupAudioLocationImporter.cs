@@ -223,9 +223,7 @@ internal static class BackupAudioLocationImporter
             location.ObservedDiscIndex = source.ObservedDiscIndex;
             location.SegmentSuffix = source.SegmentSuffix;
             location.NamingFormat = Enum.Parse<AudioFolderNamingFormat>(source.NamingFormat, true);
-            location.Status = catalogDisc is null || IsStale(source.Status)
-                ? AudioLocationStatus.Stale
-                : AudioLocationStatus.Unverified;
+            location.Status = ImportedStatus(catalogDisc is not null, source.Status);
             location.LastSeenUtc = source.LastSeenUtc;
             location.LastVerifiedUtc = source.LastVerifiedUtc;
         }
@@ -272,9 +270,7 @@ internal static class BackupAudioLocationImporter
             }
 
             location.PhysicalTrackIndex = source.PhysicalTrackIndex;
-            location.Status = location.DiscFolderLocation.DiscId is null || IsStale(source.Status)
-                ? AudioLocationStatus.Stale
-                : AudioLocationStatus.Unverified;
+            location.Status = ImportedStatus(location.DiscFolderLocation.DiscId is not null, source.Status);
             location.LastSeenUtc = source.LastSeenUtc;
             location.LastVerifiedUtc = source.LastVerifiedUtc;
         }
@@ -299,9 +295,11 @@ internal static class BackupAudioLocationImporter
         }
     }
 
-    private static bool IsStale(string status) =>
-        Enum.Parse<AudioLocationStatus>(status, ignoreCase: true)
-            is AudioLocationStatus.Stale or AudioLocationStatus.Missing;
+    internal static AudioLocationStatus ImportedStatus(bool hasCatalogDisc, string status) =>
+        !hasCatalogDisc || Enum.Parse<AudioLocationStatus>(status, ignoreCase: true)
+            is AudioLocationStatus.Stale or AudioLocationStatus.Missing
+            ? AudioLocationStatus.Stale
+            : AudioLocationStatus.Unverified;
 
     internal static string LocationKey(string rootKey, string relativeFolderPath) =>
         $"{rootKey}\0{AudioPathKey.Create(relativeFolderPath)}";

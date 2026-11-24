@@ -293,6 +293,52 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         Directory.Exists(harness.PathFor("Composer", "0108 Album")).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(false, "inventory")]
+    [InlineData(true, "Both journaled folders exist")]
+    public async Task Drift_after_the_first_move_stops_the_batch_before_the_second_move(
+        bool createTargetCollision,
+        string expectedReason)
+    {
+        await using var harness = await TransformationHarness.CreateAsync(106, 107, 108);
+        var plan = await harness.CreatePlanAsync(AudioFolderTransformationTarget.TrailingHash);
+        var changedFile = harness.PathFor("Composer", "0107 Album", "02 Added during batch.flac");
+        var secondTarget = harness.PathFor("Composer", "Album #0107");
+        var mutation = new CountingMutationAdapter(failOnAttempt: 0, afterFirstMove: async token =>
+        {
+            if (createTargetCollision)
+            {
+                Directory.CreateDirectory(secondTarget);
+            }
+            else
+            {
+                await File.WriteAllTextAsync(changedFile, "late inventory", token);
+            }
+        });
+        harness.ReplaceMutationAdapter(mutation);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var result = await harness.Service.ExecuteAsync(
+            plan, plan.Entries.Select(entry => entry.EntryId).ToArray(), cancellationToken);
+
+        result.State.Should().Be(AudioFolderOperationState.Failed);
+        result.Entries.Select(entry => entry.State).Should().Equal(
+            AudioFolderOperationEntryState.Completed,
+            AudioFolderOperationEntryState.Failed,
+            AudioFolderOperationEntryState.NotStarted);
+        result.Entries.ElementAt(1).Message.Should().Contain(expectedReason);
+        mutation.Attempts.Should().Be(1);
+        File.Exists(harness.PathFor("Composer", "Album #0106", "01 Track.flac")).Should().BeTrue();
+        File.Exists(harness.PathFor("Composer", "0107 Album", "01 Track.flac")).Should().BeTrue();
+        Directory.Exists(secondTarget).Should().Be(createTargetCollision);
+        File.Exists(changedFile).Should().Be(!createTargetCollision);
+        Directory.Exists(harness.PathFor("Composer", "0108 Album")).Should().BeTrue();
+        var journal = await harness.Repository.LoadAsync(result.OperationId, cancellationToken);
+        journal!.Entries.OrderBy(entry => entry.Sequence).Select(entry => entry.State)
+            .Should().Equal(result.Entries.Select(entry => entry.State));
+        (await harness.Service.RecoverIncompleteAsync(cancellationToken)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Recovery_finalizes_verified_move_without_repeating_the_rename()
     {
@@ -608,11 +654,13 @@ public sealed class AudioFolderTransformationExecutionServiceTests
     private sealed class CountingMutationAdapter : IAudioFolderMutationAdapter
     {
         private readonly int failOnAttempt;
+        private readonly Func<CancellationToken, Task>? afterFirstMove;
         private readonly WindowsAudioFolderMutationAdapter inner = new();
 
-        public CountingMutationAdapter(int failOnAttempt)
+        public CountingMutationAdapter(int failOnAttempt, Func<CancellationToken, Task>? afterFirstMove = null)
         {
             this.failOnAttempt = failOnAttempt;
+            this.afterFirstMove = afterFirstMove;
         }
 
         public int Attempts { get; private set; }
@@ -626,6 +674,10 @@ public sealed class AudioFolderTransformationExecutionServiceTests
             }
 
             await inner.RenameAsync(sourcePath, targetPath, cancellationToken);
+            if (Attempts == 1 && afterFirstMove is not null)
+            {
+                await afterFirstMove(cancellationToken);
+            }
         }
     }
 

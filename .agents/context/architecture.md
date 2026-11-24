@@ -155,7 +155,7 @@ CSV import is seed/import input only.
 
 Native full-library format 7 in `.cadenza.json` preserves portable disc and track identities and the SQL filepath index. Replacement accepts supported versions 3–7 and legacy CSV inputs. The Application incremental planner uses portable identity to distinguish content edits from Disc ID changes, track moves, and reused track numbers. Legacy matches to existing catalog numbers need user confirmation. Infrastructure verifies the approved input and SQL baseline, then applies rows and an idempotent receipt in one transaction.
 
-The physical audio base paths are optional workstation settings for `PRIME`, `2nd SORT`, and `NEW`. A missing key receives its legacy default, and a blank path disables that tier. `AudioGenreStorageCatalog` owns logical scopes and root keys. A remap marks old observations stale. Disabling the same binding retains its SQL history. Historical model seeds use the fixed Infrastructure `AudioStorageRootSeeds` table. Native backup restores resolve known root keys through local configuration.
+The audio base paths are optional workstation settings. A missing key receives its legacy default and a blank path disables a tier. `AudioGenreStorageCatalog` owns logical scopes and root keys. SQL enforces unique paths among enabled roots. Inactive bindings preserve their retained observations across handovers. The interactive workspace is composed after a committed-binding read, and the worker and intake use the effective bindings.
 
 Audio filesystem integration is catalog-adjacent rather than part of the Domain aggregate:
 
@@ -208,7 +208,7 @@ Important identity rules:
 * Native JSON and CSV replacement import honor explicit disc media values. Notes-based `download`/`FLAC` inference only applies when media is missing or blank, and infers `File` + `Lossless`.
 * The former `Classic` genre is normalized to `Classical` for new data. Import/editor/EF parsing accepts both spellings; no SQL in-place data migration is part of this rename.
 * The installer does not ship `appsettings.json`. Runtime database configuration is loaded only from `%APPDATA%\visualtech.dk\Cadenza\appsettings.json`. If no connection is configured, startup opens Database Setup before any database connection attempt; the LocalDB string is only a prefilled suggestion.
-* Database Setup defaults to Windows Authentication, encrypted transport, and trusting the server certificate. The latter keeps LocalDB and self-signed SQL Server installations usable without certificate administration.
+* Database Setup defaults to Windows Authentication. A new remote endpoint requires encrypted, certificate-validated SQL. LocalDB and previously saved endpoints retain their configured defaults. The modal session cancels active probes on close and only its verified success can write settings.
 * Installer publishing is intentionally fixed to the self-contained `win-x64` runtime.
 
 Important display/state rules:
@@ -238,3 +238,7 @@ If the running app locks output DLLs:
 ```powershell
 dotnet build src\Cadenza\Cadenza.csproj -p:OutDir=C:\Tmp\CadenzaBuild\ /nodeReuse:false -p:UseSharedCompilation=false
 ```
+
+## Catalog repair and verification
+
+Application owns replacement preparation, destination genre rules, and immutable evidence contracts. Infrastructure commits recoverable restore evidence and genre outcomes alongside the catalog. Native v7 carries original repair values in its existing fields, and restored observations require local verification. Presentation uses the published evidence to scope ERRORS, target genre-cache invalidation, and keep storage warnings visible beside Settings. The private worker protocol carries bounded updated and repair-needed counts with terminal warnings. The desktop derives cache changes from SQL snapshots even if a worker acknowledgement is lost.

@@ -87,7 +87,9 @@ public sealed class LibraryRowsLoader
             return LibraryRowsLoadResult.Superseded;
         }
 
-        if (TryGetCachedRows(cacheKey, out var cachedEntry))
+        if (TryGetCachedRows(cacheKey, out var cachedEntry)
+            && await MatchesCachedScopeAsync(cachedEntry, projection, request.CancellationToken)
+            && generation == Volatile.Read(ref cacheGeneration))
         {
             request.CancellationToken.ThrowIfCancellationRequested();
 
@@ -128,11 +130,41 @@ public sealed class LibraryRowsLoader
         queryService.InvalidateCatalog();
     }
 
+    private static Task<bool> MatchesCachedScopeAsync(
+        LibraryRowsCacheEntry entry, ResolvedScopeProjection? projection, CancellationToken cancellationToken)
+    {
+        if (projection is null)
+        {
+            return Task.FromResult(true);
+        }
+
+        return entry.Membership is { } membership
+            ? Task.Run(() => membership.Visible.SetEquals(membership.Candidates.Where(projection.Includes)), cancellationToken)
+            : Task.FromResult(false);
+    }
+
     public void InvalidateScopeMembership()
     {
         CancelCurrentPreload();
         Interlocked.Increment(ref cacheGeneration);
         ClearCache();
+    }
+
+    internal void InvalidateGenreProjections(CatalogGenreProjectionChangedEventArgs change)
+    {
+        CancelCurrentPreload();
+        Interlocked.Increment(ref cacheGeneration);
+        lock (rowsCacheLock)
+        {
+            foreach (var key in rowsCache.Keys.Where(key => change.Includes(key.GenreFilter)).ToArray())
+            {
+                rowsCache.Remove(key);
+            }
+        }
+        if (change.SavedGenresChanged)
+        {
+            queryService.InvalidateCatalog();
+        }
     }
 
     public async Task<bool> HasScopeMembershipChangedAsync(

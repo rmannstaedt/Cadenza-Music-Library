@@ -4,6 +4,8 @@ namespace Cadenza.Application.Abstractions;
 
 public interface IAudioStorageRootSynchronizer
 {
+    Task<IReadOnlyList<AudioStorageBinding>> ReadCommittedBindingsAsync(CancellationToken cancellationToken = default);
+
     Task SynchronizeAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         CancellationToken cancellationToken = default);

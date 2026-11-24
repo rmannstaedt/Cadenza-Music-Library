@@ -79,14 +79,15 @@ public static class AudioGenreStorageCatalog
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var basePaths = new Dictionary<AudioStorageRootRole, string>();
-        AddBasePath(basePaths, AudioStorageRootRole.Curated, options.CuratedBasePath, "PRIME");
-        AddBasePath(basePaths, AudioStorageRootRole.Secondary, options.SecondaryBasePath, "2nd SORT");
-        AddBasePath(basePaths, AudioStorageRootRole.Staging, options.StagingBasePath, "NEW");
-
-        if (basePaths.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != basePaths.Count)
+        var basePaths = Enum.GetValues<AudioStorageRootRole>()
+            .Where(role => !string.IsNullOrWhiteSpace(options.GetBasePath(role)))
+            .ToDictionary(role => role, role => NormalizeBasePath(options.GetBasePath(role), GetTierName(role)));
+        var conflict = basePaths.GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (conflict is not null)
         {
-            throw new InvalidOperationException("Audio storage base paths must be distinct.");
+            var tiers = string.Join(", ", conflict.Select(pair => GetTierName(pair.Key)));
+            throw new InvalidOperationException($"The request assigns '{conflict.Key}' to {tiers}. Choose one tier for that folder.");
         }
 
         return scopes
@@ -112,16 +113,42 @@ public static class AudioGenreStorageCatalog
         return enabledScopes;
     }
 
-    private static void AddBasePath(
-        IDictionary<AudioStorageRootRole, string> basePaths,
-        AudioStorageRootRole role,
-        string path,
-        string displayName)
+    public static IReadOnlySet<LibraryDataScope> GetEnabledDataScopes(IEnumerable<AudioStorageRoot> effectiveRoots)
     {
-        if (!string.IsNullOrWhiteSpace(path))
+        var enabledScopes = new HashSet<LibraryDataScope> { LibraryDataScope.All };
+        foreach (var root in effectiveRoots)
         {
-            basePaths.Add(role, NormalizeBasePath(path, displayName));
+            enabledScopes.Add(root.Role switch
+            {
+                AudioStorageRootRole.Curated => LibraryDataScope.Prime,
+                AudioStorageRootRole.Secondary => LibraryDataScope.SecondSort,
+                AudioStorageRootRole.Staging => LibraryDataScope.New,
+                _ => LibraryDataScope.All
+            });
         }
+
+        return enabledScopes;
+    }
+
+    public static string GetTierName(AudioStorageRootRole role) => role switch
+    {
+        AudioStorageRootRole.Curated => "PRIME",
+        AudioStorageRootRole.Secondary => "2nd SORT",
+        AudioStorageRootRole.Staging => "NEW",
+        _ => throw new ArgumentOutOfRangeException(nameof(role))
+    };
+
+    public static string? GetGenreBasePath(AudioStorageRoot root)
+    {
+        if (!TryGetByRootKey(root.Key, out var scope)
+            || !AudioStorageRootBinding.TryNormalizeAbsolutePath(root.RootPath, out var path))
+        {
+            return null;
+        }
+
+        return string.Equals(Path.GetFileName(path), scope!.FolderName, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(path)
+            : null;
     }
 
     private static void AddScopeWhenConfigured(
@@ -137,12 +164,12 @@ public static class AudioGenreStorageCatalog
 
     private static string NormalizeBasePath(string path, string displayName)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+        if (!AudioStorageRootBinding.TryNormalizeAbsolutePath(path.Trim(), out var normalized))
         {
-            throw new InvalidOperationException($"The {displayName} audio storage path must be absolute.");
+            throw new InvalidOperationException($"The {displayName} audio storage path must be a valid absolute path.");
         }
 
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
+        return normalized;
     }
 
     private static AudioGenreStorageScope Create(

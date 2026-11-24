@@ -27,9 +27,10 @@ internal static class LibraryViewProjector
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
         string viewName,
-        string? genreFilter)
+        string? genreFilter,
+        IReadOnlySet<int>? destinations = null)
     {
-        return EnumerateRows(discs, viewMode, viewName, genreFilter)
+        return EnumerateRows(discs, viewMode, viewName, genreFilter, destinations)
             .ToArray();
     }
 
@@ -37,10 +38,11 @@ internal static class LibraryViewProjector
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
         string viewName,
-        string? genreFilter)
+        string? genreFilter,
+        IReadOnlySet<int>? destinations = null)
     {
         return ApplyViewOrdering(discs, viewMode)
-            .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter));
+            .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter, destinations?.Contains(disc.Id) == true));
     }
 
     public static LibraryViewRow BuildMusicIndexRow(CatalogTrackRow row)
@@ -64,7 +66,8 @@ internal static class LibraryViewProjector
         Disc disc,
         LibraryViewMode viewMode,
         string viewName,
-        string? genreFilter)
+        string? genreFilter,
+        bool isDestination)
     {
         if (IsModernGenreFilter(genreFilter))
         {
@@ -76,13 +79,15 @@ internal static class LibraryViewProjector
             yield break;
         }
 
-        var tracks = ApplyTrackGenreFilter(disc.Tracks.OrderBy(track => track.Id), genreFilter);
+        var orderedTracks = disc.Tracks.OrderBy(track => track.Id);
+        var tracks = isDestination ? orderedTracks : ApplyTrackGenreFilter(orderedTracks, genreFilter);
 
         foreach (var track in tracks)
         {
             var category = BuildCategory(disc, track, viewMode);
 
-            if (!ShouldIncludeTrack(track, viewMode, category))
+            if (!ShouldIncludeTrack(track, viewMode, category)
+                || (isDestination && !HasDestinationGroupingData(disc, track, viewMode, viewName)))
             {
                 continue;
             }
@@ -101,6 +106,17 @@ internal static class LibraryViewProjector
                 track.PerformedBy,
                 FormatGenre(track.Genre));
     }
+    }
+
+    private static bool HasDestinationGroupingData(Disc disc, Track track, LibraryViewMode viewMode, string viewName)
+    {
+        if (viewName == "composer - disc title")
+        {
+            return !string.IsNullOrWhiteSpace(disc.Title);
+        }
+
+        return viewMode is not (LibraryViewMode.ByMusicTitle or LibraryViewMode.ByComposerTitle)
+            || !string.IsNullOrWhiteSpace(track.Title);
     }
 
     private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)

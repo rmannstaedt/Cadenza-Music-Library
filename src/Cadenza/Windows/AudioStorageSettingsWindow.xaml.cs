@@ -3,20 +3,31 @@ using System.IO;
 using System.Windows;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Options;
+using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
 public partial class AudioStorageSettingsWindow : Window
 {
-    public AudioStorageSettingsWindow(AudioStorageOptions current)
+    private readonly AudioStorageApplyResult storage;
+
+    public AudioStorageSettingsWindow(AudioStorageOptions current, AudioStorageApplyResult storage)
     {
         ArgumentNullException.ThrowIfNull(current);
+        this.storage = storage;
         WindowResizeHitTarget.Attach(this);
         InitializeComponent();
 
         CuratedPathTextBox.Text = current.CuratedBasePath;
         SecondaryPathTextBox.Text = current.SecondaryBasePath;
         StagingPathTextBox.Text = current.StagingBasePath;
+        EffectiveCuratedPath.Text = DescribeEffectivePath(AudioStorageRootRole.Curated);
+        EffectiveSecondaryPath.Text = DescribeEffectivePath(AudioStorageRootRole.Secondary);
+        EffectiveStagingPath.Text = DescribeEffectivePath(AudioStorageRootRole.Staging);
+        CuratedPathTextBox.TextChanged += OnRequestedPathChanged;
+        SecondaryPathTextBox.TextChanged += OnRequestedPathChanged;
+        StagingPathTextBox.TextChanged += OnRequestedPathChanged;
+        UpdateNotice();
     }
 
     public AudioStorageOptions? SelectedOptions { get; private set; }
@@ -46,23 +57,44 @@ public partial class AudioStorageSettingsWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        var options = new AudioStorageOptions
-        {
-            CuratedBasePath = CuratedPathTextBox.Text.Trim(),
-            SecondaryBasePath = SecondaryPathTextBox.Text.Trim(),
-            StagingBasePath = StagingPathTextBox.Text.Trim()
-        };
-
+        var options = ReadRequestedPaths();
         try
         {
             _ = AudioGenreStorageCatalog.CreateConfiguredRoots(options);
             SelectedOptions = options;
             DialogResult = true;
-            Close();
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException)
+        {
+            ValidationTextBlock.Text = exception.Message;
+            MessageBox.Show(this, exception.Message, "Audio Storage Folders", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private AudioStorageOptions ReadRequestedPaths() => new()
+    {
+        CuratedBasePath = CuratedPathTextBox.Text.Trim(),
+        SecondaryBasePath = SecondaryPathTextBox.Text.Trim(),
+        StagingBasePath = StagingPathTextBox.Text.Trim()
+    };
+
+    private void OnRequestedPathChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => UpdateNotice();
+
+    private void UpdateNotice()
+    {
+        var requested = ReadRequestedPaths();
+        try
+        {
+            _ = AudioGenreStorageCatalog.CreateConfiguredRoots(requested);
+            ValidationTextBlock.Text = string.Join(Environment.NewLine,
+                AudioStorageMessages.DescribeHandovers(storage, requested));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException)
         {
             ValidationTextBlock.Text = exception.Message;
         }
     }
+
+    private string DescribeEffectivePath(AudioStorageRootRole role) =>
+        $"Current SQL folder is {AudioStorageMessages.DescribeEffectivePath(storage, role)}";
 }

@@ -61,20 +61,32 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
             CheckFileExists = true
         };
 
-        if (dialog.ShowDialog() != true || !ConfirmReplaceLibrary())
+        if (dialog.ShowDialog() != true)
         {
             return false;
         }
 
         try
         {
-            var publication = await backupOperations.ReplaceFromImportFileAsync(dialog.FileName);
-            MessageBox.Show(
-                FormatDurableSuccess("Cadenza was replaced from the selected file.", publication),
-                "Replace Library From File",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return true;
+            while (true)
+            {
+                var preview = await Task.Run(() => backupOperations.PrepareReplacementAsync(dialog.FileName));
+                if (!ConfirmReplaceLibrary(preview))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    var result = await backupOperations.ApplyReplacementAsync(preview);
+                    ShowReplacementResult(result);
+                    return true;
+                }
+                catch (CadenzaReplacementExpiredException exception)
+                {
+                    MessageBox.Show(exception.Message, "Replacement changed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -175,16 +187,41 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
     private static void ShowStalePreview(string? message) =>
         MessageBox.Show(message, "Import preview expired", MessageBoxButton.OK, MessageBoxImage.Warning);
 
-    private static bool ConfirmReplaceLibrary()
+    private static bool ConfirmReplaceLibrary(CadenzaReplacementPreview preview)
     {
+        var details = $"The selected file contains {preview.DiscCount} discs and {preview.TrackCount} tracks.";
+        if (preview.Issues.Count > 0)
+        {
+            var issues = preview.Issues.Take(6).Select(issue =>
+                issue.DiscIndex is int index ? $"Disc ID {index}. {issue.Reason}" : issue.Reason);
+            details += $"{Environment.NewLine}{Environment.NewLine}Restore can proceed with {preview.Issues.Count} repair issues."
+                + Environment.NewLine + string.Join(Environment.NewLine, issues);
+            if (preview.Issues.Count > 6)
+            {
+                details += $"{Environment.NewLine}And {preview.Issues.Count - 6} more.";
+            }
+        }
+
         var result = MessageBox.Show(
-            "This will permanently replace the current Cadenza database contents with the selected file.\n\nThe existing library cannot be restored from inside Cadenza unless you have a separate backup.\n\nContinue?",
+            $"{details}\n\nThis will permanently replace the current Cadenza database contents. A separate backup is needed to restore the existing library.\n\nContinue?",
             "Replace Library From File",
             MessageBoxButton.OKCancel,
             MessageBoxImage.Warning,
             MessageBoxResult.Cancel);
 
         return result == MessageBoxResult.OK;
+    }
+
+    internal static void ShowReplacementResult(CadenzaReplacementResult result)
+    {
+        var message = $"Cadenza restored {result.DiscCount} discs and {result.TrackCount} tracks.";
+        if (result.Issues.Count > 0)
+        {
+            message += $"{Environment.NewLine}{Environment.NewLine}{result.Issues.Count} entries need repair.";
+        }
+
+        MessageBox.Show(FormatDurableSuccess(message, result.Publication), "Replace Library From File",
+            MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static string FormatDurableSuccess(

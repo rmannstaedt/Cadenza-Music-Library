@@ -1,7 +1,9 @@
 using FluentAssertions;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Persistence;
 
@@ -14,8 +16,134 @@ public sealed class CadenzaMigrationTests
     private const string CorrectedDiscInventoryMigration = "20260713232851_ReplaceTrackLocationsWithDiscAudioFiles";
     private const string AudioFolderOperationJournalMigration = "20260715131435_AddAudioFolderOperationJournals";
     private const string PrePortableIdMigration = "20261122235347_AddIncrementalImportReceipts";
+    private const string PortableIdMigration = "20261123001050_AddPortableCatalogIds";
+    private const string StoragePathMigration = "20261124171651_AllowInactiveAudioStoragePathReuse";
+    private const string RestoreEvidenceMigration = "20261124173232_PersistCatalogRestoreEvidence";
     private const int HistoricDiscKey = 9070;
     private const int HistoricTrackKey = 9071;
+
+    [Fact]
+    public async Task Storage_path_filter_upgrades_2_5_and_rolls_back_after_conflicting_history_is_resolved()
+    {
+        var databaseName = $"CadenzaBindingMigration_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(PortableIdMigration, token);
+            var original = await dbContext.AudioStorageRoots.SingleAsync(root => root.Key == "ClassicalMusic", token);
+            var receiving = await dbContext.AudioStorageRoots.SingleAsync(root => root.Key == "ClassicalMusicLessGood", token);
+            var oldReceivingPath = receiving.RootPath;
+            await migrator.MigrateAsync(StoragePathMigration, token);
+            dbContext.Database.HasPendingModelChanges().Should().BeFalse();
+
+            receiving.RootPath = original.RootPath;
+            Func<Task> save = () => dbContext.SaveChangesAsync(token);
+            await save.Should().ThrowAsync<DbUpdateException>();
+            original.IsEnabled = false;
+            await dbContext.Database.ExecuteSqlAsync(
+                $"UPDATE dbo.AudioStorageRoots SET IsEnabled = 0 WHERE Id = {original.Id}", token);
+            await dbContext.SaveChangesAsync(token);
+
+            var downgrade = () => migrator.MigrateAsync(PortableIdMigration, token);
+            await downgrade.Should().ThrowAsync<SqlException>().WithMessage("*Rebind the conflicting roots*");
+            (await dbContext.Database.GetAppliedMigrationsAsync(token)).Last().Should().Be(StoragePathMigration);
+
+            receiving.RootPath = oldReceivingPath;
+            await dbContext.SaveChangesAsync(token);
+            await migrator.MigrateAsync(PortableIdMigration, token);
+            original.IsEnabled.Should().BeFalse();
+            receiving.RootPath = original.RootPath;
+            await save.Should().ThrowAsync<DbUpdateException>();
+            dbContext.ChangeTracker.Clear();
+
+            await dbContext.Database.MigrateAsync(token);
+            (await dbContext.Database.GetPendingMigrationsAsync(token)).Should().BeEmpty();
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Repair_evidence_migration_guards_downgrade_when_original_values_exist()
+    {
+        var databaseName = $"CadenzaRestoreMigration_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(PortableIdMigration, token);
+            await migrator.MigrateAsync(RestoreEvidenceMigration, token);
+            dbContext.CatalogRestoreEvidence.Add(new CatalogRestoreEvidence
+            {
+                Kind = CatalogRestoreEvidenceKind.AudioFile,
+                Reason = "The backup contains an unusable path.",
+                OriginalJson = """{"RelativeFilePath":"../unsafe.flac"}"""
+            });
+            await dbContext.SaveChangesAsync(token);
+
+            var downgrade = () => migrator.MigrateAsync(StoragePathMigration, token);
+            await downgrade.Should().ThrowAsync<SqlException>().WithMessage("*original restore evidence*");
+            (await dbContext.CatalogRestoreEvidence.CountAsync(token)).Should().Be(1);
+
+            await dbContext.CatalogRestoreEvidence.ExecuteDeleteAsync(token);
+            await migrator.MigrateAsync(StoragePathMigration, token);
+            (await dbContext.Database.GetAppliedMigrationsAsync(token)).Last().Should().Be(StoragePathMigration);
+            await dbContext.Database.MigrateAsync(token);
+            dbContext.Database.HasPendingModelChanges().Should().BeFalse();
+            (await dbContext.CatalogRestoreEvidence.CountAsync(token)).Should().Be(0);
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Pending_verified_genre_evidence_cannot_be_lost_on_downgrade()
+    {
+        var databaseName = $"CadenzaGenreMigration_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(RestoreEvidenceMigration, token);
+            await dbContext.Database.MigrateAsync(token);
+            var disc = new Disc { DiscIndex = 73, Title = "Pending move" };
+            dbContext.AudioGenreMoveIssues.Add(new AudioGenreMoveIssue
+            {
+                Disc = disc, DestinationGenre = TrackGenre.Baroque, FoldersJson = "[]"
+            });
+            await dbContext.SaveChangesAsync(token);
+
+            var downgrade = () => migrator.MigrateAsync(RestoreEvidenceMigration, token);
+            await downgrade.Should().ThrowAsync<SqlException>().WithMessage("*pending verified genre moves*");
+            (await dbContext.AudioGenreMoveIssues.CountAsync(token)).Should().Be(1);
+
+            await dbContext.Discs.ExecuteDeleteAsync(token);
+            (await dbContext.AudioGenreMoveIssues.CountAsync(token)).Should().Be(0);
+            await downgrade();
+            (await dbContext.Database.GetAppliedMigrationsAsync(token)).Last().Should().Be(RestoreEvidenceMigration);
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
 
     [Fact]
     public async Task Portable_id_migration_preserves_catalog_and_inventory_keys_and_assigns_unique_identities()

@@ -217,6 +217,83 @@ public sealed class SqlConnectionSettingsTests
     }
 
     [Fact]
+    public async Task Sql_setup_probes_honor_cancellation_before_connecting()
+    {
+        var connection = DatabaseConnectionDefaults.ForServer(@"(localdb)\MSSQLLocalDB").ConnectionString;
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SqlServerSetupProbe.TestAsync(connection, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => SqlServerSetupProbe.ReadDatabaseNamesAsync(connection, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("Save", "success")]
+    [InlineData("Save", "failure")]
+    [InlineData("Save", "cancellation")]
+    [InlineData("Test", "success")]
+    [InlineData("Test", "failure")]
+    [InlineData("Test", "cancellation")]
+    [InlineData("Load", "success")]
+    [InlineData("Load", "failure")]
+    [InlineData("Load", "cancellation")]
+    public void Closing_setup_cancels_the_pending_probe_and_ignores_its_completion(string operation, string completion) =>
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var options = DatabaseConnectionDefaults.ForServer(@"(localdb)\MSSQLLocalDB");
+            options.InitialCatalog = "DisposableSetupFixture";
+            var result = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken probedToken = default;
+            var accepts = 0;
+            Task<IReadOnlyList<string>> Probe(string _, CancellationToken token)
+            {
+                probedToken = token;
+                return result.Task;
+            }
+
+            var dialog = new DatabaseSetupWindow(options, null, Probe, Probe, () => accepts++);
+            var status = (TextBlock)dialog.FindName("StatusTextBlock");
+            var databases = (ComboBox)dialog.FindName("DatabaseComboBox");
+            var task = operation == "Load" ? dialog.LoadDatabasesAsync() : dialog.TestConnectionAsync(saving: operation == "Save");
+            probedToken.CanBeCanceled.Should().BeTrue();
+            var pendingStatus = status.Text;
+            dialog.Close();
+            probedToken.IsCancellationRequested.Should().BeTrue();
+
+            switch (completion)
+            {
+                case "success":
+                    result.SetResult(["Late result"]);
+                    break;
+                case "failure":
+                    result.SetException(new TimeoutException("Late failure"));
+                    break;
+                default:
+                    result.SetCanceled(probedToken);
+                    break;
+            }
+
+            await task;
+            dialog.ConnectionString.Should().BeNull();
+            accepts.Should().Be(0);
+            status.Text.Should().Be(pendingStatus);
+            databases.Items.Count.Should().Be(0);
+
+            var reopened = new DatabaseSetupWindow(options, null, (_, _) => Task.CompletedTask,
+                (_, _) => Task.FromResult<IReadOnlyList<string>>([]), () => accepts++);
+            try
+            {
+                await reopened.TestConnectionAsync(saving: true);
+                accepts.Should().Be(1);
+                new SqlConnectionStringBuilder(reopened.ConnectionString).InitialCatalog.Should().Be(options.InitialCatalog);
+            }
+            finally
+            {
+                reopened.Close();
+            }
+        });
+
+    [Fact]
     public void Entering_a_new_server_in_setup_resets_inherited_trust_and_drops_the_prefilled_password()
     {
         WpfTestThread.Run(() =>

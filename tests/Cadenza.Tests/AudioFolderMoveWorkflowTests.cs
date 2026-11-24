@@ -1,5 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
@@ -15,6 +17,107 @@ namespace Cadenza.Tests;
 // Exercises owner-managed folder placement with the real scanner and disposable SQL state.
 public sealed class AudioFolderMoveWorkflowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Committed_genre_batches_recover_the_same_updates_and_blocked_discs(bool verificationUnavailable)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fault = new GenreCommitFault();
+        await using var fixture = await WorkflowFixture.CreateAsync(token, commitFault: fault);
+        var editing = fixture.CreateEditingService();
+        var source = (await editing.GetDiscForEditingAsync(fixture.OriginalDiscId, token))!.Tracks.Single();
+        source.Genre = EnumDisplay.FromTrackGenre(TrackGenre.SoundsOther);
+        source.Composer = string.Empty;
+        source.Conductor = "Known conductor";
+        await editing.UpdateTrackAsync(fixture.OriginalDiscId, source, token);
+        var ordinaryDiscId = await fixture.AddDiscAsync(124, token);
+        var oldFolder = fixture.CreateFolder(fixture.Baroque, "0123 Album", "01 - Creditless.flac");
+        var ordinaryFolder = fixture.CreateFolder(fixture.Baroque, "0124 Album", "01 - Ordinary.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+        Directory.Move(oldFolder, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(oldFolder)));
+        Directory.Move(ordinaryFolder, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(ordinaryFolder)));
+        var scans = await fixture.ScanAllAsync(scanSourceFirst: true, token);
+        var batchId = Guid.NewGuid();
+        fault.FailNextCommit(() => fixture.ContextsUnavailable = verificationUnavailable);
+
+        var outcome = await fixture.ApplyClassicalBatchAsync(batchId, scans, token);
+        fixture.ContextsUnavailable = false;
+        if (verificationUnavailable)
+        {
+            outcome.WarningMessage.Should().Contain("could not confirm");
+        }
+        else
+        {
+            outcome.UpdatedDiscIds.Should().Equal(ordinaryDiscId);
+            outcome.RepairDiscIds.Should().Equal(fixture.OriginalDiscId);
+        }
+
+        var committedTimestamp = await fixture.ReadTrackTimestampAsync(ordinaryDiscId, token);
+        var confirmed = await fixture.ApplyClassicalBatchAsync(batchId, scans, token);
+        confirmed.UpdatedDiscIds.Should().Equal(ordinaryDiscId);
+        confirmed.RepairDiscIds.Should().Equal(fixture.OriginalDiscId);
+        (await fixture.ReadTrackTimestampAsync(ordinaryDiscId, token)).Should().Be(committedTimestamp);
+        await fixture.Snapshot.RefreshAsync(token);
+        fixture.Snapshot.Current.CatalogTracks.Single(track => track.DiscId == fixture.OriginalDiscId)
+            .Genre.Should().Be(EnumDisplay.FromTrackGenre(TrackGenre.SoundsOther));
+        fixture.Snapshot.Current.CatalogTracks.Single(track => track.DiscId == ordinaryDiscId)
+            .Genre.Should().Be(nameof(TrackGenre.Classical));
+        var pending = fixture.Snapshot.Current.GenreMoves.Should().ContainSingle().Which;
+        pending.DestinationGenre.Should().Be(TrackGenre.Classical);
+        pending.DestinationStillBound.Should().BeTrue();
+        fixture.Snapshot.Current.RepairIssues.Should().ContainSingle(issue => issue.IsGenreMove)
+            .Which.TrackId.Should().Be(source.Id);
+
+        var destinationRows = await fixture.LoadCatalogRowsAsync("Classical", token);
+        destinationRows.Should().ContainSingle(row => row.DiscId == fixture.OriginalDiscId)
+            .Which.Subcategory.Should().BeNull();
+        (await fixture.LoadCatalogRowsAsync("SoundsOther", token)).Should().ContainSingle()
+            .Which.DiscId.Should().Be(fixture.OriginalDiscId);
+        (await fixture.LoadCatalogRowsAsync(null, token)).Should().ContainSingle(row => row.DiscId == fixture.OriginalDiscId);
+        var conductors = await fixture.CreateQueryService().SearchRowsAsync(
+            "Classical", LibraryViewMode.ByConductor, "conductor", "Classical", token);
+        conductors.Should().ContainSingle().Which.Category.Should().Be("Known conductor");
+        var composers = await fixture.CreateQueryService().SearchRowsAsync(
+            null, LibraryViewMode.ByComposer, "composer", "Classical", token);
+        composers.Should().NotContain(row => row.DiscId == fixture.OriginalDiscId);
+
+        var workspace = fixture.CreateWorkspace("Classical");
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
+        await workspace.EnsurePreparedAsync();
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "ERRORS");
+        var files = workspace.DockedPanes.Single(pane => pane.Header == "FILES");
+        files.Rows.Should().ContainSingle(row => row.DiscId == fixture.OriginalDiscId)
+            .Which.Status.Should().Be("Needs repair");
+        var errors = workspace.DockedPanes.Single(pane => pane.IsErrors);
+        var error = errors.Rows.Should().ContainSingle().Which;
+        error.Status.Should().Contain("requires a composer or performer");
+        error.Location.Should().BeNull();
+        errors.SetSelectedRows([error]);
+        errors.RevealInFileManagerCommand.CanExecute(null).Should().BeFalse();
+        errors.ForgetSelectedLocationsCommand.CanExecute(null).Should().BeFalse();
+        workspace.SelectedPane = errors;
+
+        var storageBase = Path.GetDirectoryName(fixture.Classical.RootPath)!;
+        var offline = storageBase + "-offline";
+        Directory.Move(storageBase, offline);
+        (await fixture.ScanAsync(fixture.Classical, token)).RootEnumerationSucceeded.Should().BeFalse();
+        fixture.Snapshot.Current.GenreMoves.Should().ContainSingle().Which.Should().BeEquivalentTo(pending);
+        Directory.Move(offline, storageBase);
+
+        source.Composer = "Repaired composer";
+        await editing.UpdateTrackAsync(fixture.OriginalDiscId, source, token);
+        var repaired = await fixture.ApplyClassicalBatchAsync(Guid.NewGuid(),
+            await fixture.ScanAllAsync(scanSourceFirst: true, token), token);
+        repaired.UpdatedDiscIds.Should().Equal(fixture.OriginalDiscId);
+        repaired.RepairDiscIds.Should().BeEmpty();
+        await fixture.Snapshot.RefreshAsync(token);
+        fixture.Snapshot.Current.GenreMoves.Should().BeEmpty();
+        fixture.Snapshot.Current.RepairIssues.Should().NotContain(issue => issue.IsGenreMove);
+        await TestWait.UntilAsync(() => !workspace.DockedPanes.Contains(errors), cancellationToken: token);
+        workspace.SelectedPane.Should().BeSameAs(files);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -177,14 +280,16 @@ public sealed class AudioFolderMoveWorkflowTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Moving_one_split_part_does_not_change_the_genre(bool otherPartDisappears)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Moving_one_split_part_does_not_change_the_genre(bool otherPartDisappears, bool sameFileName)
     {
         var token = TestContext.Current.CancellationToken;
         await using var fixture = await WorkflowFixture.CreateAsync(token);
         var first = fixture.CreateFolder(fixture.Baroque, "0123a Album", "01 - Work.flac");
-        var second = fixture.CreateFolder(fixture.Baroque, "0123b Album", "02 - Work.flac");
+        var second = fixture.CreateFolder(fixture.Baroque, "0123b Album",
+            sameFileName ? "01 - Work.flac" : "02 - Work.flac");
         await fixture.ScanAsync(fixture.Baroque, token);
 
         Directory.Move(first, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(first)));
@@ -196,6 +301,14 @@ public sealed class AudioFolderMoveWorkflowTests
         var results = await fixture.ScanAllAsync(scanSourceFirst: true, token);
         (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(0);
         fixture.Snapshot.Current.CatalogTracks.Single().Genre.Should().Be(nameof(TrackGenre.Baroque));
+        if (otherPartDisappears)
+        {
+            var workspace = fixture.CreateWorkspace("Baroque");
+            await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
+            await workspace.EnsurePreparedAsync();
+            workspace.DockedPanes.Single(pane => pane.IsMissing).Rows.Should()
+                .Contain(row => row.Location!.DiscLocation.SegmentSuffix == 'b');
+        }
     }
 
     [Theory]
@@ -518,13 +631,16 @@ public sealed class AudioFolderMoveWorkflowTests
         private readonly AudioLocationScanService scanner;
         private readonly AudioDiscGenreSynchronizer genreSynchronizer;
 
-        private WorkflowFixture(bool useNewTier)
+        private WorkflowFixture(bool useNewTier, GenreCommitFault? commitFault)
         {
             var catalogName = $"Cadenza_FolderWorkflow_{Guid.NewGuid():N}";
             var options = new DbContextOptionsBuilder<CadenzaDbContext>()
-                .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={catalogName};Trusted_Connection=True;Encrypt=False")
-                .Options;
-            factory = new FixtureContextFactory(options);
+                .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={catalogName};Trusted_Connection=True;Encrypt=False");
+            if (commitFault is not null)
+            {
+                options.AddInterceptors(commitFault);
+            }
+            factory = new FixtureContextFactory(options.Options);
             Baroque = useNewTier
                 ? CreateRootBinding("BaroqueCdRip", "IncomingStorage", "BAROQUE", AudioStorageRootRole.Staging)
                 : CreateRootBinding("BaroqueMusic", "BaroqueStorage", "BAROQUE");
@@ -545,9 +661,15 @@ public sealed class AudioFolderMoveWorkflowTests
         public AudioStorageRoot Classical { get; }
         public int OriginalDiscId { get; private set; }
 
-        public static async Task<WorkflowFixture> CreateAsync(CancellationToken cancellationToken, bool useNewTier = false)
+        public bool ContextsUnavailable
         {
-            var fixture = new WorkflowFixture(useNewTier);
+            set => factory.ContextsUnavailable = value;
+        }
+
+        public static async Task<WorkflowFixture> CreateAsync(
+            CancellationToken cancellationToken, bool useNewTier = false, GenreCommitFault? commitFault = null)
+        {
+            var fixture = new WorkflowFixture(useNewTier, commitFault);
             try
             {
                 await using var context = fixture.factory.CreateDbContext();
@@ -587,7 +709,20 @@ public sealed class AudioFolderMoveWorkflowTests
         {
             var changed = await genreSynchronizer.SynchronizeAsync(results, selectedDiscs: null, token);
             await Snapshot.RefreshAsync(token);
-            return changed;
+            return changed.UpdatedDiscCount;
+        }
+
+        public Task<AudioDiscGenreApplyResult> ApplyClassicalBatchAsync(
+            Guid batchId, AudioLocationScanResult[] scans, CancellationToken token) =>
+            new AudioDiscGenreRepository(factory).ApplyVerifiedGenresAsync(batchId,
+                scans.Select(scan => new AudioGenreScanCoverage(scan.RootKey, scan.ScannedRootPath!, scan.CompletedAtUtc)).ToArray(),
+                [new(123, TrackGenre.Classical, OriginalDiscId), new(124, TrackGenre.Classical, null)], token);
+
+        public async Task<DateTime> ReadTrackTimestampAsync(int discId, CancellationToken token)
+        {
+            await using var context = factory.CreateDbContext();
+            return await context.Tracks.Where(track => track.DiscId == discId)
+                .Select(track => track.LastModified).SingleAsync(token);
         }
 
         public async Task AddSecondTrackAsync(TrackGenre genre, CancellationToken token)
@@ -623,9 +758,11 @@ public sealed class AudioFolderMoveWorkflowTests
             return modern;
         }
 
-        public Task<IReadOnlyCollection<LibraryViewRow>> LoadCatalogRowsAsync(string genre, CancellationToken cancellationToken) =>
-            new CadenzaQueryService(new DiscRepository(factory), new EfCoreLibraryViewRowSource(factory))
-                .SearchRowsAsync(null, LibraryViewMode.AllDiscs, "index", genre, cancellationToken);
+        public CadenzaQueryService CreateQueryService() =>
+            new(new DiscRepository(factory), new EfCoreLibraryViewRowSource(factory), () => Snapshot.Current);
+
+        public Task<IReadOnlyCollection<LibraryViewRow>> LoadCatalogRowsAsync(string? genre, CancellationToken cancellationToken) =>
+            CreateQueryService().SearchRowsAsync(null, LibraryViewMode.AllDiscs, "index", genre, cancellationToken);
 
         public string MakeBaroqueUnavailable()
         {
@@ -677,6 +814,29 @@ public sealed class AudioFolderMoveWorkflowTests
     private sealed class FixtureContextFactory(DbContextOptions<CadenzaDbContext> options)
         : IDbContextFactory<CadenzaDbContext>
     {
-        public CadenzaDbContext CreateDbContext() => new(options);
+        public bool ContextsUnavailable { get; set; }
+
+        public CadenzaDbContext CreateDbContext() => ContextsUnavailable
+            ? throw new InvalidOperationException("Test disabled receipt reads.")
+            : new(options);
+    }
+
+    private sealed class GenreCommitFault : DbTransactionInterceptor
+    {
+        private Action? onCommit;
+
+        public void FailNextCommit(Action action) => onCommit = action;
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref onCommit, null) is { } action)
+            {
+                action();
+                throw new InvalidOperationException("Test lost the SQL genre acknowledgement.");
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }

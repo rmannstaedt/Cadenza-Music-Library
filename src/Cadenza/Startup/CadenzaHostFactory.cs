@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using System.IO;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
@@ -163,6 +162,9 @@ internal static class CadenzaHostFactory
         });
 
         services.AddSingleton<IDiscRepository, DiscRepository>();
+        services.AddSingleton<InteractiveAudioStorage>();
+        services.AddSingleton(provider => provider.GetRequiredService<InteractiveAudioStorage>().Result
+            ?? throw new InvalidOperationException("Audio storage must be initialized before opening the workspace."));
         services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
         services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
         services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
@@ -170,7 +172,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioDiscGenreRepository, AudioDiscGenreRepository>();
         services.AddSingleton<AudioDiscGenreSynchronizer>();
         services.AddSingleton<IAudioIntakeReader>(provider =>
-            new WindowsAudioIntakeReader(provider.GetRequiredService<IOptions<AudioStorageOptions>>().Value.StagingBasePath));
+            new WindowsAudioIntakeReader(provider.GetRequiredService<AudioStorageApplyResult>().EffectiveStagingBasePath));
         services.AddSingleton<IStartupAudioScanWorkerLauncher>(provider => new StartupAudioScanWorkerLauncher(
             connectionString, coordinationDirectory, provider.GetRequiredService<WindowsCatalogWriterProfile>()));
         services.AddSingleton<IAudioLocationStartupScanService, OutOfProcessAudioLocationStartupScanService>();
@@ -186,7 +188,10 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IManagedNotesFileStore, WindowsManagedNotesFileStore>();
         services.AddSingleton<IManagedNotesService, ManagedNotesService>();
         services.AddScoped<ICadenzaInitializer, CadenzaInitializer>();
-        services.AddSingleton<ICadenzaQueryService, CadenzaQueryService>();
+        services.AddSingleton<ICadenzaQueryService>(provider => new CadenzaQueryService(
+            provider.GetRequiredService<IDiscRepository>(),
+            provider.GetRequiredService<ILibraryViewRowSource>(),
+            () => provider.GetRequiredService<AudioLocationPresentationService>().Current));
         services.AddSingleton<ICadenzaEditingService, CadenzaEditingService>();
         services.AddSingleton<IUserSettingsStore>(_ => settingsPath is null
             ? new JsonUserSettingsStore()
@@ -255,10 +260,16 @@ internal static class CadenzaHostFactory
             provider.GetService<IExternalAudioPlayerService>(),
             useConfiguredScopes ? provider.GetService<IAudioLocationSnapshotPublisher>() : null,
             useConfiguredScopes
-                ? AudioGenreStorageCatalog.GetEnabledDataScopes(provider.GetRequiredService<IOptions<AudioStorageOptions>>().Value)
-                : null));
+                ? AudioGenreStorageCatalog.GetEnabledDataScopes(provider.GetRequiredService<AudioStorageApplyResult>().EffectiveRoots)
+                : null,
+            provider.GetService<AudioStorageApplyResult>()));
         services.AddSingleton<MainWindow>();
     }
 }
 
 internal sealed record ConfiguredCatalogConnection(bool IsConfigured);
+
+internal sealed class InteractiveAudioStorage
+{
+    public AudioStorageApplyResult? Result { get; set; }
+}

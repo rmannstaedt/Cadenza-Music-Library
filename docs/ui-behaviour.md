@@ -328,7 +328,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-33.19 Folder Tree places its labeled Search field and `Clear` action at the left of the search row, separated from the right-aligned conversion actions. `Clear` and Escape from Search remove the filter and return focus to the physical rows. Outside text-entry controls, typing a numeric Disc ID uses the normal buffered typed-jump timing, searches the active pane's currently displayed rows from the beginning, selects the first matching disc occurrence, preserves its Disc ID/folder context, and focuses the physical grid.
 
 - UI-33.20 A disc in a physical genre folder keeps its catalog title and Disc ID even when its catalog genre differs. `Refresh selected` targets that disc in the physical pane. Prepared and detached panes receive the published filepath version while preserving any still-valid row selection.
-- UI-33.21 The startup scan and a refresh that verifies every enabled genre root can update the catalog genre under BR-14.18. When a scoped Folder Tree refresh detects a missing disc folder or a different physical genre, it verifies the affected Disc IDs in the remaining roots and publishes one snapshot for both source and destination views. The editor's `Refresh filepaths` limits the change to its selected discs. Genre views use the committed catalog values, and an open editor refreshes an untouched Genre field while retaining unsaved edits. Folder Tree reports the genre update count for startup and for its own refreshes.
+- UI-33.21 A scan that verifies the required roots can update the saved genre under BR-14.18. A scoped refresh checks the affected Disc IDs in the remaining roots. The editor's `Refresh filepaths` limits verification to its selected discs. One snapshot updates the affected views and preserves intentional editor edits. Folder Tree reports the updated and repair-needed counts.
+- UI-33.22 The conditional ERRORS tab follows FILES and MISSING and precedes NEW's Unknown tab. It shows the repair reason and available catalog or filepath identity. A known catalog entry can open in Edit Music. Diagnostic paths cannot enable filesystem commands. FILES marks affected rows with `Needs repair`. When the final issue clears, selection returns to the first available pane.
+- UI-33.23 The destination Index shows a verified pending move even when composer is blank. Other destination views use their normal grouping requirements and the saved source genre remains browseable. General Music keeps one occurrence at its normal row granularity.
+- UI-33.24 Audio storage settings show the requested and effective SQL paths and warn before transferring a path between tiers. The main window displays unresolved apply and offline errors in red beside the Settings wheel. The panel aligns at the bottom, wraps text, scrolls when it reaches its size cap, and collapses when empty.
 
 ## UI-34 — Folder naming conversion begins with a read-only planning preview
 
@@ -390,8 +393,11 @@ For this document, “editor window” means the separate window used to edit th
 
 - UI-40.1 The preview reports additions, updates, skipped items, and items requiring manual handling. Disc ID changes, track reassignments, and reused-number conflicts identify the affected records.
 - UI-40.2 Legacy matches are opt-in. Cadenza recalculates the change list from the confirmed matches before offering Apply. A stale preview asks the user to reopen it. An indeterminate result is distinct from an applied or failed import.
+- UI-40.3 Selected import changes show full current and proposed values in a keyboard-accessible, scrollable details field. Inventory changes list the exact local paths and their proposed status.
+- UI-40.4 Full replacement preflight shows counts and recoverable issues before confirmation. A changed backup or relevant SQL storage binding requires a fresh review. Unreadable or structurally unsafe inputs stop before replacement.
 
 ## UI-41 — Database Setup protects the saved sign-in
 
 - UI-41.1 A working saved SQL sign-in is reused automatically. If the protected password is unavailable, Database Setup retains usable connection details and requests the password.
 - UI-41.2 A newly entered remote server defaults to encrypted, certificate-validated SQL. Changing the server resets any previous trust exception and clears the prefilled password. Changing the sign-in name also clears the prefilled password.
+- UI-41.3 Closing a setup dialog with Cancel, Escape, or its window button cancels the active probe. Late connection and database-list results cannot change controls or accept settings.

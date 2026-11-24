@@ -14,6 +14,7 @@ public enum FolderTreePaneKind
 {
     Files,
     Missing,
+    Errors,
     Unknown
 }
 
@@ -114,12 +115,13 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshSelectedCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, true),
             () => !IsBusy
+                && !IsErrors
                 && !IsStartupScanRunning
                 && !RequiresRecovery
                 && SelectedRows.Any(row => row.DiscId.HasValue));
         RefreshCurrentTabCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, false),
-            () => !IsBusy && !IsStartupScanRunning && !RequiresRecovery);
+            () => !IsErrors && !IsBusy && !IsStartupScanRunning && !RequiresRecovery);
         RetryRecoveryCommand = new AsyncRelayCommand(
             () => retryRecoveryAsync?.Invoke(this) ?? Task.CompletedTask,
             () => retryRecoveryAsync is not null && RequiresRecovery && !IsBusy);
@@ -147,7 +149,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         EditCatalogEntryCommand = new AsyncRelayCommand(
             () => editCatalogEntryAsync?.Invoke(SelectedRows.Single()) ?? Task.CompletedTask,
             () => editCatalogEntryAsync is not null && !IsBusy && SelectedRows.Count == 1
-                && SelectedRows.Single() is { DiscId: > 0, Location: not null },
+                && SelectedRows.Single() is { DiscId: > 0 } row && (row.Location is not null || row.IsRepairRow),
             exception => StatusText = $"Edit Music could not open. {exception.Message}");
         PreviewManagedNotesCommand = new AsyncRelayCommand(
             () => this.previewManagedNotesAsync(this),
@@ -174,6 +176,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         : "Rescan the configured roots for this tab and update their last-known SQL file information.";
     public bool IsUnknown => Kind == FolderTreePaneKind.Unknown;
     public bool IsMissing => Kind == FolderTreePaneKind.Missing;
+    public bool IsErrors => Kind == FolderTreePaneKind.Errors;
+    public string? SelectedRepairReason => SelectedRows.Count == 1 ? SelectedRows.Single().RepairIssue?.Reason : null;
+    public bool HasSelectedRepairReason => SelectedRepairReason is not null;
     public ObservableCollection<FolderTreeRowViewModel> Rows { get; }
     public ListCollectionView RowsView { get; }
     public RelayCommand ClearSearchCommand { get; }
@@ -305,16 +310,20 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
 
         var selectedIdentities = SelectedRows
-            .Select(row => (row.DiscId, row.Root, row.FolderPath, row.FilePath))
+            .Select(SelectionIdentity)
             .ToHashSet();
         using (RowsView.DeferRefresh())
         {
             mutableRows.ReplaceAll(rows);
         }
 
-        SetSelectedRows(Rows.Where(row => selectedIdentities.Contains(
-            (row.DiscId, row.Root, row.FolderPath, row.FilePath))));
+        SetSelectedRows(Rows.Where(row => selectedIdentities.Contains(SelectionIdentity(row))));
     }
+
+    private static (int? DiscId, string Root, string FolderPath, string FilePath, int? TrackId, string? Reason)
+        SelectionIdentity(FolderTreeRowViewModel row) =>
+        (row.DiscId, row.Root, row.FolderPath, row.FilePath,
+            row.IsRepairRow ? row.RepairIssue?.TrackId : null, row.IsRepairRow ? row.RepairIssue?.Reason : null);
 
     public bool IsStartupScanRunning
     {
@@ -357,6 +366,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public void SetSelectedRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
         selectedRows = rows.Distinct().ToArray();
+        OnPropertyChanged(nameof(SelectedRepairReason));
+        OnPropertyChanged(nameof(HasSelectedRepairReason));
         RefreshCommands();
     }
 
@@ -492,7 +503,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
             row.Root,
             row.FolderPath,
             row.FilePath,
-            row.Status);
+            row.Status,
+            row.RepairIssue?.Reason);
         return terms.All(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 

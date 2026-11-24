@@ -4,6 +4,8 @@ public sealed class DiscEditorModel
 {
     public int Id { get; init; }
 
+    public Guid? InsertPortableId { get; set; }
+
     public int DiscIndex { get; set; }
 
     public string Media { get; set; } = "CD";

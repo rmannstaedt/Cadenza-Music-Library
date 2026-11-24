@@ -13,8 +13,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
     private readonly IAudioFolderMutationAdapter mutationAdapter;
     private readonly IAudioFolderOperationRepository operationRepository;
     private readonly IAudioLocationOperationAdmission operationAdmission;
-    private readonly IReadOnlyDictionary<string, string>? configuredRootPaths;
-    private readonly IReadOnlyCollection<AudioStorageRoot> configuredRoots;
+    private readonly AudioStorageOptions? audioStorageOptions;
     private readonly IAudioStorageRootSynchronizer? rootSynchronizer;
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
 
@@ -37,12 +36,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         this.operationAdmission = operationAdmission;
         this.rootSynchronizer = rootSynchronizer;
         this.snapshotPublisher = snapshotPublisher;
-        configuredRoots = audioStorageOptions is null
-            ? []
-            : AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions.Value);
-        configuredRootPaths = audioStorageOptions is null
-            ? null
-            : configuredRoots.ToDictionary(root => root.Key, root => root.RootPath, StringComparer.OrdinalIgnoreCase);
+        this.audioStorageOptions = audioStorageOptions?.Value;
     }
 
     public async Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
@@ -101,6 +95,20 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
                 AudioFolderOperationEntryState.Started,
                 entryStartedAtUtc,
                 cancellationToken: cancellationToken);
+
+            // Earlier entries can take time. Revisit the exact paths after journaling and before this move.
+            var beforeMove = await InspectPathStateAsync(currentState, entry, cancellationToken);
+            if (beforeMove.Evidence != PathEvidence.UnchangedSource)
+            {
+                var reason = beforeMove.Message ?? "The source is already absent and the target exists.";
+                await FailEntryAndStopAsync(
+                    operation.OperationId,
+                    selectedEntries,
+                    index,
+                    $"Rename stopped before moving this folder. {reason}",
+                    CancellationToken.None);
+                return await LoadResultAsync(operation.OperationId, CancellationToken.None);
+            }
 
             try
             {
@@ -292,8 +300,19 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             return [];
         }
 
-        if (rootSynchronizer is not null)
+        if (rootSynchronizer is not null && audioStorageOptions is not null)
         {
+            IReadOnlyCollection<AudioStorageRoot> configuredRoots;
+            try
+            {
+                configuredRoots = AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                // A malformed requested profile cannot help restore a journaled binding.
+                configuredRoots = [];
+            }
+
             await rootSynchronizer.RestoreJournalBindingsAsync(configuredRoots, operations, cancellationToken);
         }
 
@@ -676,11 +695,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             candidate.Key, entry.RootKey, StringComparison.OrdinalIgnoreCase));
         if (root is null
             || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.SourceRelativePath, entry.SourcePath)
-            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.TargetRelativePath, entry.TargetPath)
-            || (configuredRootPaths is not null
-                && (!configuredRootPaths.TryGetValue(entry.RootKey, out var configuredPath)
-                    || !AudioStorageRootBinding.MatchesJournaledPath(
-                        configuredPath, entry.SourceRelativePath, entry.SourcePath))))
+            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.TargetRelativePath, entry.TargetPath))
         {
             return $"Restore the original storage root for '{entry.SourcePath}' before retrying.";
         }
