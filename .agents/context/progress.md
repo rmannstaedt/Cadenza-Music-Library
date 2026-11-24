@@ -12,6 +12,8 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
+* Version 2.5.0 (2026-11-24) packages architecture hardening, verified disc moves across genres, and Folder Tree editing by double-click or Enter. The Windows x64 installer candidate is `artifacts/installer/CadenzaSetup-2.5.0.exe` (55,251,084 bytes, SHA-256 `671C9C15B9E769C2D509D4984CFE72041EBA3C55A55C7166A452EF90BC63A2A3`). The .NET 11.0.100 Release build had zero warnings and errors. All 848 non-desktop tests passed. Inno Setup 6.7.2 compiled the self-contained ReadyToRun package. File metadata verified version 2.5.0 on setup and the published executable, and the executable passed a headless startup check. The publish payload contains 15 files totaling 174,943,511 bytes. Owner installation acceptance is pending.
+
 * A successful scan now clears obsolete paths after a complete one-to-one work and movement match within the same disc folder. The compiled rule matched all 19 Bruch paths. The solution built cleanly and all 819 non-desktop tests passed. See .agents/implementation-plans/completed/2026-11-23-reorganized-disc-files.md for owner acceptance.
 
 * Scan reconciliation recognises renamed disc moves when the complete set of unique physical numbers matches across intact or split folders. The track-number match now accepts historical folder and file observations with independent last-seen dates. The solution built cleanly and all 807 non-desktop tests passed. The completed plan records manual acceptance in .agents/implementation-plans/completed/2026-11-23-split-disc-relocation.md.
