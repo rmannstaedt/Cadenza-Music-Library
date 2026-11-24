@@ -27,8 +27,9 @@ public sealed class MainWindowWorkspaceFactory
         this.editorFactory = editorFactory;
     }
 
-    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces() =>
-        folderTreeFactory.CreateAll();
+    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces(
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync) =>
+        folderTreeFactory.CreateAll(editCatalogEntryAsync);
 
     public DiscEditorWorkspaceViewModel CreateEditor(DiscEditorWorkspaceInteractions interactions) =>
         editorFactory.Create(interactions);
@@ -65,7 +66,8 @@ public sealed class FolderTreeWorkspaceFactory
         this.forgetConfirmationPrompt = forgetConfirmationPrompt;
     }
 
-    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll()
+    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll(
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
     {
         if (audioLocations is null)
         {
@@ -83,7 +85,8 @@ public sealed class FolderTreeWorkspaceFactory
                     pathRevealService,
                     externalAudioPlayerService,
                     managedNotesService,
-                    forgetConfirmationPrompt),
+                    forgetConfirmationPrompt,
+                    editCatalogEntryAsync: editCatalogEntryAsync),
                 StringComparer.OrdinalIgnoreCase);
         workspaces.Add(
             FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey,
@@ -96,7 +99,8 @@ public sealed class FolderTreeWorkspaceFactory
                 externalAudioPlayerService: externalAudioPlayerService,
                 managedNotesService: managedNotesService,
                 forgetConfirmationPrompt: forgetConfirmationPrompt,
-                includeAllGenres: true));
+                includeAllGenres: true,
+                editCatalogEntryAsync: editCatalogEntryAsync));
         return workspaces;
     }
 

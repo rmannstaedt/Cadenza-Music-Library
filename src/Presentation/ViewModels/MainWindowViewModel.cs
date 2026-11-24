@@ -1,6 +1,7 @@
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Presentation.Commands;
 using Cadenza.Presentation.Services;
 
@@ -18,6 +19,8 @@ public sealed class MainWindowViewModel : ObservableObject
     public event EventHandler<EditorBrowserReloadRequest>? EditorBrowserReloadStarting;
 
     public event EventHandler<EditorBrowserReloadCompletedEventArgs>? EditorBrowserReloadCompleted;
+
+    public event EventHandler? EditorActivationRequested;
 
     private bool isBusy;
     private string statusMessage = "Ready";
@@ -37,6 +40,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private int selectionRestoreDepth;
     private bool isSelectingEditorDiscForNavigation;
     private bool isSelectingSavedEditorRow;
+    private bool isOpeningFolderTreeEditor;
     private LibraryDataScope selectedDataScope;
     private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
     private FolderTreeWorkspaceViewModel? folderTree;
@@ -153,7 +157,7 @@ public sealed class MainWindowViewModel : ObservableObject
             SetErrorMessage,
             selectedDataScope);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
-        folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces();
+        folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces(EditFolderTreeCatalogEntryAsync);
         foreach (var workspace in folderTreeWorkspaces.Values)
         {
             _ = workspace.SetDataScopeAsync(selectedDataScope);
@@ -417,6 +421,61 @@ public sealed class MainWindowViewModel : ObservableObject
         }
 
         return Editor.OpenEditTrackSelectionAsync(rows);
+    }
+
+    private async Task EditFolderTreeCatalogEntryAsync(FolderTreeRowViewModel row)
+    {
+        if (!CanRunCommand() || isOpeningFolderTreeEditor || audioLocations is null
+            || row.Location is not { } file || file.DiscLocation.CatalogDiscId is not int discId)
+        {
+            return;
+        }
+
+        var tracks = audioLocations.Current.CatalogTracks
+            .Where(track => track.DiscId == discId && track.DiscIndex == file.DiscLocation.ObservedDiscIndex)
+            .OrderBy(track => track.TrackIndex).ThenBy(track => track.TrackId).ToArray();
+        if (tracks.Length == 0)
+        {
+            SetStatusMessage($"Disc {row.DiscIndex} has no catalog track to edit.");
+            return;
+        }
+
+        var match = tracks.Length == 1 ? tracks[0] : CatalogAudioFileCandidateMatcher.FindUniqueBestTrack(
+            tracks, new CatalogAudioFileCandidate(file.RelativeFilePath, file.PhysicalTrackIndex));
+        var target = match ?? tracks[0];
+        if (Editor.IsEditorOpen && !Editor.IsSelectionEditorOpen
+            && Editor.SelectedDisc?.Id == discId && Editor.SelectedTrack?.Id == target.TrackId)
+        {
+            EditorActivationRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        isOpeningFolderTreeEditor = true;
+        try
+        {
+            if (await ResolveEditorSelectionChangeAsync() == EditorSelectionChangeChoice.Cancel)
+            {
+                return;
+            }
+
+            var editorAlreadyOpen = Editor.IsEditorOpen;
+            if (await Editor.OpenEditTrackAsync(discId, target.TrackId))
+            {
+                if (match is null)
+                {
+                    SetStatusMessage($"Opened disc {row.DiscIndex} at its first catalog track.");
+                }
+
+                if (editorAlreadyOpen)
+                {
+                    EditorActivationRequested?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+        finally
+        {
+            isOpeningFolderTreeEditor = false;
+        }
     }
 
     public async Task GoToCurrentEditorDiscAsync()
@@ -1018,34 +1077,36 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async Task<bool> ConfirmEditorSelectionChangeAsync(LibraryViewRow? requestedRow)
     {
-        if (!Editor.HasUnsavedChanges)
-        {
-            await LoadEditorForAcceptedSelectionAsync(requestedRow);
-            return true;
-        }
-
-        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
-
+        var choice = await ResolveEditorSelectionChangeAsync();
         if (choice == EditorSelectionChangeChoice.Cancel)
         {
             RestoreAcceptedSelection();
             return false;
         }
 
+        await LoadEditorForAcceptedSelectionAsync(choice == EditorSelectionChangeChoice.Save ? Browser.SelectedRow : requestedRow);
+        return true;
+    }
+
+    private async Task<EditorSelectionChangeChoice> ResolveEditorSelectionChangeAsync()
+    {
+        if (!Editor.HasUnsavedChanges)
+        {
+            return EditorSelectionChangeChoice.Discard;
+        }
+
+        var choice = await editorSelectionChangePrompt.ConfirmSelectionChangeAsync();
         if (choice == EditorSelectionChangeChoice.Save)
         {
             if (!await Editor.SaveCurrentWithoutBrowserReloadAsync())
             {
-                RestoreAcceptedSelection();
-                return false;
+                return EditorSelectionChangeChoice.Cancel;
             }
 
             await Browser.ReloadRowsAsync();
-            requestedRow = Browser.SelectedRow;
         }
 
-        await LoadEditorForAcceptedSelectionAsync(requestedRow);
-        return true;
+        return choice;
     }
 
     private async Task LoadEditorForAcceptedSelectionAsync(LibraryViewRow? row)

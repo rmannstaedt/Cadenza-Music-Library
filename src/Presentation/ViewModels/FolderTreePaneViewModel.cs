@@ -71,7 +71,8 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         bool useSourceOrdering = false,
         string refreshAllLabel = "Refresh tab",
         Func<FolderTreePaneViewModel, Task>? retryRecoveryAsync = null,
-        FolderTreePaneKind kind = FolderTreePaneKind.Files)
+        FolderTreePaneKind kind = FolderTreePaneKind.Files,
+        Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync = null)
     {
         Key = key;
         Header = header;
@@ -143,6 +144,11 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         PlayInMusicPlayerCommand = new AsyncRelayCommand(
             PlayInMusicPlayerAsync,
             CanPlayInMusicPlayer);
+        EditCatalogEntryCommand = new AsyncRelayCommand(
+            () => editCatalogEntryAsync?.Invoke(SelectedRows.Single()) ?? Task.CompletedTask,
+            () => editCatalogEntryAsync is not null && !IsBusy && SelectedRows.Count == 1
+                && SelectedRows.Single() is { DiscId: > 0, Location: not null },
+            exception => StatusText = $"Edit Music could not open. {exception.Message}");
         PreviewManagedNotesCommand = new AsyncRelayCommand(
             () => this.previewManagedNotesAsync(this),
             CanPreviewManagedNotes);
@@ -181,6 +187,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     public AsyncRelayCommand ReattachCommand { get; }
     public AsyncRelayCommand RevealInFileManagerCommand { get; }
     public AsyncRelayCommand PlayInMusicPlayerCommand { get; }
+    public AsyncRelayCommand EditCatalogEntryCommand { get; }
     public AsyncRelayCommand PreviewManagedNotesCommand { get; }
     public AsyncRelayCommand ForgetSelectedLocationsCommand { get; }
     public Dictionary<string, double> ColumnWidths { get; } = new(StringComparer.Ordinal);
@@ -606,6 +613,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         ReattachCommand.RaiseCanExecuteChanged();
         RevealInFileManagerCommand.RaiseCanExecuteChanged();
         PlayInMusicPlayerCommand.RaiseCanExecuteChanged();
+        EditCatalogEntryCommand.RaiseCanExecuteChanged();
         PreviewManagedNotesCommand.RaiseCanExecuteChanged();
         ForgetSelectedLocationsCommand.RaiseCanExecuteChanged();
     }

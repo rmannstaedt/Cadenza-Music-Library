@@ -55,6 +55,7 @@ namespace Cadenza
             viewModel.Browser.PropertyChanged += OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting += OnEditorBrowserReloadStarting;
             viewModel.EditorBrowserReloadCompleted += OnEditorBrowserReloadCompleted;
+            viewModel.EditorActivationRequested += OnEditorActivationRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
             foreach (var workspace in viewModel.FolderTreeWorkspaces)
@@ -136,6 +137,7 @@ namespace Cadenza
             viewModel.Browser.PropertyChanged -= OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting -= OnEditorBrowserReloadStarting;
             viewModel.EditorBrowserReloadCompleted -= OnEditorBrowserReloadCompleted;
+            viewModel.EditorActivationRequested -= OnEditorActivationRequested;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
@@ -330,10 +332,17 @@ namespace Cadenza
             }
         }
 
+        private void OnEditorActivationRequested(object? sender, EventArgs e) => ShowEditorWindow();
+
         private void ShowEditorWindow()
         {
             if (editorWindow is not null)
             {
+                if (editorWindow.WindowState == WindowState.Minimized)
+                {
+                    editorWindow.WindowState = WindowState.Normal;
+                }
+
                 editorWindow.Activate();
                 return;
             }
@@ -1135,16 +1144,10 @@ namespace Cadenza
                 && pane.TryHandleDiscIdJumpKey(e);
         }
 
-        private bool ExecuteEditSelectionCommand()
-        {
-            if (!viewModel.Editor.EditSelectionCommand.CanExecute(null))
-            {
-                return false;
-            }
-
-            viewModel.Editor.EditSelectionCommand.Execute(null);
-            return true;
-        }
+        private bool ExecuteEditSelectionCommand() =>
+            ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                ? viewModel.FolderTree?.SelectedPane?.EditCatalogEntryCommand
+                : viewModel.Editor.EditSelectionCommand);
 
         private static bool TryGetTypedJumpText(Key key, out string text)
         {

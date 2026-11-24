@@ -91,7 +91,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             OpenNewTrackAsync,
             () => canRunCommand() && !IsEditorOpen && selectedRow is not null);
         EditSelectionCommand = new AsyncRelayCommand(
-            OpenEditTrackAsync,
+            OpenEditTrackForCurrentSelectionAsync,
             () => canRunCommand() && !IsEditorOpen && selectedRow?.TrackId is not null);
         SaveCommand = new AsyncRelayCommand(SaveAndCloseAsync, CanSave);
         NewMusicCommand = new AsyncRelayCommand(SaveAndStartNextTrackAsync, CanSave);
@@ -449,7 +449,9 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public Task OpenEditTrackForCurrentSelectionAsync()
     {
-        return OpenEditTrackAsync();
+        return selectedRow?.TrackId is int trackId
+            ? OpenEditTrackAsync(selectedRow.DiscId, trackId)
+            : Task.CompletedTask;
     }
 
     public async Task OpenEditTrackSelectionAsync(IReadOnlyCollection<LibraryViewRow> rows)
@@ -574,30 +576,19 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         await OpenNewTrackForDiscAsync(selectedRow.DiscId, selectedRow.TrackId, clearTitle: false, clearOpus: true);
     }
 
-    private async Task OpenEditTrackAsync()
+    internal async Task<bool> OpenEditTrackAsync(int discId, int trackId)
     {
-        var requestedRow = selectedRow;
-
-        if (requestedRow?.TrackId is null)
-        {
-            return;
-        }
-
         var loadVersion = ++singleTrackLoadVersion;
-        var disc = await LoadDiscTemplateAsync(requestedRow.DiscId);
-        var track = FindTemplateTrack(disc, requestedRow.TrackId);
+        var disc = await LoadDiscTemplateAsync(discId);
+        var track = FindTemplateTrack(disc, trackId);
 
-        if (disc is null || track is null)
+        if (disc is null || track is null || loadVersion != singleTrackLoadVersion)
         {
-            return;
-        }
-
-        if (loadVersion != singleTrackLoadVersion)
-        {
-            return;
+            return false;
         }
 
         SetEditorState(EditorMode.EditTrack, disc, new TrackEditViewModel(track.ToModel()));
+        return true;
     }
 
     private async Task OpenNewTrackForDiscAsync(int discId, int? trackId, bool clearTitle, bool clearOpus)

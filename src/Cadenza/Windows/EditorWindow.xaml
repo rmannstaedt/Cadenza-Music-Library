@@ -833,7 +833,6 @@
                             Background="#F9FAFB">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
@@ -842,13 +841,12 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0"
-                                       Grid.Column="0"
-                                       Grid.ColumnSpan="2"
+                                       AutomationProperties.AutomationId="DiscFilepathsHeading"
                                        Style="{StaticResource FieldLabel}"
                                        Foreground="#000080"
-                                       Text="File locations" />
+                                       Text="Disc filepaths" />
                             <Button Grid.Row="0"
-                                    Grid.Column="2"
+                                    Grid.Column="1"
                                     Width="24"
                                     Height="22"
                                     Padding="0"
@@ -859,12 +857,11 @@
                                     ToolTip="Rescan the selected disc folders and update their last-known file information."
                                     Command="{Binding RefreshFilepathsCommand}"
                                     Content="&#xE72C;" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Disc filepaths" />
                             <Grid Grid.Row="1"
-                                  Grid.Column="1"
                                   Grid.ColumnSpan="2"
                                   Margin="0,3,0,2">
                                 <TextBox AutomationProperties.AutomationId="DiscFilePathsBox"
+                                         AutomationProperties.Name="Disc filepaths"
                                          MinHeight="44"
                                          AcceptsReturn="True"
                                          TextWrapping="NoWrap"
@@ -923,7 +920,6 @@
                                 </ItemsControl>
                             </Grid>
                             <StackPanel Grid.Row="0"
-                                        Grid.Column="1"
                                         Margin="100,0,8,0"
                                         Orientation="Horizontal"
                                         HorizontalAlignment="Right">

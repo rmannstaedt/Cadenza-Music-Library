@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using FluentAssertions;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 using Cadenza.Presentation.Services;
@@ -67,6 +68,42 @@ public sealed class EditorSelectionChangeRuleTests
 
         fixture.ViewModel.Editor.SelectedDisc!.Title.Should().Be("Bela Bartok");
         fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be("Concerto for Orchestra");
+    }
+
+    [Theory]
+    [InlineData(EditorSelectionChangeChoice.Cancel)]
+    [InlineData(EditorSelectionChangeChoice.Discard)]
+    public async Task Folder_tree_editor_change_honors_the_unsaved_changes_prompt(EditorSelectionChangeChoice choice)
+    {
+        var now = DateTime.UtcNow;
+        var root = new AudioStorageRoot("NeoclassicalMusic", "Music", @"C:\Test\NEOCLASSICAL",
+            AudioStorageRootRole.Curated, 0);
+        var folder = new AudioDiscLocationObservation(root.Key, "0200 Beethoven", 200, null,
+            AudioFolderNamingFormat.Leading, AudioLocationStatus.Known, 20, now, now);
+        var file = new AudioFileLocationObservation(folder, "07 - Symphony No. 5.flac", 7,
+            AudioLocationStatus.Known, now, now);
+        var track = new AudioCatalogTrack(20, 200, "Beethoven Symphonies", 2000, 1,
+            "Symphony No. 5", "Neoclassical");
+        var snapshot = new EditorFolderTreeSnapshot(new AudioLocationSnapshotState(now, [root], [track], [folder], [file]));
+        var fixture = await CreateFixtureAsync(choice, new AudioLocationPresentationService(snapshot, new UnusedScanService()));
+        await fixture.OpenEditorForFirstRowAsync();
+        fixture.ViewModel.Browser.SelectedView = fixture.ViewModel.Browser.ViewOptions.Single(view =>
+            view.GenreFilter == "Neoclassical" && view.Name == "folder tree");
+        var workspace = fixture.ViewModel.FolderTree!;
+        await workspace.EnsurePreparedAsync();
+        var pane = workspace.DockedPanes.Single();
+        await WaitUntilAsync(() => pane.Rows.Count == 1);
+
+        fixture.ViewModel.Editor.SelectedTrack!.Title = "Unsaved work";
+        pane.SetSelectedRows([pane.Rows.Single()]);
+        pane.EditCatalogEntryCommand.CanExecute(null).Should().BeTrue();
+        pane.EditCatalogEntryCommand.Execute(null);
+        await WaitUntilAsync(() => pane.EditCatalogEntryCommand.CanExecute(null));
+
+        fixture.Prompt.RequestCount.Should().Be(1);
+        var cancelled = choice == EditorSelectionChangeChoice.Cancel;
+        fixture.ViewModel.Editor.SelectedTrack!.Title.Should().Be(cancelled ? "Unsaved work" : "Symphony No. 5");
+        fixture.ViewModel.Editor.HasUnsavedChanges.Should().Be(cancelled);
     }
 
     [Fact]
@@ -526,7 +563,8 @@ public sealed class EditorSelectionChangeRuleTests
     }
 
     private static async Task<Fixture> CreateFixtureAsync(
-        EditorSelectionChangeChoice promptChoice = EditorSelectionChangeChoice.Cancel)
+        EditorSelectionChangeChoice promptChoice = EditorSelectionChangeChoice.Cancel,
+        AudioLocationPresentationService? audioLocations = null)
     {
         var firstRow = Row(10, 100, "Bela Bartok", "Concerto for Orchestra", trackId: 1000);
         var secondRow = Row(20, 200, "Beethoven Symphonies", "Symphony No. 5", trackId: 2000);
@@ -539,11 +577,31 @@ public sealed class EditorSelectionChangeRuleTests
             queryService,
             editingService,
             new FakeUserSettingsStore(),
-            prompt);
+            prompt,
+            audioLocations: audioLocations);
 
         await viewModel.InitializeAsync();
 
         return new Fixture(viewModel, editingService, queryService, prompt, firstRow, secondRow);
+    }
+
+    // Supplies the catalog-linked file row without a scan or live catalog.
+    private sealed class EditorFolderTreeSnapshot(AudioLocationSnapshotState state) : IAudioLocationSnapshot
+    {
+        public AudioLocationSnapshotState Current { get; } = state;
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published { add { } remove { } }
+        public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    // Opening the editor must use the shared filepath observations without scanning.
+    private sealed class UnusedScanService : IAudioLocationScanService
+    {
+        public Task<AudioLocationScanResult> ScanAsync(
+            AudioLocationScanRequest request,
+            CancellationToken cancellationToken = default,
+            IProgress<AudioLocationScanProgress>? progress = null,
+            AudioLocationSnapshotRefreshMode snapshotRefreshMode = AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false) => throw new NotSupportedException();
     }
 
     private sealed record Fixture(

@@ -182,10 +182,29 @@ public partial class FolderTreePane : UserControl
 
     private void OnPanePreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (TryHandleNavigationKey(e) || TryHandleDiscIdJumpKey(e))
+        if (TryHandleEditKey(e) || TryHandleNavigationKey(e) || TryHandleDiscIdJumpKey(e))
         {
             e.Handled = true;
         }
+    }
+
+    private bool TryHandleEditKey(KeyEventArgs e)
+    {
+        var source = e.OriginalSource as DependencyObject;
+        if (e.Key != Key.Enter || Keyboard.Modifiers is not ModifierKeys.None
+            || (!ReferenceEquals(source, RowsGrid) && source is not DataGridRow
+                && FindAncestor<DataGridCell>(source) is null))
+        {
+            return false;
+        }
+
+        if (ViewModel?.EditCatalogEntryCommand is { } command && command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        // Keep Enter from advancing the grid when the selected file has no editor target.
+        return true;
     }
 
     public bool TryHandleNavigationKey(KeyEventArgs e)
@@ -302,9 +321,9 @@ public partial class FolderTreePane : UserControl
         }
 
         SelectSingleRow(row, viewModel);
-        if (viewModel.PlayInMusicPlayerCommand.CanExecute(null))
+        if (viewModel.EditCatalogEntryCommand.CanExecute(null))
         {
-            viewModel.PlayInMusicPlayerCommand.Execute(null);
+            viewModel.EditCatalogEntryCommand.Execute(null);
             e.Handled = true;
         }
     }

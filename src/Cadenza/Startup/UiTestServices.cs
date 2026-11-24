@@ -329,13 +329,16 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
 
     public UiTestAudioLocationState()
     {
+        var defaultRootKey = Environment.GetEnvironmentVariable("CADENZA_UI_TEST_STAGED_FOLDER_TREE") == "1"
+            ? "NeoclassicalCdRip"
+            : "NeoclassicalMusic";
         var useNonDefaultFolderTreePane = string.Equals(
             Environment.GetEnvironmentVariable("CADENZA_UI_TEST_NON_DEFAULT_FOLDER_TREE"),
             "1",
             StringComparison.Ordinal);
         var listFilesTargetRootKey = useNonDefaultFolderTreePane
             ? "NeoclassicalMusicLessGood"
-            : "NeoclassicalMusic";
+            : defaultRootKey;
         var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(new AudioStorageOptions
         {
             CuratedBasePath = @"C:\CadenzaUiTest\MUSIC",
@@ -371,11 +374,11 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
                 "Scale Composer")));
         }
         var discLocation21 = new AudioDiscLocationObservation(
-            "NeoclassicalMusic", "Beethoven Piano Sonatas #0021", 21, null,
+            defaultRootKey, "Beethoven Piano Sonatas #0021", 21, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 21,
             DateTime.UtcNow, DateTime.UtcNow);
         var discLocation5 = new AudioDiscLocationObservation(
-            "NeoclassicalMusic", "Bela Bartok #0005", 5, null,
+            defaultRootKey, "Bela Bartok #0005", 5, null,
             AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, 5,
             DateTime.UtcNow, DateTime.UtcNow);
         var discLocation20 = new AudioDiscLocationObservation(

@@ -25,6 +25,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
     private readonly IManagedNotesService? managedNotesService;
     private readonly IAudioLocationForgetConfirmationPrompt forgetConfirmationPrompt;
+    private readonly Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly Dictionary<FolderTreePaneViewModel, AudioStorageRootRole> rolesByPane = [];
@@ -59,7 +60,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         IExternalAudioPlayerService? externalAudioPlayerService = null,
         IManagedNotesService? managedNotesService = null,
         IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt = null,
-        bool includeAllGenres = false)
+        bool includeAllGenres = false,
+        Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync = null)
     {
         scope = includeAllGenres
             ? null
@@ -76,6 +78,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         this.managedNotesService = managedNotesService;
         this.forgetConfirmationPrompt =
             forgetConfirmationPrompt ?? new DefaultAudioLocationForgetConfirmationPrompt();
+        this.editCatalogEntryAsync = editCatalogEntryAsync;
         uiSynchronizationContext = SynchronizationContext.Current;
         uiThreadId = Environment.CurrentManagedThreadId;
         useDemandDrivenPublication = uiSynchronizationContext is DispatcherSynchronizationContext;
@@ -586,7 +589,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             rootKeys: definition.RootKeys,
             useSourceOrdering: useDemandDrivenPublication,
             retryRecoveryAsync: RetryRecoveryAsync,
-            kind: kind);
+            kind: kind,
+            editCatalogEntryAsync: editCatalogEntryAsync);
         canonicalPanes.Add(pane);
         if (definition.Role is AudioStorageRootRole role)
         {

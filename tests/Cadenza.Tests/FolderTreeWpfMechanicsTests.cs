@@ -112,7 +112,7 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Folder_tree_file_double_click_routes_to_the_existing_play_command()
+    public void Folder_tree_file_double_click_routes_to_the_catalog_editor_command()
     {
         var source = File.ReadAllText(FindRepositoryFile(Path.Combine("src", "Cadenza", "Controls", "FolderTreePane.xaml.cs")));
         var handlerStart = source.IndexOf(
@@ -128,9 +128,8 @@ public sealed class FolderTreeWpfMechanicsTests
         var handler = source[handlerStart..handlerEnd];
         handler.Should().Contain("FolderTreeRowViewModel { Location: not null } row");
         handler.Should().Contain("SelectSingleRow(row, viewModel);");
-        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.CanExecute(null)");
-        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.Execute(null)");
-        handler.Should().NotContain("PlayFileAsync");
+        handler.Should().Contain("viewModel.EditCatalogEntryCommand.CanExecute(null)");
+        handler.Should().Contain("viewModel.EditCatalogEntryCommand.Execute(null)");
     }
 
     [Fact]
@@ -223,12 +222,18 @@ public sealed class FolderTreeWpfMechanicsTests
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "EditorWindow.xaml")));
         var discPaths = FindByAutomationId(document, "DiscFilePathsBox");
+        var heading = FindByAutomationId(document, "DiscFilepathsHeading");
         var refresh = FindByAutomationId(document, "RefreshFilepathsButton");
         var locationPath = FindByAutomationId(document, "DiscFileLocationPathBox");
         var reveal = FindByAutomationId(document, "RevealDiscLocationInFileManagerButton");
 
         ((string?)discPaths.Attribute("IsReadOnly")).Should().Be("True");
         ((string?)discPaths.Attribute("Text")).Should().Contain("Mode=OneWay");
+        ((string?)heading.Attribute("Text")).Should().Be("Disc filepaths");
+        document.Descendants(Presentation + "TextBlock")
+            .Should().ContainSingle(element => (string?)element.Attribute("Text") == "Disc filepaths");
+        GridColumn(discPaths.Parent!).Should().Be(0);
+        ((string?)discPaths.Parent!.Attribute("Grid.ColumnSpan")).Should().Be("2");
         ((string?)refresh.Attribute("ToolTip")).Should().Contain("Rescan the selected disc folders");
         ((string?)refresh.Attribute("Content")).Should().NotContain("Refresh");
         ((string?)locationPath.Attribute("IsReadOnly")).Should().Be("True");

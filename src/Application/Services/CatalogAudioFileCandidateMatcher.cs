@@ -74,6 +74,26 @@ public static class CatalogAudioFileCandidateMatcher
         return FindBestMatch(catalogTrack, PrepareCandidates(candidates));
     }
 
+    // A tie leaves the clicked file's catalog track unresolved.
+    public static AudioCatalogTrack? FindUniqueBestTrack(
+        IReadOnlyCollection<AudioCatalogTrack> catalogTracks,
+        CatalogAudioFileCandidate file)
+    {
+        var evidence = PreparedCatalogAudioFileCandidate.Create(file).Evidence;
+        var matches = catalogTracks.Where(track => !string.IsNullOrWhiteSpace(track.Title))
+            .Select(track => (Track: track, Score: ScoreCandidate(CatalogEvidence.Create(track), evidence)))
+            .Where(match => match.Score.HasValue)
+            .OrderByDescending(match => match.Score)
+            .Take(2)
+            .ToArray();
+        return matches.Length switch
+        {
+            1 => matches[0].Track,
+            2 when matches[0].Score > matches[1].Score => matches[0].Track,
+            _ => null
+        };
+    }
+
     internal static PreparedCatalogAudioFileCandidate[] PrepareCandidates(
         IReadOnlyList<CatalogAudioFileCandidate> candidates)
     {

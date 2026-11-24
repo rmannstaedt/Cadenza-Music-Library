@@ -244,7 +244,7 @@ Every attempt has a durable SQL journal. Restart Cadenza after an uncertain resu
 
 A completed rename, refresh, or import can show a separate warning if Cadenza cannot reload display data. The last published paths remain visible. Retry the relevant filepath refresh or restart to load committed data.
 
-For a saved disc, the editor's read-only `File locations` section lists every retained disc-folder path. It deliberately does not show a physical filepath for the selected catalog track. The refresh icon scans that disc across configured roots; it does not edit the catalog fields or mark the editor dirty.
+For a saved disc, the editor's **Disc filepaths** section lists every retained disc-folder path. The read-only field spans the space beside **Open folder**. The refresh icon scans the disc across configured roots and can update its genre when the scan verifies a move.
 
 ## Library Backups
 
@@ -300,7 +300,7 @@ New remote connections validate the server certificate. Select `Trust a self-sig
 
 Use `Settings > Text size` to decrease, reset, or increase application text by a shared additive step. Text changes apply immediately to application text and button labels while fixed icon glyphs retain their designed size. The chosen offset is limited to `-2` through `+4` and is remembered across restarts.
 
-Use `Settings > Double-click action` to choose whether an ordinary catalog row double-click opens the editor or plays the selected disc. `Play disc` is the default for existing installations. Folder Tree double-click remains exact-file playback.
+Use `Settings > Double-click action` to choose whether an ordinary catalog row double-click opens the editor or plays the selected disc. `Play disc` is the default for existing installations. In Folder Tree, double-click a catalog-linked file or select it and press **Enter** to open Edit Music. Cadenza opens the matching catalog track when the filename gives a clear match and opens the first catalog track when the filename is inconclusive. Use **Play** or **Ctrl+P** to play the selected file.
 
 The media play/pause key performs the same contextual playback as `Ctrl+P` while the main Cadenza window is active. Cadenza consumes a successfully handled Windows media command so it is not also forwarded to YouTube or another media application. Standard mode additionally accepts the normal WPF media-key event. If your keyboard or media-key software does not deliver that event reliably, enable `Settings > Alternate media key handling` to use the native-only route.
 

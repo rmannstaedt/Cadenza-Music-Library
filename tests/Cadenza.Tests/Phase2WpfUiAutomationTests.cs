@@ -141,31 +141,66 @@ public sealed class Phase2WpfUiAutomationTests
         FindByAutomationId(window, "FolderTreeForgetSelectedLocationsButton").IsEnabled.Should().BeFalse();
     }
 
-    [Fact]
-    public void Neoclassical_folder_tree_double_click_plays_the_exact_physical_file_without_opening_an_editor()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Folder_tree_enter_or_double_click_opens_edit_music_for_the_selected_file(bool detached, bool useEnter)
     {
-        using var app = LaunchApplication();
+        using var app = LaunchApplication(stagedFolderTree: detached);
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
 
-        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        FindByAutomationId(window, detached ? "NewDataScopeButton" : "PrimeDataScopeButton").Click();
         OpenNeoclassicalFolderTree(window);
 
-        WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be($"Root: {UiTestCuratedBasePath}    Category: NEOCLASSICAL");
-        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        AutomationElement paneWindow = window;
+        if (detached)
+        {
+            WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "FILES").RightClick();
+            WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem().Invoke();
+            paneWindow = WaitForAutomationId(desktop, "DetachedFolderTreeWindow");
+        }
+
+        var rows = WaitForAutomationId(paneWindow, "FolderTreeRowsGrid");
         var disc5 = WaitForText(rows, "5: Bela Bartok");
         var disc20 = WaitForText(rows, "20: Beethoven Symphonies");
         var disc21 = WaitForText(rows, "21: Beethoven Piano Sonatas");
         disc5.BoundingRectangle.Top.Should().BeLessThan(disc20.BoundingRectangle.Top);
         disc20.BoundingRectangle.Top.Should().BeLessThan(disc21.BoundingRectangle.Top);
         WaitForText(rows, "Bela Bartok #0005");
-        WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
+        const string fileName = "01 - Concerto for Orchestra.flac";
+        var file = WaitForText(rows, fileName);
+        if (useEnter)
+        {
+            file.Click();
+            var search = WaitForAutomationId(paneWindow, "FolderTreeSearchBox");
+            search.Click();
+            WaitUntil(() => search.Properties.HasKeyboardFocus.Value);
+            Keyboard.Press(VirtualKeyShort.RETURN);
+            Keyboard.Release(VirtualKeyShort.RETURN);
+            Wait.UntilInputIsProcessed();
+            AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse();
 
-        var desktop = automation.GetDesktop();
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
-        AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
-            "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
+            file.Click();
+            Keyboard.Press(VirtualKeyShort.RETURN);
+            Keyboard.Release(VirtualKeyShort.RETURN);
+        }
+        else
+        {
+            file.DoubleClick();
+        }
+
+        WaitForAutomationId(desktop, "DiscTitleBox").AsTextBox().Text.Should().Be("Bela Bartok");
+        WaitForAutomationId(desktop, "TrackTitleBox").AsTextBox().Text.Should().Be("Concerto for Orchestra");
+        WaitForWindowTitle(desktop, "Edit Music");
+        ElementTextIsSelected(rows, fileName).Should().BeTrue();
+        CloseEditor(automation);
+
+        WaitForAutomationId(paneWindow, "FolderTreePlayInMusicPlayerButton").AsButton().Invoke();
+        WaitForText(paneWindow, "UI test handed the physical file to the Windows default music player");
     }
 
     [Fact]
@@ -571,11 +606,17 @@ public sealed class Phase2WpfUiAutomationTests
         OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
 
         var desktop = automation.GetDesktop();
-        WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
+        var editor = WaitForWindowTitle(desktop, "Edit Music");
+        var heading = WaitForAutomationId(editor, "DiscFilepathsHeading");
+        heading.Name.Should().Be("Disc filepaths");
+        var pathBox = WaitForAutomationId(editor, "DiscFileLocationPathBox").AsTextBox();
+        pathBox.Text
             .Should().Be($@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005");
+        pathBox.BoundingRectangle.Left.Should().Be(heading.BoundingRectangle.Left);
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
         var reveal = FindByAutomationId(desktop, "RevealDiscLocationInFileManagerButton").AsButton();
+        (reveal.BoundingRectangle.Left - pathBox.BoundingRectangle.Right).Should().BeInRange(0, 18);
         reveal.IsEnabled.Should().BeTrue();
         reveal.Invoke();
         WaitForText(desktop, "UI test opened the disc folder in the file manager");
@@ -1363,7 +1404,8 @@ public sealed class Phase2WpfUiAutomationTests
         bool startInFolderTree = false,
         bool slowFolderTreePreparation = false,
         bool missingFolderTree = false,
-        bool unavailableFolderTree = false)
+        bool unavailableFolderTree = false,
+        bool stagedFolderTree = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "Cadenza.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -1374,6 +1416,10 @@ public sealed class Phase2WpfUiAutomationTests
             UseShellExecute = false
         };
         startInfo.Environment["CADENZA_UI_TEST_MODE"] = "1";
+        if (stagedFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_STAGED_FOLDER_TREE"] = "1";
+        }
         if (deepFolderTree)
         {
             startInfo.Environment["CADENZA_UI_TEST_DEEP_FOLDER_TREE"] = "1";
