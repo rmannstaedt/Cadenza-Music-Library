@@ -49,40 +49,43 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         progress?.Report(new AudioLocationScanProgress(rootPath, 0, 0));
 
-        if (!Directory.Exists(rootPath))
-        {
-            var parentPath = Path.GetDirectoryName(rootPath);
-            if (!string.IsNullOrWhiteSpace(parentPath) && Directory.Exists(parentPath))
-            {
-                // A genre directory may legitimately be absent when that storage location
-                // currently contains no music in the configured category.
-                return Completed(root.Key, startedAtUtc, true, [], [], issues);
-            }
-
-            issues.Add(new AudioLocationScanIssue(
-                "unavailable-root",
-                rootPath,
-                AudioLocationStatus.UnavailableRoot,
-                "The configured audio storage root is unavailable."));
-            return Completed(root.Key, startedAtUtc, false, [], [], issues);
-        }
-
-        if (IsIncomingPath(rootPath))
-        {
-            issues.Add(new AudioLocationScanIssue(
-                "excluded-root",
-                rootPath,
-                AudioLocationStatus.Excluded,
-                @"F:\CD-RIP\-incoming- and its descendants are excluded."));
-            return Completed(root.Key, startedAtUtc, true, [], [], issues);
-        }
-
         try
         {
+            if (!RootDirectoryExists(rootPath))
+            {
+                var parentPath = Path.GetDirectoryName(rootPath);
+                if (!string.IsNullOrWhiteSpace(parentPath) && Directory.Exists(parentPath))
+                {
+                    // A genre directory may legitimately be absent when that storage location
+                    // currently contains no music in the configured category.
+                    return Completed(root, startedAtUtc, true, [], [], issues);
+                }
+
+                issues.Add(new AudioLocationScanIssue(
+                    "unavailable-root",
+                    rootPath,
+                    AudioLocationStatus.UnavailableRoot,
+                    "The configured audio storage root is unavailable."));
+                return Completed(root, startedAtUtc, false, [], [], issues);
+            }
+
+            if (IsIncomingPath(rootPath))
+            {
+                issues.Add(new AudioLocationScanIssue(
+                    "excluded-root",
+                    rootPath,
+                    AudioLocationStatus.Excluded,
+                    @"F:\CD-RIP\-incoming- and its descendants are excluded."));
+                return Completed(root, startedAtUtc, true, [], [], issues);
+            }
+
+            var ambiguousDiscIndexes = new HashSet<int>();
+            var selectedOnly = request.Scope == AudioLocationScanScope.Selected;
             var selectedDiscIndexes = request.SelectedDiscs
                 .Select(disc => disc.DiscIndex)
                 .ToHashSet();
             var candidates = new Dictionary<string, CandidateDisc>(StringComparer.OrdinalIgnoreCase);
+            var includedFolderCount = 0;
 
             foreach (var directoryPath in Directory.EnumerateDirectories(
                          rootPath,
@@ -100,6 +103,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
 
                 if (parseResult.Status == AudioFolderIdentityParseStatus.Ambiguous)
                 {
+                    ambiguousDiscIndexes.UnionWith(parseResult.Candidates.Select(candidate => candidate.DiscIndex));
                     issues.Add(new AudioLocationScanIssue(
                         "ambiguous-folder-identity",
                         directoryPath,
@@ -109,9 +113,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                 }
 
                 if (parseResult.Status != AudioFolderIdentityParseStatus.Parsed
-                    || parseResult.Identity is null
-                    || (request.Scope == AudioLocationScanScope.Selected
-                        && !selectedDiscIndexes.Contains(parseResult.Identity.DiscIndex)))
+                    || parseResult.Identity is null)
                 {
                     continue;
                 }
@@ -127,17 +129,26 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                     CatalogDiscId: null,
                     LastSeenUtc: startedAtUtc,
                     LastVerifiedUtc: startedAtUtc);
-                candidates.Add(
-                    Path.GetFullPath(directoryPath),
-                    new CandidateDisc(Path.GetFullPath(directoryPath), observation));
-                progress?.Report(new AudioLocationScanProgress(
-                    directoryPath,
-                    candidates.Count,
-                    AudioFilesFound: 0));
+                var fullPath = Path.GetFullPath(directoryPath);
+                candidates.Add(fullPath, new CandidateDisc(fullPath, observation));
+                if (!selectedOnly || selectedDiscIndexes.Contains(identity.DiscIndex))
+                {
+                    includedFolderCount++;
+                    progress?.Report(new AudioLocationScanProgress(directoryPath, includedFolderCount, AudioFilesFound: 0));
+                }
             }
 
+            // Seek selected folders by name across the root, then read FLACs only under those folders.
+            // Keep unselected candidates so their files cannot be attributed to a selected ancestor.
+            var includedFolders = selectedOnly
+                ? candidates.Where(candidate => selectedDiscIndexes.Contains(candidate.Value.Observation.ObservedDiscIndex))
+                    .ToDictionary(StringComparer.OrdinalIgnoreCase)
+                : candidates;
+            IEnumerable<string> fileSearchRoots = selectedOnly
+                ? includedFolders.Keys.Where(folder => FindNearestCandidate(folder, rootPath, includedFolders) is null)
+                : [rootPath];
             var audioFileLocations = new List<AudioFileLocationObservation>();
-            foreach (var filePath in Directory.EnumerateFiles(rootPath, "*.flac", RecursiveEnumeration))
+            foreach (var filePath in fileSearchRoots.SelectMany(path => Directory.EnumerateFiles(path, "*.flac", RecursiveEnumeration)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -147,7 +158,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                 }
 
                 var candidate = FindNearestCandidate(filePath, rootPath, candidates);
-                if (candidate is null)
+                if (candidate is null || !includedFolders.ContainsKey(candidate.FullPath))
                 {
                     continue;
                 }
@@ -164,17 +175,17 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                     LastVerifiedUtc: startedAtUtc));
                 progress?.Report(new AudioLocationScanProgress(
                     filePath,
-                    candidates.Count,
+                    includedFolderCount,
                     audioFileLocations.Count));
             }
 
             return Completed(
-                root.Key,
+                root,
                 startedAtUtc,
                 true,
-                candidates.Values.Select(candidate => candidate.Observation).ToArray(),
+                includedFolders.Values.Select(candidate => candidate.Observation).ToArray(),
                 audioFileLocations,
-                issues);
+                issues) with { AmbiguousDiscIndexes = ambiguousDiscIndexes.ToArray() };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -183,16 +194,29 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                 rootPath,
                 AudioLocationStatus.UnavailableRoot,
                 exception.Message));
-            return Completed(root.Key, startedAtUtc, false, [], [], issues);
+            return Completed(root, startedAtUtc, false, [], [], issues);
+        }
+    }
+
+    private static bool RootDirectoryExists(string path)
+    {
+        try
+        {
+            // Directory.Exists also returns false on access errors, which must invalidate the scan.
+            return (File.GetAttributes(path) & FileAttributes.Directory) != 0;
+        }
+        catch (IOException exception) when (exception is DirectoryNotFoundException or FileNotFoundException)
+        {
+            return false;
         }
     }
 
     private static CandidateDisc? FindNearestCandidate(
-        string filePath,
+        string path,
         string rootPath,
         IReadOnlyDictionary<string, CandidateDisc> candidates)
     {
-        var directoryPath = Path.GetDirectoryName(filePath);
+        var directoryPath = Path.GetDirectoryName(path);
 
         while (!string.IsNullOrWhiteSpace(directoryPath)
                && IsSameOrDescendant(directoryPath, rootPath))
@@ -228,20 +252,23 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
 
     private static AudioLocationScanResult Completed(
-        string rootKey,
+        AudioStorageRoot root,
         DateTime startedAtUtc,
         bool succeeded,
         IReadOnlyCollection<AudioDiscLocationObservation> discLocations,
         IReadOnlyCollection<AudioFileLocationObservation> audioFileLocations,
         IReadOnlyCollection<AudioLocationScanIssue> issues) =>
         new(
-            rootKey,
+            root.Key,
             startedAtUtc,
             DateTime.UtcNow,
             succeeded,
             discLocations,
             audioFileLocations,
-            issues);
+            issues)
+        {
+            ScannedRootPath = root.RootPath
+        };
 
     private sealed record CandidateDisc(
         string FullPath,

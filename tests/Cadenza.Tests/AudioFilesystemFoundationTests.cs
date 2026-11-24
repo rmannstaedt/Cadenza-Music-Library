@@ -73,8 +73,10 @@ public sealed class WindowsAudioFilesystemReaderTests
         }
     }
 
-    [Fact]
-    public async Task Selected_scan_returns_every_audio_file_belonging_to_requested_disc()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Selected_scan_returns_files_for_requested_discs_through_nested_folders(bool includeNestedDisc)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var rootPath = CreateTemporaryDirectory();
@@ -86,17 +88,28 @@ public sealed class WindowsAudioFilesystemReaderTests
                 Path.Combine(disc.FullName, "01 - First.flac"), "1", cancellationToken);
             await File.WriteAllTextAsync(
                 Path.Combine(disc.FullName, "02 - Second.flac"), "2", cancellationToken);
+            var nested = Directory.CreateDirectory(Path.Combine(disc.FullName, "0043 Another disc"));
+            await File.WriteAllTextAsync(
+                Path.Combine(nested.FullName, "03 - Nested.flac"), "3", cancellationToken);
+
+            var selected = new List<AudioCatalogDiscIdentity> { new(7, 42) };
+            if (includeNestedDisc)
+            {
+                selected.Add(new AudioCatalogDiscIdentity(8, 43));
+            }
 
             var result = await CreateReader().ScanAsync(
                 CreateRoot(rootPath),
                 new AudioLocationScanRequest(
                     "test",
                     AudioLocationScanScope.Selected,
-                    [new AudioCatalogDiscIdentity(7, 42)]),
+                    selected),
                 cancellationToken);
 
-            result.AudioFileLocations.Select(location => location.PhysicalTrackIndex)
-                .Should().BeEquivalentTo([1, 2]);
+            result.AudioFileLocations.Select(location => (location.DiscLocation.ObservedDiscIndex, location.PhysicalTrackIndex))
+                .Should().BeEquivalentTo(includeNestedDisc
+                    ? new (int, int?)[] { (42, 1), (42, 2), (43, 3) }
+                    : [(42, 1), (42, 2)]);
         }
         finally
         {

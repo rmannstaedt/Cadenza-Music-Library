@@ -1179,3 +1179,11 @@ The owner renamed the main-window title to Cadenza Music Library and requested a
 The XAML source-inspection tests identify the repository using the shared Directory.Build.props marker rather than a specific solution filename. Current documentation commands quote the solution's spaces. The previous layout cleanup's malformed documentation-only layer/icon paths are corrected; no production C# behavior was changed for this release.
 
 Debug and Release builds are clean and the full non-UI suite passes 717/717. The compiled MainWindow BAML in both Release outputs contains the requested title. Official self-contained win-x64, single-file, ordinary ReadyToRun packaging succeeds through installer/build-installer.ps1. The new artifact and hash are recorded in progress/HANDOFF; installation and visible owner title acceptance remain manual.
+
+## Catalog Genre After a Folder Move (2026-11-24)
+
+After verifying every enabled genre root in one scan batch, Cadenza can update the catalog tracks for a recognized Disc ID found in a single configured genre. This also aligns previously scanned moves whose old locations have cleared. All parts of a split disc must be accounted for. A conflicting or ambiguous Disc ID, a retained missing split part, an incomplete scan, or mixed catalog genres preserves the existing genre assignments.
+
+The configured root keys determine the physical genre. SQL revalidates the current root bindings, completed scan timestamps, and catalog identity under the filepath snapshot lock before applying the change. The startup worker and explicit refresh use the same synchronization policy. An editor refresh limits updates to its selected discs. Browser caches reload after a committed genre change, and an editor save preserves a genre its user did not edit. See BR-14.18 and UI-33.21.
+
+A scoped Folder Tree refresh uses newly absent or retained missing disc folders and differing physical genres to identify the affected Disc IDs. It reuses the active pane's scan evidence and checks those identifiers in the remaining enabled roots within the same batch. The shared snapshot publishes the source and destination together. A selected filesystem scan reads audio files beneath requested folders and respects nested recognized disc ownership. See BR-14.19.

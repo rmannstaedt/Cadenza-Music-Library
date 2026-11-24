@@ -1,5 +1,4 @@
 using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
@@ -11,7 +10,6 @@ namespace Cadenza.Infrastructure.Persistence;
 
 public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, IAudioStorageRootReader
 {
-    private const string SnapshotLockResource = "Cadenza.AudioLocationSnapshot";
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
 
     public AudioFileLocationRepository(IDbContextFactory<CadenzaDbContext> dbContextFactory)
@@ -57,7 +55,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
-        await AcquireSnapshotLockAsync(dbContext, "Shared", cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
         var roots = await ReadEnabledRootRowsAsync(dbContext, cancellationToken);
         var catalogTracks = await dbContext.Tracks
             .AsNoTracking()
@@ -89,36 +87,6 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         // Release the SQL read locks before projecting the detached rows into the shared snapshot.
         await transaction.CommitAsync(cancellationToken);
         return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities);
-    }
-
-    // Take the same database-scoped lock before either transaction touches the tables.
-    // SQL releases it on commit or rollback, including a cancelled or retried attempt.
-    private static async Task AcquireSnapshotLockAsync(
-        CadenzaDbContext dbContext,
-        string lockMode,
-        CancellationToken cancellationToken)
-    {
-        var result = new SqlParameter("@lockResult", SqlDbType.Int) { Direction = ParameterDirection.Output };
-        await dbContext.Database.ExecuteSqlAsync(
-            $"""
-            EXEC {result} = sys.sp_getapplock
-                @Resource = {SnapshotLockResource},
-                @LockMode = {lockMode},
-                @LockOwner = 'Transaction';
-            """,
-            cancellationToken);
-        if (result.Value is int lockResult && lockResult >= 0)
-        {
-            return;
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (result.Value is -1 or -3)
-        {
-            throw new TimeoutException("The SQL lock for the filepath snapshot and storage scan was unavailable.");
-        }
-
-        throw new InvalidOperationException("SQL Server could not acquire the lock for the filepath snapshot and storage scan.");
     }
 
     private static Task<AudioStorageRootEntity[]> ReadEnabledRootRowsAsync(
@@ -376,7 +344,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        await AcquireSnapshotLockAsync(dbContext, "Exclusive", cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Exclusive", cancellationToken);
         var root = await dbContext.AudioStorageRoots.SingleOrDefaultAsync(
             candidate => candidate.Key == request.RootKey,
             cancellationToken)

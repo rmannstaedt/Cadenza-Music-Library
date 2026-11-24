@@ -32,6 +32,28 @@ public sealed class Phase1DEditorViewModelTests
         audio.ScanService.ScanCount.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_published_catalog_genre_rebases_an_open_editor_without_overwriting_user_input(bool editedGenre)
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000, title: "Selected Disc");
+        var audio = CreateAudioLocationFixture();
+        var workspace = CreateWorkspace(editingService, audioLocations: audio.Service);
+        workspace.SelectRow(Row(10, 100, "Selected Disc", trackId: 1000));
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+        if (editedGenre)
+        {
+            workspace.SelectedTrack!.Genre = "Modern";
+        }
+
+        await audio.Snapshot.PublishGenreAsync("Classical");
+
+        workspace.SelectedTrack!.Genre.Should().Be(editedGenre ? "Modern" : "Classical");
+        workspace.HasUnsavedChanges.Should().Be(editedGenre);
+    }
+
     [Fact]
     public async Task Editor_filepath_refresh_remains_disabled_until_startup_scan_is_terminal()
     {
@@ -1176,7 +1198,8 @@ public sealed class Phase1DEditorViewModelTests
                 snapshot,
                 scanService,
                 startupScanService: startupScanService),
-            scanService);
+            scanService,
+            snapshot);
     }
 
     private static LibraryViewRow Row(int discId, int discIndex, string discTitle, int? trackId = null)
@@ -1503,7 +1526,8 @@ public sealed class Phase1DEditorViewModelTests
 
     private sealed record AudioLocationFixture(
         AudioLocationPresentationService Service,
-        FakeAudioScanService ScanService);
+        FakeAudioScanService ScanService,
+        FakeAudioSnapshot Snapshot);
 
     private sealed class MutableStartupScanService(AudioLocationStartupScanState current)
         : IAudioLocationStartupScanService
@@ -1534,6 +1558,12 @@ public sealed class Phase1DEditorViewModelTests
 
         public AudioLocationSnapshotState Current { get; private set; }
         public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
+
+        public Task PublishGenreAsync(string genre)
+        {
+            Current = Current with { CatalogTracks = Current.CatalogTracks.Select(track => track with { Genre = genre }).ToArray() };
+            return RefreshAsync();
+        }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
@@ -1638,7 +1668,11 @@ public sealed class Phase1DEditorViewModelTests
             return Task.FromResult(track);
         }
 
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        public Task<Track> UpdateTrackAsync(
+            int discId,
+            Track track,
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             track.DiscId = discId;
             return Task.FromResult(track);
@@ -1647,7 +1681,8 @@ public sealed class Phase1DEditorViewModelTests
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             UpdatedDisc = disc;
             return Task.CompletedTask;
@@ -1658,7 +1693,8 @@ public sealed class Phase1DEditorViewModelTests
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(

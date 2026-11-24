@@ -2658,7 +2658,11 @@ public sealed class Phase1BProjectionSearchTests
             return Task.FromResult(track);
         }
 
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        public Task<Track> UpdateTrackAsync(
+            int discId,
+            Track track,
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             track.DiscId = discId;
             return Task.FromResult(track);
@@ -2667,7 +2671,8 @@ public sealed class Phase1BProjectionSearchTests
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             return Task.CompletedTask;
         }
@@ -2677,7 +2682,8 @@ public sealed class Phase1BProjectionSearchTests
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());

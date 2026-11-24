@@ -314,7 +314,8 @@ public sealed class DiscRepository : IDiscRepository
     public async Task<Track> UpdateTrackAsync(
         int discId,
         Track track,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool applyGenre = true)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -328,7 +329,11 @@ public sealed class DiscRepository : IDiscRepository
             throw new InvalidOperationException("The selected track no longer exists.");
         }
 
-        entity.Genre = track.Genre;
+        if (applyGenre)
+        {
+            entity.Genre = track.Genre;
+        }
+
         entity.Composer = track.Composer.Trim();
         entity.Opus = NormalizeOptional(track.Opus);
         entity.Title = track.Title.Trim();
@@ -344,7 +349,8 @@ public sealed class DiscRepository : IDiscRepository
     public async Task UpdateDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default,
-        bool allowLocationChanges = false)
+        bool allowLocationChanges = false,
+        IReadOnlyCollection<int>? genreTrackIds = null)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -373,7 +379,11 @@ public sealed class DiscRepository : IDiscRepository
             }
 
             NormalizeTrack(sourceTrack);
-            track.Genre = sourceTrack.Genre;
+            if (genreTrackIds is null || genreTrackIds.Contains(track.Id))
+            {
+                track.Genre = sourceTrack.Genre;
+            }
+
             track.Composer = sourceTrack.Composer;
             track.Opus = sourceTrack.Opus;
             track.Title = sourceTrack.Title;
@@ -396,7 +406,8 @@ public sealed class DiscRepository : IDiscRepository
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
         CancellationToken cancellationToken = default,
-        bool allowLocationChanges = false)
+        bool allowLocationChanges = false,
+        bool applyGenre = true)
     {
         if (discsToUpdate.Count == 0 && tracks.Count == 0 && discToCreate is null)
         {
@@ -510,7 +521,11 @@ public sealed class DiscRepository : IDiscRepository
                     }
 
                     entity.DiscId = targetDiscId;
-                    entity.Genre = sourceTrack.Genre;
+                    if (applyGenre)
+                    {
+                        entity.Genre = sourceTrack.Genre;
+                    }
+
                     entity.Composer = sourceTrack.Composer.Trim();
                     entity.Opus = NormalizeOptional(sourceTrack.Opus);
                     entity.Title = sourceTrack.Title.Trim();

@@ -16,6 +16,288 @@ namespace Cadenza.Tests;
 public sealed class AudioFolderMoveWorkflowTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Refreshing_the_source_folder_tree_finds_the_destination_and_updates_the_genre(
+        bool split, bool alreadyMissing)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token, useNewTier: true);
+        var first = fixture.CreateFolder(fixture.Baroque, split ? "0123a Album" : "0123 Album", "01 - Work.flac");
+        var second = split ? fixture.CreateFolder(fixture.Baroque, "0123b Album", "02 - Work.flac") : null;
+        var unrelatedId = await fixture.AddDiscAsync(124, token);
+        fixture.CreateFolder(fixture.Classical, "0124 Unrelated", "01 - Other work.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+        var locations = fixture.CreateLocationService();
+        var ordinaryRefresh = await locations.RefreshAsync(
+            [], [fixture.Baroque.Key], AudioLocationScanScope.Root, cancellationToken: token);
+        ordinaryRefresh.Results.Should().ContainSingle(result => result.RootKey == fixture.Baroque.Key);
+
+        foreach (var oldFolder in new[] { first, second }.OfType<string>())
+        {
+            var target = Path.Combine(fixture.Classical.RootPath, Path.GetFileName(oldFolder));
+            Directory.Move(oldFolder, target);
+            var file = Directory.GetFiles(target).Single();
+            File.Move(file, Path.Combine(target, Path.GetFileName(file).Replace("Work", "Renamed work")));
+        }
+
+        if (alreadyMissing)
+        {
+            await fixture.ScanAsync(fixture.Baroque, token);
+            fixture.Snapshot.Current.DiscLocations.Should().ContainSingle()
+                .Which.Status.Should().Be(AudioLocationStatus.Missing);
+        }
+
+        var source = fixture.CreateWorkspace("Baroque", locations);
+        var destination = fixture.CreateWorkspace("Classical", locations);
+        await source.SetDataScopeAsync(LibraryDataScope.New);
+        await destination.SetDataScopeAsync(LibraryDataScope.New);
+        await source.EnsurePreparedAsync();
+        await destination.EnsurePreparedAsync();
+        var sourceFiles = source.DockedPanes.Single(pane => pane.Header == "FILES");
+        var destinationFiles = destination.DockedPanes.Single(pane => pane.Header == "FILES");
+        destinationFiles.Rows.Should().BeEmpty();
+        var version = locations.ChangeVersion;
+        var genreNotifications = 0;
+        locations.CatalogGenresChanged += (_, _) => genreNotifications++;
+
+        sourceFiles.RefreshCurrentTabCommand.CanExecute(null).Should().BeTrue();
+        sourceFiles.RefreshCurrentTabCommand.Execute(null);
+        await TestWait.UntilAsync(() => !sourceFiles.IsRefreshing, cancellationToken: token);
+
+        sourceFiles.Rows.Should().BeEmpty();
+        locations.ChangeVersion.Should().Be(version + 1);
+        genreNotifications.Should().Be(1);
+        await TestWait.UntilAsync(() => destinationFiles.Rows.Count == (split ? 2 : 1), cancellationToken: token);
+        destinationFiles.Rows.Should().OnlyContain(row => row.DiscId == fixture.OriginalDiscId);
+        locations.Current.DiscLocations.Should().OnlyContain(folder =>
+            folder.RootKey == fixture.Classical.Key && folder.Status == AudioLocationStatus.Known);
+        locations.Current.DiscLocations.Should().NotContain(folder => folder.CatalogDiscId == unrelatedId);
+        (await fixture.LoadCatalogRowsAsync("Classical", token)).Should().ContainSingle()
+            .Which.DiscId.Should().Be(fixture.OriginalDiscId);
+        (await fixture.LoadCatalogRowsAsync("Baroque", token)).Should().ContainSingle()
+            .Which.DiscId.Should().Be(unrelatedId);
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("unavailable")]
+    [InlineData("incomplete split")]
+    public async Task Scoped_move_check_publishes_new_paths_while_retaining_an_unverified_genre(string scenario)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var otherRoot = await fixture.EnableModernAsync(available: scenario != "unavailable", token);
+        var split = scenario == "incomplete split";
+        var oldFolder = fixture.CreateFolder(fixture.Baroque, split ? "0123a Album" : "0123 Album", "01 - Work.flac");
+        if (split)
+        {
+            fixture.CreateFolder(fixture.Baroque, "0123b Album", "02 - Work.flac");
+        }
+
+        await fixture.ScanAsync(fixture.Baroque, token);
+        Directory.Move(oldFolder, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(oldFolder)));
+        if (scenario == "duplicate")
+        {
+            fixture.CreateFolder(otherRoot, "0123 Another disc", "01 - Another work.flac");
+        }
+
+        var locations = fixture.CreateLocationService();
+        var result = await locations.RefreshAsync([], [fixture.Baroque.Key], AudioLocationScanScope.Root,
+            cancellationToken: token);
+
+        result.RootsScanned.Should().Be(3);
+        result.Results.Single(scan => scan.RootKey == otherRoot.Key)
+            .RootEnumerationSucceeded.Should().Be(scenario != "unavailable");
+        result.UpdatedGenreDiscCount.Should().Be(0);
+        locations.Current.CatalogTracks.Single().Genre.Should().Be(nameof(TrackGenre.Baroque));
+        locations.Current.DiscLocations.Should().Contain(folder => folder.RootKey == fixture.Classical.Key
+            && folder.CatalogDiscId == fixture.OriginalDiscId && folder.Status == AudioLocationStatus.Known);
+    }
+
+    [Fact]
+    public async Task A_cancelled_move_check_publishes_the_source_scan_and_can_be_retried()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var oldFolder = fixture.CreateFolder(fixture.Baroque, "0123 Album", "01 - Work.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+        Directory.Move(oldFolder, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(oldFolder)));
+        var locations = fixture.CreateLocationService();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+
+        var cancelled = await locations.RefreshAsync([], [fixture.Baroque.Key], AudioLocationScanScope.Root,
+            new CancelScanAtPath(fixture.Classical.RootPath, stop), stop.Token);
+
+        cancelled.Interruption.Should().Contain("cancelled");
+        locations.Current.DiscLocations.Should().ContainSingle().Which.Status.Should().Be(AudioLocationStatus.Missing);
+        locations.Current.CatalogTracks.Single().Genre.Should().Be(nameof(TrackGenre.Baroque));
+
+        var retried = await locations.RefreshAsync([], [fixture.Baroque.Key], AudioLocationScanScope.Root,
+            cancellationToken: token);
+
+        retried.UpdatedGenreDiscCount.Should().Be(1);
+        locations.Current.DiscLocations.Should().ContainSingle().Which.RootKey.Should().Be(fixture.Classical.Key);
+        locations.Current.CatalogTracks.Single().Genre.Should().Be(nameof(TrackGenre.Classical));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Complete_move_changes_all_catalog_tracks_after_both_genres_are_verified(
+        bool split, bool scanSourceFirst)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        await fixture.AddSecondTrackAsync(TrackGenre.Baroque, token);
+        var first = fixture.CreateFolder(fixture.Baroque, split ? "0123a Album" : "0123 Album", "01 - Work.flac");
+        var second = split ? fixture.CreateFolder(fixture.Baroque, "0123b Album", "02 - Work.flac") : null;
+        await fixture.ScanAsync(fixture.Baroque, token);
+        var before = fixture.Snapshot.Current.CatalogTracks.ToArray();
+
+        foreach (var source in new[] { first, second }.OfType<string>())
+        {
+            var target = Path.Combine(fixture.Classical.RootPath, Path.GetFileName(source));
+            Directory.Move(source, target);
+            var file = Directory.GetFiles(target).Single();
+            File.Move(file, Path.Combine(target, Path.GetFileName(file).Replace("Work", "Renamed work")));
+        }
+
+        var results = await fixture.ScanAllAsync(scanSourceFirst, token);
+        (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(1);
+        fixture.Snapshot.Current.CatalogTracks.Should().BeEquivalentTo(before.Select(track => track with
+        {
+            Genre = nameof(TrackGenre.Classical)
+        }));
+        (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(0);
+        (await fixture.LoadCatalogRowsAsync("Baroque", token)).Should().BeEmpty();
+        (await fixture.LoadCatalogRowsAsync("Classical", token)).Should().Contain(row => row.DiscIndex == 123);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Moving_one_split_part_does_not_change_the_genre(bool otherPartDisappears)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var first = fixture.CreateFolder(fixture.Baroque, "0123a Album", "01 - Work.flac");
+        var second = fixture.CreateFolder(fixture.Baroque, "0123b Album", "02 - Work.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+
+        Directory.Move(first, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(first)));
+        if (otherPartDisappears)
+        {
+            Directory.Move(second, Path.Combine(Path.GetDirectoryName(fixture.Baroque.RootPath)!, "Removed part"));
+        }
+
+        var results = await fixture.ScanAllAsync(scanSourceFirst: true, token);
+        (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(0);
+        fixture.Snapshot.Current.CatalogTracks.Single().Genre.Should().Be(nameof(TrackGenre.Baroque));
+    }
+
+    [Theory]
+    [InlineData("partial")]
+    [InlineData("unavailable")]
+    [InlineData("superseded")]
+    [InlineData("ambiguous")]
+    [InlineData("duplicate")]
+    [InlineData("mixed")]
+    public async Task Incomplete_or_conflicting_evidence_keeps_the_catalog_genre(string reason)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var source = fixture.CreateFolder(fixture.Baroque, "0123 Album", "01 Work.flac");
+        await fixture.ScanAsync(fixture.Baroque, token);
+        Directory.Move(source, Path.Combine(fixture.Classical.RootPath, Path.GetFileName(source)));
+        switch (reason)
+        {
+            case "unavailable":
+                fixture.MakeBaroqueUnavailable();
+                break;
+            case "ambiguous":
+                fixture.CreateFolder(fixture.Baroque, "0123 Album #0456", "01 Work.flac");
+                break;
+            case "duplicate":
+                fixture.CreateFolder(fixture.Baroque, "0123 Other album", "01 Other work.flac");
+                break;
+            case "mixed":
+                await fixture.AddSecondTrackAsync(TrackGenre.Modern, token);
+                break;
+        }
+
+        var results = reason == "partial"
+            ? [await fixture.ScanAsync(fixture.Classical, token)]
+            : await fixture.ScanAllAsync(scanSourceFirst: true, token);
+        if (reason == "superseded")
+        {
+            await fixture.ScanAsync(fixture.Baroque, token);
+        }
+
+        (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(0);
+        fixture.Snapshot.Current.CatalogTracks.Should().Contain(track => track.Genre == nameof(TrackGenre.Baroque));
+    }
+
+    [Fact]
+    public async Task Refreshing_one_disc_across_all_roots_aligns_only_the_selected_genre()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        await fixture.AddDiscAsync(124, token);
+        fixture.CreateFolder(fixture.Classical, "0123 Album", "01 - Work.flac");
+        fixture.CreateFolder(fixture.Classical, "0124 Other", "01 - Other work.flac");
+        await fixture.ScanAsync(fixture.Classical, token);
+
+        var service = fixture.CreateLocationService();
+        var published = 0;
+        service.CatalogGenresChanged += (_, _) => published++;
+        var outcome = await service.RefreshAsync(
+            [new AudioCatalogDiscIdentity(fixture.OriginalDiscId, 123)],
+            rootKeys: null, AudioLocationScanScope.Selected, cancellationToken: token);
+
+        outcome.UpdatedGenreDiscCount.Should().Be(1);
+        published.Should().Be(1);
+        service.Current.CatalogTracks.Single(track => track.DiscIndex == 123).Genre.Should().Be(nameof(TrackGenre.Classical));
+        service.Current.CatalogTracks.Single(track => track.DiscIndex == 124).Genre.Should().Be(nameof(TrackGenre.Baroque));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Saving_an_older_editor_preserves_a_genre_the_user_did_not_edit(bool saveDiscFields)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var fixture = await WorkflowFixture.CreateAsync(token);
+        var editor = fixture.CreateEditingService();
+        var disc = (await editor.GetDiscForEditingAsync(fixture.OriginalDiscId, token))!;
+        var track = disc.Tracks.Single();
+        fixture.CreateFolder(fixture.Classical, "0123 Album", "01 - Work.flac");
+        var results = await fixture.ScanAllAsync(scanSourceFirst: true, token);
+        (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(1);
+
+        track.Title = "Corrected title";
+        track.ApplyGenre = false;
+        if (saveDiscFields)
+        {
+            disc.Label = "Corrected label";
+            await editor.UpdateDiscAndTrackAsync(disc, track, token);
+        }
+        else
+        {
+            await editor.UpdateTrackAsync(disc.Id, track, token);
+        }
+
+        var stored = (await editor.GetDiscForEditingAsync(disc.Id, token))!;
+        stored.Tracks.Should().ContainSingle(item => item.Title == "Corrected title" && item.Genre == "Classical");
+        if (saveDiscFields)
+        {
+            stored.Label.Should().Be("Corrected label");
+        }
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -176,9 +458,9 @@ public sealed class AudioFolderMoveWorkflowTests
         pane.Rows.Should().ContainSingle(row => row.FilePath == "01 Updated work.flac" && row.DiscId == fixture.OriginalDiscId);
         fixture.Snapshot.Current.AudioFileLocations.Should().ContainSingle(location =>
             location.RelativeFilePath == "01 Updated work.flac" && location.Status == AudioLocationStatus.Known);
-        (await fixture.LoadCatalogRowsAsync("Baroque", token)).Should().ContainSingle()
+        (await fixture.LoadCatalogRowsAsync("Baroque", token)).Should().BeEmpty();
+        (await fixture.LoadCatalogRowsAsync("Classical", token)).Should().ContainSingle()
             .Which.DiscId.Should().Be(fixture.OriginalDiscId);
-        (await fixture.LoadCatalogRowsAsync("Classical", token)).Should().BeEmpty();
     }
 
     [Fact]
@@ -216,27 +498,46 @@ public sealed class AudioFolderMoveWorkflowTests
             track.DiscId == fixture.OriginalDiscId && track.Genre == nameof(TrackGenre.Baroque));
     }
 
+    // Cancels the moment an additional root starts so the initial scan has already committed.
+    private sealed class CancelScanAtPath(string path, CancellationTokenSource cancellation) : IProgress<AudioLocationScanProgress>
+    {
+        public void Report(AudioLocationScanProgress value)
+        {
+            if (string.Equals(value.CurrentPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                cancellation.Cancel();
+            }
+        }
+    }
+
     // Keeps every affected Windows path and SQL row inside a test-owned fixture.
     private sealed class WorkflowFixture : IAsyncDisposable
     {
         private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("CadenzaFolderWorkflow-");
         private readonly FixtureContextFactory factory;
         private readonly AudioLocationScanService scanner;
+        private readonly AudioDiscGenreSynchronizer genreSynchronizer;
 
-        private WorkflowFixture()
+        private WorkflowFixture(bool useNewTier)
         {
             var catalogName = $"Cadenza_FolderWorkflow_{Guid.NewGuid():N}";
             var options = new DbContextOptionsBuilder<CadenzaDbContext>()
                 .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={catalogName};Trusted_Connection=True;Encrypt=False")
                 .Options;
             factory = new FixtureContextFactory(options);
-            Baroque = CreateRootBinding("BaroqueMusic", "BaroqueStorage", "BAROQUE");
-            Classical = CreateRootBinding("ClassicalMusic", "ClassicalStorage", "CLASSICAL");
+            Baroque = useNewTier
+                ? CreateRootBinding("BaroqueCdRip", "IncomingStorage", "BAROQUE", AudioStorageRootRole.Staging)
+                : CreateRootBinding("BaroqueMusic", "BaroqueStorage", "BAROQUE");
+            Classical = useNewTier
+                ? CreateRootBinding("ClassicalCdRip", "IncomingStorage", "CLASSICAL", AudioStorageRootRole.Staging)
+                : CreateRootBinding("ClassicalMusic", "ClassicalStorage", "CLASSICAL");
             var locations = new AudioFileLocationRepository(factory);
             Snapshot = new AudioLocationSnapshot(locations);
             scanner = new AudioLocationScanService(
                 new WindowsAudioFilesystemReader(new AudioFolderNameParser(), new AudioTrackFileNameParser()),
                 locations, Snapshot, TestAudioLocationOperationAdmission.Instance);
+            genreSynchronizer = new AudioDiscGenreSynchronizer(
+                new AudioDiscGenreRepository(factory), TestAudioLocationOperationAdmission.Instance);
         }
 
         public AudioLocationSnapshot Snapshot { get; }
@@ -244,9 +545,9 @@ public sealed class AudioFolderMoveWorkflowTests
         public AudioStorageRoot Classical { get; }
         public int OriginalDiscId { get; private set; }
 
-        public static async Task<WorkflowFixture> CreateAsync(CancellationToken cancellationToken)
+        public static async Task<WorkflowFixture> CreateAsync(CancellationToken cancellationToken, bool useNewTier = false)
         {
-            var fixture = new WorkflowFixture();
+            var fixture = new WorkflowFixture(useNewTier);
             try
             {
                 await using var context = fixture.factory.CreateDbContext();
@@ -275,9 +576,52 @@ public sealed class AudioFolderMoveWorkflowTests
         public Task<AudioLocationScanResult> ScanAsync(AudioStorageRoot root, CancellationToken cancellationToken) =>
             scanner.ScanAsync(new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []), cancellationToken);
 
-        public FolderTreeWorkspaceViewModel CreateWorkspace(string genre) =>
-            new(new AudioLocationPresentationService(Snapshot, scanner),
-                new JsonUserSettingsStore(directory.FullName), genreFilter: genre);
+        public async Task<AudioLocationScanResult[]> ScanAllAsync(bool scanSourceFirst, CancellationToken token)
+        {
+            var first = await ScanAsync(scanSourceFirst ? Baroque : Classical, token);
+            var second = await ScanAsync(scanSourceFirst ? Classical : Baroque, token);
+            return [first, second];
+        }
+
+        public async Task<int> SynchronizeGenresAsync(AudioLocationScanResult[] results, CancellationToken token)
+        {
+            var changed = await genreSynchronizer.SynchronizeAsync(results, selectedDiscs: null, token);
+            await Snapshot.RefreshAsync(token);
+            return changed;
+        }
+
+        public async Task AddSecondTrackAsync(TrackGenre genre, CancellationToken token)
+        {
+            await using var context = factory.CreateDbContext();
+            context.Tracks.Add(new Track
+            {
+                DiscId = OriginalDiscId, Genre = genre, TrackIndex = 2, Composer = "Composer", Title = "Second work"
+            });
+            await context.SaveChangesAsync(token);
+        }
+
+        public FolderTreeWorkspaceViewModel CreateWorkspace(string genre, AudioLocationPresentationService? locations = null) =>
+            new(locations ?? CreateLocationService(), new JsonUserSettingsStore(directory.FullName), genreFilter: genre);
+
+        public AudioLocationPresentationService CreateLocationService() =>
+            new(Snapshot, scanner, genreSynchronizer: genreSynchronizer);
+
+        public CadenzaEditingService CreateEditingService() =>
+            new(new DiscRepository(factory), TestAudioLocationOperationAdmission.Instance);
+
+        public async Task<AudioStorageRoot> EnableModernAsync(bool available, CancellationToken token)
+        {
+            var path = Path.Combine(directory.FullName, "ModernStorage", "MODERN");
+            if (available)
+            {
+                Directory.CreateDirectory(path);
+            }
+
+            var modern = new AudioStorageRoot("ModernMusic", "Modern", path, AudioStorageRootRole.Curated, 0);
+            await new AudioStorageRootSynchronizer(factory).SynchronizeAsync([Baroque, Classical, modern], token);
+            await Snapshot.RefreshAsync(token);
+            return modern;
+        }
 
         public Task<IReadOnlyCollection<LibraryViewRow>> LoadCatalogRowsAsync(string genre, CancellationToken cancellationToken) =>
             new CadenzaQueryService(new DiscRepository(factory), new EfCoreLibraryViewRowSource(factory))
@@ -317,11 +661,15 @@ public sealed class AudioFolderMoveWorkflowTests
             }
         }
 
-        private AudioStorageRoot CreateRootBinding(string key, string parent, string genre)
+        private AudioStorageRoot CreateRootBinding(
+            string key,
+            string parent,
+            string genre,
+            AudioStorageRootRole role = AudioStorageRootRole.Curated)
         {
             var root = Path.Combine(directory.FullName, parent, genre);
             Directory.CreateDirectory(root);
-            return new AudioStorageRoot(key, genre, root, AudioStorageRootRole.Curated, 0);
+            return new AudioStorageRoot(key, genre, root, role, 0);
         }
     }
 

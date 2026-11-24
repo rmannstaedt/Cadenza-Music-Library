@@ -167,6 +167,8 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
         services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
         services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
+        services.AddSingleton<IAudioDiscGenreRepository, AudioDiscGenreRepository>();
+        services.AddSingleton<AudioDiscGenreSynchronizer>();
         services.AddSingleton<IAudioIntakeReader>(provider =>
             new WindowsAudioIntakeReader(provider.GetRequiredService<IOptions<AudioStorageOptions>>().Value.StagingBasePath));
         services.AddSingleton<IStartupAudioScanWorkerLauncher>(provider => new StartupAudioScanWorkerLauncher(

@@ -15,11 +15,18 @@ public sealed class StartupAudioScanWorkerProcessTests
 {
     private static string ExecutablePath => Path.Combine(AppContext.BaseDirectory, "Cadenza.exe");
 
-    [Fact]
-    public async Task Real_worker_reconciles_only_the_granted_catalog_and_publishes_one_snapshot()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Real_worker_reconciles_only_the_granted_catalog_and_publishes_one_snapshot(bool sourceRootUnavailable)
     {
         var token = TestContext.Current.CancellationToken;
         await using var fixture = await ScanFixture.CreateAsync(token);
+        if (!sourceRootUnavailable)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(fixture.UnavailableRoot)!);
+        }
+
         var before = GetFixtureProcessIds();
         var snapshot = new AudioLocationSnapshot(new AudioFileLocationRepository(fixture.Factory));
         var publications = 0;
@@ -29,18 +36,28 @@ public sealed class StartupAudioScanWorkerProcessTests
         service.Start(token);
         await service.Completion.WaitAsync(TimeSpan.FromSeconds(25), token);
 
-        service.Current.Phase.Should().Be(AudioLocationStartupScanPhase.CompletedWithIssues, service.Current.FailureMessage);
+        service.Current.Phase.Should().Be(sourceRootUnavailable
+            ? AudioLocationStartupScanPhase.CompletedWithIssues
+            : AudioLocationStartupScanPhase.Completed, service.Current.FailureMessage);
         service.Current.CompletedRootCount.Should().Be(2);
         service.Current.Results.Should().HaveCount(2);
         service.Current.Results.Sum(root => root.AudioFileCount).Should().Be(1);
-        var unavailable = service.Current.Results.Single(root => !root.RootEnumerationSucceeded);
-        unavailable.Issues.Should().ContainSingle().Which.Should().Be(new AudioLocationScanIssue(
-            "unavailable-root", fixture.UnavailableRoot, AudioLocationStatus.UnavailableRoot,
-            "The configured audio storage root is unavailable."));
+        if (sourceRootUnavailable)
+        {
+            var unavailable = service.Current.Results.Single(root => !root.RootEnumerationSucceeded);
+            unavailable.Issues.Should().ContainSingle().Which.Should().Be(new AudioLocationScanIssue(
+                "unavailable-root", fixture.UnavailableRoot, AudioLocationStatus.UnavailableRoot,
+                "The configured audio storage root is unavailable."));
+        }
+
+        service.Current.UpdatedGenreDiscCount.Should().Be(sourceRootUnavailable ? 0 : 1);
         publications.Should().Be(1);
         snapshot.Current.Version.Should().Be(1);
         snapshot.Current.AudioFileLocations.Should().ContainSingle()
             .Which.RelativeFilePath.Should().Be("01 - Fixture.flac");
+        snapshot.Current.CatalogTracks.Should().ContainSingle().Which.Genre.Should().Be(sourceRootUnavailable
+            ? nameof(TrackGenre.Classical)
+            : nameof(TrackGenre.Baroque));
         GetFixtureProcessIds().Except(before).Should().BeEmpty();
         await using var availableLease = fixture.OperationLock.TryAcquire();
         availableLease.Should().NotBeNull();
@@ -192,10 +209,12 @@ public sealed class StartupAudioScanWorkerProcessTests
                 root.IsEnabled = false;
             }
 
-            roots[0].RootPath = rootPath;
-            roots[0].IsEnabled = true;
-            roots[1].RootPath = UnavailableRoot;
-            roots[1].IsEnabled = true;
+            var baroque = roots.Single(root => root.Key == "BaroqueMusic");
+            baroque.RootPath = rootPath;
+            baroque.IsEnabled = true;
+            var classical = roots.Single(root => root.Key == "ClassicalMusic");
+            classical.RootPath = UnavailableRoot;
+            classical.IsEnabled = true;
             var disc = new Disc { DiscIndex = 100, Title = "Fixture" };
             disc.Tracks.Add(new Track
             {

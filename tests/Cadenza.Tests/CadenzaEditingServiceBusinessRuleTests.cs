@@ -790,7 +790,11 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             return Task.FromResult(track);
         }
 
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        public Task<Track> UpdateTrackAsync(
+            int discId,
+            Track track,
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             track.DiscId = discId;
             return Task.FromResult(track);
@@ -799,7 +803,8 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             if (UpdateException is not null)
             {
@@ -816,7 +821,8 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             BatchUpdateCallCount++;
             UpdatedDisc = discsToUpdate.LastOrDefault();

@@ -209,6 +209,7 @@ public sealed class MainWindowViewModel : ObservableObject
         if (this.audioLocations is not null)
         {
             this.audioLocations.LocationsChanged += OnAudioLocationsChanged;
+            this.audioLocations.CatalogGenresChanged += OnCatalogGenresChanged;
         }
     }
 
@@ -764,17 +765,27 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private async void OnAudioLocationsChanged(object? sender, EventArgs e)
+    private async void OnAudioLocationsChanged(object? sender, EventArgs e) =>
+        await RefreshCatalogAfterAudioChangeAsync(genresChanged: false);
+
+    private async void OnCatalogGenresChanged(object? sender, EventArgs e) =>
+        await RefreshCatalogAfterAudioChangeAsync(genresChanged: true);
+
+    private async Task RefreshCatalogAfterAudioChangeAsync(bool genresChanged)
     {
         RefreshCatalogAudioCommands();
-        if (SelectedDataScope == LibraryDataScope.All)
+        if (SelectedDataScope == LibraryDataScope.All && !genresChanged)
         {
             return;
         }
 
         try
         {
-            if (!await Browser.RefreshDataScopeMembershipAsync())
+            if (genresChanged)
+            {
+                await Browser.ReloadRowsAsync(preserveExistingRows: true);
+            }
+            else if (!await Browser.RefreshDataScopeMembershipAsync())
             {
                 UpdateCatalogSelectionStatus(Browser.SelectedRow);
                 return;

@@ -49,17 +49,20 @@ public interface IDiscRepository
     Task<Track> UpdateTrackAsync(
         int discId,
         Track track,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool applyGenre = true);
 
     Task UpdateDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default,
-        bool allowLocationChanges = false);
+        bool allowLocationChanges = false,
+        IReadOnlyCollection<int>? genreTrackIds = null);
 
     Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
         IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
         Disc? discToCreate,
         CancellationToken cancellationToken = default,
-        bool allowLocationChanges = false);
+        bool allowLocationChanges = false,
+        bool applyGenre = true);
 }

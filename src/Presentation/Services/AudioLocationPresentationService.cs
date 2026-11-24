@@ -27,7 +27,8 @@ public sealed record AudioLocationRefreshOutcome(
     int IssueCount,
     IReadOnlyCollection<AudioLocationScanResult> Results,
     string? PublicationWarning = null,
-    string? Interruption = null);
+    string? Interruption = null,
+    int UpdatedGenreDiscCount = 0);
 
 public sealed class AudioLocationPresentationService
 {
@@ -39,10 +40,12 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioFolderTransformationExecutionService? transformationService;
     private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
     private readonly AudioIntakeSnapshot? intakeSnapshot;
+    private readonly AudioDiscGenreSynchronizer? genreSynchronizer;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
     private int startupScanNotificationPending;
     private long deliveredVersion;
+    private int deliveredStartupGenreChange;
 
     public AudioLocationPresentationService(
         IAudioLocationSnapshot snapshot,
@@ -52,7 +55,8 @@ public sealed class AudioLocationPresentationService
         IAudioLocationStartupScanService? startupScanService = null,
         IAudioFolderTransformationExecutionService? transformationService = null,
         IAudioLocationSnapshotPublisher? snapshotPublisher = null,
-        AudioIntakeSnapshot? intakeSnapshot = null)
+        AudioIntakeSnapshot? intakeSnapshot = null,
+        AudioDiscGenreSynchronizer? genreSynchronizer = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
@@ -62,6 +66,7 @@ public sealed class AudioLocationPresentationService
         this.transformationService = transformationService;
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
         this.intakeSnapshot = intakeSnapshot;
+        this.genreSynchronizer = genreSynchronizer;
         synchronizationContext = SynchronizationContext.Current;
         dispatcher = synchronizationContext is DispatcherSynchronizationContext
             ? Dispatcher.CurrentDispatcher
@@ -82,6 +87,7 @@ public sealed class AudioLocationPresentationService
         startupScanService?.Current ?? AudioLocationStartupScanState.NotStarted;
 
     public event EventHandler? LocationsChanged;
+    public event EventHandler? CatalogGenresChanged;
     public event EventHandler? StartupScanStateChanged;
     public event EventHandler? IntakeChanged
     {
@@ -193,23 +199,28 @@ public sealed class AudioLocationPresentationService
         var selectedDiscs = discs
             .DistinctBy(disc => disc.DiscId)
             .ToArray();
-        var requestedRootKeys = rootKeys is null
-            ? snapshot.Current.Roots.Select(root => root.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
-            : rootKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var requestedRootKeys = rootKeys?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var results = await batchGate.RunAsync(
             async token =>
             {
+                var beforeRefresh = snapshot.Current;
                 var batchResults = new List<AudioLocationScanResult>();
                 string? interruption = null;
+                var updatedGenreCount = 0;
                 try
                 {
-                    foreach (var root in snapshot.Current.Roots.Where(root => requestedRootKeys.Contains(root.Key)))
+                    foreach (var root in beforeRefresh.Roots.Where(
+                                 root => requestedRootKeys is null || requestedRootKeys.Contains(root.Key)))
                     {
                         token.ThrowIfCancellationRequested();
                         batchResults.Add(await scanService.ScanAsync(
                             new AudioLocationScanRequest(root.Key, scope, selectedDiscs),
                             token, progress, AudioLocationSnapshotRefreshMode.Deferred));
                     }
+
+                    updatedGenreCount = await VerifyDiscGenresAsync(
+                        beforeRefresh, scope == AudioLocationScanScope.Selected ? selectedDiscs : null,
+                        batchResults, progress, token);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested && batchResults.Count > 0)
                 {
@@ -230,11 +241,51 @@ public sealed class AudioLocationPresentationService
                     batchResults.Sum(result => result.Issues.Count),
                     batchResults,
                     publication.WarningMessage,
-                    interruption);
+                    interruption,
+                    updatedGenreCount);
             },
             cancellationToken);
 
+        if (results.UpdatedGenreDiscCount > 0)
+        {
+            CatalogGenresChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         return results;
+    }
+
+    private async Task<int> VerifyDiscGenresAsync(
+        AudioLocationSnapshotState beforeRefresh,
+        IReadOnlyCollection<AudioCatalogDiscIdentity>? selection,
+        List<AudioLocationScanResult> results,
+        IProgress<AudioLocationScanProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (genreSynchronizer is null)
+        {
+            return 0;
+        }
+
+        if (results.Count < beforeRefresh.Roots.Count)
+        {
+            selection = AudioDiscGenreSynchronizer.FindDiscsToVerify(beforeRefresh, results, selection);
+            if (selection.Count == 0)
+            {
+                return 0;
+            }
+
+            // Reuse the pane's observations. Checking only these discs keeps other roots' inventory scoped.
+            var checkedRootKeys = results.Select(result => result.RootKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in beforeRefresh.Roots.Where(root => !checkedRootKeys.Contains(root.Key)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                results.Add(await scanService.ScanAsync(
+                    new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Selected, selection),
+                    cancellationToken, progress, AudioLocationSnapshotRefreshMode.Deferred));
+            }
+        }
+
+        return await genreSynchronizer.SynchronizeAsync(results, selection, cancellationToken);
     }
 
     private void HandleStartupScanStateChanged(object? sender, EventArgs e)
@@ -320,7 +371,7 @@ public sealed class AudioLocationPresentationService
                     new Action(() =>
                     {
                         Interlocked.Exchange(ref startupScanNotificationPending, 0);
-                        StartupScanStateChanged?.Invoke(this, EventArgs.Empty);
+                        DeliverStartupScanStateChanged();
                     }));
             }
 
@@ -331,9 +382,20 @@ public sealed class AudioLocationPresentationService
             && SynchronizationContext.Current != synchronizationContext)
         {
             synchronizationContext.Post(
-                _ => StartupScanStateChanged?.Invoke(this, EventArgs.Empty),
+                _ => DeliverStartupScanStateChanged(),
                 null);
             return;
+        }
+
+        DeliverStartupScanStateChanged();
+    }
+
+    private void DeliverStartupScanStateChanged()
+    {
+        if (StartupScanState.UpdatedGenreDiscCount > 0
+            && Interlocked.Exchange(ref deliveredStartupGenreChange, 1) == 0)
+        {
+            CatalogGenresChanged?.Invoke(this, EventArgs.Empty);
         }
 
         StartupScanStateChanged?.Invoke(this, EventArgs.Empty);

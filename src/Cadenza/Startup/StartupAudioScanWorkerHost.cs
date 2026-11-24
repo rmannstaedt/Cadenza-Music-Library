@@ -83,7 +83,8 @@ internal static class StartupAudioScanWorkerHost
             var scanner = new AudioLocationRootScanner(
                 new WindowsAudioFilesystemReader(new AudioFolderNameParser(), new AudioTrackFileNameParser()),
                 repository, admission);
-            var scan = new AudioLocationStartupScanService(repository, scanner, new AudioLocationScanBatchGate());
+            var genres = new AudioDiscGenreSynchronizer(new AudioDiscGenreRepository(factory), admission);
+            var scan = new AudioLocationStartupScanService(repository, scanner, new AudioLocationScanBatchGate(), genres);
             var reconciledCount = 0;
             return await scan.RunAsync(async (state, token) =>
             {

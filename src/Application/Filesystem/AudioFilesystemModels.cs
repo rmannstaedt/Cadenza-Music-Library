@@ -169,7 +169,12 @@ public sealed record AudioLocationScanResult(
     bool RootEnumerationSucceeded,
     IReadOnlyCollection<AudioDiscLocationObservation> DiscLocations,
     IReadOnlyCollection<AudioFileLocationObservation> AudioFileLocations,
-    IReadOnlyCollection<AudioLocationScanIssue> Issues);
+    IReadOnlyCollection<AudioLocationScanIssue> Issues)
+{
+    public string? ScannedRootPath { get; init; }
+
+    public IReadOnlyCollection<int> AmbiguousDiscIndexes { get; init; } = [];
+}
 
 public enum AudioLocationStartupScanPhase
 {
@@ -207,6 +212,8 @@ public sealed record AudioLocationStartupScanState(
     string? FailureMessage)
 {
     public string? SnapshotWarning { get; init; }
+
+    public int UpdatedGenreDiscCount { get; init; }
 
     public static AudioLocationStartupScanState NotStarted { get; } =
         new(AudioLocationStartupScanPhase.NotStarted, 0, 0, null, [], [], null);

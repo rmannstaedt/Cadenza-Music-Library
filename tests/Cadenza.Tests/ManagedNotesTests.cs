@@ -304,9 +304,9 @@ public sealed class ManagedNotesTests
         public Task<Disc> AddDiscAsync(Disc value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Track> UpdateDiscAndAddTrackAsync(Disc value, Track track, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task UpdateDiscAsync(Disc value, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default, bool allowLocationChanges = false) => throw new NotSupportedException();
+        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default, bool applyGenre = true) => throw new NotSupportedException();
+        public Task UpdateDiscAsync(Disc value, CancellationToken cancellationToken = default, bool allowLocationChanges = false, IReadOnlyCollection<int>? genreTrackIds = null) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default, bool allowLocationChanges = false, bool applyGenre = true) => throw new NotSupportedException();
     }
 
     private sealed class TemporaryDirectory : IDisposable

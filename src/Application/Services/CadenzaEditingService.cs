@@ -136,7 +136,8 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         var savedTrack = await discRepository.UpdateTrackAsync(
             discId,
             DiscEditorMapper.ToDomainTrack(track),
-            cancellationToken);
+            cancellationToken,
+            applyGenre: track.ApplyGenre ?? true);
 
         await PublishSnapshotAsync(cancellationToken);
 
@@ -152,7 +153,13 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CadenzaValidation.Validate(saveModel);
         await EnsureDiscIndexIsUniqueAsync(saveModel, cancellationToken);
 
-        await SaveDiscUnderAdmissionAsync(saveModel, cancellationToken);
+        IReadOnlyCollection<int>? genreTrackIds = track.ApplyGenre switch
+        {
+            true => [track.Id],
+            false => [],
+            null => null
+        };
+        await SaveDiscUnderAdmissionAsync(saveModel, cancellationToken, genreTrackIds);
         await PublishSnapshotAsync(cancellationToken);
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
@@ -235,7 +242,8 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             updatedTracks,
             discToCreate,
             cancellationToken,
-            allowLocationChanges: lease is not null);
+            allowLocationChanges: lease is not null,
+            applyGenre: edit.ApplyGenre);
         await PublishSnapshotAsync(cancellationToken);
         var firstTrack = savedTracks.FirstOrDefault();
         return new TrackSelectionEditResult(
@@ -279,11 +287,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
         snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 
-    private async Task SaveDiscUnderAdmissionAsync(DiscEditorModel disc, CancellationToken cancellationToken)
+    private async Task SaveDiscUnderAdmissionAsync(
+        DiscEditorModel disc,
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<int>? genreTrackIds = null)
     {
         await using var lease = await AcquireIfRenumberingAsync(disc, cancellationToken);
         await discRepository.UpdateDiscAsync(
-            DiscEditorMapper.ToDomain(disc), cancellationToken, allowLocationChanges: lease is not null);
+            DiscEditorMapper.ToDomain(disc), cancellationToken, allowLocationChanges: lease is not null,
+            genreTrackIds: genreTrackIds);
     }
 
     private async ValueTask<IAsyncDisposable?> AcquireIfRenumberingAsync(

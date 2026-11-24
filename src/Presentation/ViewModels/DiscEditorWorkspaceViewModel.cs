@@ -699,8 +699,14 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 rootKeys: null,
                 AudioLocationScanScope.Selected);
             UpdateAudioLocationDisplay();
-            setStatusMessage(
-                $"Filepath refresh complete: {result.AudioFilesFound} audio files, {result.IssueCount} issues");
+            var status = result.Interruption
+                ?? $"Filepath refresh complete: {result.AudioFilesFound} audio files, {result.IssueCount} issues";
+            if (result.UpdatedGenreDiscCount > 0)
+            {
+                status += $". Updated the genre for {result.UpdatedGenreDiscCount} disc(s)";
+            }
+
+            setStatusMessage(result.PublicationWarning is null ? status : $"{status}. {result.PublicationWarning}");
         });
     }
 
@@ -763,6 +769,31 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         if (IsEditorOpen)
         {
             UpdateAudioLocationDisplay();
+            RebaseCatalogGenre();
+        }
+    }
+
+    private void RebaseCatalogGenre()
+    {
+        if (audioLocations is null || SelectedTrack is null || baselineTrack is null
+            || editorMode is not (EditorMode.EditTrack or EditorMode.EditSelection))
+        {
+            return;
+        }
+
+        var trackIds = GetDisplayedTrackIds().ToHashSet();
+        var catalogTracks = audioLocations.Current.CatalogTracks.Where(track => trackIds.Contains(track.TrackId)).ToArray();
+        if (catalogTracks.Length == 0 || catalogTracks.Length != trackIds.Count)
+        {
+            return;
+        }
+
+        var genre = CommonText(catalogTracks.Select(track => track.Genre));
+        var wasEdited = SelectedTrack.Genre != baselineTrack.Genre;
+        baselineTrack.Genre = genre;
+        if (!wasEdited)
+        {
+            SelectedTrack.Genre = genre;
         }
     }
 
@@ -999,6 +1030,11 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         var mode = editorMode;
         var disc = SelectedDisc.ToModel();
         var track = SelectedTrack.ToModel();
+        if (mode == EditorMode.EditTrack)
+        {
+            track.ApplyGenre = baselineTrack is null || track.Genre != baselineTrack.Genre;
+        }
+
         var isDiscEditable = IsDiscEditable;
         var discIndexChanged = baselineDisc is not null
             && SelectedDisc.DiscIndexText != DiscIndexToText(baselineDisc.DiscIndex);
@@ -1050,6 +1086,12 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
                 if (IsEditorOpen && editorCloseVersion == closeVersion)
                 {
+                    if (track.ApplyGenre == false && baselineTrack is not null)
+                    {
+                        // A scan publication may have rebased this field while the save was in progress.
+                        track.Genre = baselineTrack.Genre;
+                    }
+
                     baselineDisc = disc;
                     baselineTrack = track;
                 }

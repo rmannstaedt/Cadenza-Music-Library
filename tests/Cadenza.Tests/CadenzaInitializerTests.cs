@@ -372,7 +372,8 @@ public sealed class CadenzaInitializerTests
         public Task<Track> UpdateTrackAsync(
             int discId,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             return Task.FromResult(track);
         }
@@ -380,7 +381,8 @@ public sealed class CadenzaInitializerTests
         public Task UpdateDiscAsync(
             Disc disc,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             return Task.CompletedTask;
         }
@@ -390,7 +392,8 @@ public sealed class CadenzaInitializerTests
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
             CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(Array.Empty<SavedTrackIdentity>());
         }

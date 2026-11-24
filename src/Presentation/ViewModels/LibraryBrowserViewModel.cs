@@ -277,11 +277,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         ClearSearchCommand.RaiseCanExecuteChanged();
     }
 
-    public async Task ReloadRowsAsync()
+    public Task ReloadRowsAsync() => ReloadRowsAsync(preserveExistingRows: false);
+
+    internal async Task ReloadRowsAsync(bool preserveExistingRows)
     {
         CancelActiveRowsLoad();
         rowsLoader.Invalidate();
-        await LoadRowsAsync();
+        await LoadRowsAsync(preserveExistingRows: preserveExistingRows);
         StartCatalogPreload();
     }
 

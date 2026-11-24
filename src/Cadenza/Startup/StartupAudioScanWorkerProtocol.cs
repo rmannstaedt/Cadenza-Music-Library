@@ -31,7 +31,8 @@ internal sealed record StartupScanProgressFrame(
     string? IssueRootKey = null,
     AudioLocationScanIssue[]? Issues = null,
     AudioLocationStartupScanPhase? TerminalPhase = null,
-    string? FailureMessage = null);
+    string? FailureMessage = null,
+    int UpdatedGenreDiscCount = 0);
 
 internal sealed record StartupScanWorkerGrant(
     int Version,
@@ -60,7 +61,8 @@ internal static class StartupAudioScanWorkerProtocol
 
     public static StartupScanProgressFrame Terminal(AudioLocationStartupScanState state) =>
         new(Version, StartupScanFrameKind.Terminal, state.TotalRootCount, state.CompletedRootCount,
-            TerminalPhase: state.Phase, FailureMessage: state.FailureMessage);
+            TerminalPhase: state.Phase, FailureMessage: state.FailureMessage,
+            UpdatedGenreDiscCount: state.UpdatedGenreDiscCount);
 
     public static async Task WriteCompletedRootAsync(
         Stream stream,
@@ -227,12 +229,21 @@ internal static class StartupAudioScanWorkerProtocol
             || (!successful && phase is not (AudioLocationStartupScanPhase.Failed or AudioLocationStartupScanPhase.Cancelled))
             || (successful && (!started || frame.CompletedRoots != frame.TotalRoots
                 || (phase == AudioLocationStartupScanPhase.CompletedWithIssues) != hasIssues))
-            || (phase == AudioLocationStartupScanPhase.Failed && string.IsNullOrWhiteSpace(frame.FailureMessage)))
+            || (phase == AudioLocationStartupScanPhase.Failed && string.IsNullOrWhiteSpace(frame.FailureMessage))
+            || frame.UpdatedGenreDiscCount < 0
+            || (frame.UpdatedGenreDiscCount > 0 && (!successful || state.TotalRootCount == 0
+                || state.Failures.Count > 0 || state.Results.Any(result => !result.RootEnumerationSucceeded))))
         {
             throw new InvalidDataException("The startup scan sent an invalid terminal message.");
         }
 
-        return state with { Phase = phase!.Value, FailureMessage = frame.FailureMessage, CurrentRootKey = null };
+        return state with
+        {
+            Phase = phase!.Value,
+            FailureMessage = frame.FailureMessage,
+            CurrentRootKey = null,
+            UpdatedGenreDiscCount = frame.UpdatedGenreDiscCount
+        };
     }
 
     public static Task WriteFrameAsync<T>(Stream stream, T message, CancellationToken cancellationToken) =>

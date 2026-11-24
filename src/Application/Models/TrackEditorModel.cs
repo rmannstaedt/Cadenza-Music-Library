@@ -8,6 +8,9 @@ public sealed class TrackEditorModel
 
     public string Genre { get; set; } = string.Empty;
 
+    // An explicit editor save can leave the stored genre alone even if its copy is older.
+    public bool? ApplyGenre { get; set; }
+
     public string Composer { get; set; } = string.Empty;
 
     public string? Opus { get; set; }

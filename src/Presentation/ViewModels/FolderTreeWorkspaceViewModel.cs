@@ -736,13 +736,26 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         FolderTreePaneViewModel pane,
         AudioLocationRefreshOutcome outcome)
     {
+        var paneRoots = pane.RootKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var paneScans = outcome.Results.Where(result => paneRoots.Contains(result.RootKey)).ToArray();
         var status = outcome.Interruption ?? (pane.IsMissing
             ? pane.StatusText
-            : $"Refresh complete: {outcome.AudioFilesFound} audio files");
-        if (outcome.IssueCount > 0)
+            : $"Refresh complete: {paneScans.Sum(result => result.AudioFileLocations.Count)} audio files");
+        var paneIssueCount = paneScans.Sum(result => result.Issues.Count);
+        if (paneIssueCount > 0)
         {
-            var issueText = outcome.IssueCount == 1 ? "1 issue" : $"{outcome.IssueCount} issues";
+            var issueText = paneIssueCount == 1 ? "1 issue" : $"{paneIssueCount} issues";
             status = pane.IsMissing ? $"{status}. {issueText} in FILES" : $"{status}. {issueText}";
+        }
+
+        if (outcome.Results.Any(result => !paneRoots.Contains(result.RootKey) && !result.RootEnumerationSucceeded))
+        {
+            status += ". Some storage roots were unavailable during the move check";
+        }
+
+        if (outcome.UpdatedGenreDiscCount > 0)
+        {
+            status += $". Updated the genre for {outcome.UpdatedGenreDiscCount} disc(s)";
         }
 
         return outcome.PublicationWarning is null ? status : $"{status}. {outcome.PublicationWarning}";
@@ -1209,6 +1222,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 $"Startup scan failed: {startupState.FailureMessage}; {baseStatus}",
             _ => baseStatus
         };
+        if (startupState.UpdatedGenreDiscCount > 0)
+        {
+            status += $". Updated the genre for {startupState.UpdatedGenreDiscCount} disc(s)";
+        }
+
         return startupState.SnapshotWarning is null ? status : $"{status}. {startupState.SnapshotWarning}";
     }
 
