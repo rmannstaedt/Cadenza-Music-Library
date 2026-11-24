@@ -202,7 +202,7 @@ The `folder tree` view follows `index` under general `Music` and every genre. **
 
 **MISSING** lists confirmed missing files and last-known files from unavailable roots in the selected tier and genre. It closes when its last row is resolved, and the view returns to **FILES**. A restored `Unverified` path or a `Stale` path from a root remap becomes eligible for either tab once a local scan establishes its status.
 
-**ERRORS** appears when the selected tier and genre have catalog or backup filepath issues. Select a row to read the full reason. Use **Edit Music** when the row identifies a catalog entry. Unsafe restored paths are displayed as evidence and have no filesystem actions. Issues with an unknown genre are available under **ALL > Music > folder tree**.
+**ERRORS** appears when the selected tier and genre have catalog or backup filepath issues. Select a row to read the full reason. Double-click a row with a catalog entry, or select it and press **Enter**, to open **Edit Music**. Unsafe restored paths are displayed as evidence and have no filesystem actions. Issues with an unknown genre are available under **ALL > Music > folder tree**.
 
 **Unknown** is available under **NEW**. It shows unprocessed FLACs in the `-incoming-` directory beneath the configured NEW storage base, for example `F:\CD-RIP\-incoming-`. It shows the same intake list in every genre because the files have yet to be assigned to a genre. After filing the FLACs in a genre under a recognized disc folder, refresh **Unknown** and **FILES** to see both changes.
 
@@ -219,6 +219,8 @@ Opening Folder Tree, switching panes, or opening the editor does not itself star
 Folder Tree, the startup scan, and **Refresh filepaths** in the editor check for genre changes. When a complete scan finds the entire disc in a single genre, Cadenza checks the destination's requirements before changing the saved genre. Move every split part to the same genre. An unavailable root, an ambiguous Disc ID, a missing split part, placements in multiple genres, or mixed saved genres prevent verification.
 
 If the placement is verified but a track lacks a required credit, Cadenza keeps the saved genre and the original genre views. The disc also appears in the destination **Index** and **FILES**, and **ERRORS** explains what to repair. A track without a composer still appears in Index and can appear in a conductor view when it has a conductor. Enter the missing credit and refresh the folders to apply the move and clear the issue.
+
+The red error panel beside Settings shows a line such as `File errors in PRIME Baroque.` for each affected tier and genre. It stays visible as you switch views, search, or browse another tier. Open the named tier and genre's Folder Tree **ERRORS** tab for details. Use **ALL** when the line names ALL and the general **Music** Folder Tree when it names Music. The line clears when Cadenza refreshes its catalog state and the last repair in that scope is resolved.
 
 You can change the filenames during a move. Keep the Disc ID and each FLAC's physical track number, such as `01 -`, and refresh the affected roots. Cadenza compares the complete set of track numbers across the old and new folders, including split parts. If the old folders are confirmed missing and the numbers match one to one, the old paths clear from **MISSING**. This also works when you split or regroup the files as part of the move.
 

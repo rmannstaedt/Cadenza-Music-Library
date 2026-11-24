@@ -17,6 +17,120 @@ namespace Cadenza.Tests;
 public sealed class Phase1BProjectionSearchTests
 {
     [Fact]
+    public async Task Repair_alerts_load_in_all_and_survive_view_changes_until_the_snapshot_clears_them()
+    {
+        var now = DateTime.UtcNow;
+        var prime = new AudioStorageRoot("BaroqueMusic", "MUSIC", @"F:\MUSIC\BAROQUE",
+            AudioStorageRootRole.Curated, 0);
+        var offline = new AudioStorageRoot("ClassicalMusicLessGood", "LESS GOOD", @"D:\Archives\CLASSICAL",
+            AudioStorageRootRole.Secondary, 1, LastFailedScanUtc: now);
+        var folder = new AudioGenreMoveFolder(prime.Key, prime.RootPath, "0654 Dawn Chorus");
+        var move = new AudioGenreMoveEvidence(42, 654, TrackGenre.Baroque, [folder], DestinationStillBound: true);
+        var issue = new CatalogRepairIssue("Baroque requires a composer or performer for this track.", 654, 1,
+            "Baroque", prime.Key, folder.RelativeFolderPath, 42, 70, IsGenreMove: true);
+        var loaded = new AudioLocationSnapshotState(now, [prime, offline], [], [], [])
+        {
+            GenreMoves = [move],
+            RepairIssues = [issue, issue with { TrackIndex = 2, TrackId = 71 }]
+        };
+        var snapshot = new FixedAudioSnapshot(AudioLocationSnapshotState.Empty, loaded);
+        var settings = new FakeUserSettingsStore(new StoredUiState
+        {
+            SelectedView = new StoredSelectedView("Music: Neoclassical", "index", "Neoclassical")
+        });
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([]),
+            new FakeEditingService(new DiscEditorModel()),
+            settings,
+            audioLocations: CreateAudioPresentationService(snapshot));
+
+        viewModel.HasPersistentErrors.Should().BeFalse();
+        await viewModel.InitializeAsync();
+        await WaitUntilAsync(() => viewModel.HasPersistentErrors && viewModel.FolderTree?.IsPrepared == true);
+
+        var offlineMessage = $"2nd SORT audio folder unavailable at '{offline.RootPath}'.";
+        var expected = string.Join(Environment.NewLine, offlineMessage, "File errors in PRIME Baroque.");
+        viewModel.PersistentErrors.Should().Be(expected);
+        viewModel.SelectedDataScope.Should().Be(LibraryDataScope.All);
+        viewModel.Browser.SelectedView.GenreFilter.Should().Be("Neoclassical");
+        viewModel.IsCatalogViewActive.Should().BeTrue();
+        viewModel.FolderTreeWorkspaces.Single(workspace => workspace.GenreFilter == "Baroque")
+            .IsPrepared.Should().BeFalse();
+        snapshot.Current.Version.Should().Be(1);
+
+        viewModel.Browser.SelectedView = viewModel.Browser.ViewOptions.Single(view =>
+            view.GenreFilter == "Modern" && view.Name == "index");
+        await viewModel.SelectDataScopeAsync(LibraryDataScope.SecondSort);
+        var searchLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.Browser.RowsLoaded += (_, _) => searchLoaded.TrySetResult();
+        viewModel.Browser.SearchText = "unrelated search";
+        await WaitUntilAsync(() => searchLoaded.Task.IsCompleted);
+        viewModel.PersistentErrors.Should().Be(expected);
+
+        snapshot.Publish(loaded with { RepairIssues = [], GenreMoves = [] });
+        await WaitUntilAsync(() => viewModel.PersistentErrors == offlineMessage);
+        viewModel.HasPersistentErrors.Should().BeTrue();
+
+        snapshot.Publish(loaded with { Roots = [prime], RepairIssues = [], GenreMoves = [] });
+        await WaitUntilAsync(() => !viewModel.HasPersistentErrors);
+        viewModel.PersistentErrors.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Repair_alerts_name_current_tiers_and_route_unlocated_issues_to_all()
+    {
+        var now = DateTime.UtcNow;
+        var rebound = new AudioStorageRoot("BaroqueMusic", "MUSIC", @"E:\New\BAROQUE",
+            AudioStorageRootRole.Curated, 0);
+        var staging = new AudioStorageRoot("BaroqueCdRip", "INCOMING", @"D:\Staging\BAROQUE",
+            AudioStorageRootRole.Staging, 2);
+        var compilation = new AudioStorageRoot("ClassicCompilationsMusicLessGood", "LESS GOOD",
+            @"D:\Archives\CLASSICAL COMPILATIONS", AudioStorageRootRole.Secondary, 1);
+        var folders = new[]
+        {
+            new AudioGenreMoveFolder(rebound.Key, @"F:\MUSIC\BAROQUE", "0654a Dawn Chorus"),
+            new AudioGenreMoveFolder(staging.Key, staging.RootPath, "0654b Dawn Chorus")
+        };
+        var move = new AudioGenreMoveEvidence(42, 654, TrackGenre.Baroque, folders, DestinationStillBound: false);
+        var pendingMove = new CatalogRepairIssue("Verify the move to Baroque.", 654, Genre: "Baroque",
+            RootKey: rebound.Key, DiscId: 42, IsGenreMove: true);
+        var track = new AudioCatalogTrack(43, 655, "Compilation", 80, 1, "Work", "Classical Compilations");
+        var location = new AudioDiscLocationObservation(compilation.Key, "0655 Compilation", 655, null,
+            AudioFolderNamingFormat.Leading, AudioLocationStatus.Known, track.DiscId, now, now);
+        var loaded = new AudioLocationSnapshotState(now, [rebound, staging, compilation], [track], [location], [])
+        {
+            GenreMoves = [move],
+            RepairIssues =
+            [
+                pendingMove,
+                new CatalogRepairIssue("Unsafe restored path.", RootKey: "NeoclassicalCdRip"),
+                new CatalogRepairIssue("Unrecognized genre.", Genre: "Old vocal label"),
+                new CatalogRepairIssue("Missing credits.", Genre: "classicalcompilations", DiscId: 43, TrackId: 80),
+                new CatalogRepairIssue("Missing media.", DiscId: 43)
+            ]
+        };
+        var snapshot = new FixedAudioSnapshot(loaded);
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService([]),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.Prime),
+            audioLocations: CreateAudioPresentationService(snapshot));
+
+        viewModel.PersistentErrors!.Split(Environment.NewLine).Should().BeEquivalentTo(new[]
+        {
+            "File errors in ALL Music.",
+            "File errors in ALL Neoclassical.",
+            "File errors in 2nd SORT Classical Compilations.",
+            "File errors in NEW Baroque."
+        });
+
+        snapshot.Publish(loaded with { Roots = [rebound, compilation] });
+        await WaitUntilAsync(() => viewModel.PersistentErrors!.Contains("File errors in ALL Baroque."));
+        viewModel.PersistentErrors.Should().NotContain("File errors in NEW Baroque.")
+            .And.NotContain("File errors in PRIME Baroque.");
+    }
+
+    [Fact]
     public async Task Disabled_remembered_tier_falls_back_to_all_and_cannot_be_selected()
     {
         var viewModel = new MainWindowViewModel(
@@ -3132,9 +3246,12 @@ public sealed class Phase1BProjectionSearchTests
 
     private sealed class FixedAudioSnapshot : IAudioLocationSnapshot
     {
-        public FixedAudioSnapshot(AudioLocationSnapshotState current)
+        private readonly AudioLocationSnapshotState? firstRefresh;
+
+        public FixedAudioSnapshot(AudioLocationSnapshotState current, AudioLocationSnapshotState? firstRefresh = null)
         {
             Current = current;
+            this.firstRefresh = firstRefresh;
         }
 
         public AudioLocationSnapshotState Current { get; private set; }
@@ -3142,7 +3259,7 @@ public sealed class Phase1BProjectionSearchTests
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
-            Publish(Current);
+            Publish(Current.Version == 0 ? firstRefresh ?? Current : Current);
             return Task.CompletedTask;
         }
 

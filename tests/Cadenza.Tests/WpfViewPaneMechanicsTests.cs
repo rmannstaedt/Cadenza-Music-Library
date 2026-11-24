@@ -267,7 +267,7 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Persistent_storage_errors_are_collapsible_and_scroll_beside_settings()
+    public void Persistent_application_errors_are_collapsible_and_scroll_beside_settings()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
         var scroll = ElementForAutomationId(document, "PersistentStorageErrors");
@@ -275,16 +275,21 @@ public sealed class WpfViewPaneMechanicsTests
         var gear = ElementForAutomationId(document, "SettingsButton");
 
         border.Parent.Should().BeSameAs(gear.Parent);
+        var sidebar = border.Ancestors(PresentationNamespace + "Border").Single();
+        sidebar.Attribute("Grid.Column")!.Value.Should().Be("0");
+        sidebar.Attribute("Visibility").Should().BeNull();
         gear.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
         border.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
-        border.Attribute("Visibility")!.Value.Should().Contain("HasPersistentStorageErrors");
+        border.Attribute("Visibility")!.Value.Should().Contain("HasPersistentErrors");
         border.Attribute("MaxHeight")!.Value.Should().Be("135");
         border.Attribute("MaxWidth")!.Value.Should().Be("240");
         scroll.Attribute("VerticalScrollBarVisibility")!.Value.Should().Be("Auto");
         scroll.Attribute("Focusable")!.Value.Should().Be("True");
+        scroll.Attribute("AutomationProperties.Name")!.Value.Should().Be("Application errors");
         var text = scroll.Element(PresentationNamespace + "TextBlock")!;
         text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
         text.Attribute("Foreground")!.Value.Should().Be("DarkRed");
+        text.Attribute("Text")!.Value.Should().Be("{Binding PersistentErrors}");
     }
 
     [Fact]

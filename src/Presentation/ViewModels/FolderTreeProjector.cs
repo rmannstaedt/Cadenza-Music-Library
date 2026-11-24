@@ -3,6 +3,7 @@ using System.IO;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
@@ -172,9 +173,8 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
     {
         if (issue.IsGenreMove && issue.DiscId is int moveDiscId && moves.TryGetValue(moveDiscId, out var move))
         {
-            return MatchesGenre(issue.Genre) && (role is null || move.Folders.Any(folder =>
-                roots.TryGetValue(folder.RootKey, out var root) && root.Role == role
-                && string.Equals(root.RootPath, folder.RootPath, StringComparison.OrdinalIgnoreCase)));
+            return MatchesGenre(issue.Genre) && (role is null
+                || FolderTreeRepairIssueScopes.GetBoundMoveRoots(move, roots).Any(root => root.Role == role));
         }
         if (issue.RootKey is { } rootKey)
         {

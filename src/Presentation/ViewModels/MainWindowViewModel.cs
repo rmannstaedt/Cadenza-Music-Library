@@ -25,7 +25,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isBusy;
     private string statusMessage = "Ready";
     private string? errorMessage;
-    private string? persistentStorageErrors;
+    private string? persistentErrors;
     private readonly AudioStorageApplyResult? storage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
     private readonly IUserSettingsStore userSettingsStore;
@@ -222,7 +222,7 @@ public sealed class MainWindowViewModel : ObservableObject
             this.audioLocations.CatalogGenresChanged += OnCatalogGenresChanged;
         }
 
-        UpdateStorageErrors();
+        UpdatePersistentErrors();
     }
 
     public LibraryBrowserViewModel Browser { get; }
@@ -260,9 +260,9 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public int VisibleDataScopeCount => availableDataScopes.Count;
 
-    public string? PersistentStorageErrors => persistentStorageErrors;
+    public string? PersistentErrors => persistentErrors;
 
-    public bool HasPersistentStorageErrors => persistentStorageErrors is not null;
+    public bool HasPersistentErrors => persistentErrors is not null;
 
     public TextSizeSettingsViewModel TextSize { get; }
 
@@ -848,18 +848,33 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async void OnAudioLocationsChanged(object? sender, EventArgs e)
     {
-        UpdateStorageErrors();
+        UpdatePersistentErrors();
         await RefreshCatalogAfterAudioChangeAsync();
     }
 
-    private void UpdateStorageErrors()
+    private void UpdatePersistentErrors()
     {
         var current = audioLocations?.Current;
         var roots = current is { Version: > 0 } ? current.Roots : storage?.EffectiveRoots ?? [];
-        if (SetProperty(ref persistentStorageErrors, AudioStorageMessages.BuildPersistentErrors(storage, roots),
-                nameof(PersistentStorageErrors)))
+        var messages = new List<string>();
+        if (AudioStorageMessages.BuildPersistentErrors(storage, roots) is { } storageErrors)
         {
-            OnPropertyChanged(nameof(HasPersistentStorageErrors));
+            messages.Add(storageErrors);
+        }
+
+        if (current is not null)
+        {
+            messages.AddRange(FolderTreeRepairIssueScopes.Summarize(current).Select(scope =>
+            {
+                var tier = scope.Role is { } role ? AudioGenreStorageCatalog.GetTierName(role) : "ALL";
+                return $"File errors in {tier} {scope.Genre}.";
+            }));
+        }
+
+        var errors = messages.Count == 0 ? null : string.Join(Environment.NewLine, messages);
+        if (SetProperty(ref persistentErrors, errors, nameof(PersistentErrors)))
+        {
+            OnPropertyChanged(nameof(HasPersistentErrors));
         }
     }
 

@@ -1,5 +1,9 @@
 using FluentAssertions;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Xml.Linq;
+using Cadenza.Application.Models;
+using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
@@ -112,24 +116,55 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Folder_tree_file_double_click_routes_to_the_catalog_editor_command()
+    public void Folder_tree_double_click_edits_the_clicked_catalog_repair_row()
     {
-        var source = File.ReadAllText(FindRepositoryFile(Path.Combine("src", "Cadenza", "Controls", "FolderTreePane.xaml.cs")));
-        var handlerStart = source.IndexOf(
-            "private void OnRowsGridMouseDoubleClick",
-            StringComparison.Ordinal);
-        var handlerEnd = source.IndexOf(
-            "private void SelectSingleRow",
-            handlerStart,
-            StringComparison.Ordinal);
+        WpfTestThread.Run(() =>
+        {
+            var issue = new CatalogRepairIssue("Enter a composer or performer.", 654, 1, "Baroque",
+                DiscId: 42, TrackId: 70);
+            var repair = new FolderTreeRowViewModel(42, 654, 1, "Dawn Chorus", "", "", "", "0654 Dawn Chorus",
+                issue.Reason, null, Category: "654: Dawn Chorus") { RepairIssue = issue };
+            var diagnostic = new FolderTreeRowViewModel(null, 0, null, "Storage evidence", "", "", "", "Unsafe path",
+                "The restored path is unsafe.", null, Category: "Storage evidence")
+            {
+                RepairIssue = new CatalogRepairIssue("The restored path is unsafe.")
+            };
+            var edited = new List<FolderTreeRowViewModel>();
+            var viewModel = new FolderTreePaneViewModel(
+                "BaroqueErrors", "ERRORS", "", null, (_, _) => Task.CompletedTask, _ => { }, _ => { }, (_, _, _) => { },
+                kind: FolderTreePaneKind.Errors,
+                editCatalogEntryAsync: row =>
+                {
+                    edited.Add(row);
+                    return Task.CompletedTask;
+                });
+            viewModel.SetRows([repair, diagnostic]);
 
-        handlerStart.Should().BeGreaterThanOrEqualTo(0);
-        handlerEnd.Should().BeGreaterThan(handlerStart);
-        var handler = source[handlerStart..handlerEnd];
-        handler.Should().Contain("FolderTreeRowViewModel { Location: not null } row");
-        handler.Should().Contain("SelectSingleRow(row, viewModel);");
-        handler.Should().Contain("viewModel.EditCatalogEntryCommand.CanExecute(null)");
-        handler.Should().Contain("viewModel.EditCatalogEntryCommand.Execute(null)");
+            var pane = new FolderTreePane { DataContext = viewModel };
+            var grid = (DataGrid)pane.FindName("RowsGrid");
+            grid.ItemsSource = viewModel.RowsView;
+            grid.SelectedItem = diagnostic;
+            grid.SelectedItem.Should().BeSameAs(diagnostic);
+
+            RaiseDoubleClick(diagnostic, MouseButton.Left).Should().BeFalse();
+            RaiseDoubleClick(repair, MouseButton.Right).Should().BeFalse();
+            edited.Should().BeEmpty();
+
+            RaiseDoubleClick(repair, MouseButton.Left).Should().BeTrue();
+            edited.Should().ContainSingle().Which.Should().BeSameAs(repair);
+
+            bool RaiseDoubleClick(FolderTreeRowViewModel row, MouseButton button)
+            {
+                // WPF delivers the direct event to the grid with the clicked row as the original source.
+                var input = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button)
+                {
+                    RoutedEvent = Control.MouseDoubleClickEvent,
+                    Source = new DataGridRow { Item = row }
+                };
+                grid.RaiseEvent(input);
+                return input.Handled;
+            }
+        });
     }
 
     [Fact]

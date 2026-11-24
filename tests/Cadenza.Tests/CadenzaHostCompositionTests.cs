@@ -52,7 +52,7 @@ public sealed class CadenzaHostCompositionTests
             var workspace = interactive.Services.GetRequiredService<MainWindowViewModel>();
             workspace.IsPrimeDataScopeAvailable.Should().BeFalse();
             workspace.IsNewDataScopeAvailable.Should().BeTrue();
-            workspace.PersistentStorageErrors.Should().Contain(@"D:\Rejected").And.Contain(stagingBase);
+            workspace.PersistentErrors.Should().Contain(@"D:\Rejected").And.Contain(stagingBase);
             var intake = await interactive.Services.GetRequiredService<IAudioIntakeReader>().ReadAsync(token);
             intake.RootPath.Should().Be(Path.Combine(stagingBase, "-incoming-"));
             interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()

@@ -314,7 +314,8 @@ public partial class FolderTreePane : UserControl
     {
         if (e.ChangedButton != MouseButton.Left
             || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item
-                is not FolderTreeRowViewModel { Location: not null } row
+                is not FolderTreeRowViewModel row
+            || (row.Location is null && !row.IsRepairRow)
             || ViewModel is not { } viewModel)
         {
             return;

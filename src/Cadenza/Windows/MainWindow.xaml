@@ -341,19 +341,19 @@
                             BorderBrush="#B91C1C"
                             BorderThickness="1"
                             Background="#FFF7F7"
-                            Visibility="{Binding HasPersistentStorageErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <ScrollViewer x:Name="StorageErrorScrollViewer"
+                            Visibility="{Binding HasPersistentErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ScrollViewer x:Name="PersistentErrorScrollViewer"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled"
                                       Focusable="True"
                                       AutomationProperties.AutomationId="PersistentStorageErrors"
-                                      AutomationProperties.Name="Audio storage errors">
+                                      AutomationProperties.Name="Application errors">
                             <TextBlock Margin="5,3"
                                        Foreground="DarkRed"
                                        FontSize="{DynamicResource TextSize.Body}"
                                        TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite"
-                                       Text="{Binding PersistentStorageErrors}" />
+                                       Text="{Binding PersistentErrors}" />
                         </ScrollViewer>
                     </Border>
                 </DockPanel>
