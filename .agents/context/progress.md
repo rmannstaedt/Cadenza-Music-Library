@@ -12,6 +12,8 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
+* Version 2.5.3 (2026-11-25) packages the SOLID review remediation. Ruben confirmed that all post-completion user tests passed before packaging. The unsigned Windows x64 installer is `artifacts/installer/CadenzaSetup-2.5.3.exe` (55,479,108 bytes, SHA-256 `8DAFEE6BF7119FEF54F28712DE675DAFF08100C6C5659B802940F506E69A8F71`). The Release build had zero warnings or errors, all 916 non-desktop tests passed, and the published executable passed its headless worker startup check.
+
 * The SOLID review remediation completed all five stages in source on 2026-11-25. Browsing and notes use the narrow catalog read contract, Location Repair projection runs after the SQL snapshot read, Folder Tree edit targets have a focused resolver, and the desktop test fixture supports the inverse rename preview. The solution built with zero warnings or errors and all 916 non-desktop tests passed. The completed plan contains the owner test steps. `.agents/implementation-plans/completed/2026-11-25-solid-review-remediation.md`
 
 * Version 2.5.2 (2026-11-25) packages the indexed Music/index ordering for owner testing in ALL and PRIME. The unsigned Windows x64 installer is `artifacts/installer/CadenzaSetup-2.5.2.exe` (55,489,855 bytes, SHA-256 `47F690F0F9BD7657A732D2161776B3E9620573870A711418CAB1CCA1CAFE8B85`). The Release build had zero warnings or errors, all 907 non-desktop tests passed, and the published executable passed its headless worker startup check. Ruben measured Music/index startup on his catalog at about 2.15 seconds in ALL and 2.9 seconds in PRIME.
