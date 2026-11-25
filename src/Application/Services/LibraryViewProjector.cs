@@ -53,7 +53,7 @@ internal static class LibraryViewProjector
             row.DiscIndex,
             row.DiscTitle,
             $"{row.DiscIndex}: {row.DiscTitle}",
-            string.IsNullOrWhiteSpace(row.Composer) ? row.PerformedBy : row.Composer,
+            MusicIndexDisplayOrder.GetSubcategory(row.Composer, row.PerformedBy),
             row.TrackTitle,
             row.Opus,
             row.Conductor,

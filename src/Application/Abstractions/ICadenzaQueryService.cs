@@ -1,4 +1,6 @@
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using System.Globalization;
 
 namespace Cadenza.Application.Abstractions;
 
@@ -23,6 +25,16 @@ public interface ICadenzaQueryService
         string viewName,
         string? genreFilter,
         CancellationToken cancellationToken = default);
+
+    // An index result can carry verified SQL order. Null defers to the usual library row stream.
+    Task<MusicIndexRows?> TryLoadMusicIndexAsync(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        LibraryDataScope scope,
+        CultureInfo? orderCulture,
+        CancellationToken cancellationToken = default) => Task.FromResult<MusicIndexRows?>(null);
 
     Task PreloadCatalogAsync(CancellationToken cancellationToken = default);
 

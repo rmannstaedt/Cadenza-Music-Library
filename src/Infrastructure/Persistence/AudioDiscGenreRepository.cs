@@ -47,7 +47,7 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
                     OutcomeJson = JsonSerializer.Serialize(outcome)
                 });
                 context.PreserveSuppliedLastModified = true;
-                await context.SaveChangesAsync(cancellationToken);
+                await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(context, cancellationToken);
                 commitUnconfirmed = true;
                 await transaction.CommitAsync(cancellationToken);
                 commitUnconfirmed = false;

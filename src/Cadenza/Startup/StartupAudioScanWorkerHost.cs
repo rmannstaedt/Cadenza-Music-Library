@@ -139,6 +139,6 @@ internal static class StartupAudioScanWorkerHost
                 .EnableRetryOnFailure())
             .Options;
 
-        public CadenzaDbContext CreateDbContext() => new(options);
+        public CadenzaDbContext CreateDbContext() => new(options, CadenzaHostFactory.MusicIndexOrderCulture);
     }
 }

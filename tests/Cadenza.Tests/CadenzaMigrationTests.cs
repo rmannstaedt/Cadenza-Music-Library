@@ -19,8 +19,72 @@ public sealed class CadenzaMigrationTests
     private const string PortableIdMigration = "20261123001050_AddPortableCatalogIds";
     private const string StoragePathMigration = "20261124171651_AllowInactiveAudioStoragePathReuse";
     private const string RestoreEvidenceMigration = "20261124173232_PersistCatalogRestoreEvidence";
+    private const string VerifiedGenreMovesMigration = "20261124173944_PersistVerifiedGenreMoves";
     private const int HistoricDiscKey = 9070;
     private const int HistoricTrackKey = 9071;
+
+    [Fact]
+    public async Task Music_index_positions_upgrade_and_roll_back_independently_of_catalog_tracks()
+    {
+        var databaseName = $"CadenzaOrderMigration_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(VerifiedGenreMovesMigration, token);
+            var first = new Track { TrackIndex = 1, Title = "Sonata no. 10" };
+            var second = new Track { TrackIndex = 2, Title = "Sonata no. 2" };
+            var disc = new Disc { DiscIndex = 73, Title = "Sonatas" };
+            disc.Tracks.Add(first);
+            disc.Tracks.Add(second);
+            dbContext.Discs.Add(disc);
+            await dbContext.SaveChangesAsync(token);
+            var savedStamp = first.LastModified;
+
+            await dbContext.Database.MigrateAsync(token);
+            dbContext.Database.HasPendingModelChanges().Should().BeFalse();
+            (await dbContext.MusicIndexTrackPositions.CountAsync(token)).Should().Be(0);
+
+            dbContext.MusicIndexTrackPositions.Add(Position(first, 2));
+            await dbContext.SaveChangesAsync(token);
+            dbContext.MusicIndexTrackPositions.Add(Position(second, 2));
+            var save = () => dbContext.SaveChangesAsync(token);
+            await save.Should().ThrowAsync<DbUpdateException>();
+            dbContext.ChangeTracker.Clear();
+
+            dbContext.MusicIndexTrackPositions.Add(Position(second, 1));
+            await dbContext.SaveChangesAsync(token);
+            await dbContext.Tracks.Where(track => track.Id == second.Id).ExecuteDeleteAsync(token);
+            var remaining = await dbContext.MusicIndexTrackPositions.AsNoTracking().SingleAsync(token);
+            remaining.TrackId.Should().Be(first.Id);
+
+            await migrator.MigrateAsync(VerifiedGenreMovesMigration, token);
+            var original = await dbContext.Tracks.AsNoTracking().SingleAsync(token);
+            original.Id.Should().Be(first.Id);
+            original.Title.Should().Be(first.Title);
+            original.LastModified.Should().Be(savedStamp);
+
+            await dbContext.Database.MigrateAsync(token);
+            (await dbContext.MusicIndexTrackPositions.CountAsync(token)).Should().Be(0);
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+
+        static MusicIndexTrackPosition Position(Track track, int position) => new()
+        {
+            TrackId = track.Id,
+            DiscId = track.DiscId,
+            DisplayPosition = position,
+            TrackLastModified = track.LastModified,
+            OrderVersion = new byte[32]
+        };
+    }
 
     [Fact]
     public async Task Storage_path_filter_upgrades_2_5_and_rolls_back_after_conflicting_history_is_resolved()

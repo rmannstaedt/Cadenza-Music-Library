@@ -358,7 +358,13 @@ public sealed class MainWindowViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         await Browser.InitializeAsync();
-        StartInitialDataScopeSnapshotLoad();
+        if (FolderTree is null)
+        {
+            StartInitialDataScopeSnapshotLoad();
+            return;
+        }
+
+        // Folder Tree preparation already publishes the initial snapshot for the catalog.
         StartFolderTreePreparation();
     }
 

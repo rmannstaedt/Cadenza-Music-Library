@@ -252,7 +252,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
                 dbContext, plan.NextDiscIndexAfterImportedDiscs(), cancellationToken);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(dbContext, cancellationToken);
         await BackupAudioLocationImporter.ApplyIncrementalAsync(
             dbContext, inventory, plan.GetAffectedDiscIndexes(), cancellationToken);
     }

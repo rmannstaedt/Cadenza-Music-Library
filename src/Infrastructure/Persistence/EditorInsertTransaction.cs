@@ -30,7 +30,7 @@ internal static class EditorInsertTransaction
                     // A successful read on a fresh connection rules out a previous commit for this draft.
                     commitUnconfirmed = false;
                     var result = await stageInsert(dbContext, cancellationToken);
-                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(dbContext, cancellationToken);
                     commitUnconfirmed = true;
                     await transaction.CommitAsync(cancellationToken);
                     commitUnconfirmed = false;

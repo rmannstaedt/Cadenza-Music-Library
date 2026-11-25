@@ -16,7 +16,7 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124173944_PersistVerifiedGenreMoves";
+    public override string LastMigrationId => "20261125004216_AddMusicIndexTrackPositions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1182,6 +1182,40 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("IncrementalImportReceipts");
             });
 
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.MusicIndexTrackPosition", b =>
+            {
+                b.Property<int>("TrackId")
+                    .HasColumnType("int");
+
+                b.Property<int>("DiscId")
+                    .HasColumnType("int");
+
+                b.Property<int>("DisplayPosition")
+                    .HasColumnType("int");
+
+                b.Property<byte[]>("OrderVersion")
+                    .IsRequired()
+                    .HasColumnType("binary(32)");
+
+                b.Property<DateTime>("TrackLastModified")
+                    .HasColumnType("datetime2");
+
+                var key = b.HasKey("TrackId");
+
+                SqlServerKeyBuilderExtensions.IsClustered(key, false);
+
+                var index = b.HasIndex("DiscId", "DisplayPosition")
+                    .IsUnique()
+                    .HasDatabaseName("UX_MusicIndexTrackPositions_Disc_Position");
+
+                SqlServerIndexBuilderExtensions.IsClustered(index);
+
+                b.ToTable("MusicIndexTrackPositions", t =>
+                    {
+                        t.HasCheckConstraint("CK_MusicIndexTrackPositions_Positive", "[DisplayPosition] > 0");
+                    });
+            });
+
         modelBuilder.Entity("Cadenza.Domain.Entities.Track", b =>
             {
                 b.HasOne("Cadenza.Domain.Entities.Disc", "Disc")
@@ -1242,6 +1276,15 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("AudioStorageRoot");
 
                 b.Navigation("Disc");
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.MusicIndexTrackPosition", b =>
+            {
+                b.HasOne("Cadenza.Domain.Entities.Track", null)
+                    .WithOne()
+                    .HasForeignKey("Cadenza.Infrastructure.Persistence.MusicIndexTrackPosition", "TrackId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Cadenza.Domain.Entities.Disc", b =>

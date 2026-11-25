@@ -230,7 +230,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                     dbContext,
                     prepared.NextDiscIndex,
                     cancellationToken);
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(dbContext, cancellationToken);
                 await BackupAudioLocationImporter.ApplyReplacementAsync(
                     dbContext,
                     prepared.Locations,

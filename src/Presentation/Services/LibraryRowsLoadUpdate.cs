@@ -5,16 +5,17 @@ namespace Cadenza.Presentation.Services;
 public sealed record LibraryRowsLoadUpdate(
     LibraryRowsLoadUpdateKind Kind,
     IReadOnlyCollection<LibraryViewRow> Rows,
-    string? Message)
+    string? Message,
+    byte[]? MusicIndexOrderVersion = null)
 {
     public static LibraryRowsLoadUpdate ClearRows()
     {
         return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ClearRows, Array.Empty<LibraryViewRow>(), null);
     }
 
-    public static LibraryRowsLoadUpdate ReplaceRows(IEnumerable<LibraryViewRow> rows)
+    public static LibraryRowsLoadUpdate ReplaceRows(IEnumerable<LibraryViewRow> rows, byte[]? musicIndexOrderVersion = null)
     {
-        return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ReplaceRows, rows.ToArray(), null);
+        return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ReplaceRows, rows.ToArray(), null, musicIndexOrderVersion);
     }
 
     public static LibraryRowsLoadUpdate AddRows(IEnumerable<LibraryViewRow> rows)

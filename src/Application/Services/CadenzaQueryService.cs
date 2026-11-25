@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
+using System.Globalization;
 
 namespace Cadenza.Application.Services;
 
@@ -11,17 +12,20 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
     private readonly IDiscRepository discRepository;
     private readonly ILibraryViewRowSource? libraryViewRowSource;
     private readonly Func<AudioLocationSnapshotState>? getAudioLocations;
+    private readonly bool scopedIndexReadEnabled;
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
     public CadenzaQueryService(
         IDiscRepository discRepository,
         ILibraryViewRowSource? libraryViewRowSource = null,
-        Func<AudioLocationSnapshotState>? getAudioLocations = null)
+        Func<AudioLocationSnapshotState>? getAudioLocations = null,
+        bool scopedIndexReadEnabled = true)
     {
         this.discRepository = discRepository;
         this.libraryViewRowSource = libraryViewRowSource;
         this.getAudioLocations = getAudioLocations;
+        this.scopedIndexReadEnabled = scopedIndexReadEnabled;
     }
 
     public async Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
@@ -99,6 +103,88 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             && viewMode == LibraryViewMode.AllDiscs
             && viewName == "index"
             && string.IsNullOrWhiteSpace(genreFilter);
+    }
+
+    public async Task<MusicIndexRows?> TryLoadMusicIndexAsync(
+        string? searchText,
+        LibraryViewMode viewMode,
+        string viewName,
+        string? genreFilter,
+        LibraryDataScope scope,
+        CultureInfo? orderCulture,
+        CancellationToken cancellationToken = default)
+    {
+        if (libraryViewRowSource is null
+            || (scope == LibraryDataScope.All ? orderCulture is null : !scopedIndexReadEnabled)
+            || !CanUseMusicIndexFastPath(searchText, viewMode, viewName, genreFilter))
+        {
+            return null;
+        }
+
+        var orderVersion = orderCulture is null ? null : MusicIndexDisplayOrder.CreateVersion(orderCulture);
+        var inputs = await libraryViewRowSource.LoadScopedIndexInputsAsync(scope, orderVersion, cancellationToken)
+            .ConfigureAwait(false);
+        return inputs is null
+            ? null
+            : await Task.Run(() => BuildMusicIndexRows(inputs, scope, orderCulture, orderVersion, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    private static MusicIndexRows BuildMusicIndexRows(
+        ScopedIndexInputs inputs,
+        LibraryDataScope scope,
+        CultureInfo? orderCulture,
+        byte[]? orderVersion,
+        CancellationToken cancellationToken)
+    {
+        var orderVerified = orderCulture is not null && CanUseSavedOrder(inputs.Tracks, orderCulture);
+        var tracks = orderVersion is not null && !orderVerified
+            ? inputs.Tracks.OrderBy(track => track.DiscIndex).ThenBy(track => track.TrackIndex).ThenBy(track => track.TrackId)
+            : (IEnumerable<CatalogTrackRow>)inputs.Tracks;
+        CatalogTrackTierConfidenceIndex? confidenceIndex = null;
+        if (inputs.Files.Count > 0)
+        {
+            var competingDiscIds = inputs.Files.Select(file => file.DiscId).ToHashSet();
+            var tracksToMatch = inputs.Tracks.Where(track => competingDiscIds.Contains(track.DiscId))
+                .Select(track => new AudioCatalogTrack(
+                    track.DiscId, track.DiscIndex, track.DiscTitle, track.TrackId, track.TrackIndex, track.TrackTitle,
+                    EnumDisplay.FromTrackGenre(track.Genre), track.Composer, track.PerformedBy, track.Opus));
+            confidenceIndex = new CatalogTrackTierConfidenceIndex(tracksToMatch, inputs.Files);
+        }
+
+        var rows = new List<LibraryViewRow>(inputs.Tracks.Count);
+        foreach (var track in tracks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (confidenceIndex?.IncludesTrack(track.TrackId, scope) != false)
+            {
+                rows.Add(LibraryViewProjector.BuildMusicIndexRow(track));
+            }
+        }
+
+        return new MusicIndexRows(rows, orderVerified ? orderVersion : null);
+    }
+
+    private static bool CanUseSavedOrder(IEnumerable<CatalogTrackRow> tracks, CultureInfo culture)
+    {
+        var comparer = StringComparer.Create(culture, ignoreCase: false);
+        int? previousDisc = null;
+        string? previousGroup = null;
+        foreach (var track in tracks)
+        {
+            var group = MusicIndexDisplayOrder.GetSubcategory(track.Composer, track.PerformedBy);
+            // Distinct headings that compare equal can change order when the tier filters out their first rows.
+            if (track.DisplayPosition is null || (previousDisc == track.DiscId && group != previousGroup
+                && comparer.Equals(group, previousGroup)))
+            {
+                return false;
+            }
+
+            previousDisc = track.DiscId;
+            previousGroup = group;
+        }
+
+        return true;
     }
 
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)

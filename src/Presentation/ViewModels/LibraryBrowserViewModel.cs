@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows.Data;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Presentation.Commands;
 using Cadenza.Presentation.Services;
 
@@ -30,6 +32,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private LibraryNavigationItem? selectedNavigationItem;
     private ObservableCollection<LibraryViewRow> libraryRows;
     private ICollectionView libraryRowsView;
+    private byte[]? musicIndexOrderVersion;
     private bool isLoadRowsRequested;
     private bool isLoadingRows;
     private bool shouldRestoreSelectionAfterViewLoad;
@@ -222,7 +225,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                             && DataScope == scope,
                         cancellation.Token,
                         scope,
-                        preserveExistingRows),
+                        preserveExistingRows,
+                        HasDefaultMusicIndexSort(view) && string.IsNullOrWhiteSpace(search)
+                            ? LibraryRowsView.Culture ?? CultureInfo.CurrentCulture
+                            : null),
                     update => PublishRows(
                         () => ApplyRowsLoadUpdate(update, view),
                         preserveExistingRows && update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows));
@@ -446,6 +452,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ShowFolderTreePlaceholder()
     {
+        musicIndexOrderVersion = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>();
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         setStatusMessage("Folder Tree shows last-known SQL paths; refresh explicitly to scan");
@@ -636,6 +643,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ClearRowsForPendingLoad(LibraryViewOption view)
     {
+        musicIndexOrderVersion = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>();
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
@@ -650,7 +658,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 ClearRowsForPendingLoad(view);
                 break;
             case LibraryRowsLoadUpdateKind.ReplaceRows:
-                ReplaceRows(update.Rows, view);
+                ReplaceRows(update.Rows, view, update.MusicIndexOrderVersion);
                 break;
             case LibraryRowsLoadUpdateKind.AddRows:
                 AddRowBatch(update.Rows);
@@ -663,15 +671,26 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ConfigureGrouping(LibraryViewOption view)
     {
+        var useSavedOrder = HasDefaultMusicIndexSort(view) && musicIndexOrderVersion is { } version
+            && version.AsSpan().SequenceEqual(MusicIndexDisplayOrder.CreateVersion(LibraryRowsView.Culture ?? CultureInfo.CurrentCulture));
         using (LibraryRowsView.DeferRefresh())
         {
             LibraryRowsView.GroupDescriptions.Clear();
             LibraryRowsView.SortDescriptions.Clear();
+            if (LibraryRowsView is ListCollectionView list)
+            {
+                list.IsDataInGroupOrder = useSavedOrder;
+            }
 
             if (LibraryGridLayout.IsCategorizedIndexView(view))
             {
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Category)));
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Subcategory)));
+                if (useSavedOrder)
+                {
+                    return;
+                }
+
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
                 AddRowSortDescriptions(view);
@@ -700,6 +719,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
         }
     }
+
+    private bool HasDefaultMusicIndexSort(LibraryViewOption view) =>
+        view.CategoryName == "Music" && view.Name == "index"
+        && activeSortColumnName == nameof(LibraryViewRow.Title) && activeSortDirection == ListSortDirection.Ascending;
 
     private void ResetSortForView(LibraryViewOption view)
     {
@@ -765,8 +788,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             : null;
     }
 
-    private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
+    private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view, byte[]? orderVersion)
     {
+        musicIndexOrderVersion = orderVersion;
         LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
@@ -774,6 +798,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void AddRowBatch(IEnumerable<LibraryViewRow> rows)
     {
+        if (musicIndexOrderVersion is not null)
+        {
+            musicIndexOrderVersion = null;
+            ConfigureGrouping(SelectedView);
+        }
+
         foreach (var row in rows)
         {
             LibraryRows.Add(row);

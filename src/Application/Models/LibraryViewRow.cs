@@ -20,7 +20,7 @@ public sealed record LibraryViewRow(
 
     public string OpusSortKey => CreateNaturalSortKey(Opus, ignoreWhitespace: true);
 
-    private static string CreateNaturalSortKey(string? value, bool ignoreWhitespace)
+    internal static string CreateNaturalSortKey(string? value, bool ignoreWhitespace)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

@@ -1,14 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Data.SqlClient;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Configuration;
 using Cadenza.Infrastructure.Import;
+using Cadenza.Infrastructure.Persistence;
 using Cadenza.Presentation.Services;
 using Cadenza.Presentation.ViewModels;
 
@@ -142,7 +145,8 @@ namespace Cadenza
                         startupScan.Start(stopping);
                     }
                     var intake = currentHost.Services.GetRequiredService<AudioIntakeSnapshot>();
-                    startupWork = Task.WhenAll(startupScan.Completion, intake.RefreshAsync(stopping));
+                    startupWork = Task.WhenAll(startupScan.Completion, intake.RefreshAsync(stopping),
+                        RebuildMusicIndexPositionsAsync(mainWindow, currentHost.Services, stopping));
                     return;
                 }
                 catch (CatalogWriterAdmissionException exception)
@@ -186,6 +190,32 @@ namespace Cadenza
                         return;
                     }
                 }
+            }
+        }
+
+        private static async Task RebuildMusicIndexPositionsAsync(
+            MainWindow window, IServiceProvider services, CancellationToken stopping)
+        {
+            if (services.GetService<MusicIndexTrackPositionStore>() is not { } store)
+            {
+                return;
+            }
+
+            try
+            {
+                // Initial or culture-change repairs can wait for publication and the next idle turn.
+                await window.InitialWorkspaceLoaded.WaitAsync(stopping).ConfigureAwait(false);
+                var culture = await window.Dispatcher.InvokeAsync(() => window.MusicIndexComparisonCulture,
+                    DispatcherPriority.ApplicationIdle, stopping).Task.ConfigureAwait(false);
+                await store.RebuildMissingAsync(culture, stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            {
+            }
+            catch (Exception exception)
+            {
+                services.GetRequiredService<ILogger<App>>().LogWarning(exception,
+                    "Could not refresh saved Music index display positions.");
             }
         }
 

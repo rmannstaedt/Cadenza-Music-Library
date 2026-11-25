@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
@@ -12,14 +13,19 @@ public sealed class CadenzaDbContext : DbContext
     // Preserve the SQL generation level used before the EF Core 11 update.
     public const int SqlServerCompatibilityLevel = 150;
 
-    public CadenzaDbContext(DbContextOptions<CadenzaDbContext> options)
+    public CadenzaDbContext(DbContextOptions<CadenzaDbContext> options, CultureInfo? musicIndexOrderCulture = null)
         : base(options)
     {
+        MusicIndexOrderCulture = musicIndexOrderCulture ?? CultureInfo.CurrentCulture;
     }
+
+    internal CultureInfo MusicIndexOrderCulture { get; }
 
     public DbSet<Disc> Discs => Set<Disc>();
 
     public DbSet<Track> Tracks => Set<Track>();
+
+    internal DbSet<MusicIndexTrackPosition> MusicIndexTrackPositions => Set<MusicIndexTrackPosition>();
 
     public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
 
@@ -160,6 +166,17 @@ public sealed class CadenzaDbContext : DbContext
         trackBuilder.Property(track => track.LastModified)
             .IsRequired();
         trackBuilder.HasIndex(track => new { track.DiscId, track.TrackIndex }).IsUnique();
+
+        var indexPosition = modelBuilder.Entity<MusicIndexTrackPosition>();
+        indexPosition.ToTable("MusicIndexTrackPositions", table => table.HasCheckConstraint(
+            "CK_MusicIndexTrackPositions_Positive", "[DisplayPosition] > 0"));
+        indexPosition.HasKey(position => position.TrackId).IsClustered(false);
+        indexPosition.Property(position => position.TrackId).ValueGeneratedNever();
+        indexPosition.Property(position => position.OrderVersion).HasColumnType("binary(32)");
+        indexPosition.HasIndex(position => new { position.DiscId, position.DisplayPosition })
+            .HasDatabaseName("UX_MusicIndexTrackPositions_Disc_Position").IsUnique().IsClustered();
+        indexPosition.HasOne<Track>().WithOne().HasForeignKey<MusicIndexTrackPosition>(position => position.TrackId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         var catalogStateBuilder = modelBuilder.Entity<CatalogState>();
         catalogStateBuilder.ToTable("CatalogState");

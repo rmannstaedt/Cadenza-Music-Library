@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Globalization;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Backup;
@@ -13,6 +15,83 @@ namespace Cadenza.Tests;
 
 public sealed class AudioFileLocationRepositoryTests
 {
+    [Fact]
+    public async Task Scoped_music_index_SQL_matches_the_full_snapshot_in_every_limiting_tier()
+    {
+        var options = CreateOptions($"Cadenza_ScopedIndex_{Guid.NewGuid():N}");
+        var token = TestContext.Current.CancellationToken;
+        var factory = new TestDbContextFactory(options);
+        var split = CreateDisc(106, "Split disc", 3);
+        var primeOnly = CreateDisc(104, "Prime folder only", 1);
+        var disabledOnly = CreateDisc(105, "Disabled location", 1);
+        var splitTracks = split.Tracks.OrderBy(track => track.TrackIndex).ToArray();
+        splitTracks[0].Title = "Piano Trio no. 7 in D major";
+        splitTracks[0].Opus = "Hob. XV 7";
+        splitTracks[1].Title = "String Quartet in A major";
+        splitTracks[1].Opus = "9.6";
+        splitTracks[2].Title = "Unmatched Rhapsody";
+
+        try
+        {
+            await using (var context = new CadenzaDbContext(options))
+            {
+                await context.Database.EnsureCreatedAsync(token);
+                var rootsByKey = await context.AudioStorageRoots.ToDictionaryAsync(root => root.Key, token);
+                var disabled = rootsByKey["NeoclassicalCdRip"];
+                disabled.IsEnabled = false;
+                context.AddRange(split, primeOnly, disabledOnly);
+                context.AddRange(
+                    IndexFolder(split, rootsByKey["NeoclassicalMusic"], "01 - Piano Trio no. 7 in D major Hob. XV - I. Andante.flac"),
+                    IndexFolder(split, rootsByKey["NeoclassicalMusicLessGood"], "01 - String Quartet op.9,6 in A major Hob.III-24 - 1 Moderato.flac"),
+                    IndexFolder(primeOnly, rootsByKey["NeoclassicalMusic"]),
+                    IndexFolder(primeOnly, rootsByKey["NeoclassicalMusicLessGood"], "01 - Catalog work 1.flac", AudioLocationStatus.Stale),
+                    IndexFolder(disabledOnly, disabled, "01 - Catalog work 1.flac"));
+                await context.SaveChangesAsync(token);
+            }
+
+            var rowSource = new EfCoreLibraryViewRowSource(factory);
+            var query = new CadenzaQueryService(new DiscRepository(factory), rowSource);
+            var snapshot = await new AudioFileLocationRepository(factory).LoadSnapshotAsync(token);
+            var confidence = new CatalogTrackTierConfidenceIndex(snapshot);
+            var allRows = new List<LibraryViewRow>();
+            await foreach (var row in query.StreamRowsAsync(null, LibraryViewMode.AllDiscs, "index", null, token))
+            {
+                allRows.Add(row);
+            }
+
+            foreach (var scope in new[] { LibraryDataScope.Prime, LibraryDataScope.New, LibraryDataScope.SecondSort })
+            {
+                var membership = LibraryDataScopeClassifier.Classify(snapshot, scope);
+                var expected = allRows.Where(row => membership.IncludesCatalogDisc(row.DiscId)
+                    && confidence.IncludesTrack(row.TrackId, scope));
+                var actual = await query.TryLoadMusicIndexAsync(null, LibraryViewMode.AllDiscs, "index", null, scope, null, token);
+                actual!.Rows.Should().Equal(expected);
+            }
+
+            var primeInputs = await rowSource.LoadScopedIndexInputsAsync(LibraryDataScope.Prime, cancellationToken: token);
+            primeInputs!.Files.Should().HaveCount(2).And.OnlyContain(file => file.DiscId == split.Id);
+            var prime = await query.TryLoadMusicIndexAsync(null, LibraryViewMode.AllDiscs, "index", null, LibraryDataScope.Prime, null, token);
+            prime!.Rows.Select(row => row.TrackId).Should().Equal(primeOnly.Tracks.Single().Id, splitTracks[0].Id, splitTracks[2].Id);
+
+            var culture = CultureInfo.CurrentCulture;
+            await new MusicIndexTrackPositionStore(factory).RebuildMissingAsync(culture, token);
+            var rankedAll = await query.TryLoadMusicIndexAsync(null, LibraryViewMode.AllDiscs, "index", null, LibraryDataScope.All, culture, token);
+            foreach (var scope in new[] { LibraryDataScope.Prime, LibraryDataScope.New, LibraryDataScope.SecondSort })
+            {
+                var membership = LibraryDataScopeClassifier.Classify(snapshot, scope);
+                var expected = rankedAll!.Rows.Where(row => membership.IncludesCatalogDisc(row.DiscId)
+                    && confidence.IncludesTrack(row.TrackId, scope));
+                var ranked = await query.TryLoadMusicIndexAsync(null, LibraryViewMode.AllDiscs, "index", null, scope, culture, token);
+                ranked!.OrderVersion.Should().Equal(MusicIndexDisplayOrder.CreateVersion(culture));
+                ranked.Rows.Should().Equal(expected);
+            }
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, token);
+        }
+    }
+
     [Fact]
     public async Task Forgetting_stale_and_missing_locations_deletes_only_observations_and_deduplicates_targets()
     {
@@ -1308,6 +1387,36 @@ public sealed class AudioFileLocationRepositoryTests
         }
 
         return disc;
+    }
+
+    private static DiscFolderLocationEntity IndexFolder(
+        Disc disc,
+        AudioStorageRootEntity root,
+        string? filePath = null,
+        AudioLocationStatus status = AudioLocationStatus.Known)
+    {
+        var folder = new DiscFolderLocationEntity
+        {
+            Disc = disc,
+            AudioStorageRoot = root,
+            ObservedDiscIndex = disc.DiscIndex,
+            RelativeFolderPath = $"{disc.DiscIndex} {disc.Title}",
+            RelativeFolderPathKey = disc.DiscIndex.ToString("D64"),
+            NamingFormat = AudioFolderNamingFormat.Leading,
+            Status = status
+        };
+        if (filePath is not null)
+        {
+            folder.AudioFiles.Add(new AudioFileLocationEntity
+            {
+                RelativeFilePath = filePath,
+                RelativeFilePathKey = new string('0', 64),
+                PhysicalTrackIndex = 1,
+                Status = AudioLocationStatus.Known
+            });
+        }
+
+        return folder;
     }
 
     private static DbContextOptions<CadenzaDbContext> CreateOptions(string databaseName) =>

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,6 +21,7 @@ namespace Cadenza
         private readonly IUserSettingsStore userSettingsStore;
         private readonly LibraryRowsGridViewManager libraryRowsGridViewManager;
         private readonly EditorViewportFollowSession editorViewportFollowSession = new();
+        private readonly TaskCompletionSource initialWorkspaceLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly DispatcherTimer categoryJumpTimer = new();
         private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
         private HwndSource? windowMessageSource;
@@ -93,11 +95,16 @@ namespace Cadenza
             base.OnClosed(e);
         }
 
+        internal Task InitialWorkspaceLoaded => initialWorkspaceLoaded.Task;
+
+        internal CultureInfo MusicIndexComparisonCulture => viewModel.Browser.LibraryRowsView.Culture ?? CultureInfo.CurrentCulture;
+
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             Loaded -= OnLoaded;
             await viewModel.InitializeAsync();
             ApplyLibraryRowsGridColumnLayout();
+            initialWorkspaceLoaded.TrySetResult();
         }
 
         private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)

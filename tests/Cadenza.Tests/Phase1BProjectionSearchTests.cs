@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -16,6 +17,32 @@ namespace Cadenza.Tests;
 
 public sealed class Phase1BProjectionSearchTests
 {
+    [Fact]
+    public async Task Prime_startup_publishes_its_first_rows_from_a_single_filepath_snapshot()
+    {
+        var primeRow = Row(1, 101, "Prime track", "Composer");
+        var newRow = Row(2, 102, "New track", "Composer");
+        var rows = new[] { primeRow, newRow };
+        var loaded = ScopeSnapshot(rows, [
+            ScopeLocation("Music", primeRow.DiscId),
+            ScopeLocation("Incoming", newRow.DiscId)
+        ]);
+        var snapshot = new FixedAudioSnapshot(AudioLocationSnapshotState.Empty, loaded);
+        var viewModel = new MainWindowViewModel(
+            new FakeQueryService(rows),
+            new FakeEditingService(new DiscEditorModel()),
+            ScopeSettings(LibraryDataScope.Prime),
+            audioLocations: CreateAudioPresentationService(snapshot));
+
+        await viewModel.InitializeAsync();
+        await WaitUntilAsync(() => viewModel.FolderTree?.IsPrepared == true
+            && viewModel.Browser.LibraryRows.Count == 1);
+
+        viewModel.Browser.LibraryRows.Should().Equal(primeRow);
+        viewModel.SelectedDataScope.Should().Be(LibraryDataScope.Prime);
+        snapshot.RefreshCount.Should().Be(1);
+    }
+
     [Fact]
     public async Task Repair_alerts_load_in_all_and_survive_view_changes_until_the_snapshot_clears_them()
     {
@@ -1824,6 +1851,111 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     [Fact]
+    public async Task First_scoped_index_matches_the_full_snapshot_and_detects_newly_eligible_discs()
+    {
+        var first = Row(1, 101, "Prime track", "Composer");
+        var second = Row(2, 102, "Another track", "Composer");
+        var rows = new[] { first, second };
+        var snapshot = AudioLocationSnapshotState.Empty;
+        var indexStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var indexRows = new TaskCompletionSource<MusicIndexRows?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var query = new FakeQueryService(rows)
+        {
+            LoadMusicIndex = (_, _, token) =>
+            {
+                indexStarted.SetResult();
+                return indexRows.Task.WaitAsync(token);
+            }
+        };
+        var loader = new LibraryRowsLoader(query, ImmediateUiRenderScheduler.Instance, () => snapshot);
+        var view = LibraryViewCatalog.BuildViewOptions().Single(option => option.CategoryName == "Music" && option.Name == "index");
+        var token = TestContext.Current.CancellationToken;
+        var request = new LibraryRowsLoadRequest(view, string.Empty, () => true, token, LibraryDataScope.Prime);
+        var updates = new List<LibraryRowsLoadUpdate>();
+        var load = loader.LoadRowsAsync(request, updates.Add);
+        await indexStarted.Task.WaitAsync(token);
+        updates.SelectMany(update => update.Rows).Should().BeEmpty();
+
+        snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", first.DiscId)]);
+        var sameMembership = loader.HasScopeMembershipChangedAsync(LibraryDataScope.Prime, token);
+        sameMembership.IsCompleted.Should().BeFalse();
+        indexRows.SetResult(new MusicIndexRows([first], null));
+        await load;
+        (await sameMembership).Should().BeFalse();
+        updates.Where(update => update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows)
+            .Should().ContainSingle().Which.Rows.Should().Equal(first);
+        query.StreamRowsCallCount.Should().Be(0);
+
+        snapshot = ScopeSnapshot(rows, [ScopeLocation("Music", first.DiscId), ScopeLocation("Music", second.DiscId)]);
+        (await loader.HasScopeMembershipChangedAsync(LibraryDataScope.Prime, token)).Should().BeTrue();
+        updates.Clear();
+        await loader.LoadRowsAsync(request, updates.Add);
+        updates.SelectMany(update => update.Rows).Should().Equal(first, second);
+    }
+
+    [Fact]
+    public async Task View_selected_after_the_early_index_is_loaded_when_the_full_snapshot_arrives()
+    {
+        var row = Row(1, 101, "Prime track", "Composer");
+        var snapshot = AudioLocationSnapshotState.Empty;
+        var query = new FakeQueryService([row])
+        {
+            LoadMusicIndex = (_, _, _) => Task.FromResult<MusicIndexRows?>(new MusicIndexRows([row], null))
+        };
+        var loader = new LibraryRowsLoader(query, ImmediateUiRenderScheduler.Instance, () => snapshot);
+        var views = LibraryViewCatalog.BuildViewOptions();
+        var index = views.Single(option => option.CategoryName == "Music" && option.Name == "index");
+        var genreIndex = views.First(option => option.GenreFilter is not null && option.Name == "index");
+        var request = new LibraryRowsLoadRequest(index, string.Empty, () => true, DataScope: LibraryDataScope.Prime);
+        await loader.LoadRowsAsync(request, _ => { });
+        var updates = new List<LibraryRowsLoadUpdate>();
+        await loader.LoadRowsAsync(request with { View = genreIndex }, updates.Add);
+        updates.SelectMany(update => update.Rows).Should().BeEmpty();
+
+        snapshot = ScopeSnapshot([row], [ScopeLocation("Music", row.DiscId)]);
+        (await loader.HasScopeMembershipChangedAsync(LibraryDataScope.Prime, TestContext.Current.CancellationToken))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Saved_index_order_survives_cache_reuse_and_header_sorting_keeps_the_groups()
+    {
+        var first = Row(1, 101, "Sonata no. 2", "101: Sonatas") with { Subcategory = "Bach" };
+        var second = first with { TrackId = 11, Title = "Sonata no. 10" };
+        var other = first with { TrackId = 12, Subcategory = "Haydn", Title = "Sonata no. 1" };
+        var lowerDisc = Row(2, 78, "Partita", "78: Partitas") with { Subcategory = "Bach" };
+        var ordered = new[] { lowerDisc, first, second, other };
+        var indexReadCount = 0;
+        var query = new FakeQueryService([lowerDisc, second, first, other])
+        {
+            LoadMusicIndex = (_, culture, _) =>
+            {
+                indexReadCount++;
+                return Task.FromResult<MusicIndexRows?>(new MusicIndexRows(ordered, MusicIndexDisplayOrder.CreateVersion(culture!)));
+            }
+        };
+        var browser = CreateBrowser(query);
+        await browser.LoadRowsAsync();
+        await browser.LoadRowsAsync();
+        indexReadCount.Should().Be(1);
+
+        var view = (ListCollectionView)browser.LibraryRowsView;
+        view.IsDataInGroupOrder.Should().BeTrue();
+        view.SortDescriptions.Should().BeEmpty();
+        view.Groups!.Cast<CollectionViewGroup>().Select(group => group.Name).Should().Equal(lowerDisc.Category, first.Category);
+        browser.LibraryRowsView.Cast<LibraryViewRow>().Should().Equal(ordered);
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Title)).Should().Be(ListSortDirection.Descending);
+        view.IsDataInGroupOrder.Should().BeFalse();
+        view.Groups!.Cast<CollectionViewGroup>().Select(group => group.Name).Should().Equal(lowerDisc.Category, first.Category);
+        browser.LibraryRowsView.Cast<LibraryViewRow>().Should().Equal(lowerDisc, second, first, other);
+
+        browser.SortRowsByColumn(nameof(LibraryViewRow.Title)).Should().Be(ListSortDirection.Ascending);
+        view.IsDataInGroupOrder.Should().BeTrue();
+        browser.LibraryRowsView.Cast<LibraryViewRow>().Should().Equal(ordered);
+    }
+
+    [Fact]
     public async Task Switching_from_a_limiting_tier_to_all_restores_the_exact_catalog_row_and_view()
     {
         var first = Row(1, 101, "First", "Composer");
@@ -2941,6 +3073,8 @@ public sealed class Phase1BProjectionSearchTests
 
         public Action<string?>? BeforeStreamRows { get; set; }
 
+        public Func<LibraryDataScope, CultureInfo?, CancellationToken, Task<MusicIndexRows?>>? LoadMusicIndex { get; init; }
+
         public int StreamRowsCallCount { get; private set; }
 
         public int PreloadCatalogCallCount { get; private set; }
@@ -3024,6 +3158,13 @@ public sealed class Phase1BProjectionSearchTests
             PreloadCatalogCallCount++;
             return Task.CompletedTask;
         }
+
+        public Task<MusicIndexRows?> TryLoadMusicIndexAsync(
+            string? searchText, LibraryViewMode viewMode, string viewName, string? genreFilter,
+            LibraryDataScope scope, CultureInfo? orderCulture, CancellationToken cancellationToken = default) =>
+            viewName == "index" && genreFilter is null && string.IsNullOrWhiteSpace(searchText) && LoadMusicIndex is not null
+                ? LoadMusicIndex(scope, orderCulture, cancellationToken)
+                : Task.FromResult<MusicIndexRows?>(null);
 
         public void InvalidateCatalog()
         {
@@ -3247,6 +3388,7 @@ public sealed class Phase1BProjectionSearchTests
     private sealed class FixedAudioSnapshot : IAudioLocationSnapshot
     {
         private readonly AudioLocationSnapshotState? firstRefresh;
+        private int refreshCount;
 
         public FixedAudioSnapshot(AudioLocationSnapshotState current, AudioLocationSnapshotState? firstRefresh = null)
         {
@@ -3255,10 +3397,12 @@ public sealed class Phase1BProjectionSearchTests
         }
 
         public AudioLocationSnapshotState Current { get; private set; }
+        public int RefreshCount => Volatile.Read(ref refreshCount);
         public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
         public Task RefreshAsync(CancellationToken cancellationToken = default)
         {
+            Interlocked.Increment(ref refreshCount);
             Publish(Current.Version == 0 ? firstRefresh ?? Current : Current);
             return Task.CompletedTask;
         }

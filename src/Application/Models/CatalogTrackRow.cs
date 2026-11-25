@@ -14,4 +14,5 @@ public sealed record CatalogTrackRow(
     string? Conductor,
     string? Orchestra,
     string? PerformedBy,
-    TrackGenre Genre);
+    TrackGenre Genre,
+    int? DisplayPosition = null);

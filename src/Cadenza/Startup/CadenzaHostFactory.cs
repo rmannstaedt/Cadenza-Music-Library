@@ -3,6 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.IO;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Options;
@@ -29,6 +33,10 @@ internal enum CadenzaHostRole
 
 internal static class CadenzaHostFactory
 {
+    // WPF uses the grid language for comparison even when the workstation uses another thread culture.
+    internal static CultureInfo MusicIndexOrderCulture =>
+        ((XmlLanguage)FrameworkElement.LanguageProperty.GetMetadata(typeof(DataGrid)).DefaultValue).GetSpecificCulture();
+
     public static CadenzaHostRole SelectRole(IEnumerable<string> arguments, bool uiTestMode)
     {
         var args = arguments.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -110,6 +118,7 @@ internal static class CadenzaHostFactory
         }
 
         services.AddSingleton(new ConfiguredCatalogConnection(connectionString is not null));
+        services.AddSingleton(MusicIndexOrderCulture);
         connectionString ??= SqlConnectionSettings.LocalDefault;
         services.AddDbContextFactory<CadenzaDbContext>(options => options.UseSqlServer(
             connectionString, sqlServer => sqlServer
@@ -166,6 +175,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton(provider => provider.GetRequiredService<InteractiveAudioStorage>().Result
             ?? throw new InvalidOperationException("Audio storage must be initialized before opening the workspace."));
         services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
+        services.AddSingleton<MusicIndexTrackPositionStore>();
         services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
         services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
         services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
@@ -191,7 +201,8 @@ internal static class CadenzaHostFactory
         services.AddSingleton<ICadenzaQueryService>(provider => new CadenzaQueryService(
             provider.GetRequiredService<IDiscRepository>(),
             provider.GetRequiredService<ILibraryViewRowSource>(),
-            () => provider.GetRequiredService<AudioLocationPresentationService>().Current));
+            () => provider.GetRequiredService<AudioLocationPresentationService>().Current,
+            scopedIndexReadEnabled: provider.GetRequiredService<AudioStorageApplyResult>().CommittedBindings is not null));
         services.AddSingleton<ICadenzaEditingService, CadenzaEditingService>();
         services.AddSingleton<IUserSettingsStore>(_ => settingsPath is null
             ? new JsonUserSettingsStore()
