@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Hands a selected physical audio file to the current Windows association, including long paths.
 public sealed class DefaultMusicPlayerService : IExternalAudioPlayerService
 {
     internal const int LegacyMaximumPathLength = 260;
@@ -27,6 +28,7 @@ public sealed class DefaultMusicPlayerService : IExternalAudioPlayerService
         this.fileExists = fileExists;
     }
 
+    // Rechecks the file's existence before choosing an ordinary shell handoff or the long-path adapter.
     public async Task<AudioPlaybackResult> PlayFileAsync(
         string physicalFilePath,
         CancellationToken cancellationToken = default)
@@ -61,6 +63,7 @@ public sealed class DefaultMusicPlayerService : IExternalAudioPlayerService
                 + $"Check the default app for FLAC files. {launch.FailureMessage ?? "Unknown process error."}");
     }
 
+    // Resolves the active association at invocation and passes the exact long path as a single argument.
     private async Task<AudioPlaybackResult> OpenLongPathAsync(
         string physicalFilePath,
         CancellationToken cancellationToken)

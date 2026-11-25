@@ -9,6 +9,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Coordinates the panes for one genre or all music, including projection, refresh, detachment, and physical actions.
 public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 {
     private const int CurrentTabDefaultsVersion = 1;
@@ -50,6 +51,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private int appliedStartupFailureCount;
     private long lastProjectedLocationVersion;
 
+    // Builds a genre workspace from the shared location services and callbacks supplied by the shell.
     public FolderTreeWorkspaceViewModel(
         AudioLocationPresentationService locations,
         IUserSettingsStore userSettingsStore,
@@ -139,6 +141,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         private set => SetProperty(ref preparationStatus, value);
     }
 
+    // Shares initial preparation across requests and allows a failed or canceled attempt to be retried.
     public Task EnsurePreparedAsync()
     {
         lock (preparationLock)
@@ -152,10 +155,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
     }
 
+    // Reprojects the current evidence after preparation or joins preparation when it is still pending.
     public Task ReloadRowsAsync() => IsPrepared
         ? ReloadRowsCoreAsync()
         : EnsurePreparedAsync();
 
+    // Applies accumulated updates when this workspace becomes visible or its pane needs to be activated.
     public void SetIsActive(bool value)
     {
         if (isActive == value)
@@ -181,6 +186,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
     }
 
+    // Rebuilds pane visibility and projection when the effective browsing tier changes.
     public Task SetDataScopeAsync(LibraryDataScope value)
     {
         if (dataScope == value)
@@ -221,6 +227,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 : Task.CompletedTask;
     }
 
+    // Finds the exact requested occurrence and file and awaits selection in its active pane.
     public async Task<bool> SelectFileAsync(
         string rootKey,
         int discId,
@@ -267,6 +274,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         return await pane.RequestSelectionAsync(row);
     }
 
+    // Loads the session evidence and prepares pane rows before reporting the workspace ready.
     private async Task PrepareCoreAsync()
     {
         IsPreparing = true;
@@ -303,6 +311,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
     }
 
+    // Prepares projections off the UI thread and discards results for a superseded scope or snapshot.
     private async Task ReloadRowsCoreAsync()
     {
         var state = locations.Current;
@@ -338,6 +347,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         Volatile.Write(ref lastProjectedLocationVersion, state.Version);
     }
 
+    // Applies the prepared projections to visible and detached panes that use the same workspace state.
     private void PublishVisibleProjections()
     {
         if (latestProjections is null)
@@ -409,6 +419,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
     }
 
+    // Moves pane presentation out of the docked strip while retaining its view-model state.
     public void Detach(FolderTreePaneViewModel pane)
     {
         if (pane.IsDetached || !DockedPanes.Contains(pane))
@@ -429,6 +440,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         pane.IsDetached = true;
     }
 
+    // Returns a detached pane to the visible strip if the current scope still includes it.
     public void Reattach(FolderTreePaneViewModel pane)
     {
         if (!pane.IsDetached)
@@ -784,6 +796,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         IncludesAllGenres
         || string.Equals(track.Genre, scope!.DisplayName, StringComparison.OrdinalIgnoreCase);
 
+    // Builds a confirmation from retained observations before requesting their explicit removal.
     private async Task ForgetSelectedLocationsAsync(FolderTreePaneViewModel pane)
     {
         var targets = NormalizeForgetTargets(
@@ -1305,6 +1318,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             StringComparison.OrdinalIgnoreCase));
     }
 
+    // Upgrades old saved tab choices so the current default can be restored consistently.
     private void MigrateStoredTabDefaults()
     {
         if (IncludesAllGenres)
@@ -1390,6 +1404,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         userSettingsStore.SaveUiState(state);
     }
 
+    // Describes one pane's stable key, backing roots, and role so workspace tabs can be reused.
     private sealed record PaneDefinition(
         string Key,
         string ToolTip,

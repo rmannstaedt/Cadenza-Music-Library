@@ -9,6 +9,7 @@ public sealed record AudioFolderTrackInventory(
 // Compares two complete folder inventories already associated with the same catalog disc.
 public static class AudioDiscMoveMatcher
 {
+    // Confirms that both sides of a proposed move account for the same complete physical track set.
     public static bool HaveMatchingTrackNumbers(
         IReadOnlyCollection<AudioFolderTrackInventory> source,
         IReadOnlyCollection<AudioFolderTrackInventory> destination)
@@ -25,6 +26,7 @@ public static class AudioDiscMoveMatcher
             && sourceNumbers.SetEquals(destinationNumbers);
     }
 
+    // Rejects incomplete or duplicate evidence before comparing the combined track numbers across disc segments.
     private static HashSet<int>? CollectTrackNumbers(
         IReadOnlyCollection<AudioFolderTrackInventory> folders,
         int discIndex)

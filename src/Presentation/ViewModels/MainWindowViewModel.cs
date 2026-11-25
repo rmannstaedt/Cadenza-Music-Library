@@ -7,6 +7,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Coordinates the browser, editor, and Folder Tree and publishes application-wide command and error state.
 public sealed class MainWindowViewModel : ObservableObject
 {
     private static readonly LibraryDataScope[] LimitingDataScopes =
@@ -47,6 +48,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
     private FolderTreeWorkspaceViewModel? folderTree;
 
+    // Composes the shell and its workspace factories from individual service dependencies.
     public MainWindowViewModel(
         ICadenzaQueryService queryService,
         ICadenzaEditingService editingService,
@@ -96,6 +98,7 @@ public sealed class MainWindowViewModel : ObservableObject
     {
     }
 
+    // Connects shell commands and shared state to the composed browser, editor, and Folder Tree workspaces.
     public MainWindowViewModel(
         ICadenzaQueryService queryService,
         IUserSettingsStore userSettingsStore,
@@ -355,6 +358,7 @@ public sealed class MainWindowViewModel : ObservableObject
         private set => SetProperty(ref errorMessage, value);
     }
 
+    // Loads the restored browse view and starts the shared filepath preparation for the active workspace.
     public async Task InitializeAsync()
     {
         await Browser.InitializeAsync();
@@ -368,6 +372,7 @@ public sealed class MainWindowViewModel : ObservableObject
         StartFolderTreePreparation();
     }
 
+    // Applies an available tier to the browser and Folder Tree while retaining the navigation context.
     public async Task SelectDataScopeAsync(LibraryDataScope scope)
     {
         if (!availableDataScopes.Contains(scope) || SelectedDataScope == scope)
@@ -406,6 +411,7 @@ public sealed class MainWindowViewModel : ObservableObject
             () => CanRunCommand() && availableDataScopes.Contains(scope),
             exception => SetErrorMessage($"Could not select the data set: {exception.Message}"));
 
+    // Records the accepted browser selection and refreshes its editor and audio actions.
     public void SelectRows(IReadOnlyCollection<LibraryViewRow> rows)
     {
         SetAcceptedSelectedRows(rows);
@@ -413,6 +419,7 @@ public sealed class MainWindowViewModel : ObservableObject
         RefreshCatalogAudioCommands();
     }
 
+    // Updates an open, clean selection editor after a deliberate browser selection.
     public async Task SelectRowsAndRefreshSelectionEditorAsync(IReadOnlyCollection<LibraryViewRow> rows)
     {
         if (Browser.IsPublishingScopeRows)
@@ -428,6 +435,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
+    // Chooses the editor workflow from the eligible single or multiple saved track rows.
     public Task OpenEditorForSelectedRowsAsync()
     {
         var rows = GetRowsForSelectionEditor(Browser.SelectedRow);
@@ -441,6 +449,7 @@ public sealed class MainWindowViewModel : ObservableObject
         return Editor.OpenEditTrackSelectionAsync(rows);
     }
 
+    // Resolves a physical or repair row to a saved catalog track before handling editor prompts and activation.
     private async Task EditFolderTreeCatalogEntryAsync(FolderTreeRowViewModel row)
     {
         if (!CanRunCommand() || isOpeningFolderTreeEditor || audioLocations is null
@@ -506,6 +515,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
+    // Returns to the Music index at the editor's current disc after resolving pending edits.
     public async Task GoToCurrentEditorDiscAsync()
     {
         var discId = Editor.SelectedDisc?.Id ?? 0;
@@ -608,6 +618,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
+    // Resolves dirty editor state before a shell action closes or leaves the draft.
     public async Task<bool> ConfirmEditorExternalCloseAsync()
     {
         if (!Editor.HasUnsavedChanges)
@@ -626,6 +637,7 @@ public sealed class MainWindowViewModel : ObservableObject
             || await Editor.SaveCurrentWithoutBrowserReloadAsync();
     }
 
+    // Handles the detached window's close request and preserves the draft if the user cancels or save fails.
     public async Task<bool> ConfirmEditorWindowCloseAsync()
     {
         if (!Editor.HasUnsavedChanges)
@@ -858,6 +870,7 @@ public sealed class MainWindowViewModel : ObservableObject
         await RefreshCatalogAfterAudioChangeAsync();
     }
 
+    // Combines active storage and repair evidence into persistent application-wide messages.
     private void UpdatePersistentErrors()
     {
         var current = audioLocations?.Current;
@@ -888,6 +901,7 @@ public sealed class MainWindowViewModel : ObservableObject
         await RefreshCatalogAfterAudioChangeAsync(e as CatalogGenreProjectionChangedEventArgs
             ?? new CatalogGenreProjectionChangedEventArgs(null, true));
 
+    // Updates only the views affected by the latest committed filepath or genre evidence.
     private async Task RefreshCatalogAfterAudioChangeAsync(CatalogGenreProjectionChangedEventArgs? genreChange = null)
     {
         RefreshCatalogAudioCommands();
@@ -1056,6 +1070,7 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
+    // Uses retained matching confidence to explain which tier can supply a selected catalog track.
     private void UpdateCatalogSelectionStatus(LibraryViewRow? row)
     {
         if (row is null || Editor.IsEditorOpen)

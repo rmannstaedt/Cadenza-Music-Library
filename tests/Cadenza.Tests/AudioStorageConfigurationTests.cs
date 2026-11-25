@@ -5,6 +5,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that requested workstation bases map to valid genre bindings and enabled browse tiers.
 public sealed class AudioStorageConfigurationTests
 {
     [Fact]

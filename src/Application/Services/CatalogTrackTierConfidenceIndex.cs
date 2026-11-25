@@ -5,6 +5,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Services;
 
+// Caches filename-match confidence for tracks in each enabled role so limiting views can exclude confidently misplaced rows.
 public sealed class CatalogTrackTierConfidenceIndex
 {
     private static readonly AudioStorageRootRole[] StorageRoles = Enum.GetValues<AudioStorageRootRole>();
@@ -15,11 +16,13 @@ public sealed class CatalogTrackTierConfidenceIndex
     private readonly FrozenDictionary<DiscRoleKey, CandidateSet> candidatesByDiscAndRole;
     private readonly ConcurrentDictionary<int, FrozenSet<AudioStorageRootRole>> confidentRolesByTrackId = new();
 
+    // Builds tier confidence from one immutable filepath snapshot.
     public CatalogTrackTierConfidenceIndex(AudioLocationSnapshotState snapshot)
         : this((snapshot ?? throw new ArgumentNullException(nameof(snapshot))).CatalogTracks, GetActiveCandidates(snapshot))
     {
     }
 
+    // Indexes track identities and groups candidates by disc and role to avoid comparing unrelated files.
     internal CatalogTrackTierConfidenceIndex(
         IEnumerable<AudioCatalogTrack> catalogTracks,
         IEnumerable<CatalogTierFileCandidate> files)
@@ -38,6 +41,7 @@ public sealed class CatalogTrackTierConfidenceIndex
                     .ToArray()));
     }
 
+    // Keeps uncertain tracks visible and excludes one only when confident evidence places it solely outside the selected tier.
     public bool IncludesTrack(int? trackId, LibraryDataScope scope)
     {
         if (scope == LibraryDataScope.All || trackId is not int resolvedTrackId)
@@ -53,6 +57,7 @@ public sealed class CatalogTrackTierConfidenceIndex
         return IncludesKnownTrack(track, scope);
     }
 
+    // Returns the cached roles with a credible filename match for the track.
     public IReadOnlySet<AudioStorageRootRole> GetConfidentMatchRoles(int trackId) =>
         confidentRolesByTrackId.GetOrAdd(trackId, FindConfidentMatchRoles);
 
@@ -82,6 +87,7 @@ public sealed class CatalogTrackTierConfidenceIndex
         return false;
     }
 
+    // Tests prepared candidates per storage role and caches only roles supported by a credible match.
     private FrozenSet<AudioStorageRootRole> FindConfidentMatchRoles(int trackId)
     {
         if (!tracksById.TryGetValue(trackId, out var track))
@@ -118,6 +124,7 @@ public sealed class CatalogTrackTierConfidenceIndex
         }
     }
 
+    // Defers normalizing the candidate files for a role until a track actually needs matching.
     private sealed class CandidateSet
     {
         private readonly Lazy<CatalogAudioFileCandidateMatcher.PreparedCatalogAudioFileCandidate[]> prepared;
@@ -133,5 +140,6 @@ public sealed class CatalogTrackTierConfidenceIndex
             prepared.Value;
     }
 
+    // Keeps the same disc's candidates separate across storage roles.
     private readonly record struct DiscRoleKey(int DiscId, AudioStorageRootRole Role);
 }

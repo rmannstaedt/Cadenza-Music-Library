@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadenza.Tests;
 
+// Verifies protected SQL settings migration, setup defaults, and cancellation of connection probes.
 public sealed class SqlConnectionSettingsTests
 {
     private const string FixturePassword = "Synthetic; SQL=ß secret!";
@@ -337,6 +338,7 @@ public sealed class SqlConnectionSettingsTests
             TrustServerCertificate = trust
         }.ConnectionString;
 
+    // Injects DPAPI boundary failures so tests can check that the existing settings survive.
     private sealed class RejectingProtector(bool rejectAtProtection) : ISqlPasswordProtector
     {
         public string Protect(SqlConnectionStringBuilder connection) =>
@@ -346,6 +348,7 @@ public sealed class SqlConnectionSettingsTests
             throw new CryptographicException(FixturePassword);
     }
 
+    // Owns an isolated profile file for protected credential and settings migration assertions.
     private sealed class TestProfile : IDisposable
     {
         private readonly DirectoryInfo directory = System.IO.Directory.CreateTempSubdirectory("CadenzaSqlSettings-");

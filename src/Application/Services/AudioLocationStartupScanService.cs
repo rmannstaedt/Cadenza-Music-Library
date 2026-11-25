@@ -3,12 +3,14 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Runs the startup worker's batch of committed root scans and reports compact progress and results.
 public sealed class AudioLocationStartupScanService(
     IAudioStorageRootReader rootReader,
     IAudioLocationRootScanner scanner,
     IAudioLocationScanBatchGate batchGate,
     AudioDiscGenreSynchronizer? genreSynchronizer = null)
 {
+    // Reads the effective roots, scans them in order, then verifies cross-root genre changes using completed observations.
     public async Task<AudioLocationStartupScanState> RunAsync(
         Func<AudioLocationStartupScanState, CancellationToken, Task> publishProgress,
         CancellationToken cancellationToken = default)

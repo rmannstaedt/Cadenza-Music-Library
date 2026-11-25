@@ -11,6 +11,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that the current product profile can read historical settings, backups, and packaging identities.
 public sealed class CadenzaRenameCompatibilityTests
 {
     [Fact]
@@ -237,6 +238,7 @@ public sealed class CadenzaRenameCompatibilityTests
         ManagedNotesContract.IsManagedNotesInventoryPath(path).Should().BeTrue();
     }
 
+    // Owns a temporary profile base so legacy migration assertions use independent files.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

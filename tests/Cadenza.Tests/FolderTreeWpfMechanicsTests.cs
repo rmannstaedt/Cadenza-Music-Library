@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks WPF wiring and accessible states that connect the Folder Tree workspace to its visual hosts.
 public sealed class FolderTreeWpfMechanicsTests
 {
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";

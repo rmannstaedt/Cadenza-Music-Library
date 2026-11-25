@@ -4,6 +4,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies interaction defaults and persistence for catalog double-click and media-key settings.
 public sealed class LibraryInteractionSettingsTests
 {
     [Fact]
@@ -72,6 +73,7 @@ public sealed class LibraryInteractionSettingsTests
         settings.UseAlternateMediaKeyHandling.Should().BeTrue();
     }
 
+    // Observes interaction settings saves while retaining unrelated state in memory.
     private sealed class MemoryUserSettingsStore : IUserSettingsStore
     {
         public StoredUiState? State { get; set; }

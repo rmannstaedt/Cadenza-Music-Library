@@ -3,12 +3,14 @@ using Cadenza.Application.Abstractions;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Applies EF schema upgrades only after the configured profile and operation lease admit the writer.
 public sealed class EfCoreMusicDatabaseMigrator : IMusicDatabaseMigrator
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
     private readonly ICatalogWriterAdmission writerAdmission;
     private readonly IAudioLocationOperationAdmission operationAdmission;
 
+    // Connects schema upgrades to writer identity and the shared location operation lease.
     public EfCoreMusicDatabaseMigrator(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         ICatalogWriterAdmission writerAdmission,
@@ -19,6 +21,7 @@ public sealed class EfCoreMusicDatabaseMigrator : IMusicDatabaseMigrator
         this.operationAdmission = operationAdmission;
     }
 
+    // Verifies the catalog writer and serializes migration against filepath operations.
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
         await writerAdmission.ClaimOrVerifyAsync(cancellationToken);

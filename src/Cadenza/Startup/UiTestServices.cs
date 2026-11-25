@@ -9,6 +9,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Supplies the test host with an initialized catalog state without connecting to SQL.
 internal sealed class UiTestCadenzaInitializer : ICadenzaInitializer
 {
     public Task<CadenzaInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
@@ -41,6 +42,7 @@ internal sealed class UiTestAudioLocationOperationAdmission : IAudioLocationOper
 // Models the NEW intake without opening filesystem paths in desktop automation.
 internal sealed class UiTestAudioIntakeReader : IAudioIntakeReader
 {
+    // Returns the small or large intake fixture selected for this desktop test.
     public Task<AudioIntakeState> ReadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -53,6 +55,7 @@ internal sealed class UiTestAudioIntakeReader : IAudioIntakeReader
     }
 }
 
+// Serves deterministic catalog browse rows to desktop automation.
 internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
 {
     private readonly IReadOnlyList<LibraryViewRow> rows =
@@ -98,6 +101,7 @@ internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
             "classic")
     ];
 
+    // Derives fixture disc summaries from the same rows displayed by the test browser.
     public Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -120,6 +124,7 @@ internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
         return Task.FromResult<IReadOnlyCollection<DiscSummary>>(summaries);
     }
 
+    // Returns the complete fixture result for the requested text.
     public Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -130,6 +135,7 @@ internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
         return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(FilterRows(searchText).ToArray());
     }
 
+    // Streams the fixture rows through the same interface used by the real browser.
     public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -185,8 +191,10 @@ internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
     }
 }
 
+// Supplies deterministic editor records and save outcomes to desktop tests without persisting edits.
 internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
 {
+    // Builds catalog drafts for the known fixture identities that UI tests select.
     public Task<DiscEditorModel?> GetDiscForEditingAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -229,6 +237,7 @@ internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
         return Task.FromResult<DiscEditorModel?>(disc);
     }
 
+    // Supplies a stable set of lookup choices for editor interaction scenarios.
     public Task<EditorLookupModel> GetEditorLookupsAsync(
         string? genre,
         CancellationToken cancellationToken = default)
@@ -241,11 +250,13 @@ internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
             new[] { "UI Test Label" }));
     }
 
+    // Simulates a successful disc save so desktop tests can observe the editor's post-save behavior.
     public Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
     {
         return Task.CompletedTask;
     }
 
+    // Returns a known new disc and track identity for verifying post-save selection.
     public Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
         DiscEditorModel disc,
         CancellationToken cancellationToken = default)
@@ -285,6 +296,7 @@ internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
         return Task.FromResult(new SavedTrackIdentity(disc.Id, track.Id));
     }
 
+    // Returns the affected count and first saved fixture identity for selection-edit verification.
     public Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
         TrackSelectionEditModel edit,
         CancellationToken cancellationToken = default)
@@ -323,10 +335,12 @@ internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
     }
 }
 
+// Provides in-memory SQL-like audio observations for the WPF test browser and Folder Tree.
 internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioFileLocationRepository
 {
     private const int DeepFolderTreeFilesPerDisc = 580;
 
+    // Builds the configured fixture roots, cached files, and alternate test-size inventories.
     public UiTestAudioLocationState()
     {
         var defaultRootKey = Environment.GetEnvironmentVariable("CADENZA_UI_TEST_STAGED_FOLDER_TREE") == "1"
@@ -459,6 +473,7 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
     public AudioLocationSnapshotState Current { get; private set; }
     public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
+    // Publishes the current snapshot using the test-configured preparation timing.
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         if (string.Equals(
@@ -476,20 +491,24 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
 
     public Task<AudioLocationSnapshotState> LoadSnapshotAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Current);
+    // Accepts the fixture scan through the repository interface while retaining the seeded observations.
     public Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
         string observedRootPath,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    // Returns a deterministic removal count for testing the confirmation and result display.
     public Task<AudioLocationForgetResult> ForgetLocationsAsync(
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new AudioLocationForgetResult(targets.Count, 0));
 }
 
+// Simulates a completed root scan so UI automation can exercise refresh without reading physical files.
 internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
 {
+    // Produces an empty successful root result for the desktop refresh workflow.
     public Task<AudioLocationScanResult> ScanAsync(
         AudioLocationScanRequest request,
         CancellationToken cancellationToken = default,
@@ -504,6 +523,7 @@ internal sealed class UiTestAudioLocationScanService : IAudioLocationScanService
     }
 }
 
+// Supplies rename inspection evidence derived from the retained desktop-test fixture files.
 internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTransformationInspector
 {
     private readonly UiTestAudioLocationState state;
@@ -513,6 +533,7 @@ internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTra
         this.state = state;
     }
 
+    // Builds folder inventory and sibling evidence independently of the local disk.
     public async Task<IReadOnlyCollection<AudioFolderTransformationInspection>> InspectAsync(
         IReadOnlyCollection<AudioFolderTransformationInspectionRequest> requests,
         CancellationToken cancellationToken = default)
@@ -549,12 +570,14 @@ internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTra
     }
 }
 
+// Simulates forward rename completion for the desktop preview using an in-memory execution result.
 internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
 {
     public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyCollection<AudioFolderRecoveryIssue>>([]);
 
+    // Returns completed entry states for the approved fixture selection without changing audio files.
     public Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
         AudioFolderTransformationPlan plan,
         IReadOnlyCollection<string> approvedEntryIds,
@@ -571,6 +594,7 @@ internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFo
             $"UI test operation completed: {entries.Length} folders"));
     }
 
+    // Reports that the desktop fixture has no reverse plan for the completed synthetic operation.
     public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
         Guid operationId,
         CancellationToken cancellationToken = default) =>
@@ -581,10 +605,12 @@ internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFo
         Task.FromResult<IReadOnlyCollection<AudioFolderTransformationExecutionResult>>([]);
 }
 
+// Captures reveal actions for desktop testing without opening the user's file manager.
 internal sealed class UiTestPathRevealService : IPathRevealService
 {
     public PathRevealTarget? LastTarget { get; private set; }
 
+    // Records the exact target and returns the menu action's fixture outcome.
     public Task<PathRevealResult> RevealAsync(
         PathRevealTarget target,
         CancellationToken cancellationToken = default)
@@ -597,8 +623,10 @@ internal sealed class UiTestPathRevealService : IPathRevealService
     }
 }
 
+// Exercises the playback handoff status without launching the Windows music player.
 internal sealed class UiTestExternalAudioPlayerService : IExternalAudioPlayerService
 {
+    // Returns an accepted synthetic playback request for the view's outcome message.
     public Task<AudioPlaybackResult> PlayFileAsync(
         string physicalFilePath,
         CancellationToken cancellationToken = default) =>
@@ -606,8 +634,10 @@ internal sealed class UiTestExternalAudioPlayerService : IExternalAudioPlayerSer
             "UI test handed the physical file to the Windows default music player"));
 }
 
+// Supplies deterministic notes previews and write results for WPF automation.
 internal sealed class UiTestManagedNotesService : IManagedNotesService
 {
+    // Builds preview entries for the selected fixture folders without reading file ownership evidence.
     public Task<ManagedNotesPlan> CreatePlanAsync(
         IReadOnlyCollection<ManagedNotesTargetSelection> selections,
         CancellationToken cancellationToken = default)
@@ -629,6 +659,7 @@ internal sealed class UiTestManagedNotesService : IManagedNotesService
         return Task.FromResult(new ManagedNotesPlan(entries));
     }
 
+    // Reports the approved notes entries as written without publishing a notes file on disk.
     public Task<ManagedNotesWriteBatchResult> ExecuteAsync(
         ManagedNotesPlan plan,
         IReadOnlyCollection<string> entryIds,
@@ -643,11 +674,13 @@ internal sealed class UiTestManagedNotesService : IManagedNotesService
                 .ToArray()));
 }
 
+// Keeps test layout and workspace preferences in memory instead of the owner's profile.
 internal sealed class UiTestUserSettingsStore : IUserSettingsStore
 {
     private StoredUiState? uiState;
     private Dictionary<string, Dictionary<string, DataGridLength>> columnWidths = new();
 
+    // Seeds the requested startup view for desktop test scenarios.
     public UiTestUserSettingsStore()
     {
         if (string.Equals(
@@ -665,11 +698,13 @@ internal sealed class UiTestUserSettingsStore : IUserSettingsStore
         }
     }
 
+    // Returns independent width data so callers exercise load/save semantics in the fixture.
     public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
     {
         return CloneColumnWidths(columnWidths);
     }
 
+    // Retains an independent copy of submitted widths for the next fixture view load.
     public void SaveColumnWidths(Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
     {
         this.columnWidths = CloneColumnWidths(columnWidths);

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Cadenza.Application.Filesystem;
 
+// Maps an approved folder-name token to catalog evidence before the scan attempts a disc association.
 /// <summary>
 /// Parses only the two anchored catalog tokens approved for audio-folder identity.
 /// </summary>
@@ -20,6 +21,7 @@ public sealed class AudioFolderNameParser
         " #[0-9]{4}[a-z]?(?: |$)",
         RegexOptions.CultureInvariant);
 
+    // Collects anchored token matches and distinguishes unusable and ambiguous identities from a usable one.
     public AudioFolderIdentityParseResult Parse(string? folderName)
     {
         if (string.IsNullOrEmpty(folderName)
@@ -99,5 +101,6 @@ public sealed class AudioFolderNameParser
             && EmbeddedHashTokenPattern.IsMatch(trailingMatch.Identity.Title);
     }
 
+    // Carries an individual token match or its validation failure while the parser combines candidates.
     private sealed record PatternMatch(AudioFolderIdentity? Identity, string? Error);
 }

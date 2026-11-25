@@ -6,6 +6,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Measures startup and common desktop actions against performance thresholds on the selected executable.
 [Collection("WPF UI automation")]
 public sealed class Phase3PerformanceSmokeTests
 {
@@ -353,6 +354,7 @@ public sealed class Phase3PerformanceSmokeTests
     private static void WaitUntil(Func<bool> condition) =>
         TestWait.Until(condition, "The expected UI state was not reached.");
 
+    // Owns the measured application process so successive runs begin with a fresh desktop instance.
     private sealed class UiTestApplication : IDisposable
     {
         public UiTestApplication(FlaUI.Core.Application application)

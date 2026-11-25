@@ -13,6 +13,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises SQL filepath reconciliation, observation retention, and scoped startup reads against disposable catalogs.
 public sealed class AudioFileLocationRepositoryTests
 {
     [Fact]
@@ -1433,8 +1434,10 @@ public sealed class AudioFileLocationRepositoryTests
         await dbContext.Database.EnsureDeletedAsync(cancellationToken);
     }
 
+    // Carries the saved disc and tracks used to relate catalog edits to fixture inventory.
     private sealed record SeededCatalog(int DiscId, IReadOnlyCollection<int> TrackIds);
 
+    // Opens independent EF contexts against the disposable catalog for repository assertions.
     private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
     {
         private readonly DbContextOptions<CadenzaDbContext> options;

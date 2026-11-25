@@ -7,6 +7,7 @@ using System.Globalization;
 
 namespace Cadenza.Application.Services;
 
+// Caches persisted catalog reads and delegates view shaping to Application projection rules.
 public sealed class CadenzaQueryService : ICadenzaQueryService
 {
     private readonly IDiscRepository discRepository;
@@ -16,6 +17,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
+    // Accepts the catalog reader and optional lean Music index source used during startup.
     public CadenzaQueryService(
         IDiscRepository discRepository,
         ILibraryViewRowSource? libraryViewRowSource = null,
@@ -28,6 +30,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         this.scopedIndexReadEnabled = scopedIndexReadEnabled;
     }
 
+    // Filters the catalog and projects the disc-level summaries used by browsing.
     public async Task<IReadOnlyCollection<DiscSummary>> SearchDiscsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -42,6 +45,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             .ConfigureAwait(false);
     }
 
+    // Builds the view's complete row result after search filtering and genre-move evidence are applied.
     public async Task<IReadOnlyCollection<LibraryViewRow>> SearchRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -57,6 +61,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             .ConfigureAwait(false);
     }
 
+    // Yields the baseline Music index directly from its lean row source when eligible, otherwise projects disc aggregates.
     public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -93,6 +98,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         }
     }
 
+    // Limits the lean source to the unsearched complete-genre Music index shape it can faithfully supply.
     private static bool CanUseMusicIndexFastPath(
         string? searchText,
         LibraryViewMode viewMode,
@@ -105,6 +111,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             && string.IsNullOrWhiteSpace(genreFilter);
     }
 
+    // Requests the scoped index inputs and publishes saved-order evidence only after Application verifies it.
     public async Task<MusicIndexRows?> TryLoadMusicIndexAsync(
         string? searchText,
         LibraryViewMode viewMode,
@@ -130,6 +137,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
                 .ConfigureAwait(false);
     }
 
+    // Matches competing filepath evidence only for affected discs and projects rows without disturbing their verified order.
     private static MusicIndexRows BuildMusicIndexRows(
         ScopedIndexInputs inputs,
         LibraryDataScope scope,
@@ -165,6 +173,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         return new MusicIndexRows(rows, orderVerified ? orderVersion : null);
     }
 
+    // Requires current saved positions and group headings whose culture comparison is stable under tier filtering.
     private static bool CanUseSavedOrder(IEnumerable<CatalogTrackRow> tracks, CultureInfo culture)
     {
         var comparer = StringComparer.Create(culture, ignoreCase: false);
@@ -187,11 +196,13 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         return true;
     }
 
+    // Starts or joins the shared full-catalog read so subsequent view requests can reuse it.
     public async Task PreloadCatalogAsync(CancellationToken cancellationToken = default)
     {
         await GetCatalogLoadTask().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    // Clears the shared catalog task after writes so the next view observes committed data.
     public void InvalidateCatalog()
     {
         lock (catalogLock)
@@ -226,6 +237,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
     }
 
+    // Uses verified move evidence to retain destination-genre entries with enough metadata for the requested projection.
     private IReadOnlySet<int>? GetDestinationDiscs(string? genreFilter)
     {
         if (string.IsNullOrWhiteSpace(genreFilter) || !EnumDisplay.TryParseTrackGenre(genreFilter, out var genre)

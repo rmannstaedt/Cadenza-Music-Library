@@ -5,14 +5,19 @@ using Microsoft.Data.SqlClient;
 
 namespace Cadenza.Infrastructure.Configuration;
 
+// Lets connection settings protect SQL credentials through a user-scoped platform mechanism.
 internal interface ISqlPasswordProtector
 {
+    // Protects the password for the supplied connection identity before settings are persisted.
     string Protect(SqlConnectionStringBuilder connection);
+    // Resolves the saved password for the connection that originally owned it.
     string Unprotect(SqlConnectionStringBuilder connection, string protectedPassword);
 }
 
+// Uses Windows DPAPI to bind saved SQL passwords to the workstation user and connection identity.
 internal sealed class WindowsUserSqlPasswordProtector : ISqlPasswordProtector
 {
+    // Protects the supplied password, including a deliberately empty password, for storage in JSON.
     public string Protect(SqlConnectionStringBuilder connection)
     {
         if (!OperatingSystem.IsWindows())
@@ -34,6 +39,7 @@ internal sealed class WindowsUserSqlPasswordProtector : ISqlPasswordProtector
         }
     }
 
+    // Decodes a saved password only under the appropriate Windows user and connection context.
     public string Unprotect(SqlConnectionStringBuilder connection, string protectedPassword)
     {
         if (!OperatingSystem.IsWindows())

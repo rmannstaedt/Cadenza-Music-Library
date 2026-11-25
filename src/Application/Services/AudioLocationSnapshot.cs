@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Owns the revisioned, committed filepath view shared by browsing, Folder Tree, and the editor.
 public sealed class AudioLocationSnapshot : IAudioLocationSnapshot
 {
     private readonly IAudioFileLocationRepository repository;
@@ -18,6 +19,7 @@ public sealed class AudioLocationSnapshot : IAudioLocationSnapshot
 
     public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
+    // Serializes SQL refreshes, replaces the complete immutable state, and then notifies listeners of its version.
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         AudioLocationSnapshotState published;
@@ -38,6 +40,7 @@ public sealed class AudioLocationSnapshot : IAudioLocationSnapshot
         NotifyPublished(published);
     }
 
+    // Isolates subscriber failures so a committed snapshot stays available to other consumers.
     private void NotifyPublished(AudioLocationSnapshotState state)
     {
         var handlers = Published;

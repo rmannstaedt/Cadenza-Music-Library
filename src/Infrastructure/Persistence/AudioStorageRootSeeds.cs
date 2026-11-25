@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Keeps historical root IDs and paths reproducible for EF model and migration history.
 internal static class AudioStorageRootSeeds
 {
     // These IDs and values belong to the historical SQL schema. Runtime root settings
@@ -65,6 +66,7 @@ internal static class AudioStorageRootSeeds
         new(54, "TechnoMusicLessGood", "LESS GOOD", @"F:\MUSIC - LESS GOOD\TECHNO", AudioStorageRootRole.Secondary, 1)
     ];
 
+    // Creates fresh seed entities from the frozen root list used by the migration model.
     public static AudioStorageRootEntity[] Create() =>
         Historical.Select(seed => new AudioStorageRootEntity
         {
@@ -77,6 +79,7 @@ internal static class AudioStorageRootSeeds
             IsEnabled = true
         }).ToArray();
 
+    // Preserves each historical root's SQL identity, path, and presentation priority.
     private readonly record struct Seed(
         int Id,
         string Key,

@@ -3,6 +3,7 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Persists a root-relative disc occurrence with its observed catalog number and independently linked audio files.
 public sealed class DiscFolderLocationEntity
 {
     public long Id { get; set; }

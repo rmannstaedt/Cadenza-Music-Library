@@ -6,6 +6,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Checks that supported filename prefixes produce the physical index used by the scanner.
 public sealed class AudioTrackFileNameParserTests
 {
     private readonly AudioTrackFileNameParser parser = new();
@@ -30,6 +31,7 @@ public sealed class AudioTrackFileNameParserTests
     }
 }
 
+// Proves scan scope and file-to-folder ownership against real temporary Windows directories.
 public sealed class WindowsAudioFilesystemReaderTests
 {
     [Fact]
@@ -236,6 +238,7 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 }
 
+// Checks that scans reconcile before publication and a failed read preserves the last committed snapshot.
 public sealed class AudioLocationSnapshotTests
 {
     [Fact]
@@ -342,6 +345,7 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
 
+    // Captures reconciliation and controls repository reads so snapshot and publication ordering can be verified.
     private sealed class FakeAudioFileLocationRepository : IAudioFileLocationRepository
     {
         private readonly Queue<AudioLocationSnapshotState> states;
@@ -385,6 +389,7 @@ public sealed class AudioLocationSnapshotTests
 
     }
 
+    // Returns fixed physical observations so the tests can isolate scan coordination from filesystem I/O.
     private sealed class FakeAudioFilesystemReader : IAudioFilesystemReader
     {
         private readonly AudioLocationScanResult result;

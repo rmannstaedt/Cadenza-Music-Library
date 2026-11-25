@@ -11,6 +11,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Exercises application-wide selection, unsaved editor decisions, and configured row activation.
 public sealed class EditorSelectionChangeRuleTests
 {
     [Fact]
@@ -695,6 +696,7 @@ public sealed class EditorSelectionChangeRuleTests
             bool waitForAvailability = false) => throw new NotSupportedException();
     }
 
+    // Combines the shell, two saved rows, and controllable edit and prompt services for transition tests.
     private sealed record Fixture(
         MainWindowViewModel ViewModel,
         FakeEditingService EditingService,
@@ -703,6 +705,7 @@ public sealed class EditorSelectionChangeRuleTests
         LibraryViewRow FirstRow,
         LibraryViewRow SecondRow)
     {
+        // Opens the first track through the shell so the test begins from a real accepted editor selection.
         public async Task OpenEditorForFirstRowAsync()
         {
             ViewModel.Browser.SelectedRow = FirstRow;
@@ -761,6 +764,7 @@ public sealed class EditorSelectionChangeRuleTests
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
+    // Supplies the requested save, discard, or cancel choice and counts actual prompt requests.
     private sealed class FakePrompt : IEditorSelectionChangePrompt
     {
         private readonly EditorSelectionChangeChoice choice;
@@ -779,6 +783,7 @@ public sealed class EditorSelectionChangeRuleTests
         }
     }
 
+    // Serves the fixture's catalog rows so editor transitions can follow browse selections.
     private sealed class FakeQueryService : ICadenzaQueryService
     {
         public FakeQueryService(IEnumerable<LibraryViewRow> rows)
@@ -840,6 +845,7 @@ public sealed class EditorSelectionChangeRuleTests
         }
     }
 
+    // Captures draft saves and supplies the catalog state observed after a selection transition.
     private sealed class FakeEditingService : ICadenzaEditingService
     {
         public Dictionary<int, DiscEditorModel> Discs { get; } = new();
@@ -1065,6 +1071,7 @@ public sealed class EditorSelectionChangeRuleTests
         }
     }
 
+    // Stores only the test's workspace preferences for validating selection and action settings.
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         private Dictionary<string, Dictionary<string, DataGridLength>> columnWidths = new();

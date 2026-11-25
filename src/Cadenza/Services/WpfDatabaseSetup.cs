@@ -5,8 +5,10 @@ using System.Windows;
 
 namespace Cadenza;
 
+// Handles database setup and formats recoverable startup connection failures for the host.
 internal sealed class WpfDatabaseSetup(SqlConnectionSettings settings)
 {
+    // Opens setup with the current values and saves the approved connection through protected settings.
     public bool TryConfigure(string? initialMessage = null)
     {
         var (connection, settingsMessage) = settings.ReadForSetup();
@@ -28,12 +30,14 @@ internal sealed class WpfDatabaseSetup(SqlConnectionSettings settings)
         }
     }
 
+    // Recognizes startup failures for which correcting the connection in Setup is an available recovery path.
     public static bool IsConnectionFailure(Exception exception) =>
         exception is SqlConnectionSettingsException or DbException or TimeoutException
         || (exception is InvalidOperationException
             && exception.Message.Contains("connection string", StringComparison.OrdinalIgnoreCase))
         || (exception.InnerException is not null && IsConnectionFailure(exception.InnerException));
 
+    // Turns expected connection failures into the initial message displayed in Database Setup.
     public static string DescribeFailure(Exception exception)
     {
         if (exception is SqlConnectionSettingsException settingsFailure)

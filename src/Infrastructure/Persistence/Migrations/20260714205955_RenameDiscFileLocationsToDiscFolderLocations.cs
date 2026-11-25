@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Renames the retained folder table and dependent keys to match the disc-owned inventory model.
     /// <inheritdoc />
     public partial class RenameDiscFileLocationsToDiscFolderLocations : Migration
     {

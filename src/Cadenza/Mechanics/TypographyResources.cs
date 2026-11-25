@@ -2,6 +2,7 @@ using System.Windows;
 
 namespace Cadenza;
 
+// Publishes semantic WPF font resources for the current application-wide text offset.
 internal static class TypographyResources
 {
     private const string RuntimeDictionaryMarker = "Cadenza.Typography.RuntimeDictionary";
@@ -18,6 +19,7 @@ internal static class TypographyResources
             ["TextSize.Title"] = 24
         };
 
+    // Replaces the runtime typography dictionary so bound controls update in open windows.
     public static void Apply(ResourceDictionary resources, int offset)
     {
         var current = resources.MergedDictionaries

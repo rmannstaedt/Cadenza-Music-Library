@@ -11,6 +11,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises the real child scan process against granted test catalogs and checks cancellation and containment.
 public sealed class StartupAudioScanWorkerProcessTests
 {
     private static string ExecutablePath => Path.Combine(AppContext.BaseDirectory, "Cadenza.exe");
@@ -154,6 +155,7 @@ public sealed class StartupAudioScanWorkerProcessTests
         return ids.ToArray();
     }
 
+    // Owns the disposable catalog, paths, and operation lock shared by the parent and child scan tests.
     private sealed class ScanFixture : IAsyncDisposable
     {
         private readonly DirectoryInfo directory;
@@ -192,6 +194,7 @@ public sealed class StartupAudioScanWorkerProcessTests
             }
         }
 
+        // Creates the production worker launcher with the fixture catalog, profile, and coordination directory.
         public StartupAudioScanWorkerLauncher CreateLauncher() =>
             new(connectionString, coordinationDirectory, profile, ExecutablePath);
 
@@ -232,6 +235,7 @@ public sealed class StartupAudioScanWorkerProcessTests
         }
     }
 
+    // Creates independent EF contexts so the scan's durable changes can be verified outside the child.
     private sealed class FixtureFactory(DbContextOptions<CadenzaDbContext> options)
         : IDbContextFactory<CadenzaDbContext>
     {

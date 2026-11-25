@@ -5,12 +5,14 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Presents one retained disc location and exposes its explicit reveal action to the editor.
 public sealed class DiscFileLocationViewModel
 {
     private readonly IPathRevealService? pathRevealService;
     private readonly Action<PathRevealResult> reportResult;
     private readonly PathRevealTarget? target;
 
+    // Builds the displayed path and status and wires the platform handoff through the supplied callback.
     public DiscFileLocationViewModel(
         AudioDiscLocationDisplayItem location,
         IPathRevealService? pathRevealService,

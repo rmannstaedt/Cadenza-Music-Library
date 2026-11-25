@@ -4,6 +4,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Checks real read-only inventory capture and containment validation over temporary Windows folders.
 public sealed class WindowsAudioFolderTransformationInspectorTests
 {
     [Fact]

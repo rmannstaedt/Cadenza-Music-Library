@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks reveal choices and the Windows handoff for folder, file, and missing-location actions.
 public sealed class PathRevealTests
 {
     [Theory]
@@ -157,6 +158,7 @@ public sealed class PathRevealTests
             status.ToString().ToLowerInvariant(), null, "2: Empty disc", "Empty disc #0002",
             AudioFolderNamingFormat.TrailingHash, status);
 
+    // Captures shell launch targets so tests can verify reveal requests independently of Windows Explorer.
     private sealed class RecordingProcessLauncher : IExternalProcessLauncher
     {
         public List<ExternalProcessRequest> Requests { get; } = [];
@@ -170,6 +172,7 @@ public sealed class PathRevealTests
         }
     }
 
+    // Records which retained occurrence the view asks the platform adapter to reveal.
     private sealed class RecordingPathRevealService : IPathRevealService
     {
         public List<PathRevealTarget> Targets { get; } = [];
@@ -183,6 +186,7 @@ public sealed class PathRevealTests
         }
     }
 
+    // Owns the test paths used to validate actual folder and file existence.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

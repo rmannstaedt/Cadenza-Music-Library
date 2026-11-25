@@ -16,6 +16,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises native export, replacement, and incremental import across current and legacy backup formats.
 public sealed class CadenzaBackupServiceTests
 {
     [Theory]
@@ -2184,6 +2185,7 @@ public sealed class CadenzaBackupServiceTests
         await cleanupContext.Database.EnsureDeletedAsync(CancellationToken.None);
     }
 
+    // Creates contexts for independent import, export, and verification attempts in the same temporary catalog.
     private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
     {
         private readonly DbContextOptions<CadenzaDbContext> options;
@@ -2199,6 +2201,7 @@ public sealed class CadenzaBackupServiceTests
         }
     }
 
+    // Records the isolation level of every export reader to verify one serializable snapshot.
     private sealed class ExportTransactionInterceptor : DbCommandInterceptor
     {
         public List<IsolationLevel?> ReaderIsolationLevels { get; } = [];
@@ -2208,6 +2211,7 @@ public sealed class CadenzaBackupServiceTests
             ReaderIsolationLevels.Clear();
         }
 
+        // Captures the read's enclosing transaction level without changing the SQL result.
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
             CommandEventData eventData,

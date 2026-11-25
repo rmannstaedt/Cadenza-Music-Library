@@ -3,6 +3,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Carries the catalog and physical context, status, and optional repair evidence shown by a Folder Tree row.
 public sealed record FolderTreeRowViewModel(
     int? DiscId,
     int DiscIndex,

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Changes the database default so catalog text comparisons can be case insensitive.
     /// <inheritdoc />
     public partial class ConfigureCaseInsensitiveCollation : Migration
     {

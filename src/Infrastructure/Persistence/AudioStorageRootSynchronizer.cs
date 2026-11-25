@@ -4,6 +4,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Applies local configuration to committed SQL roots while protecting observations and in-progress rename evidence.
 public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -13,6 +14,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
         this.dbContextFactory = dbContextFactory;
     }
 
+    // Reads persisted bindings for final settings verification, including disabled root history.
     public Task<IReadOnlyList<AudioStorageBinding>> ReadCommittedBindingsAsync(
         CancellationToken cancellationToken = default) =>
         DbContextRetryExecutor.ExecuteAsync<IReadOnlyList<AudioStorageBinding>>(
@@ -28,6 +30,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
             },
             cancellationToken);
 
+    // Validates that configured keys and paths are unique before changing the committed root bindings.
     public Task SynchronizeAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         CancellationToken cancellationToken = default)
@@ -41,6 +44,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
             cancellationToken);
     }
 
+    // Restores only bindings consistent with every started journal entry that refers to the root.
     public Task RestoreJournalBindingsAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         IReadOnlyCollection<AudioFolderOperationJournal> operations,
@@ -62,6 +66,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
                 cancellationToken);
     }
 
+    // Stages path releases and new bindings in one transaction so roots can swap paths without losing history.
     private static async Task SynchronizeAttemptAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,

@@ -5,8 +5,10 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Builds the catalog view and navigation definitions while preserving stable persisted names.
 public static class LibraryViewCatalog
 {
+    // Creates the available browse options for general Music and each supported genre.
     public static ObservableCollection<LibraryViewOption> BuildViewOptions()
     {
         var options = new ObservableCollection<LibraryViewOption>();
@@ -43,6 +45,7 @@ public static class LibraryViewCatalog
         return options;
     }
 
+    // Builds the displayed navigation tree linked to the supplied view definitions and selection handlers.
     public static ObservableCollection<LibraryNavigationItem> BuildNavigationItems(
         IReadOnlyCollection<LibraryViewOption> viewOptions,
         PropertyChangedEventHandler itemPropertyChangedHandler)
@@ -79,6 +82,7 @@ public static class LibraryViewCatalog
         return rootItems;
     }
 
+    // Identifies categories that use classical track-level browse layout.
     public static bool IsClassicalCategory(string categoryName)
     {
         return categoryName is "Music: Baroque"
@@ -89,6 +93,7 @@ public static class LibraryViewCatalog
             or "Music: Neoclassical";
     }
 
+    // Translates older category keys when restoring saved navigation.
     public static string NormalizeCategoryName(string categoryName)
     {
         return categoryName switch
@@ -101,6 +106,7 @@ public static class LibraryViewCatalog
         };
     }
 
+    // Translates the historical classical genre spelling in persisted view preferences.
     public static string? NormalizeGenreFilter(string? genreFilter)
     {
         return string.Equals(genreFilter, "Classic", StringComparison.OrdinalIgnoreCase)
@@ -108,17 +114,20 @@ public static class LibraryViewCatalog
             : genreFilter;
     }
 
+    // Checks whether a category subtree contains the given view for selection synchronization.
     public static bool ContainsView(LibraryNavigationItem item, LibraryViewOption viewOption)
     {
         return item.ViewOption == viewOption
             || item.Children.Any(child => ContainsView(child, viewOption));
     }
 
+    // Recognizes the view definitions that use the physical Folder Tree workspace.
     public static bool IsFolderTreeView(LibraryViewOption viewOption) =>
         viewOption.Name == "folder tree"
         && (string.Equals(viewOption.CategoryName, "Music", StringComparison.Ordinal)
             || AudioGenreStorageCatalog.TryGetByCategoryName(viewOption.CategoryName, out _));
 
+    // Enumerates the navigation tree recursively so a saved view can be located anywhere in it.
     public static IEnumerable<LibraryNavigationItem> Flatten(IEnumerable<LibraryNavigationItem> items)
     {
         foreach (var item in items)

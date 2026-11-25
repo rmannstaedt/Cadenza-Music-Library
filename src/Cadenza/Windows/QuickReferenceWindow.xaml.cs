@@ -3,6 +3,7 @@ using System.Windows.Input;
 
 namespace Cadenza;
 
+// Shows the modeless keyboard and workflow reference independently of the active catalog view.
 public partial class QuickReferenceWindow : Window
 {
     public QuickReferenceWindow()

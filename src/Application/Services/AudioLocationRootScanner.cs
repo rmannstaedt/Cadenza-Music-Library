@@ -3,11 +3,13 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Coordinates one root enumeration and reconciliation while the filepath operation lease is held.
 public sealed class AudioLocationRootScanner(
     IAudioFilesystemReader filesystemReader,
     IAudioFileLocationRepository repository,
     IAudioLocationOperationAdmission operationAdmission) : IAudioLocationRootScanner
 {
+    // Verifies the request's root identity, then scans the filesystem and persists the resulting observation.
     public async Task<AudioLocationScanResult> ScanAsync(
         AudioStorageRoot root,
         AudioLocationScanRequest request,

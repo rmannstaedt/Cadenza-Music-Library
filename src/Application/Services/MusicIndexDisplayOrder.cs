@@ -9,6 +9,7 @@ namespace Cadenza.Application.Services;
 // Defines the default unsearched Music index ordering used by the saved positions and the view.
 public static class MusicIndexDisplayOrder
 {
+    // Versions saved positions by the sort rules and the effective culture's comparison data.
     public static byte[] CreateVersion(CultureInfo culture)
     {
         var comparison = culture.CompareInfo.Version;

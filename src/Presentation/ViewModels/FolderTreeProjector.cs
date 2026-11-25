@@ -7,6 +7,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Carries the pane's roots, kind, sort, and scan evidence into Folder Tree projection.
 internal sealed record FolderTreePaneProjectionInput(
     string Key,
     bool IsCombined,
@@ -16,14 +17,17 @@ internal sealed record FolderTreePaneProjectionInput(
     ListSortDirection SortDirection,
     IReadOnlyDictionary<string, IReadOnlyCollection<AudioLocationScanIssue>> Issues);
 
+// Returns prepared rows and status for one pane so the workspace can publish them together.
 internal sealed record FolderTreePaneProjection(
     IReadOnlyCollection<FolderTreeRowViewModel> Rows,
     string StatusText,
     string? SortColumn = null,
     ListSortDirection SortDirection = ListSortDirection.Ascending);
 
+// Turns committed audio and intake observations into genre and tier-specific Folder Tree panes.
 internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
 {
+    // Indexes shared observations once and builds the requested pane projections from the same snapshot.
     public IReadOnlyDictionary<string, FolderTreePaneProjection> Project(
         AudioLocationSnapshotState state,
         AudioIntakeState intake,
@@ -71,6 +75,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         return projections;
     }
 
+    // Builds FILES from current roots and substitutes an unavailable-root warning for that root's prior rows.
     private FolderTreePaneProjection ProjectFiles(
         FolderTreePaneProjectionInput pane,
         IEnumerable<AudioStorageRoot> roots,
@@ -115,6 +120,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         return new(rows, status);
     }
 
+    // Keeps the ordinary file visible and adds the matching catalog repair state to its presentation.
     private static FolderTreeRowViewModel MarkRepair(
         FolderTreeRowViewModel row, ILookup<int, CatalogRepairIssue> repairs,
         IReadOnlyDictionary<int, AudioGenreMoveEvidence> moves)
@@ -132,6 +138,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         return issue is null ? row : row with { Status = "Needs repair", RepairIssue = issue };
     }
 
+    // Projects repair rows into the appropriate tier and genre, including a verified move's destination.
     private FolderTreePaneProjection ProjectErrors(
         AudioLocationSnapshotState state, LibraryDataScope dataScope, IReadOnlyDictionary<int, CatalogDiscProjection> catalog,
         IReadOnlyDictionary<string, AudioStorageRoot> roots, IReadOnlyDictionary<int, AudioGenreMoveEvidence> moves)
@@ -163,6 +170,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         return new(rows, CountText(rows.Length, "repair issue", "repair issues"));
     }
 
+    // Uses root, destination, and catalog membership evidence to decide where each issue belongs.
     private bool IsIssueInScope(
         CatalogRepairIssue issue,
         AudioStorageRootRole? role,
@@ -199,6 +207,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         || (EnumDisplay.TryParseTrackGenre(value, out var issueGenre)
             && EnumDisplay.TryParseTrackGenre(genre.GenreFilter, out var workspaceGenre) && issueGenre == workspaceGenre);
 
+    // Shows confirmed missing files and last-known files from currently unavailable roots.
     private FolderTreePaneProjection ProjectMissing(
         FolderTreePaneProjectionInput pane,
         IEnumerable<AudioStorageRoot> roots,
@@ -246,6 +255,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
                 "The configured audio storage root is unavailable.")
             : null);
 
+    // Turns unprocessed NEW intake paths into a separate pane with no assumed catalog association.
     private static FolderTreePaneProjection ProjectIntake(AudioIntakeState intake)
     {
         if (intake.Status != AudioIntakeStatus.Available)
@@ -301,6 +311,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             location.DiscLocation);
     }
 
+    // Retains observed folder context even when there are no physical file rows to show under it.
     private IEnumerable<FolderTreeRowViewModel> BuildDiscOnlyRows(
         IEnumerable<AudioDiscLocationObservation> folders,
         AudioStorageRoot root,
@@ -401,6 +412,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             : category;
     }
 
+    // Preorders the source file rows so WPF displays numeric disc and folder group headings in the same order.
     internal static IReadOnlyCollection<FolderTreeRowViewModel> PrepareRows(
         IEnumerable<FolderTreeRowViewModel> rows,
         string activeSortColumnName,
@@ -473,6 +485,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
     private static string CountText(int count, string singular, string plural) =>
         $"{count} {(count == 1 ? singular : plural)}";
 
+    // Keeps the catalog identity and group labels reused across physical observations for one disc.
     private sealed record CatalogDiscProjection(
         int DiscId,
         int DiscIndex,

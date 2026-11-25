@@ -7,8 +7,10 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Checks native backup structure and compatible catalog values before planning or applying an import.
 internal static class CadenzaBackupValidator
 {
+    // Runs the structural and location checks that apply to the selected native import mode.
     public static void ValidateDocument(
         CadenzaBackupDocument document,
         int currentFormatVersion,
@@ -23,6 +25,7 @@ internal static class CadenzaBackupValidator
         }
     }
 
+    // Rejects unsupported versions and inconsistent identities before the catalog payload is mapped.
     public static void ValidateStructure(
         CadenzaBackupDocument document, int currentFormatVersion, bool validateLegacyIdentities = true)
     {
@@ -181,6 +184,7 @@ internal static class CadenzaBackupValidator
 
     private static string LocationKey(string first, string second) => $"{first}\0{AudioPathKey.Create(second)}";
 
+    // Checks imported domain graphs against native replacement field and identity constraints.
     public static void ValidateImportedDiscs(IReadOnlyCollection<Disc> discs)
     {
         var validationRows = discs
@@ -220,6 +224,7 @@ internal static class CadenzaBackupValidator
         ValidateReplacementRows(validationRows, allowLegacySoundsOtherBackupRows: false);
     }
 
+    // Checks the proposed mutation set for duplicates and invalid data before it can be presented or applied.
     public static void ValidateIncrementalImportPlan(IncrementalImportPlan plan)
     {
         var discIndexes = new HashSet<int>();

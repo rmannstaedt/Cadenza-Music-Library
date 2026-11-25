@@ -2,6 +2,7 @@ using System.Windows;
 
 namespace Cadenza.Presentation.Services;
 
+// Captures normal and editor window placement and fits restored bounds to an available desktop.
 public static class WindowBoundsPlacement
 {
     public const double MinimumWidth = 1060;
@@ -9,6 +10,7 @@ public static class WindowBoundsPlacement
     public const double EditorMinimumWidth = 980;
     public const double EditorMinimumHeight = 520;
 
+    // Stores the main window's normal restore geometry together with its maximized state.
     public static StoredUiState CaptureWindowBounds(
         StoredUiState? existingState,
         Rect restoreBounds,
@@ -25,6 +27,7 @@ public static class WindowBoundsPlacement
         return state;
     }
 
+    // Stores the detached editor's geometry independently from the main window.
     public static StoredUiState CaptureEditorWindowBounds(
         StoredUiState? existingState,
         Rect restoreBounds,
@@ -41,6 +44,7 @@ public static class WindowBoundsPlacement
         return state;
     }
 
+    // Validates and clamps saved bounds so windows can reopen visibly after the display layout changes.
     public static StoredWindowBounds? FitToVirtualScreen(
         StoredWindowBounds? bounds,
         Rect virtualScreen,

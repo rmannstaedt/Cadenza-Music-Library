@@ -6,6 +6,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Defines the EF model and revision stamps for catalog content, audio evidence, and operation state.
 public sealed class CadenzaDbContext : DbContext
 {
     public const string CaseInsensitiveCollation = "Latin1_General_100_CI_AS";
@@ -13,6 +14,7 @@ public sealed class CadenzaDbContext : DbContext
     // Preserve the SQL generation level used before the EF Core 11 update.
     public const int SqlServerCompatibilityLevel = 150;
 
+    // Carries the workspace comparison culture used by derived Music index positions.
     public CadenzaDbContext(DbContextOptions<CadenzaDbContext> options, CultureInfo? musicIndexOrderCulture = null)
         : base(options)
     {
@@ -49,12 +51,14 @@ public sealed class CadenzaDbContext : DbContext
 
     public bool PreserveSuppliedLastModified { get; set; }
 
+    // Stamps catalog revisions before saving so imports and derived positions can detect stale rows.
     public override int SaveChanges()
     {
         StampLastModified();
         return base.SaveChanges();
     }
 
+    // Applies the same revision stamping when the caller saves asynchronously.
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         StampLastModified();
@@ -204,6 +208,7 @@ public sealed class CadenzaDbContext : DbContext
         base.OnModelCreating(modelBuilder);
     }
 
+    // Stamps changed catalog rows while allowing import and restore to retain supplied revisions.
     private void StampLastModified()
     {
         var now = DateTime.UtcNow;

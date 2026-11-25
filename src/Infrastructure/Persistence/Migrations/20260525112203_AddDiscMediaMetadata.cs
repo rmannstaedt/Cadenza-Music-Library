@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Adds disc media and audio-format fields and infers known historical file media.
     /// <inheritdoc />
     public partial class AddDiscMediaMetadata : Migration
     {

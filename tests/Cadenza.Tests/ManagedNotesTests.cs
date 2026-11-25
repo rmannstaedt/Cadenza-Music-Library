@@ -9,6 +9,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Verifies deterministic managed notes, approval evidence, and safe publication over temporary folders.
 public sealed class ManagedNotesTests
 {
     [Fact]
@@ -265,6 +266,7 @@ public sealed class ManagedNotesTests
         bool folderExists = true) =>
         new(folder, Path.Combine(folder, ManagedNotesContract.FileName), folderExists, exists, managed, hash);
 
+    // Supplies read-only target evidence and records the notes writes approved by the planner.
     private sealed class PlanningFileStore : IManagedNotesFileStore
     {
         public Dictionary<string, ManagedNotesFileInspection> Inspections { get; } =
@@ -279,6 +281,7 @@ public sealed class ManagedNotesTests
                 ? inspection
                 : Inspection(folderPath, false, false, folderExists: false));
 
+        // Captures the exact staged content and evidence the service would submit for publication.
         public Task<ManagedNotesFileWriteResult> WriteAsync(
             ManagedNotesWriteRequest request,
             CancellationToken cancellationToken = default)
@@ -290,6 +293,7 @@ public sealed class ManagedNotesTests
         }
     }
 
+    // Supplies one saved disc for notes planning so tests can inspect rendered catalog metadata.
     private sealed class StubDiscRepository(Disc disc) : IDiscRepository
     {
         public Task<Disc?> GetDiscWithTracksByIdAsync(int discId, CancellationToken cancellationToken = default) =>
@@ -309,6 +313,7 @@ public sealed class ManagedNotesTests
         public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default, bool allowLocationChanges = false, bool applyGenre = true) => throw new NotSupportedException();
     }
 
+    // Owns the temporary physical folders and files used by managed-notes publication tests.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

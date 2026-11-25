@@ -4,6 +4,7 @@ using System.Windows.Media;
 
 namespace Cadenza;
 
+// Adds temporary scroll extent for Folder Tree's group-at-top command, including the final physical group.
 public static class FolderTreeBottomScrollReserve
 {
     private const double VisibleContextAllowance = 80;
@@ -54,6 +55,7 @@ public static class FolderTreeBottomScrollReserve
         }
     }
 
+    // Applies the reserve to the virtualizing panel so recycling the final row leaves the scroll extent intact.
     private static void Apply(DataGrid grid)
     {
         grid.ApplyTemplate();

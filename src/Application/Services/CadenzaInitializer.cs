@@ -6,6 +6,7 @@ using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Services;
 
+// Prepares the catalog and recovers pending folder work before applying its startup import and storage configuration.
 public sealed class CadenzaInitializer : ICadenzaInitializer
 {
     private readonly IMusicDatabaseMigrator databaseMigrator;
@@ -18,6 +19,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
     private readonly AudioStorageOptions? audioStorageOptions;
     private readonly CadenzaImportOptions importOptions;
 
+    // Connects startup orchestration to migration, replacement, recovery, and configured roots.
     public CadenzaInitializer(
         IMusicDatabaseMigrator databaseMigrator,
         IDiscRepository discRepository,
@@ -40,6 +42,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         this.audioStorageOptions = audioStorageOptions?.Value;
     }
 
+    // Migrates the schema, accounts for interrupted operations, and returns the effective storage and import outcomes.
     public async Task<CadenzaInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
@@ -75,6 +78,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         return new CadenzaInitializationResult(storageOutcome, replacement);
     }
 
+    // Finds recovery evidence that should defer root remapping until the original paths can be verified.
     private async Task<string?> FindRecoveryProblemAsync(CancellationToken cancellationToken)
     {
         if (transformationExecutionService is null)
@@ -96,6 +100,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         }
     }
 
+    // Reads back SQL bindings so the startup result reflects the actual storage available to the workspace.
     private async Task<AudioStorageApplyResult?> ReadStorageOutcomeAsync(
         IReadOnlyCollection<AudioStorageRoot>? requested,
         string? applyProblem,
@@ -130,6 +135,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         return new AudioStorageApplyResult(audioStorageOptions, committed, applyProblem);
     }
 
+    // Applies configured startup import only when its source and the current catalog state allow it.
     private async Task<CadenzaReplacementResult?> InitializeCatalogAsync(CancellationToken cancellationToken)
     {
 

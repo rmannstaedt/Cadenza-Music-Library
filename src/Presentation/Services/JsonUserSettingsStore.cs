@@ -5,6 +5,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Presentation.Services;
 
+// Persists local UI state and column preferences as JSON with staged file replacement.
 public sealed class JsonUserSettingsStore : IUserSettingsStore
 {
     private const string ColumnWidthsFileName = "column-widths.json";
@@ -18,6 +19,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
     {
     }
 
+    // Selects the two settings files in the caller's profile directory.
     public JsonUserSettingsStore(string settingsDirectory)
     {
         if (string.IsNullOrWhiteSpace(settingsDirectory))
@@ -29,6 +31,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         uiStatePath = Path.Combine(settingsDirectory, UiStateFileName);
     }
 
+    // Reconstructs usable WPF widths and skips stale or invalid stored values.
     public Dictionary<string, Dictionary<string, DataGridLength>> LoadColumnWidths()
     {
         if (!File.Exists(columnWidthsPath))
@@ -72,6 +75,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         return result;
     }
 
+    // Serializes each remembered width with its WPF unit type so the next layout can restore it.
     public void SaveColumnWidths(Dictionary<string, Dictionary<string, DataGridLength>> columnWidths)
     {
         var storedWidths = columnWidths.ToDictionary(
@@ -87,6 +91,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         WriteJson(columnWidthsPath, storedWidths);
     }
 
+    // Reads optional workspace preferences while keeping an absent profile usable.
     public StoredUiState? LoadUiState()
     {
         if (!File.Exists(uiStatePath))
@@ -97,6 +102,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         return ReadJson<StoredUiState>(uiStatePath);
     }
 
+    // Publishes the current window and workspace state for later sessions.
     public void SaveUiState(StoredUiState state)
     {
         WriteJson(uiStatePath, state);
@@ -165,6 +171,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
         }
     }
 
+    // Stores the numeric size and unit needed to reconstruct a WPF column width.
     private sealed class StoredColumnWidth
     {
         public double Value { get; set; }

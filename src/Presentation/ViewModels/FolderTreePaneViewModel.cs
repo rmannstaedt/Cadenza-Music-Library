@@ -18,6 +18,7 @@ public enum FolderTreePaneKind
     Unknown
 }
 
+// Owns one Folder Tree pane's rows, selection, browse controls, and command state across docking changes.
 public sealed class FolderTreePaneViewModel : ObservableObject
 {
     private readonly Func<FolderTreePaneViewModel, bool, Task> refreshAsync;
@@ -53,6 +54,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
     private readonly Dictionary<string, IReadOnlyCollection<AudioLocationScanIssue>> scanIssuesByRootKey =
         new(StringComparer.OrdinalIgnoreCase);
 
+    // Binds a stable pane key and root scope to the workspace callbacks used by docked and detached views.
     public FolderTreePaneViewModel(
         string key,
         string header,
@@ -285,6 +287,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         IsRefreshing = false;
     }
 
+    // Prepares physical rows in the pane's current group and column order before publishing them.
     public void SetRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
         SetPreparedRows(FolderTreeProjector.PrepareRows(rows, ActiveSortColumnName, ActiveSortDirection));
@@ -363,6 +366,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public bool IsBusy => IsRefreshing || IsPlanningTransformation || IsForgettingLocations;
 
+    // Records the grid's accepted selection so actions and the selected repair explanation stay current.
     public void SetSelectedRows(IEnumerable<FolderTreeRowViewModel> rows)
     {
         selectedRows = rows.Distinct().ToArray();
@@ -371,6 +375,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         RefreshCommands();
     }
 
+    // Searches from the beginning of the filtered physical rows for an unpadded disc-number prefix.
     public FolderTreeRowViewModel? FindFirstDiscIdMatch(string prefix)
     {
         if (string.IsNullOrWhiteSpace(prefix) || prefix.Any(character => !char.IsDigit(character)))
@@ -387,6 +392,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
                     .StartsWith(prefix, StringComparison.Ordinal));
     }
 
+    // Starts a versioned file selection and waits for the view to confirm measured placement.
     public Task<bool> RequestSelectionAsync(FolderTreeRowViewModel row)
     {
         pendingSelectionCompletion?.TrySetResult(false);
@@ -403,6 +409,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         return completion.Task;
     }
 
+    // Lets a newly loaded or rebound pane replay the active selection and its request version.
     public bool TryGetPendingSelection(out FolderTreeRowViewModel? row, out long requestId)
     {
         row = pendingSelection;
@@ -410,6 +417,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         return row is not null;
     }
 
+    // Completes only the currently requested visual selection, ignoring a superseded view callback.
     public void CompletePendingSelection(long requestId, bool success)
     {
         if (requestId != pendingSelectionRequestId || pendingSelectionCompletion is null)
@@ -423,6 +431,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         completion.TrySetResult(success);
     }
 
+    // Replaces the recorded scan issues for the whole pane scope.
     public void SetLastScanIssues(IEnumerable<AudioLocationScanIssue> issues)
     {
         scanIssuesByRootKey.Clear();
@@ -435,6 +444,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         LastScanIssues = issueArray;
     }
 
+    // Updates the last scan issues for one root without discarding evidence from other roots.
     public void SetLastScanIssues(string rootKey, IEnumerable<AudioLocationScanIssue> issues)
     {
         var issueArray = issues.ToArray();
@@ -450,6 +460,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         LastScanIssues = scanIssuesByRootKey.Values.SelectMany(value => value).ToArray();
     }
 
+    // Persists a valid physical-grid width using the stable pane and column keys.
     public void SaveColumnWidth(string columnName, double width)
     {
         if (double.IsFinite(width) && width >= 40)
@@ -459,6 +470,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
     }
 
+    // Updates within-group ordering while preserving the physical disc and folder groups.
     public ListSortDirection SortRowsByColumn(string columnName)
     {
         if (!SortableColumns.Contains(columnName))

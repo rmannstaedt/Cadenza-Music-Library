@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Represents a category, view, or separator with the mutable WPF tree state the browser manages.
 public sealed class LibraryNavigationItem : ObservableObject
 {
     private bool isExpanded;
     private bool isSelected;
 
+    // Keeps a stable navigation name separate from the label displayed in the tree.
     public LibraryNavigationItem(
         string name,
         LibraryViewOption? viewOption = null,

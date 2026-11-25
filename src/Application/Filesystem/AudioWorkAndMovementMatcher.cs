@@ -13,6 +13,7 @@ public static class AudioWorkAndMovementMatcher
     private static readonly Regex InstrumentationAbbreviation = new(
         @"\bfor vn\s*&\s*orch\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // Requires a unique compatible destination for every missing file before old paths can be cleared.
     public static bool HaveCompleteMatch(
         IReadOnlyCollection<string> missingPaths,
         IReadOnlyCollection<string> knownPaths)
@@ -46,6 +47,7 @@ public static class AudioWorkAndMovementMatcher
         return true;
     }
 
+    // Extracts the work, movement, and performer evidence while tolerating a small set of known filename variants.
     private static FileEvidence? Parse(string relativePath)
     {
         var fileName = Path.GetFileName(relativePath);

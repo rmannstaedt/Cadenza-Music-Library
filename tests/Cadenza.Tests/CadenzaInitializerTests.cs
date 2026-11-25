@@ -9,6 +9,7 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Tests;
 
+// Checks how startup orders migration, pending-folder recovery, root synchronization, and optional seed import.
 public sealed class CadenzaInitializerTests
 {
     [Fact]
@@ -213,6 +214,7 @@ public sealed class CadenzaInitializerTests
             executionService);
     }
 
+    // Provides chosen recovery outcomes and records the initializer's recovery calls.
     private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
     {
         public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
@@ -249,6 +251,7 @@ public sealed class CadenzaInitializerTests
         }
     }
 
+    // Records when migration is requested so startup sequencing can be asserted.
     private sealed class FakeMusicDatabaseMigrator : IMusicDatabaseMigrator
     {
         private readonly List<string>? events;
@@ -265,6 +268,7 @@ public sealed class CadenzaInitializerTests
         }
     }
 
+    // Captures requested, restored, and committed storage bindings while recording initialization order.
     private sealed class FakeAudioStorageRootSynchronizer(List<string> events)
         : IAudioStorageRootSynchronizer
     {
@@ -309,6 +313,7 @@ public sealed class CadenzaInitializerTests
         }
     }
 
+    // Supplies a chosen import path or cancellation and counts any unexpected prompts.
     private sealed class FakeStartupImportFilePathProvider(string? path) : IStartupImportFilePathProvider
     {
         public int PromptCount { get; private set; }
@@ -320,6 +325,7 @@ public sealed class CadenzaInitializerTests
         }
     }
 
+    // Records replacement requests and returns lightweight acceptance results without touching the catalog.
     private sealed class FakeCadenzaBackupService : ICadenzaBackupService
     {
         public List<string> ReplacedImportFilePaths { get; } = new();
@@ -340,6 +346,7 @@ public sealed class CadenzaInitializerTests
             return Task.FromResult(new CadenzaReplacementResult(0, 0, []));
         }
 
+        // Carries the requested path through the fixture's two-phase replacement contract.
         private sealed record Preview(string Path) : CadenzaReplacementPreview(0, 0, []);
 
         public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
@@ -358,6 +365,7 @@ public sealed class CadenzaInitializerTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
+    // Represents the catalog's seeded or empty state and captures any import graphs sent to persistence.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public bool HasAnyResult { get; init; }

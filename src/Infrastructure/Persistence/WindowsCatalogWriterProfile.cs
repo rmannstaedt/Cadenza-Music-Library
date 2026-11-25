@@ -7,9 +7,11 @@ public sealed class WindowsCatalogWriterProfile(string coordinationDirectory)
 {
     private readonly string identityPath = Path.Combine(coordinationDirectory, "catalog-writer-id");
 
+    // Returns the existing workstation identity or creates it for an interactive writer.
     public Task<Guid> GetOrCreateAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(createIfMissing: true, cancellationToken);
 
+    // Reads the admitted profile's identity without creating one for a child worker.
     public Task<Guid> ReadExistingAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(createIfMissing: false, cancellationToken);
 

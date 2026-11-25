@@ -4,8 +4,10 @@ using Microsoft.Data.SqlClient;
 
 namespace Cadenza.Infrastructure.Configuration;
 
+// Reports unusable saved connection settings so the host can offer database setup.
 public sealed class SqlConnectionSettingsException(string message) : Exception(message);
 
+// Reads effective SQL settings and manages protected workstation credentials and legacy migration.
 public sealed class SqlConnectionSettings
 {
     public const string LocalDefault =
@@ -19,6 +21,7 @@ public sealed class SqlConnectionSettings
     private readonly UserConfigurationFile file;
     private readonly ISqlPasswordProtector protector;
 
+    // Uses the Windows user-scoped protector for normal workstation settings.
     public SqlConnectionSettings(UserConfigurationFile file) : this(file, new WindowsUserSqlPasswordProtector())
     {
     }
@@ -29,6 +32,7 @@ public sealed class SqlConnectionSettings
         this.protector = protector;
     }
 
+    // Resolves the interactive connection and optionally upgrades legacy plaintext settings.
     public string? Resolve(bool migratePlaintext = true)
     {
         return ReadSettings(() =>
@@ -52,6 +56,7 @@ public sealed class SqlConnectionSettings
         });
     }
 
+    // Builds the database setup dialog's editable connection values and any credential warning.
     public (SqlConnectionStringBuilder Connection, string? Message) ReadForSetup()
     {
         var builder = new SqlConnectionStringBuilder(LocalDefault);
@@ -78,6 +83,7 @@ public sealed class SqlConnectionSettings
         }
     }
 
+    // Writes the selected SQL configuration through the verified, password-protected settings path.
     public void Save(string connectionString) =>
         ReadSettings(() => WriteProtectedSettings(new SqlConnectionStringBuilder(connectionString)));
 

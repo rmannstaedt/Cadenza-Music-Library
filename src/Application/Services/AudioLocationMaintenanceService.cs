@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Applies user-approved observation removal and independently refreshes the shared filepath snapshot.
 public sealed class AudioLocationMaintenanceService : IAudioLocationMaintenanceService
 {
     private readonly IAudioFileLocationRepository repository;
@@ -19,6 +20,7 @@ public sealed class AudioLocationMaintenanceService : IAudioLocationMaintenanceS
         this.operationAdmission = operationAdmission;
     }
 
+    // Deletes retained evidence under the mutation lease, then releases it before publishing to readers.
     public async Task<AudioLocationForgetOperationResult> ForgetAsync(
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
         CancellationToken cancellationToken = default)

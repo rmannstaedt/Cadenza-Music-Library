@@ -12,6 +12,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Exercises editor drafts, lookups, filepaths, selection edits, and the save and deletion lifecycle.
 public sealed class Phase1DEditorViewModelTests
 {
     [Fact]
@@ -1253,6 +1254,7 @@ public sealed class Phase1DEditorViewModelTests
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
+    // Records editor loads and writes and lets tests control asynchronous responses and validation failure.
     private sealed class FakeEditingService : ICadenzaEditingService
     {
         public Dictionary<int, DiscEditorModel> Discs { get; } = new();
@@ -1511,6 +1513,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Records the current delete plan and returns the chosen confirmation response.
     private sealed class RecordingDeleteConfirmationPrompt : IDeleteConfirmationPrompt
     {
         public bool Result { get; init; }
@@ -1524,11 +1527,13 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Groups the editor's shared filepath service with the scan and snapshot state the tests control.
     private sealed record AudioLocationFixture(
         AudioLocationPresentationService Service,
         FakeAudioScanService ScanService,
         FakeAudioSnapshot Snapshot);
 
+    // Changes startup progress on demand to verify when the editor's filepath refresh becomes available.
     private sealed class MutableStartupScanService(AudioLocationStartupScanState current)
         : IAudioLocationStartupScanService
     {
@@ -1549,6 +1554,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Publishes an updated snapshot so tests can observe how an open draft rebases its catalog metadata.
     private sealed class FakeAudioSnapshot : IAudioLocationSnapshot
     {
         public FakeAudioSnapshot(AudioLocationSnapshotState current)
@@ -1559,6 +1565,7 @@ public sealed class Phase1DEditorViewModelTests
         public AudioLocationSnapshotState Current { get; private set; }
         public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
 
+        // Changes the fixture genre and publishes it to the editor without replacing user-entered draft fields.
         public Task PublishGenreAsync(string genre)
         {
             Current = Current with { CatalogTracks = Current.CatalogTracks.Select(track => track with { Genre = genre }).ToArray() };
@@ -1573,6 +1580,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Counts editor-initiated scans and returns a fixture result without traversing directories.
     private sealed class FakeAudioScanService : IAudioLocationScanService
     {
         public int ScanCount { get; private set; }
@@ -1592,6 +1600,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Captures the domain disc update produced by a real editor service in a view-model scenario.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public Disc? UpdatedDisc { get; private set; }

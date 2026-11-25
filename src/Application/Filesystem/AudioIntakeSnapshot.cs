@@ -21,6 +21,7 @@ public sealed record AudioIntakeState(
 // Reads the workstation's intake folder through an infrastructure adapter.
 public interface IAudioIntakeReader
 {
+    // Reads the staging intake inventory for publication to the session's NEW views.
     Task<AudioIntakeState> ReadAsync(CancellationToken cancellationToken);
 }
 
@@ -34,6 +35,7 @@ public sealed class AudioIntakeSnapshot(IAudioIntakeReader reader) : IDisposable
 
     public event EventHandler? Published;
 
+    // Serializes intake refreshes and publishes one complete inventory to all subscribed workspaces.
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         await refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -67,5 +69,6 @@ public sealed class AudioIntakeSnapshot(IAudioIntakeReader reader) : IDisposable
         }
     }
 
+    // Releases the gate owned by the session-scoped intake snapshot.
     public void Dispose() => refreshGate.Dispose();
 }

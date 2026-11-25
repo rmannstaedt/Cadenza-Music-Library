@@ -11,6 +11,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Reads coherent filepath evidence for the session and persists scan or user-initiated observation changes.
 public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, IAudioStorageRootReader
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -20,6 +21,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         this.dbContextFactory = dbContextFactory;
     }
 
+    // Reads active bindings so an automated scan follows the roots the catalog has committed.
     public async Task<IReadOnlyList<AudioStorageRoot>> LoadEnabledRootsAsync(CancellationToken cancellationToken = default)
     {
         var roots = await DbContextRetryExecutor.ExecuteAsync(
@@ -27,6 +29,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         return roots.Select(root => root.ToModel()).ToArray();
     }
 
+    // Maps one consistent set of detached SQL rows into the observations shared by browsing and editing.
     public async Task<AudioLocationSnapshotState> LoadSnapshotAsync(
         CancellationToken cancellationToken = default)
     {
@@ -56,6 +59,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         };
     }
 
+    // Reads tracks, roots, inventory, and repair evidence together under the shared filepath lock.
     private static async Task<SnapshotRows> ReadSnapshotRowsAsync(
         CadenzaDbContext dbContext,
         CancellationToken cancellationToken)
@@ -99,6 +103,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities, repairIssues.Concat(moveIssues).ToArray(), moves);
     }
 
+    // Checks whether pending destination folders remain observed under the same active bindings.
     private static async Task<IReadOnlyCollection<AudioGenreMoveEvidence>> ReadGenreMovesAsync(
         CadenzaDbContext dbContext, AudioStorageRootEntity[] roots, DiscFolderLocationEntity[] folders,
         CancellationToken cancellationToken)
@@ -126,6 +131,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         }).ToArray();
     }
 
+    // Derives per-track repair messages or a refresh message from pending move evidence.
     private static IEnumerable<CatalogRepairIssue> BuildGenreMoveIssues(
         IReadOnlyCollection<AudioGenreMoveEvidence> moves, IEnumerable<SnapshotTrackRow> tracks)
     {
@@ -158,6 +164,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         }
     }
 
+    // Combines still-current restore evidence with metadata problems detected in the current catalog.
     private static async Task<IReadOnlyCollection<CatalogRepairIssue>> ReadCatalogRepairIssuesAsync(
         CadenzaDbContext dbContext, IEnumerable<SnapshotTrackRow> tracks, CancellationToken cancellationToken)
     {
@@ -219,6 +226,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         string? PerformedBy,
         string? Opus);
 
+    // Validates the scan scope and observed binding before retrying the SQL reconciliation as one operation.
     public Task ReconcileScanAsync(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,
@@ -237,6 +245,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             cancellationToken);
     }
 
+    // Canonicalizes and deduplicates selected items before clearing their retained observations.
     public Task<AudioLocationForgetResult> ForgetLocationsAsync(
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
         CancellationToken cancellationToken = default)
@@ -274,6 +283,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             cancellationToken);
     }
 
+    // Validates eligible observations and removes them atomically so a retry can recognize the prior outcome.
     private static async Task<AudioLocationForgetResult> ForgetLocationsAttemptAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
@@ -437,6 +447,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     private static string FolderTargetKey(string rootKey, string relativeFolderPath) =>
         $"{rootKey}\0{AudioPathKey.Create(relativeFolderPath)}";
 
+    // Records root availability and reconciles observed, missing, and relocated inventory within the scan's scope.
     private static async Task ReconcileScanAttemptAsync(
         CadenzaDbContext dbContext,
         AudioLocationScanRequest request,
@@ -594,6 +605,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .ToArray();
     }
 
+    // Clears missing evidence only when current observations account for the relocated folders or files.
     private static async Task ForgetRelocatedMissingFilesAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<int> affectedDiscIds,
@@ -663,6 +675,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         root.IsEnabled && root.LastSuccessfulScanUtc.HasValue
         && !(root.LastFailedScanUtc > root.LastSuccessfulScanUtc);
 
+    // Requires complete work and movement matching before clearing old file paths within one folder.
     private static IReadOnlyCollection<AudioFileLocationEntity> FindRelocatedFilesWithinFolder(DiscFolderLocationEntity folder)
     {
         if (folder.Status != AudioLocationStatus.Known)
@@ -685,6 +698,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             : [];
     }
 
+    // Pairs old and new disc inventory by physical track numbers before removing displaced folder evidence.
     private static IReadOnlyCollection<DiscFolderLocationEntity> FindRelocatedFoldersByTrackNumber(
         IEnumerable<DiscFolderLocationEntity> locations)
     {
@@ -717,6 +731,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         return new AudioFolderTrackInventory(folder.ObservedDiscIndex, folder.SegmentSuffix, trackNumbers);
     }
 
+    // Marks absent observations missing only within the part of the root the scan can verify.
     private static void MarkMissingLocations(
         AudioLocationScanRequest request,
         AudioLocationScanResult result,

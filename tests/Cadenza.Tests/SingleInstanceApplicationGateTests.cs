@@ -2,6 +2,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Checks the Windows session mutex rules that admit one interactive Cadenza process.
 public sealed class SingleInstanceApplicationGateTests
 {
     [Fact]

@@ -6,6 +6,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that an explicit location reset persists before publication and reports a read-back failure separately.
 public sealed class AudioLocationMaintenanceServiceTests
 {
     [Fact]
@@ -50,6 +51,7 @@ public sealed class AudioLocationMaintenanceServiceTests
         result.WarningMessage.Should().Be(warning);
     }
 
+    // Records which targets the maintenance service clears and when that call completes.
     private sealed class StubRepository(
         List<string> calls,
         AudioLocationForgetResult result) : IAudioFileLocationRepository
@@ -77,6 +79,7 @@ public sealed class AudioLocationMaintenanceServiceTests
         }
     }
 
+    // Records the publication order and provides a selected success or warning outcome.
     private sealed class StubPublisher(
         List<string> calls,
         AudioLocationPublicationResult result) : IAudioLocationSnapshotPublisher

@@ -5,6 +5,7 @@ using static Cadenza.Presentation.ViewModels.LibraryGridLayout;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns each catalog view's columns, layout, and remembered widths for WPF to apply.
 public sealed class LibraryColumnLayoutViewModel : ObservableObject
 {
     private readonly IUserSettingsStore userSettingsStore;
@@ -12,6 +13,7 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
     private readonly Dictionary<string, Dictionary<string, DataGridLength>> columnWidths = new();
     private LibraryViewOption selectedView;
 
+    // Loads width preferences and exposes the selected view's layout before the grid builds its columns.
     public LibraryColumnLayoutViewModel(
         LibraryViewOption selectedView,
         IUserSettingsStore userSettingsStore,
@@ -85,32 +87,38 @@ public sealed class LibraryColumnLayoutViewModel : ObservableObject
 
     private string[] CurrentColumnOrder => LibraryGridLayout.GetColumnOrder(selectedView);
 
+    // Publishes the layout for the selected view so WPF can rebuild its columns.
     public void SelectView(LibraryViewOption viewOption)
     {
         selectedView = viewOption;
         RaiseLayoutChanged();
     }
 
+    // Checks whether the active view's layout includes the named column.
     public bool IsColumnVisible(string columnName)
     {
         return CurrentColumnOrder.Contains(columnName);
     }
 
+    // Supplies the column's display order for dynamic WPF column construction.
     public int GetDisplayIndex(string columnName)
     {
         return GetColumnDisplayIndex(columnName);
     }
 
+    // Chooses the remembered usable width or the default for the active view.
     public DataGridLength GetWidth(string columnName)
     {
         return GetColumnWidth(columnName);
     }
 
+    // Returns columns in the order the grid should display and build them.
     public IReadOnlyList<string> GetVisibleColumnNames()
     {
         return CurrentColumnOrder;
     }
 
+    // Persists a valid user width under the stable active-view key.
     public void SaveColumnWidth(string columnName, double width)
     {
         if (!DefaultColumnOrder.Contains(columnName) || !IsColumnVisible(columnName))

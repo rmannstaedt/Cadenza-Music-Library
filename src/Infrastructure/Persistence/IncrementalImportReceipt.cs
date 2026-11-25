@@ -2,6 +2,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Keeps the approval signature and imported counts used to confirm an earlier incremental commit.
 internal sealed class IncrementalImportReceipt
 {
     public Guid OperationId { get; init; }
@@ -13,6 +14,7 @@ internal sealed class IncrementalImportReceipt
     public int SkippedDiscCount { get; init; }
     public int SkippedTrackCount { get; init; }
 
+    // Returns the durable counts when the importer has already committed the reviewed operation.
     public CadenzaBackupImportResult ToResult() =>
         new(AddedDiscCount, UpdatedDiscCount, AddedTrackCount, UpdatedTrackCount, SkippedDiscCount, SkippedTrackCount);
 }

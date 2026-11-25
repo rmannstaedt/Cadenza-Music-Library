@@ -10,6 +10,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Verifies journal commits and filesystem moves against SQL, including inventory drift during a batch.
 public sealed class AudioFolderOperationRepositoryTests
 {
     [Fact]
@@ -269,6 +270,7 @@ public sealed class AudioFolderOperationRepositoryTests
                 $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False")
             .Options;
 
+    // Creates fresh EF contexts over the journal fixture for each persistence attempt.
     private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
     {
         private readonly DbContextOptions<CadenzaDbContext> options;

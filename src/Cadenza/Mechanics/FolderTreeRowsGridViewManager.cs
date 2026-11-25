@@ -5,6 +5,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Applies shared row navigation to physical files while preserving their disc and folder headings.
 internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBase<FolderTreeRowViewModel>
 {
     // Group headers are not data-row containers and may be virtualized during a jump.
@@ -14,6 +15,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
     private const double FallbackRowHeight = 22;
     private readonly DataGrid rowsGrid;
 
+    // Wires direct pointer input to clear a stale positioning request and the special scroll reserve.
     public FolderTreeRowsGridViewManager(DataGrid rowsGrid)
         : base(rowsGrid)
     {
@@ -22,6 +24,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         rowsGrid.PreviewMouseWheel += OnDirectPointerInteraction;
     }
 
+    // Selects and reveals the target file while retaining the surrounding group context.
     public void SelectAndPositionRow(FolderTreeRowViewModel row, bool focusGrid)
     {
         _ = StartPositionOperation(
@@ -30,6 +33,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
             () => TryEnsureRowVisibleWithGroupContext(row));
     }
 
+    // Aligns the selected occurrence's disc group to the top and awaits verified placement.
     public Task<bool> SelectAndAlignGroupAtTopAsync(
         FolderTreeRowViewModel row,
         bool focusGrid,
@@ -52,11 +56,13 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
             cancellationToken: cancellationToken);
     }
 
+    // Cancels placement owned by this pane when it is reused, hidden, or superseded.
     public void CancelCurrentPositioning()
     {
         CancelPositionOperation();
     }
 
+    // Resolves ordinary physical-grid navigation through the shared vertical and boundary rules.
     public bool HandleNavigationKey(KeyEventArgs e)
     {
         if (rowsGrid.Items.Count == 0
@@ -140,6 +146,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
             && targetBottom <= GetRowsViewportBottom(scrollViewer) + 1;
     }
 
+    // Uses the previous realized row and measured height to place the first heading at the viewport top.
     private bool TryAlignGroupAtTop(
         FolderTreeRowViewModel targetRow,
         FolderTreeRowViewModel firstGroupRow,
@@ -182,6 +189,7 @@ internal sealed class FolderTreeRowsGridViewManager : DataGridRowsViewManagerBas
         return IsStableAlignment(targetRow, firstGroupRow, scrollViewer);
     }
 
+    // Checks that the displayed group and selected file meet the measured group-at-top requirement.
     private bool IsStableAlignment(
         FolderTreeRowViewModel targetRow,
         FolderTreeRowViewModel firstGroupRow,

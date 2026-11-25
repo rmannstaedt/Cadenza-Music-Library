@@ -4,8 +4,10 @@ using Cadenza.Infrastructure.Configuration;
 
 namespace Cadenza;
 
+// Saves workstation audio-storage settings through the verified profile file boundary.
 internal sealed class UserConfigurationWriter(UserConfigurationFile file)
 {
+    // Updates the tier options while preserving unrelated settings in the latest profile file.
     public void SaveAudioStorageOptions(AudioStorageOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

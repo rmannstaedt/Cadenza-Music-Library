@@ -9,6 +9,7 @@ public sealed class AudioLocationOperationAdmission(
 {
     private static readonly TimeSpan LockRetryInterval = TimeSpan.FromMilliseconds(150);
 
+    // Hands the caller a lease only after both the process lock and the pending-journal policy allow the operation.
     public async ValueTask<IAsyncDisposable> AcquireAsync(
         CancellationToken cancellationToken = default,
         bool waitForAvailability = false,

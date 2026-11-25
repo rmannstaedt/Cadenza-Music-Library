@@ -2,6 +2,7 @@ using System.Windows.Input;
 
 namespace Cadenza;
 
+// Identifies an explicit first- or last-row placement beyond ordinary relative navigation.
 internal enum DataGridRowViewportBoundary
 {
     None,
@@ -9,13 +10,16 @@ internal enum DataGridRowViewportBoundary
     End
 }
 
+// Carries the calculated row target and any boundary alignment needed by both result grids.
 internal readonly record struct DataGridVerticalNavigationRequest(
     int TargetIndex,
     DataGridRowViewportBoundary Boundary,
     bool ResetHorizontalOffset);
 
+// Converts WPF navigation keys into the common row and viewport movement policy.
 internal static class DataGridVerticalNavigation
 {
+    // Calculates supported targets from selection, visible origin, and page size while clamping at collection edges.
     public static bool TryResolve(
         Key key,
         ModifierKeys modifiers,

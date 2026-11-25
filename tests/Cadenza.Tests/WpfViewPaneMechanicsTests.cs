@@ -5,6 +5,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Guards source-level WPF layout and input contracts shared by browse, editor, and settings surfaces.
 public sealed class WpfViewPaneMechanicsTests
 {
     private const int NoViewportBoundary = (int)DataGridRowViewportBoundary.None;

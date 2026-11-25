@@ -1,5 +1,6 @@
 namespace Cadenza.Domain.Enums;
 
+// Names track genres used by the editor, browse views, and audio storage classification.
 public enum TrackGenre
 {
     Unknown = 0,

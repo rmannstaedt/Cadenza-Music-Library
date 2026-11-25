@@ -5,6 +5,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
 
+// Validates editor drafts and coordinates catalog saves, deletion, and refreshes required by the editor.
 public sealed class CadenzaEditingService : ICadenzaEditingService
 {
     private readonly IDiscRepository discRepository;
@@ -12,6 +13,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
     private readonly IAudioLocationOperationAdmission operationAdmission;
 
+    // Shares the catalog persistence and filepath admission boundaries with the editor's delete workflow.
     public CadenzaEditingService(
         IDiscRepository discRepository,
         IAudioLocationOperationAdmission operationAdmission,
@@ -23,6 +25,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         deleteService = new CadenzaDeleteService(discRepository, operationAdmission);
     }
 
+    // Maps the saved disc to a detached form draft so ordinary editor changes start from its current values.
     public async Task<DiscEditorModel?> GetDiscForEditingAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -31,6 +34,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return disc is null ? null : DiscEditorMapper.ToEditorModel(disc);
     }
 
+    // Collects catalog suggestions, applying the selected genre to track fields and retaining disc-level labels.
     public async Task<EditorLookupModel> GetEditorLookupsAsync(
         string? genre,
         CancellationToken cancellationToken = default)
@@ -46,6 +50,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             DistinctKnownValues(discs.Select(disc => disc.Label)));
     }
 
+    // Validates the disc and checks its number before persisting any metadata or location-sensitive change.
     public async Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
     {
         CadenzaValidation.Validate(disc);
@@ -59,6 +64,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         await PublishSnapshotAsync(cancellationToken);
     }
 
+    // Creates the disc and first track as one insert, retaining portable IDs for confirmation on retry.
     public async Task<SavedTrackIdentity> CreateDiscWithTrackAsync(
         DiscEditorModel disc,
         CancellationToken cancellationToken = default)
@@ -78,6 +84,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new SavedTrackIdentity(savedDisc.Id, savedTrack.Id);
     }
 
+    // Validates the new track against its saved disc before appending it and returning its identity.
     public async Task<SavedTrackIdentity> AddTrackAsync(
         int discId,
         TrackEditorModel track,
@@ -99,6 +106,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new SavedTrackIdentity(discId, savedTrack.Id);
     }
 
+    // Validates the edited disc and new track together before committing both sections as one save.
     public async Task<SavedTrackIdentity> UpdateDiscAndAddTrackAsync(
         DiscEditorModel disc,
         TrackEditorModel track,
@@ -123,6 +131,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new SavedTrackIdentity(disc.Id, savedTrack.Id);
     }
 
+    // Validates the track against the current disc and respects the draft's explicit genre-edit choice.
     public async Task<SavedTrackIdentity> UpdateTrackAsync(
         int discId,
         TrackEditorModel track,
@@ -145,6 +154,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new SavedTrackIdentity(discId, savedTrack.Id);
     }
 
+    // Validates both edits together and limits which tracks receive a disc-driven genre update.
     public async Task<SavedTrackIdentity> UpdateDiscAndTrackAsync(
         DiscEditorModel disc,
         TrackEditorModel track,
@@ -165,6 +175,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
 
+    // Applies only the approved fields, validates every affected track, and commits the selection in a single batch.
     public async Task<TrackSelectionEditResult> UpdateTrackSelectionAsync(
         TrackSelectionEditModel edit,
         CancellationToken cancellationToken = default)
@@ -253,6 +264,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             firstTrack?.TrackId);
     }
 
+    // Lets the workspace preview a track deletion without changing catalog state.
     public async Task<DeletePlanModel> PreviewDeleteTracksAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
@@ -260,6 +272,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return await deleteService.PreviewDeleteTracksAsync(trackIds, cancellationToken);
     }
 
+    // Lets the workspace display the selected disc and associated track removals for confirmation.
     public async Task<DeletePlanModel> PreviewDeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -267,6 +280,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return await deleteService.PreviewDeleteDiscAsync(discId, cancellationToken);
     }
 
+    // Applies the confirmed track selection and refreshes filepath evidence for open views.
     public async Task<DeleteResultModel> DeleteTracksAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
@@ -276,6 +290,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         return result;
     }
 
+    // Deletes the confirmed disc and refreshes the snapshot used by audio actions.
     public async Task<DeleteResultModel> DeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -288,6 +303,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
         snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 
+    // Checks whether the disc number changes before taking the location lease required for a renumbering.
     private async Task SaveDiscUnderAdmissionAsync(
         DiscEditorModel disc,
         CancellationToken cancellationToken,
@@ -604,6 +620,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         };
     }
 
+    // Creates an independent destination template so moving tracks into a new disc preserves the source metadata.
     private static Disc CloneDiscTemplate(Disc source, int discIndex)
     {
         return new Disc
@@ -651,5 +668,6 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             : value.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
+    // Keeps the owning disc with a selected track while a batch resolves destination and shared metadata edits.
     private sealed record SelectedTrack(Disc Disc, Track Track);
 }

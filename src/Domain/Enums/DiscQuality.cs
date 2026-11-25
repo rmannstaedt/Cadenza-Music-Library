@@ -1,5 +1,6 @@
 namespace Cadenza.Domain.Enums;
 
+// Stores the listener's sound-quality rating for a disc, with Unknown for an unrated entry.
 public enum DiscQuality
 {
     Unknown = 0,

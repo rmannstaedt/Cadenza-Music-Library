@@ -5,8 +5,10 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Loads just the existing disc graphs that could match or conflict with a native import.
 internal static class IncrementalImportCatalogReader
 {
+    // Includes portable identity matches in current backup formats and display-number matches for legacy formats.
     public static Task<Disc[]> ReadAsync(
         CadenzaDbContext dbContext,
         CadenzaBackupDocument document,

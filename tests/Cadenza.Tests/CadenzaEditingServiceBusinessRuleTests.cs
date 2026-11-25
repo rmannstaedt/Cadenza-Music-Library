@@ -7,6 +7,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Tests;
 
+// Checks editor validation, catalog identity, transactional edits, and post-commit snapshot publication.
 public sealed class CadenzaEditingServiceBusinessRuleTests
 {
     [Fact]
@@ -674,6 +675,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             throw new InvalidOperationException("A filepath scan is in progress.");
     }
 
+    // Captures editor mutations and injects persistence failures or allocated identities for business-rule assertions.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public bool DuplicateDiscIndexExists { get; init; }
@@ -853,6 +855,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         }
     }
 
+    // Counts snapshot refresh requests and supplies a chosen warning after an editor mutation.
     private sealed class FakeSnapshotPublisher : IAudioLocationSnapshotPublisher
     {
         private readonly Action? beforePublish;

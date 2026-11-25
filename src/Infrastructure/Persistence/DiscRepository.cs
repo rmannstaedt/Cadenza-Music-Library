@@ -7,6 +7,7 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Implements catalog aggregate persistence, retry-safe inserts, allocation, and transactional editor saves.
 public sealed class DiscRepository : IDiscRepository
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -16,12 +17,14 @@ public sealed class DiscRepository : IDiscRepository
         this.dbContextFactory = dbContextFactory;
     }
 
+    // Checks for any saved disc without loading aggregate data during startup.
     public async Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await dbContext.Discs.AnyAsync(cancellationToken);
     }
 
+    // Stages fresh disc graphs for each attempt and verifies portable identities before replaying a possible earlier insert.
     public async Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
     {
         var discList = discs.ToList();
@@ -65,6 +68,7 @@ public sealed class DiscRepository : IDiscRepository
         ApplyPersistedIdentities(discList, persistedDiscs);
     }
 
+    // Replaces the stored catalog and resets number allocation in the same transaction.
     public async Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
     {
         var discList = discs.ToList();
@@ -100,6 +104,7 @@ public sealed class DiscRepository : IDiscRepository
         ApplyPersistedIdentities(discList, persistedDiscs);
     }
 
+    // Uses the requested genre to select disc aggregates and tracks, or loads the complete catalog when unfiltered.
     public async Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
         string? genreFilter,
         CancellationToken cancellationToken = default)
@@ -119,6 +124,7 @@ public sealed class DiscRepository : IDiscRepository
             .ToArrayAsync(cancellationToken);
     }
 
+    // Reads flat disc and track rows and reconstructs detached aggregates for the complete-catalog cache.
     private async Task<IReadOnlyCollection<Disc>> GetAllDiscsWithTracksAsync(
         CancellationToken cancellationToken)
     {
@@ -154,6 +160,7 @@ public sealed class DiscRepository : IDiscRepository
         return discs;
     }
 
+    // Loads the saved disc by SQL identity with its tracks for editor and notes workflows.
     public async Task<Disc?> GetDiscWithTracksByIdAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -166,6 +173,7 @@ public sealed class DiscRepository : IDiscRepository
             .SingleOrDefaultAsync(candidate => candidate.Id == discId, cancellationToken);
     }
 
+    // Checks display-number uniqueness while allowing an existing disc to retain its number.
     public async Task<bool> DiscIndexExistsAsync(
         int discIndex,
         int? excludingDiscId = null,
@@ -179,11 +187,13 @@ public sealed class DiscRepository : IDiscRepository
             cancellationToken);
     }
 
+    // Reserves the next display number through the persisted allocator.
     public async Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
     {
         return await DiscIndexAllocator.AllocateNextDiscIndexAsync(dbContextFactory, cancellationToken);
     }
 
+    // Commits the selected track and disc deletions together and updates affected derived evidence.
     public async Task DeleteTracksAndDiscsAsync(
         IReadOnlyCollection<int> trackIds,
         IReadOnlyCollection<int> discIds,
@@ -239,6 +249,7 @@ public sealed class DiscRepository : IDiscRepository
             cancellationToken);
     }
 
+    // Allocates a new disc number with the insert when needed and verifies a repeated portable identity on retry.
     public async Task<Disc> AddDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default)
@@ -278,6 +289,7 @@ public sealed class DiscRepository : IDiscRepository
         return saved;
     }
 
+    // Inserts a track under the existing disc and reconciles its portable identity if a commit is retried.
     public Task<Track> AddTrackAsync(
         int discId,
         Track track,
@@ -286,6 +298,7 @@ public sealed class DiscRepository : IDiscRepository
         return InsertTrackAsync(discId, track, discEdit: null, allowLocationChanges: false, cancellationToken);
     }
 
+    // Combines the disc edit and track insertion so both changes succeed or roll back together.
     public Task<Track> UpdateDiscAndAddTrackAsync(
         Disc disc,
         Track track,
@@ -296,6 +309,7 @@ public sealed class DiscRepository : IDiscRepository
         return InsertTrackAsync(disc.Id, track, disc, allowLocationChanges, cancellationToken);
     }
 
+    // Stages a fresh track entity in each insert attempt and returns the confirmed persisted identity.
     private async Task<Track> InsertTrackAsync(
         int discId,
         Track track,
@@ -346,6 +360,7 @@ public sealed class DiscRepository : IDiscRepository
         track.LastModified = saved.LastModified;
     }
 
+    // Updates the stored track fields and refreshes the affected disc's Music index positions before commit.
     public Task<Track> UpdateTrackAsync(
         int discId,
         Track track,
@@ -377,6 +392,7 @@ public sealed class DiscRepository : IDiscRepository
                 return entity;
             }, cancellationToken);
 
+    // Saves disc fields using the caller's location admission and selected track genre scope.
     public Task UpdateDiscAsync(
         Disc disc,
         CancellationToken cancellationToken = default,
@@ -442,6 +458,7 @@ public sealed class DiscRepository : IDiscRepository
         await transaction.CommitAsync(cancellationToken);
     }
 
+    // Applies disc, track, and destination changes as an atomic selection edit and returns the final IDs.
     public async Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
         IReadOnlyCollection<Disc> discsToUpdate,
         IReadOnlyCollection<Track> tracks,
@@ -627,6 +644,7 @@ public sealed class DiscRepository : IDiscRepository
         }
     }
 
+    // Recognizes an earlier successful additive import only when the persisted graphs match the expected portable IDs and content.
     private static async Task<Disc[]?> TryLoadCommittedAddRangeAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<Disc> expectedDiscs,
@@ -698,6 +716,7 @@ public sealed class DiscRepository : IDiscRepository
             && left.NotesMarkdown == right.NotesMarkdown;
     }
 
+    // Copies database-assigned identities back to callers only after persistence is confirmed.
     private static void ApplyPersistedIdentities(
         IReadOnlyCollection<Disc> targets,
         IReadOnlyCollection<Disc> persistedDiscs)
@@ -803,6 +822,7 @@ public sealed class DiscRepository : IDiscRepository
         }
     }
 
+    // Assigns missing track numbers while preserving any track positions already supplied by the caller.
     private static void AssignMissingTrackIndexes(Disc disc)
     {
         var nextTrackIndex = disc.Tracks
@@ -817,6 +837,7 @@ public sealed class DiscRepository : IDiscRepository
         }
     }
 
+    // Marks retained locations stale when renumbering changes the observed catalog identity they depended on.
     private static async Task MarkDiscLocationsStaleAsync(
         CadenzaDbContext dbContext,
         IEnumerable<int> discIds,
@@ -855,6 +876,7 @@ public sealed class DiscRepository : IDiscRepository
             cancellationToken);
     }
 
+    // Caches the next value per disc during a batch so multiple moved tracks receive distinct destination positions.
     private static async Task<int> GetNextTrackIndexAsync(
         CadenzaDbContext dbContext,
         int discId,

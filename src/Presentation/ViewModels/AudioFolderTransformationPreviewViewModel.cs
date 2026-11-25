@@ -3,6 +3,7 @@ using Cadenza.Presentation.Commands;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Presents an inspected rename plan and updates each row as approved entries are executed or reversed.
 public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
 {
     private readonly Func<IReadOnlyCollection<string>, Task<AudioFolderTransformationExecutionResult?>>? executeAsync;
@@ -14,6 +15,7 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
     private bool isExecuting;
     private bool executionBlocked;
 
+    // Builds the preview from an immutable plan and binds the optional execution and reverse-preview actions.
     public AudioFolderTransformationPreviewViewModel(
         AudioFolderTransformationPlan plan,
         Func<IReadOnlyCollection<string>, Task<AudioFolderTransformationExecutionResult?>>? executeAsync = null,
@@ -210,14 +212,17 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
     }
 }
 
+// Groups affected file paths under the concrete folder heading shown in the rename review.
 public sealed record AudioFolderTransformationAffectedFileGroupViewModel(
     string FolderLabel,
     IReadOnlyCollection<string> FilePaths);
 
+// Presents the proposed paths, checks, and execution outcome for one stable rename entry.
 public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableObject
 {
     private string executionStatus = "Not yet performed";
 
+    // Formats the planned entry's checks and paths for the preview dialog.
     public AudioFolderTransformationPreviewEntryViewModel(AudioFolderTransformationPlanEntry entry)
     {
         Entry = entry;
@@ -274,12 +279,14 @@ public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableO
 
     public string InventoryFingerprint => Entry.InventoryFingerprint;
 
+    // Applies the latest execution outcome without replacing the planned source and target information.
     public void SetExecutionResult(AudioFolderTransformationExecutionEntryResult result)
     {
         ExecutionStatus = $"{result.State}: {result.Message}";
     }
 }
 
+// Carries the immutable preview workflow to the WPF host that opens its window.
 public sealed class AudioFolderTransformationPreviewRequestedEventArgs : EventArgs
 {
     public AudioFolderTransformationPreviewRequestedEventArgs(
@@ -291,6 +298,7 @@ public sealed class AudioFolderTransformationPreviewRequestedEventArgs : EventAr
     public AudioFolderTransformationPreviewViewModel Preview { get; }
 }
 
+// Carries the separately reviewed reverse plan to the WPF preview host.
 public sealed class AudioFolderTransformationReversePreviewRequestedEventArgs : EventArgs
 {
     public AudioFolderTransformationReversePreviewRequestedEventArgs(

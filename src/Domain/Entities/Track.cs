@@ -2,6 +2,7 @@ namespace Cadenza.Domain.Entities;
 
 using Cadenza.Domain.Enums;
 
+// Represents a catalog track within a disc. DiscId links its metadata to the disc independently of a physical audio file.
 public sealed class Track
 {
     public int Id { get; set; }

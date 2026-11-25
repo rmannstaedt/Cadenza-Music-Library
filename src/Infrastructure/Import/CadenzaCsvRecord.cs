@@ -1,5 +1,6 @@
 namespace Cadenza.Infrastructure.Import;
 
+// Holds normalized columns for one CSV row before it is mapped into a catalog aggregate.
 internal sealed class CadenzaCsvRecord
 {
     public string Genre { get; init; } = string.Empty;

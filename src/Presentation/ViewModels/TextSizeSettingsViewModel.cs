@@ -3,6 +3,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns the bounded text-size offset and the commands that persist the user's choice.
 public sealed class TextSizeSettingsViewModel : ObservableObject
 {
     public const int MinimumOffset = -2;
@@ -11,6 +12,7 @@ public sealed class TextSizeSettingsViewModel : ObservableObject
     private readonly IUserSettingsStore userSettingsStore;
     private int offset;
 
+    // Restores the remembered offset and binds the configured text-size actions.
     public TextSizeSettingsViewModel(IUserSettingsStore userSettingsStore)
     {
         this.userSettingsStore = userSettingsStore;

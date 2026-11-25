@@ -11,6 +11,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises SQL editor and import transactions, including retry after uncertain commits and allocation after deletion.
 public sealed class DiscRepositoryTransactionTests
 {
     [Fact]
@@ -823,6 +824,7 @@ public sealed class DiscRepositoryTransactionTests
         };
     }
 
+    // Provides fresh contexts and records whether retry makes a separate persistence attempt.
     private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
     {
         private readonly string connectionString;
@@ -874,6 +876,7 @@ public sealed class DiscRepositoryTransactionTests
         }
     }
 
+    // Recognizes only the fixture's retryable fault so tests can control the provider's retry outcome.
     private sealed class CommitFailureExecutionStrategy : ExecutionStrategy
     {
         public CommitFailureExecutionStrategy(ExecutionStrategyDependencies dependencies)
@@ -887,6 +890,7 @@ public sealed class DiscRepositoryTransactionTests
         }
     }
 
+    // Injects a selected acknowledgement failure after commit to verify whether the next attempt can recognize it.
     private sealed class CommitFailureInterceptor : DbTransactionInterceptor
     {
         private Action? onNextCommittedTransaction;
@@ -901,6 +905,7 @@ public sealed class DiscRepositoryTransactionTests
             Interlocked.Exchange(ref onNextCommittedTransaction, onCommitted);
         }
 
+        // Runs the pending fault or callback at the real commit boundary for the selected test attempt.
         public override Task TransactionCommittedAsync(
             DbTransaction transaction,
             TransactionEndEventData eventData,
@@ -911,10 +916,12 @@ public sealed class DiscRepositoryTransactionTests
         }
     }
 
+    // Distinguishes a lost commit acknowledgement from other database failures in transaction tests.
     private sealed class CommitAcknowledgementException : Exception
     {
     }
 
+    // Signals the transaction failure the fixture's execution strategy is expected to retry.
     private sealed class RetryableCommitException : Exception
     {
     }

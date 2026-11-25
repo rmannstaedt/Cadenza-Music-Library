@@ -1,5 +1,6 @@
 namespace Cadenza.Application.Models;
 
+// Holds a track edit draft, including whether the save should apply its genre and which insert it represents.
 public sealed class TrackEditorModel
 {
     public int Id { get; init; }

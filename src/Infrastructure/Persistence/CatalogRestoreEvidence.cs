@@ -1,5 +1,6 @@
 namespace Cadenza.Infrastructure.Persistence;
 
+// Records which original backup value or inventory object the recovery evidence describes.
 internal enum CatalogRestoreEvidenceKind
 {
     DiscField,
@@ -24,6 +25,7 @@ internal sealed class CatalogRestoreEvidence
     public string OriginalJson { get; init; } = string.Empty;
     public string? StoredJson { get; init; }
 
+    // Creates an untracked copy that can be staged for the current retry attempt.
     public CatalogRestoreEvidence Copy() => new()
     {
         Kind = Kind,

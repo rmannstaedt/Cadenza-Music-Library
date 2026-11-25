@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Carries artist values into performer credits before dropping the superseded field.
     /// <inheritdoc />
     public partial class RemoveArtistField : Migration
     {

@@ -21,6 +21,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Identifies the process role so startup builds only the dependencies and UI that role needs.
 internal enum CadenzaHostRole
 {
     Interactive,
@@ -31,12 +32,14 @@ internal enum CadenzaHostRole
     StartupScanWorker
 }
 
+// Composes role-specific hosts and separates real catalog dependencies from desktop test fixtures.
 internal static class CadenzaHostFactory
 {
     // WPF uses the grid language for comparison even when the workstation uses another thread culture.
     internal static CultureInfo MusicIndexOrderCulture =>
         ((XmlLanguage)FrameworkElement.LanguageProperty.GetMetadata(typeof(DataGrid)).DefaultValue).GetSpecificCulture();
 
+    // Resolves the role from explicit command arguments and the desktop test flag.
     public static CadenzaHostRole SelectRole(IEnumerable<string> arguments, bool uiTestMode)
     {
         var args = arguments.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -65,6 +68,7 @@ internal static class CadenzaHostFactory
             : CadenzaHostRole.Interactive;
     }
 
+    // Builds the selected host with its configuration and service graph.
     public static IHost Build(CadenzaHostRole role, string? settingsPath = null, string? coordinationDirectory = null)
     {
         if (role == CadenzaHostRole.StartupScanWorker)
@@ -278,8 +282,10 @@ internal static class CadenzaHostFactory
     }
 }
 
+// Records whether the host resolved a catalog connection so startup can request setup when needed.
 internal sealed record ConfiguredCatalogConnection(bool IsConfigured);
 
+// Carries the verified storage result from catalog initialization to interactive workspace construction.
 internal sealed class InteractiveAudioStorage
 {
     public AudioStorageApplyResult? Result { get; set; }

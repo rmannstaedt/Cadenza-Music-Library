@@ -2,6 +2,7 @@ using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Filesystem;
 
+// Defines the stable key and display order for one tier's root under a genre.
 public sealed record AudioGenreStorageRootDefinition(
     string Key,
     string DisplayName,
@@ -9,6 +10,7 @@ public sealed record AudioGenreStorageRootDefinition(
     int PreferencePriority,
     int PaneOrder);
 
+// Connects a navigation category and catalog genre to its physical folder name and tier roots.
 public sealed record AudioGenreStorageScope(
     string CategoryName,
     string GenreFilter,
@@ -16,6 +18,7 @@ public sealed record AudioGenreStorageScope(
     string FolderName,
     IReadOnlyCollection<AudioGenreStorageRootDefinition> Roots);
 
+// Defines the stable genre-to-folder mapping shared by settings, scanning, and browsing.
 public static class AudioGenreStorageCatalog
 {
     private static readonly AudioGenreStorageScope[] scopes =
@@ -42,12 +45,14 @@ public static class AudioGenreStorageCatalog
 
     public static IReadOnlyCollection<AudioGenreStorageScope> Scopes => scopes;
 
+    // Resolves the scope when the caller already holds a recognized genre filter.
     public static AudioGenreStorageScope GetByGenreFilter(string genreFilter) =>
         scopes.Single(scope => string.Equals(
             scope.GenreFilter,
             genreFilter,
             StringComparison.OrdinalIgnoreCase));
 
+    // Maps a catalog genre to its storage scope when that genre has configured folder rules.
     public static bool TryGetByGenreFilter(string? genreFilter, out AudioGenreStorageScope? scope)
     {
         scope = scopes.FirstOrDefault(candidate => string.Equals(
@@ -57,6 +62,7 @@ public static class AudioGenreStorageCatalog
         return scope is not null;
     }
 
+    // Resolves a persisted navigation category key to its Folder Tree scope.
     public static bool TryGetByCategoryName(string categoryName, out AudioGenreStorageScope? scope)
     {
         scope = scopes.FirstOrDefault(candidate => string.Equals(
@@ -66,6 +72,7 @@ public static class AudioGenreStorageCatalog
         return scope is not null;
     }
 
+    // Maps a retained root key back to the genre that generated it.
     public static bool TryGetByRootKey(string rootKey, out AudioGenreStorageScope? scope)
     {
         scope = scopes.FirstOrDefault(candidate => candidate.Roots.Any(root => string.Equals(
@@ -75,6 +82,7 @@ public static class AudioGenreStorageCatalog
         return scope is not null;
     }
 
+    // Expands each configured tier base into stable genre bindings for SQL synchronization.
     public static IReadOnlyCollection<AudioStorageRoot> CreateConfiguredRoots(AudioStorageOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -102,6 +110,7 @@ public static class AudioGenreStorageCatalog
             .ToArray();
     }
 
+    // Derives selectable tiers directly from requested base paths when no committed snapshot is being used.
     public static IReadOnlySet<LibraryDataScope> GetEnabledDataScopes(AudioStorageOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -113,6 +122,7 @@ public static class AudioGenreStorageCatalog
         return enabledScopes;
     }
 
+    // Derives selectable tiers from the effective bindings that the workspace can actually use.
     public static IReadOnlySet<LibraryDataScope> GetEnabledDataScopes(IEnumerable<AudioStorageRoot> effectiveRoots)
     {
         var enabledScopes = new HashSet<LibraryDataScope> { LibraryDataScope.All };
@@ -130,6 +140,7 @@ public static class AudioGenreStorageCatalog
         return enabledScopes;
     }
 
+    // Maps the storage role to the label shown in the tier selector and diagnostics.
     public static string GetTierName(AudioStorageRootRole role) => role switch
     {
         AudioStorageRootRole.Curated => "PRIME",
@@ -138,6 +149,7 @@ public static class AudioGenreStorageCatalog
         _ => throw new ArgumentOutOfRangeException(nameof(role))
     };
 
+    // Recovers the tier base only when the bound path ends in the genre's expected folder name.
     public static string? GetGenreBasePath(AudioStorageRoot root)
     {
         if (!TryGetByRootKey(root.Key, out var scope)

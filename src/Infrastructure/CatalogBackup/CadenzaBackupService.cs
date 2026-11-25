@@ -11,6 +11,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Implements consistent native export and checked catalog replacement, and delegates incremental imports.
 public sealed class CadenzaBackupService : ICadenzaBackupService
 {
     public const int CurrentFormatVersion = 7;
@@ -26,6 +27,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
     private readonly IMusicImportService? musicImportService;
     private readonly IncrementalCadenzaBackupImporter incrementalImporter;
 
+    // Connects the SQL catalog contexts and optional CSV import source used by backup workflows.
     public CadenzaBackupService(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         IMusicImportService? musicImportService = null)
@@ -35,6 +37,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         incrementalImporter = new IncrementalCadenzaBackupImporter(dbContextFactory);
     }
 
+    // Captures one committed SQL snapshot before publishing the serialized backup document.
     public async Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -85,6 +88,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         }
     }
 
+    // Runs the replacement workflow for a native backup source.
     public async Task<CadenzaReplacementResult> ReplaceFromBackupAsync(
         string filePath, CancellationToken cancellationToken = default)
     {
@@ -92,6 +96,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         return await ApplyReplacementAsync(preview, cancellationToken);
     }
 
+    // Runs preparation and replacement for an allowed native or CSV import file.
     public async Task<CadenzaReplacementResult> ReplaceFromImportFileAsync(
         string filePath, CancellationToken cancellationToken = default)
     {
@@ -99,10 +104,12 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         return await ApplyReplacementAsync(preview, cancellationToken);
     }
 
+    // Prepares replacement data and file evidence for a later confirmed apply.
     public async Task<CadenzaReplacementPreview> PrepareReplacementAsync(
         string filePath, CancellationToken cancellationToken = default) =>
         await PrepareReplacementAsync(filePath, allowCsv: true, cancellationToken);
 
+    // Parses the source and captures the identities, inputs, and validation evidence needed before replacement.
     private async Task<PreparedReplacement> PrepareReplacementAsync(
         string filePath, bool allowCsv, CancellationToken cancellationToken)
     {
@@ -147,6 +154,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             native.Evidence, native.Issues, relatedRootKeys, localRoots.Select(LocalRootIdentity.From).ToArray());
     }
 
+    // Rechecks the prepared file and applies the replacement only if its evidence remains current.
     public async Task<CadenzaReplacementResult> ApplyReplacementAsync(
         CadenzaReplacementPreview preview, CancellationToken cancellationToken = default)
     {
@@ -178,12 +186,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         }
     }
 
+    // Builds the native incremental preview with a durable operation identity.
     public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
         string filePath,
         Guid operationId,
         CancellationToken cancellationToken = default) =>
         incrementalImporter.PrepareAsync(filePath, operationId, cancellationToken);
 
+    // Rebuilds the preview with explicitly accepted legacy identity resolutions.
     public Task<CadenzaIncrementalImportApproval?> ReviewLegacyImportMatchesAsync(
         CadenzaIncrementalImportApproval preview,
         IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
@@ -191,11 +201,13 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         CancellationToken cancellationToken = default) =>
         incrementalImporter.ReviewLegacyMatchesAsync(preview, matches, operationId, cancellationToken);
 
+    // Applies the prepared incremental changes through their receipt-aware transaction.
     public Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(
         CadenzaIncrementalImportApproval approval,
         CancellationToken cancellationToken = default) =>
         incrementalImporter.ApplyAsync(approval, cancellationToken);
 
+    // Replaces the domain rows and reconciles backup and retained evidence in a single durable operation.
     private async Task ReplaceWithDiscsAsync(
         PreparedReplacement prepared,
         CancellationToken cancellationToken)
@@ -242,6 +254,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             cancellationToken);
     }
 
+    // Rechecks affected root bindings after approval to prevent applying location evidence to a different path.
     private static async Task VerifyLocalRootsAsync(
         CadenzaDbContext dbContext, PreparedReplacement prepared, CancellationToken cancellationToken)
     {
@@ -265,12 +278,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         return roots.Where(root => relatedRootKeys.Contains(root.Key)).ToArray();
     }
 
+    // Captures the local binding identity and enabled state used to validate a prepared restore.
     private sealed record LocalRootIdentity(int Id, string Key, string RootPath, bool Enabled, AudioStorageRootRole Role)
     {
         public static LocalRootIdentity From(AudioStorageRootEntity root) =>
             new(root.Id, root.Key, root.RootPath, root.IsEnabled, root.Role);
     }
 
+    // Keeps the validated replacement payload with the source digest and local bindings it was prepared against.
     private sealed record PreparedReplacement(
         string FilePath,
         string FileDigest,
@@ -291,6 +306,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             cancellationToken);
     }
 
+    // Reads backup tables under one transaction so the export can reconstruct a coherent catalog.
     private static async Task<CadenzaBackupDocument> BuildDocumentAttemptAsync(
         CadenzaDbContext dbContext,
         CancellationToken cancellationToken)

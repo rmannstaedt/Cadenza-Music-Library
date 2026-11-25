@@ -11,6 +11,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks pane projection, refresh, detachment, recovery, and repair routing with an in-memory filepath snapshot.
 public sealed class FolderTreePresentationTests
 {
     [Fact]
@@ -1493,6 +1494,7 @@ public sealed class FolderTreePresentationTests
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
+    // Groups the controllable snapshot, scan, persistence, and settings interfaces used by each workspace scenario.
     private sealed record Fixture(
         AudioLocationPresentationService Service,
         FakeSnapshot Snapshot,
@@ -1516,6 +1518,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Publishes chosen audio snapshots and records when the workspace requests a reload.
     private sealed class FakeSnapshot : IAudioLocationSnapshot
     {
         public FakeSnapshot(AudioLocationSnapshotState state)
@@ -1536,6 +1539,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Captures explicit refresh scope and builds a test result without scanning physical folders.
     private sealed class FakeScanService : IAudioLocationScanService
     {
         public int ScanCount { get; private set; }
@@ -1563,6 +1567,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Provides retained location observations and records the exact maintenance targets requested by Folder Tree.
     private sealed class FakeRepository : IAudioFileLocationRepository
     {
         private readonly FakeSnapshot snapshot;
@@ -1634,6 +1639,7 @@ public sealed class FolderTreePresentationTests
             && location.ObservedDiscIndex == target.ObservedDiscIndex;
     }
 
+    // Publishes chosen startup scan phases so tab state and command gating can be asserted.
     private sealed class MutableStartupScanService(AudioLocationStartupScanState current)
         : IAudioLocationStartupScanService
     {
@@ -1652,6 +1658,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Bounds dispatcher-style posts to exercise the workspace when a continuation does not retain its UI context.
     private sealed class NonPreservingSynchronizationContext(int maximumPosts)
         : SynchronizationContext
     {
@@ -1681,6 +1688,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Captures the observation reset shown by Folder Tree and returns the fixture's approval choice.
     private sealed class FakeForgetConfirmationPrompt(bool confirm)
         : IAudioLocationForgetConfirmationPrompt
     {
@@ -1693,12 +1701,14 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Captures the selected folders and target format while returning planned entries for preview assertions.
     private sealed class FakeTransformationPlanningService : IAudioFolderTransformationPlanningService
     {
         public IReadOnlyCollection<AudioFolderTransformationSelection> Selections { get; private set; } = [];
         public AudioFolderTransformationTarget? Target { get; private set; }
         public IReadOnlyCollection<AudioFolderTransformationPlanEntry> Entries { get; init; } = [];
 
+        // Records the inputs taken from the pane and supplies the fixture's proposed entries for review.
         public Task<AudioFolderTransformationPlan> CreatePlanAsync(
             AudioLocationSnapshotState state,
             IReadOnlyCollection<AudioFolderTransformationSelection> selections,
@@ -1715,6 +1725,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Supplies selected execution, pending-journal, and recovery results to the workspace.
     private sealed class FakeTransformationExecutionService : IAudioFolderTransformationExecutionService
     {
         public IReadOnlyCollection<AudioFolderRecoveryIssue> RecoveryIssues { get; init; } = [];
@@ -1760,6 +1771,7 @@ public sealed class FolderTreePresentationTests
         }
     }
 
+    // Keeps tab and column choices available for assertions without writing the user's settings.
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         public StoredUiState? State { get; private set; }

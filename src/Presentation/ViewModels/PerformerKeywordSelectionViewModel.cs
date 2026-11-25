@@ -2,8 +2,10 @@ using System.Collections.ObjectModel;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Builds the performer keyword chooser by merging current credits with catalog suggestions.
 public sealed class PerformerKeywordSelectionViewModel
 {
+    // Preserves existing selected credits even when they are missing from the lookup list.
     public PerformerKeywordSelectionViewModel(
         IEnumerable<string> lookupValues,
         string? currentValue)
@@ -29,6 +31,7 @@ public sealed class PerformerKeywordSelectionViewModel
         .Select(item => item.Value)
         .ToArray();
 
+    // Splits stored and multiline editor credits into individual nonblank performer choices.
     public static IReadOnlyCollection<string> SplitValues(string? value)
     {
         return string.IsNullOrWhiteSpace(value)

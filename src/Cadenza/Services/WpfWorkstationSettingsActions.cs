@@ -7,6 +7,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Opens workstation database and storage configuration without changing the active workspace binding prematurely.
 public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
 {
     private readonly WpfDatabaseSetup databaseSetup;
@@ -14,6 +15,7 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
     private readonly AudioStorageApplyResult storage;
     private AudioStorageOptions pendingStorageOptions;
 
+    // Starts path editing from requested settings while retaining the verified bindings for comparison.
     public WpfWorkstationSettingsActions(
         SqlConnectionSettings databaseSettings,
         UserConfigurationFile configurationFile,
@@ -25,6 +27,7 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
         pendingStorageOptions = storage.Requested;
     }
 
+    // Saves the approved database connection and tells the user when a restart will apply it.
     public Task SelectSqlServerAsync()
     {
         if (databaseSetup.TryConfigure())
@@ -39,6 +42,7 @@ public sealed class WpfWorkstationSettingsActions : IWorkstationSettingsActions
         return Task.CompletedTask;
     }
 
+    // Reviews requested storage changes against effective bindings and persists the approved next-start options.
     public Task ConfigureAudioStorageFoldersAsync()
     {
         var dialog = new AudioStorageSettingsWindow(pendingStorageOptions, storage)

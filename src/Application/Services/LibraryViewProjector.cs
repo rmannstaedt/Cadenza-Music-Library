@@ -4,8 +4,10 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
 
+// Applies Application's row inclusion, labels, and grouping rules to saved catalog data.
 internal static class LibraryViewProjector
 {
+    // Builds the bounded disc-level result for browse consumers that need summaries.
     public static IReadOnlyCollection<DiscSummary> BuildSummaries(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode)
@@ -23,6 +25,7 @@ internal static class LibraryViewProjector
             .ToArray();
     }
 
+    // Materializes a complete set of projected rows for a view.
     public static IReadOnlyCollection<LibraryViewRow> BuildRows(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
@@ -34,6 +37,7 @@ internal static class LibraryViewProjector
             .ToArray();
     }
 
+    // Streams projection in the view's logical order and includes verified destination discs under the matching rules.
     public static IEnumerable<LibraryViewRow> EnumerateRows(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
@@ -45,6 +49,7 @@ internal static class LibraryViewProjector
             .SelectMany(disc => BuildRows(disc, viewMode, viewName, genreFilter, destinations?.Contains(disc.Id) == true));
     }
 
+    // Projects the lean Music index fields using the same disc and inner headings as the general path.
     public static LibraryViewRow BuildMusicIndexRow(CatalogTrackRow row)
     {
         return new LibraryViewRow(

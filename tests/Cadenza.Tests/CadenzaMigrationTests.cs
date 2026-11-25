@@ -9,6 +9,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Rehearses catalog upgrades and downgrades with real SQL data that exercises the migration safeguards.
 public sealed class CadenzaMigrationTests
 {
     private const string PreCatalogStateMigration = "20260515105643_RemoveArtistField";

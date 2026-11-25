@@ -6,8 +6,10 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Projects before-and-after field values and repair notices for the incremental-import review.
 internal static class IncrementalImportFieldDetails
 {
+    // Attaches field comparisons to additions and updates using the same conversions as import.
     public static void Describe(IncrementalImportPlan plan)
     {
         var changes = new Dictionary<(int, int?), IReadOnlyCollection<CadenzaIncrementalFieldChange>>();

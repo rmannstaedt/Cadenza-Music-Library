@@ -2,6 +2,7 @@ using System.IO;
 
 namespace Cadenza.Presentation.Services;
 
+// Locates the current workstation profile and handles one-way settings migration from the old product name.
 public static class UserSettingsDirectory
 {
     public const string ApplicationName = "Cadenza";
@@ -10,12 +11,14 @@ public static class UserSettingsDirectory
     private static readonly string[] SettingsFileNames =
         ["appsettings.json", "column-widths.json", "ui-state.json"];
 
+    // Resolves the current settings directory under the supplied or active application-data root.
     public static string GetCurrentDirectoryPath(string? applicationDataPath = null) =>
         Path.Combine(
             applicationDataPath ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             CompanyName,
             ApplicationName);
 
+    // Copies missing legacy settings into the current profile while preserving newer saved files.
     public static void MigrateLegacySettings(string? applicationDataPath = null)
     {
         var basePath = applicationDataPath

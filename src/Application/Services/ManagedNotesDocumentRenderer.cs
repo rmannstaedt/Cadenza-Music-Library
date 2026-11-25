@@ -3,8 +3,10 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Renders a deterministic managed Markdown document from saved disc and track notes.
 public sealed class ManagedNotesDocumentRenderer
 {
+    // Adds the ownership marker and renders catalog entries in track order for repeatable previews and hashes.
     public string Render(ManagedNotesDocument document)
     {
         var output = new StringBuilder();

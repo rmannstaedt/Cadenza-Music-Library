@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Cadenza.Application.Models;
 
+// Defines the versioned native backup payload from which replacement can reconstruct the catalog.
 public sealed record CadenzaBackupDocument(
     int FormatVersion,
     DateTime ExportedAtUtc,
@@ -13,6 +14,7 @@ public sealed record CadenzaBackupDocument(
     IReadOnlyCollection<CadenzaBackupDiscLocation>? DiscFileLocations = null,
     IReadOnlyCollection<CadenzaBackupAudioFileLocation>? AudioFileLocations = null);
 
+// Carries disc metadata and portable identity with its backup tracks, independently of SQL primary keys.
 public sealed record CadenzaBackupDisc(
     int DiscIndex,
     string Title,
@@ -31,6 +33,7 @@ public sealed record CadenzaBackupDisc(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     Guid? PortableId = null);
 
+// Carries a catalog track and its portable identity while accepting legacy track-level filing data.
 public sealed record CadenzaBackupTrack(
     int TrackIndex,
     string Genre,
@@ -47,6 +50,7 @@ public sealed record CadenzaBackupTrack(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     Guid? PortableId = null);
 
+// Preserves a stable root binding and active state so a restore can reconstruct retained filepath evidence.
 public sealed record CadenzaBackupStorageRoot(
     string Key,
     string DisplayName,
@@ -55,6 +59,7 @@ public sealed record CadenzaBackupStorageRoot(
     int PreferencePriority,
     bool IsEnabled);
 
+// Represents a saved folder observation using backup catalog numbers and a stable root key.
 public sealed record CadenzaBackupDiscLocation(
     int? CatalogDiscIndex,
     int ObservedDiscIndex,
@@ -66,6 +71,7 @@ public sealed record CadenzaBackupDiscLocation(
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);
 
+// Preserves physical file observations independently of catalog track identity.
 public sealed record CadenzaBackupAudioFileLocation(
     int? PhysicalTrackIndex,
     string RootKey,

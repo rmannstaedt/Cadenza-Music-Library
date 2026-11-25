@@ -8,8 +8,10 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Prepares and applies reviewed native increments with catalog and source evidence and a durable receipt.
 internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<CadenzaDbContext> dbContextFactory)
 {
+    // Reads a frozen backup payload and captures the catalog signature presented in the review.
     public async Task<CadenzaIncrementalImportApproval> PrepareAsync(
         string filePath,
         Guid operationId,
@@ -44,6 +46,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
             cancellationToken);
     }
 
+    // Validates chosen legacy matches and prepares a new approval against current evidence.
     public async Task<CadenzaIncrementalImportApproval?> ReviewLegacyMatchesAsync(
         CadenzaIncrementalImportApproval preview,
         IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
@@ -106,6 +109,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
             cancellationToken);
     }
 
+    // Rebuilds the signed-off changes in the write attempt and uses the receipt to confirm an uncertain commit.
     public async Task<CadenzaIncrementalImportOutcome> ApplyAsync(
         CadenzaIncrementalImportApproval approval,
         CancellationToken cancellationToken)
@@ -219,6 +223,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         }
     }
 
+    // Reconstructs the plan and combines metadata, inventory, and source evidence into an approval signature.
     private static async Task<(
         IncrementalImportPlan Plan, IncrementalAudioInventory Inventory, string Signature)> ReadPlanAsync(
         CadenzaDbContext dbContext,
@@ -238,6 +243,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         return (plan, inventory, signature);
     }
 
+    // Stages approved catalog and audio inventory mutations for the surrounding transaction.
     private static async Task ApplyPlanAsync(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan,
@@ -257,6 +263,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
             dbContext, inventory, plan.GetAffectedDiscIndexes(), cancellationToken);
     }
 
+    // Reads durable confirmation for the exact approval so retry can recognize an earlier commit.
     private static async Task<IncrementalImportReceipt?> ReadReceiptAsync(
         CadenzaDbContext dbContext,
         Approval approval,
@@ -313,6 +320,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
     private static IReadOnlyCollection<T>? FreezeOptional<T>(IReadOnlyCollection<T>? values) =>
         values is null ? null : Array.AsReadOnly(values.ToArray());
 
+    // Binds the reviewed changes to the original source, catalog address, and verified signature.
     private sealed class Approval(
         Guid operationId,
         CadenzaBackupImportResult summary,
@@ -332,8 +340,10 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         public string Signature { get; } = signature;
     }
 
+    // Identifies the SQL destination an approval was prepared against.
     private sealed record CatalogAddress(string DataSource, string Database)
     {
+        // Captures the effective server and database from the active catalog context.
         public static CatalogAddress Read(CadenzaDbContext dbContext)
         {
             var connection = dbContext.Database.GetDbConnection();

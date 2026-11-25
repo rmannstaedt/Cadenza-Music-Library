@@ -9,6 +9,7 @@ public sealed class WindowsAudioLocationOperationLock(string coordinationDirecto
     private const int LockViolation = 33;
     private readonly string lockPath = Path.Combine(coordinationDirectory, "audio-locations.lock");
 
+    // Takes the exclusive Windows file handle used as the profile-wide lease and reports ordinary contention.
     public IAsyncDisposable? TryAcquire()
     {
         Directory.CreateDirectory(coordinationDirectory);

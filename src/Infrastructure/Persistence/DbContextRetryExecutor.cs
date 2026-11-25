@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Runs explicit EF execution-strategy attempts with a fresh context for each retry.
 internal static class DbContextRetryExecutor
 {
     public static async Task ExecuteAsync(
@@ -19,6 +20,7 @@ internal static class DbContextRetryExecutor
             cancellationToken);
     }
 
+    // Gets the provider strategy from one context and creates a new context inside every write or read attempt.
     public static async Task<TResult> ExecuteAsync<TResult>(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         Func<CadenzaDbContext, Task<TResult>> operation,

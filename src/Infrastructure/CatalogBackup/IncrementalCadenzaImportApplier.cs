@@ -4,8 +4,10 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Converts an approved incremental plan into tracked EF mutations for the caller's transaction.
 internal static class IncrementalCadenzaImportApplier
 {
+    // Stages disc changes before track changes so a new track can reference its imported or existing parent.
     public static void Apply(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan)

@@ -3,6 +3,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Retains a verified destination whose catalog fields still need repair before genre can be committed.
 internal sealed class AudioGenreMoveIssue
 {
     public int DiscId { get; set; }
@@ -11,6 +12,7 @@ internal sealed class AudioGenreMoveIssue
     public string FoldersJson { get; set; } = string.Empty;
 }
 
+// Keeps the durable outcome of one genre batch so retry can confirm an earlier commit.
 internal sealed class AudioGenreBatchReceipt
 {
     public Guid BatchId { get; init; }

@@ -12,6 +12,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies that startup switches select role-specific service graphs and keep UI-only dependencies isolated.
 public sealed class CadenzaHostCompositionTests
 {
     [Theory]

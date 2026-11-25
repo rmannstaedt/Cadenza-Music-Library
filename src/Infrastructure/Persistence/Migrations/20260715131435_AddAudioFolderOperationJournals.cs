@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Adds operation and entry tables so rename intent and progress survive an interrupted process.
     /// <inheritdoc />
     public partial class AddAudioFolderOperationJournals : Migration
     {

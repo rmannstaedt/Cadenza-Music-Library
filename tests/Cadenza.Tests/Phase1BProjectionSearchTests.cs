@@ -15,6 +15,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies catalog row projection, startup publication, search, and browse scope behavior through the shell.
 public sealed class Phase1BProjectionSearchTests
 {
     [Fact]
@@ -2841,6 +2842,7 @@ public sealed class Phase1BProjectionSearchTests
         return result.ToArray();
     }
 
+    // Serves controlled detached catalog aggregates and tracks full-read attempts for cache assertions.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         private readonly IReadOnlyCollection<Disc> discs;
@@ -2971,6 +2973,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Provides lean Music index rows and counts when the query uses that source.
     private sealed class FakeLibraryViewRowSource : ILibraryViewRowSource
     {
         private readonly IReadOnlyCollection<CatalogTrackRow> streamRows;
@@ -2997,6 +3000,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Records when row publication yields so browser tests can verify UI scheduling order.
     private sealed class RecordingUiRenderScheduler : IUiRenderScheduler
     {
         private readonly Action onRender;
@@ -3059,6 +3063,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Supplies configurable queries, rows, and deferred completion points for browser and startup tests.
     private sealed class FakeQueryService : ICadenzaQueryService
     {
         private readonly IReadOnlyCollection<LibraryViewRow> defaultRows;
@@ -3179,6 +3184,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Provides fixture drafts that let the browser invoke editor workflows without touching persistence.
     private sealed class FakeEditingService : ICadenzaEditingService
     {
         public FakeEditingService(DiscEditorModel disc)
@@ -3291,6 +3297,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Records snapshot refresh and its prerequisite condition during restored-view startup.
     private sealed class StartupAudioSnapshot : IAudioLocationSnapshot
     {
         private readonly Func<bool> priorityCondition;
@@ -3328,6 +3335,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Pauses one snapshot load so tests can verify which browse actions remain usable while it is pending.
     private sealed class BlockingAudioSnapshot : IAudioLocationSnapshot
     {
         private readonly TaskCompletionSource started =
@@ -3382,9 +3390,11 @@ public sealed class Phase1BProjectionSearchTests
             Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
         }
 
+        // Lets the waiting snapshot refresh finish after the test has observed the pending state.
         public void Release() => release.TrySetResult();
     }
 
+    // Supplies replaceable committed snapshots for checking scope membership and persistent errors.
     private sealed class FixedAudioSnapshot : IAudioLocationSnapshot
     {
         private readonly AudioLocationSnapshotState? firstRefresh;
@@ -3414,6 +3424,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Captures physical file targets requested by catalog playback.
     private sealed class RecordingAudioPlayer : IExternalAudioPlayerService
     {
         public List<string> Files { get; } = [];
@@ -3427,6 +3438,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Captures the selected physical location requested by file-manager actions.
     private sealed class RecordingPathRevealService : IPathRevealService
     {
         public List<PathRevealTarget> Targets { get; } = [];
@@ -3440,6 +3452,7 @@ public sealed class Phase1BProjectionSearchTests
         }
     }
 
+    // Offers the startup reporting path a deterministic scan result without filesystem work.
     private sealed class StartupAudioScanService : IAudioLocationScanService
     {
         public Task<AudioLocationScanResult> ScanAsync(
@@ -3459,6 +3472,7 @@ public sealed class Phase1BProjectionSearchTests
                 []));
     }
 
+    // Carries chosen fixture preferences for initial view and tier restoration.
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         private readonly StoredUiState? state;

@@ -4,6 +4,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Verifies that saved windows fit the current virtual screen and keep separate editor placement.
 public sealed class WindowBoundsPlacementTests
 {
     [Fact]

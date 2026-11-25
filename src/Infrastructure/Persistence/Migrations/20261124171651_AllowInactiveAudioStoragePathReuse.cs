@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations;
 
+// Limits root-path uniqueness to enabled bindings so inactive history can retain a previously used directory.
 /// <inheritdoc />
 public partial class _20261124171651_AllowInactiveAudioStoragePathReuse : Migration
 {

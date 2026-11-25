@@ -1,5 +1,6 @@
 namespace Cadenza.Application.Models;
 
+// Selects the browse projection and grouping policy for a navigation view.
 public enum LibraryViewMode
 {
     AllDiscs = 0,

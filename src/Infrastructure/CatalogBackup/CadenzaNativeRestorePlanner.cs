@@ -9,14 +9,17 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Carries the rebuildable catalog, safe location payload, original values, and recoverable issues to replacement.
 internal sealed record NativeRestorePlan(
     IReadOnlyCollection<Disc> Discs,
     CadenzaBackupDocument Locations,
     IReadOnlyCollection<CatalogRestoreEvidence> Evidence,
     IReadOnlyCollection<CatalogRepairIssue> Issues);
 
+// Prepares a restorable catalog while retaining recoverable metadata and filepath issues for later repair.
 internal static class CadenzaNativeRestorePlanner
 {
+    // Separates usable restore data from evidence that must be retained outside the normal inventory.
     public static NativeRestorePlan Prepare(
         CadenzaBackupDocument document,
         IReadOnlyDictionary<string, AudioStorageRootEntity> localRoots,
@@ -193,6 +196,7 @@ internal static class CadenzaNativeRestorePlanner
     private static bool IsDefined<T>(string? value) where T : struct, Enum =>
         Enum.TryParse<T>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed);
 
+    // Resolves incoming observations against local roots and saves unsafe records as repair evidence.
     private static CadenzaBackupDocument PrepareLocations(
         CadenzaBackupDocument document,
         IReadOnlyDictionary<string, AudioStorageRootEntity> localRoots,
@@ -374,6 +378,7 @@ internal static class CadenzaNativeRestorePlanner
                 && name[3] is (>= '1' and <= '9') or '¹' or '²' or '³');
     }
 
+    // Preserves an original location record and the reason it was omitted from normal reconciliation.
     private static void KeepLocationEvidence<T>(
         CatalogRestoreEvidenceKind kind, T source, Disc? disc, int? observedDiscIndex, string? rootKey, string? path,
         string reason, ICollection<CatalogRestoreEvidence> evidence, ICollection<CatalogRepairIssue> issues)
@@ -391,10 +396,12 @@ internal static class CadenzaNativeRestorePlanner
         issues.Add(new CatalogRepairIssue(reason, disc?.DiscIndex ?? observedDiscIndex, RootKey: rootKey, RelativePath: path));
     }
 
+    // Accumulates substitutions for one backup record and emits evidence that preserves the source values.
     private sealed class MetadataRepairs
     {
         private readonly Dictionary<string, (string? Value, string Reason)> fields = new();
 
+        // Fits a field to storage constraints while retaining the original when a substitution is required.
         public string? Fit(string field, string? value, int maximumLength, bool required = false)
         {
             if (value is null && required)
@@ -412,6 +419,7 @@ internal static class CadenzaNativeRestorePlanner
             return Replace(field, value, trimmed[..length], $"Shorten {field} to {maximumLength} characters.");
         }
 
+        // Records the original and its diagnostic when normalization substitutes a different value.
         public string? Replace(string field, string? value, string? substitute, string reason)
         {
             if (!string.Equals(value, substitute, StringComparison.Ordinal))
@@ -422,6 +430,7 @@ internal static class CadenzaNativeRestorePlanner
             return substitute;
         }
 
+        // Persists the field evidence with the stored replacement so later edits can supersede the saved issue.
         public void Save<T>(Disc disc, Track? track, T stored, ICollection<CatalogRestoreEvidence> evidence,
             ICollection<CatalogRepairIssue> issues)
         {

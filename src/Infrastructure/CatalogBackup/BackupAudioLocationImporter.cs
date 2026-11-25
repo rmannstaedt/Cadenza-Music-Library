@@ -7,8 +7,10 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Reconciles backup inventory with local SQL root bindings during replacement and incremental import.
 internal static class BackupAudioLocationImporter
 {
+    // Detaches retained observations before replacement so they can later resolve to the rebuilt catalog's identities.
     public static async Task PrepareForReplacementAsync(
         CadenzaDbContext dbContext,
         CancellationToken cancellationToken)
@@ -28,6 +30,7 @@ internal static class BackupAudioLocationImporter
         }
     }
 
+    // Associates retained evidence with the rebuilt catalog, then applies any inventory present in the backup format.
     public static async Task ApplyReplacementAsync(
         CadenzaDbContext dbContext,
         CadenzaBackupDocument? document,
@@ -41,6 +44,7 @@ internal static class BackupAudioLocationImporter
         }
     }
 
+    // Collects incoming inventory and affected local observations for the import preview and approval.
     public static async Task<IncrementalAudioInventory> ReadIncrementalAsync(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan,
@@ -110,6 +114,7 @@ internal static class BackupAudioLocationImporter
             roots, sourceFolders, sourceFiles, retiringFolders, matchedFolders);
     }
 
+    // Retires affected local observations and reconciles the incoming inventory in the caller's transaction.
     public static async Task ApplyIncrementalAsync(
         CadenzaDbContext dbContext,
         IncrementalAudioInventory inventory,
@@ -163,6 +168,7 @@ internal static class BackupAudioLocationImporter
             cancellationToken);
     }
 
+    // Resolves backup root keys to compatible local bindings before their observations can be imported.
     private static async Task<Dictionary<string, AudioStorageRootEntity>> ResolveLocalRootsAsync(
         CadenzaDbContext dbContext,
         IReadOnlyCollection<CadenzaBackupStorageRoot> sourceRoots,
@@ -311,6 +317,7 @@ internal static class BackupAudioLocationImporter
         $"{LocationKey(rootKey, relativeFolderPath)}\0{AudioPathKey.Create(relativeFilePath)}";
 }
 
+// Carries the incoming and retiring inventory verified by the incremental import preview.
 internal sealed record IncrementalAudioInventory(
     IReadOnlyDictionary<string, AudioStorageRootEntity> Roots,
     IReadOnlyCollection<CadenzaBackupDiscLocation> SourceFolders,

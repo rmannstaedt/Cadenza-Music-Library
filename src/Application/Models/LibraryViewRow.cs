@@ -2,6 +2,7 @@ using System.Text;
 
 namespace Cadenza.Application.Models;
 
+// Carries a projected browse row with selection identity, group labels, and natural sort keys.
 public sealed record LibraryViewRow(
     int DiscId,
     int? TrackId,
@@ -20,6 +21,7 @@ public sealed record LibraryViewRow(
 
     public string OpusSortKey => CreateNaturalSortKey(Opus, ignoreWhitespace: true);
 
+    // Encodes digit and text runs into comparable keys so sorting places numbered works in natural order.
     internal static string CreateNaturalSortKey(string? value, bool ignoreWhitespace)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -49,6 +51,7 @@ public sealed record LibraryViewRow(
         return key.ToString();
     }
 
+    // Prefixes the significant digit count so equal-width token comparison sorts by numeric magnitude.
     private static int AppendNumericToken(string value, int startIndex, StringBuilder key)
     {
         var endIndex = startIndex;

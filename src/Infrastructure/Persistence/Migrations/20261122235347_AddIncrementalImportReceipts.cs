@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations;
 
+// Adds durable receipts so an incremental import can identify a prior committed operation after retry.
 /// <inheritdoc />
 public partial class _20261122235347_AddIncrementalImportReceipts : Migration
 {

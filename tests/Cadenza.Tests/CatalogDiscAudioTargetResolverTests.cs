@@ -4,6 +4,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that reveal and playback choose eligible retained occurrences and expose fallback confidence.
 public sealed class CatalogDiscAudioTargetResolverTests
 {
     [Fact]

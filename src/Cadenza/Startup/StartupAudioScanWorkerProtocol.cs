@@ -5,6 +5,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza;
 
+// Identifies the progress frames exchanged across the startup scan pipe.
 internal enum StartupScanFrameKind
 {
     Started = 1,
@@ -13,6 +14,7 @@ internal enum StartupScanFrameKind
     Terminal
 }
 
+// Carries one root's completion counts and failure information without including its inventory rows.
 internal sealed record StartupScanRootFrame(
     string Key,
     bool EnumerationSucceeded,
@@ -21,6 +23,7 @@ internal sealed record StartupScanRootFrame(
     int IssueCount,
     string? FailureMessage = null);
 
+// Carries typed scan progress or terminal state over the private channel.
 internal sealed record StartupScanProgressFrame(
     int Version,
     StartupScanFrameKind Kind,
@@ -36,6 +39,7 @@ internal sealed record StartupScanProgressFrame(
     int RepairGenreDiscCount = 0,
     string? GenreOutcomeWarning = null);
 
+// Carries the admitted catalog connection and profile identity over the verified worker channel.
 internal sealed record StartupScanWorkerGrant(
     int Version,
     int ParentProcessId,
@@ -43,9 +47,11 @@ internal sealed record StartupScanWorkerGrant(
     string CoordinationDirectory,
     Guid WriterProfileId)
 {
+    // Limits diagnostic string output to the grant type so it cannot disclose connection details.
     public override string ToString() => nameof(StartupScanWorkerGrant);
 }
 
+// Defines bounded scan framing and reconstructs the parent scan state from ordered worker messages.
 internal static class StartupAudioScanWorkerProtocol
 {
     public const string Argument = "--startup-audio-scan-worker";
@@ -55,18 +61,22 @@ internal static class StartupAudioScanWorkerProtocol
     private const int MaximumIssuesPerFrame = 24;
     private static readonly TimeSpan TerminalCloseTimeout = TimeSpan.FromSeconds(5);
 
+    // Recognizes the private worker invocation so it bypasses interactive startup.
     public static bool IsWorkerProcess(IEnumerable<string>? arguments = null) =>
         (arguments ?? Environment.GetCommandLineArgs()).Contains(Argument, StringComparer.OrdinalIgnoreCase);
 
+    // Frames the initial root count and next root before the worker begins scanning.
     public static StartupScanProgressFrame Started(AudioLocationStartupScanState state) =>
         new(Version, StartupScanFrameKind.Started, state.TotalRootCount, 0, state.CurrentRootKey);
 
+    // Carries the final phase and result counts the parent uses to verify completion.
     public static StartupScanProgressFrame Terminal(AudioLocationStartupScanState state) =>
         new(Version, StartupScanFrameKind.Terminal, state.TotalRootCount, state.CompletedRootCount,
             TerminalPhase: state.Phase, FailureMessage: state.FailureMessage,
             UpdatedGenreDiscCount: state.UpdatedGenreDiscCount,
             RepairGenreDiscCount: state.RepairGenreDiscCount, GenreOutcomeWarning: state.GenreOutcomeWarning);
 
+    // Sends a root summary and any issue chunks before the parent publishes that root as complete.
     public static async Task WriteCompletedRootAsync(
         Stream stream,
         AudioLocationStartupScanState state,
@@ -94,6 +104,7 @@ internal static class StartupAudioScanWorkerProtocol
         }
     }
 
+    // Subdivides issue chunks by serialized byte size before writing them to the bounded channel.
     private static async Task WriteIssuesAsync(
         Stream stream,
         AudioLocationStartupScanState state,
@@ -116,6 +127,7 @@ internal static class StartupAudioScanWorkerProtocol
         await WriteIssuesAsync(stream, state, rootKey, issues[midpoint..], cancellationToken);
     }
 
+    // Reassembles validated progress and accepts a terminal result only after the required frames arrive.
     public static async Task<AudioLocationStartupScanState> ReadProgressAsync(
         Stream stream,
         Action<AudioLocationStartupScanState> publishProgress,
@@ -255,6 +267,7 @@ internal static class StartupAudioScanWorkerProtocol
         };
     }
 
+    // Serializes a message into a length-prefixed payload for the private scan stream.
     public static Task WriteFrameAsync<T>(Stream stream, T message, CancellationToken cancellationToken) =>
         WriteBytesAsync(stream, JsonSerializer.SerializeToUtf8Bytes(message), cancellationToken);
 
@@ -272,6 +285,7 @@ internal static class StartupAudioScanWorkerProtocol
         await stream.FlushAsync(cancellationToken);
     }
 
+    // Reads one bounded frame and distinguishes clean closure from invalid or incomplete payloads.
     public static async Task<T?> ReadFrameAsync<T>(Stream stream, CancellationToken cancellationToken) where T : class
     {
         var header = new byte[sizeof(int)];

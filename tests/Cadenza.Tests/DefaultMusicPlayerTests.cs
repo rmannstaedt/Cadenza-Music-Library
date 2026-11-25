@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks the Windows playback handoff, current associations, long-path handling, and view command behavior.
 public sealed class DefaultMusicPlayerTests
 {
     [Fact]
@@ -232,6 +233,7 @@ public sealed class DefaultMusicPlayerTests
             "a disc folder is not an eligible physical-file playback target");
     }
 
+    // Records the platform launch request and returns the chosen fixture outcome.
     private sealed class RecordingProcessLauncher(
         ExternalProcessLaunchResult? result = null) : IExternalProcessLauncher
     {
@@ -246,6 +248,7 @@ public sealed class DefaultMusicPlayerTests
         }
     }
 
+    // Captures the exact physical file playback requested so tests can compare selected targets.
     private sealed class RecordingAudioPlayer : IExternalAudioPlayerService
     {
         public List<string> Files { get; } = [];
@@ -271,6 +274,7 @@ public sealed class DefaultMusicPlayerTests
         return $"{prefix}{fill[..fillLength]}{extension}";
     }
 
+    // Records extension lookups and supplies the associated executable used by the fixture.
     private sealed class RecordingFileAssociationExecutableResolver(
         string? executablePath = null) : IFileAssociationExecutableResolver
     {
@@ -283,6 +287,7 @@ public sealed class DefaultMusicPlayerTests
         }
     }
 
+    // Owns the temporary file paths needed to test actual target-existence checks.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

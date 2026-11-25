@@ -2,8 +2,10 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Services;
 
+// Builds the headings shared by genre index views and Music index rows.
 public static class LibraryIndexGroupingProjector
 {
+    // Uses the disc as the outer group and composer or performer as the inner heading appropriate to the view.
     public static LibraryIndexGrouping Build(
         int discIndex,
         string discTitle,

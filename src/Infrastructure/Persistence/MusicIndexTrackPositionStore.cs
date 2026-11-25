@@ -12,6 +12,7 @@ public sealed class MusicIndexTrackPositionStore(IDbContextFactory<CadenzaDbCont
 {
     private const int DiscBatchSize = 128;
 
+    // Finds missing or stale positions and rebuilds a bounded set of discs in each background transaction.
     public async Task RebuildMissingAsync(CultureInfo culture, CancellationToken cancellationToken = default)
     {
         var version = MusicIndexDisplayOrder.CreateVersion(culture);
@@ -38,6 +39,7 @@ public sealed class MusicIndexTrackPositionStore(IDbContextFactory<CadenzaDbCont
     }
 
     // Call inside the catalog write attempt, before it commits, so existing SQL retries replay both writes.
+    // Finds the changed discs before saving and updates their derived positions in the caller's transaction.
     internal static async Task SaveCatalogChangesAsync(CadenzaDbContext dbContext, CancellationToken cancellationToken)
     {
         var changedTracks = dbContext.ChangeTracker.Entries<Track>()
@@ -67,6 +69,7 @@ public sealed class MusicIndexTrackPositionStore(IDbContextFactory<CadenzaDbCont
         }
     }
 
+    // Rebuilds complete disc orders and sends the derived positions to SQL as a batch.
     private static async Task ReplaceDiscsAsync(
         CadenzaDbContext dbContext,
         int[] discIds,

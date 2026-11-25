@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations;
 
+// Adds durable evidence for original backup values and inventory that needed repair during restore.
 /// <inheritdoc />
 public partial class _20261124173232_PersistCatalogRestoreEvidence : Migration
 {

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Lets editor view models expose notifying properties directly over their working draft models.
 public abstract class ModelBackedViewModel<TModel> : ObservableObject
 {
     protected ModelBackedViewModel(TModel model)

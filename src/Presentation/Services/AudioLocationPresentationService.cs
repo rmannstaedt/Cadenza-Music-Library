@@ -8,10 +8,12 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Presentation.Services;
 
+// Pairs a retained disc path with the evidence status the editor displays.
 public sealed record AudioDiscLocationDisplayItem(
     string Path,
     AudioLocationStatus Status);
 
+// Carries the editor's path summary and detailed retained locations for the selected disc or discs.
 public sealed record AudioDiscLocationDisplay(
     string DiscFilePaths,
     string Status,
@@ -21,6 +23,7 @@ public sealed record AudioDiscLocationDisplay(
         new("unknown", status, []);
 }
 
+// Reports a manual scan's committed results, interruptions, and subsequent snapshot publication outcome.
 public sealed record AudioLocationRefreshOutcome(
     int RootsScanned,
     int DiscLocationsFound,
@@ -32,16 +35,19 @@ public sealed record AudioLocationRefreshOutcome(
     int UpdatedGenreDiscCount = 0,
     int RepairGenreDiscCount = 0);
 
+// Describes which catalog projections should refresh after verified genre changes or repairs.
 internal sealed class CatalogGenreProjectionChangedEventArgs(
     IReadOnlySet<TrackGenre>? affectedGenres, bool savedGenresChanged) : EventArgs
 {
     public bool SavedGenresChanged { get; } = savedGenresChanged;
 
+    // Checks whether a view's genre is affected, treating a changed saved genre as relevant to complete-catalog reads.
     public bool Includes(string? genreFilter) => affectedGenres is null || (string.IsNullOrWhiteSpace(genreFilter)
         ? SavedGenresChanged
         : EnumDisplay.TryParseTrackGenre(genreFilter, out var genre) && affectedGenres.Contains(genre));
 }
 
+// Coordinates filepath snapshot state, startup and manual refresh, and location diagnostics for view models.
 public sealed class AudioLocationPresentationService
 {
     private readonly IAudioLocationSnapshot snapshot;
@@ -64,6 +70,7 @@ public sealed class AudioLocationPresentationService
     private int startupComparedSnapshots;
     private int deliveredInitialStartupInvalidation;
 
+    // Subscribes to snapshot and worker progress on the creating UI context and uses the effective storage bindings.
     public AudioLocationPresentationService(
         IAudioLocationSnapshot snapshot,
         IAudioLocationScanService scanService,
@@ -150,9 +157,11 @@ public sealed class AudioLocationPresentationService
         }
     }
 
+    // Refreshes the shared intake inventory when the current workspace has a staging reader.
     public Task RefreshIntakeAsync(CancellationToken cancellationToken) =>
         intakeSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
 
+    // Loads the committed snapshot after recording any unresolved journal issues under the verified bindings.
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {
         if (!storageBindingsVerified)
@@ -164,6 +173,7 @@ public sealed class AudioLocationPresentationService
         await snapshot.RefreshAsync(cancellationToken);
     }
 
+    // Updates the pending rename evidence displayed while recovery is unresolved.
     public async Task RefreshRecoveryIssuesAsync(CancellationToken cancellationToken = default)
     {
         if (transformationService is not null)
@@ -172,6 +182,7 @@ public sealed class AudioLocationPresentationService
         }
     }
 
+    // Retries journal recovery and returns any publication warning for the workspace to surface.
     public async Task<string?> RetryFolderRecoveryAsync(CancellationToken cancellationToken = default)
     {
         if (transformationService is null)
@@ -184,6 +195,7 @@ public sealed class AudioLocationPresentationService
         return results.Select(result => result.SnapshotWarning).FirstOrDefault(warning => warning is not null);
     }
 
+    // Builds the read-only editor path display from retained observations for the selected saved discs.
     public AudioDiscLocationDisplay ResolveDiscLocations(IReadOnlyCollection<int> discIds)
     {
         var distinctDiscIds = discIds.Distinct().ToArray();
@@ -231,6 +243,7 @@ public sealed class AudioLocationPresentationService
                 .ToArray());
     }
 
+    // Runs the requested scan batch, verifies affected genres, and republishes the shared snapshot once.
     public async Task<AudioLocationRefreshOutcome> RefreshAsync(
         IReadOnlyCollection<AudioCatalogDiscIdentity> discs,
         IReadOnlyCollection<string>? rootKeys,
@@ -299,6 +312,7 @@ public sealed class AudioLocationPresentationService
         return results;
     }
 
+    // Completes the root evidence needed to verify a scoped scan's possible disc moves.
     private async Task<AudioDiscGenreApplyResult> VerifyDiscGenresAsync(
         AudioLocationSnapshotState beforeRefresh,
         IReadOnlyCollection<AudioCatalogDiscIdentity>? selection,
@@ -338,6 +352,7 @@ public sealed class AudioLocationPresentationService
         RaiseStartupScanStateChanged();
     }
 
+    // Runs explicit observation maintenance and exposes the result to all workspace consumers.
     public async Task<AudioLocationForgetOperationResult> ForgetAsync(
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
         CancellationToken cancellationToken = default)

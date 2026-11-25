@@ -17,6 +17,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza
 {
+    // Owns WPF process startup and shutdown, including role selection and coordination of the interactive workspace.
     public partial class App : System.Windows.Application
     {
         private const string ProductionInstanceMutexName = @"Local\visualtech.dk.Cadenza.SingleInstance";
@@ -28,6 +29,7 @@ namespace Cadenza
         private IHost? host;
         private Task? startupWork;
 
+        // Selects the process role and acquires the appropriate session gate before host initialization.
         public App()
         {
             role = CadenzaHostFactory.SelectRole(Environment.GetCommandLineArgs(), IsUiTestMode());
@@ -46,6 +48,7 @@ namespace Cadenza
             }
         }
 
+        // Starts the selected role, admits interactive catalog access, and schedules background maintenance after showing the workspace.
         protected override async void OnStartup(StartupEventArgs e)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -193,6 +196,7 @@ namespace Cadenza
             }
         }
 
+        // Waits for the first workspace and an idle dispatcher turn before filling saved Music index positions.
         private static async Task RebuildMusicIndexPositionsAsync(
             MainWindow window, IServiceProvider services, CancellationToken stopping)
         {

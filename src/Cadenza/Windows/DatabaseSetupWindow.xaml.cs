@@ -7,6 +7,7 @@ using System.Windows.Media;
 
 namespace Cadenza;
 
+// Collects a database endpoint and credentials and shows probe results before accepting setup changes.
 public partial class DatabaseSetupWindow : Window
 {
     private static readonly DependencyPropertyDescriptor ServerText =
@@ -28,6 +29,7 @@ public partial class DatabaseSetupWindow : Window
     private CancellationTokenSource? activeProbe;
     private bool closing;
 
+    // Uses the real SQL server probes when the host opens Database Setup.
     public DatabaseSetupWindow(SqlConnectionStringBuilder connection, string? initialErrorMessage)
         : this(connection, initialErrorMessage, SqlServerSetupProbe.TestAsync, SqlServerSetupProbe.ReadDatabaseNamesAsync)
     {

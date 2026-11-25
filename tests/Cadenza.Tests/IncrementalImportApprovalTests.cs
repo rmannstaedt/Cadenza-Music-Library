@@ -15,6 +15,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies that preview, approval evidence, transaction writes, and commit confirmation agree for native incremental imports.
 public sealed class IncrementalImportApprovalTests
 {
     private static readonly DateTime Baseline = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -289,6 +290,7 @@ public sealed class IncrementalImportApprovalTests
         await fixture.VerifyCommittedAsync(approval, token);
     }
 
+    // Owns the disposable import file and SQL catalog used to test stale reviews and uncertain outcomes.
     private sealed class ImportFixture : IAsyncDisposable
     {
         private readonly string connectionString;
@@ -433,6 +435,7 @@ public sealed class IncrementalImportApprovalTests
             new(index, nameof(TrackGenre.Classical), "Composer", null, title, null, null, null, null, "", modified, portableId);
     }
 
+    // Counts contexts and can change fixture state before a retry reads the catalog again.
     private sealed class ContextFactory(DbContextOptions<CadenzaDbContext> options, Action? beforeCreate = null)
         : IDbContextFactory<CadenzaDbContext>
     {
@@ -447,6 +450,7 @@ public sealed class IncrementalImportApprovalTests
         }
     }
 
+    // Injects a fault around a real transaction commit to exercise rollback, replay, or durable confirmation.
     private sealed class CommitInterruption(
         bool afterCommit, Action? onFailure = null, bool useNonRetryingError = false) : DbTransactionInterceptor
     {
@@ -465,6 +469,7 @@ public sealed class IncrementalImportApprovalTests
             return ValueTask.FromResult(result);
         }
 
+        // Simulates a lost acknowledgement only for scenarios that successfully reached the commit.
         public override Task TransactionCommittedAsync(
             DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)

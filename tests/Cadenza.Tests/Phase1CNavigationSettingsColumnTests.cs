@@ -9,6 +9,7 @@ using static Cadenza.Presentation.ViewModels.LibraryGridLayout;
 
 namespace Cadenza.Tests;
 
+// Checks navigation identity, per-view selection, grouping, and stored column layout through browser transitions.
 public sealed class Phase1CNavigationSettingsColumnTests
 {
     [Fact]
@@ -589,6 +590,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             "baroque");
     }
 
+    // Supplies rows for each test view to exercise navigation and row restoration.
     private sealed class FakeQueryService : ICadenzaQueryService
     {
         private readonly Dictionary<(string ViewName, string? GenreFilter), IReadOnlyCollection<LibraryViewRow>> rowsByView = new();
@@ -651,6 +653,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
         }
     }
 
+    // Retains saved UI state and independent width dictionaries for comparing layout changes.
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         public Dictionary<string, Dictionary<string, DataGridLength>> ColumnWidthsToLoad { get; } = new();

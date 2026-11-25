@@ -6,15 +6,18 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Inspects and publishes managed notes using current filesystem evidence and atomic same-directory operations.
 public sealed class WindowsManagedNotesFileStore : IManagedNotesFileStore
 {
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
 
+    // Reads whether the target exists, is owned by Cadenza, and still has the content the preview can approve.
     public Task<ManagedNotesFileInspection> InspectAsync(
         string folderPath,
         CancellationToken cancellationToken = default) =>
         Task.Run(() => Inspect(folderPath, cancellationToken), cancellationToken);
 
+    // Stages the approved content, revalidates target evidence, and publishes it in the selected folder.
     public async Task<ManagedNotesFileWriteResult> WriteAsync(
         ManagedNotesWriteRequest request,
         CancellationToken cancellationToken = default)
@@ -205,6 +208,7 @@ public sealed class WindowsManagedNotesFileStore : IManagedNotesFileStore
         stream.Flush(flushToDisk: true);
     }
 
+    // Checks the observed marker and hash again before a previously approved file can be replaced.
     private static string? ValidateEvidence(
         ManagedNotesFileInspection inspection,
         string? expectedExistingHash)

@@ -3,8 +3,10 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Converts WPF confirmation responses into the editor's save, discard, or cancel choice.
 public sealed class WpfEditorSelectionChangePrompt : IEditorSelectionChangePrompt
 {
+    // Asks how to resolve the live draft before the editor changes selection or closes.
     public Task<EditorSelectionChangeChoice> ConfirmSelectionChangeAsync()
     {
         var result = MessageBox.Show(

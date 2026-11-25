@@ -9,10 +9,12 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Import;
 
+// Parses the historical CSV layout and reconstructs domain disc and track graphs for import.
 public sealed class CsvMusicImportService : IMusicImportService
 {
     private static readonly Encoding SourceEncoding = CreateSourceEncoding();
 
+    // Reads the source encoding and groups mapped rows by catalog number into complete disc graphs.
     public Task<IReadOnlyCollection<Disc>> ImportAsync(string csvPath, CancellationToken cancellationToken = default)
     {
         if (!File.Exists(csvPath))
@@ -111,6 +113,7 @@ public sealed class CsvMusicImportService : IMusicImportService
         return Task.FromResult(result);
     }
 
+    // Indexes recognized column names so headered imports can map fields independently of column order.
     private static Dictionary<string, int> BuildHeaderLookup(IReadOnlyList<string> header)
     {
         var lookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -179,6 +182,7 @@ public sealed class CsvMusicImportService : IMusicImportService
         };
     }
 
+    // Interprets the historical fixed column order when the source has no recognized header.
     private static CadenzaCsvRecord MapHeaderlessRecord(IReadOnlyList<string> fields, int rowNumber)
     {
         var title = GetValue(fields, 3);
@@ -289,6 +293,7 @@ public sealed class CsvMusicImportService : IMusicImportService
             : EnumDisplay.ToDiscMedia(value);
     }
 
+    // Infers file media from recognizable legacy markers when no explicit medium is supplied.
     private static void ApplyMediaInference(Disc disc, CadenzaCsvRecord record)
     {
         if (disc.Media == DiscMedia.File)

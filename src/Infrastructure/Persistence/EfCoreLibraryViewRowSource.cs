@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Reads lean Music index inputs and retained tier evidence without building the complete catalog graph.
 public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -17,6 +18,7 @@ public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
         this.dbContextFactory = dbContextFactory;
     }
 
+    // Streams detached track projections for the unfiltered index's baseline read path.
     public async IAsyncEnumerable<CatalogTrackRow> StreamIndexTrackRowsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -33,6 +35,7 @@ public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
         }
     }
 
+    // Chooses a coherent scoped or complete-catalog read and includes saved-order evidence when requested.
     public async Task<ScopedIndexInputs?> LoadScopedIndexInputsAsync(
         LibraryDataScope scope,
         byte[]? orderVersion = null,
@@ -62,6 +65,7 @@ public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
         return new ScopedIndexInputs(rows, []);
     }
 
+    // Reads eligible tracks and competing-tier file candidates under a single SQL view for Application matching.
     private static async Task<ScopedIndexInputs> ReadScopedIndexInputsAsync(
         CadenzaDbContext dbContext,
         LibraryDataScope scope,

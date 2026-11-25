@@ -4,6 +4,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that only confident evidence in a competing tier can hide a catalog track from the selected tier.
 public sealed class CatalogTrackTierConfidenceIndexTests
 {
     [Fact]

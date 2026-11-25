@@ -3,6 +3,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
 
+// Centralizes accepted genres and audio metadata values across editor validation and recoverable import checks.
 public static class CadenzaFieldRules
 {
     public const int DiscTitleMaxLength = 256;
@@ -16,11 +17,13 @@ public static class CadenzaFieldRules
     public const int TrackOrchestraMaxLength = 256;
     public const int TrackPerformedByMaxLength = 1024;
 
+    // Checks the catalog's allowed editor genre set so aliases and retired values do not become new selections.
     public static bool IsUserSelectableTrackGenre(TrackGenre genre)
     {
         return EnumDisplay.UserSelectableTrackGenres.Contains(genre);
     }
 
+    // Allows genre validation to accept absent composer and performer for Sounds & Other.
     public static bool CanOmitComposerOrPerformer(TrackGenre genre)
     {
         return genre == TrackGenre.SoundsOther;

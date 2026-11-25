@@ -2,6 +2,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Persists one planned move and inventory evidence so recovery can verify both physical names.
 public sealed class AudioFolderOperationEntryEntity
 {
     public long Id { get; set; }

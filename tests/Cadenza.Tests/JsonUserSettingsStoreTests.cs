@@ -5,6 +5,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that JSON settings preserve previous data, stable view keys, and usable column widths.
 public sealed class JsonUserSettingsStoreTests
 {
     [Fact]
@@ -230,6 +231,7 @@ public sealed class JsonUserSettingsStoreTests
         Directory.GetFiles(currentDirectory, ".*.tmp").Should().BeEmpty();
     }
 
+    // Owns the temporary settings directory for file migration and failed-publication tests.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

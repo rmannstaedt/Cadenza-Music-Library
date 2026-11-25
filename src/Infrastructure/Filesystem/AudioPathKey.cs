@@ -3,8 +3,10 @@ using System.Text;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Canonicalizes physical paths for stable SQL indexes and duplicate detection.
 internal static class AudioPathKey
 {
+    // Hashes a normalized case-insensitive relative path into the key used by retained observations.
     public static string Create(string relativePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);

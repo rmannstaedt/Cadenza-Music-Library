@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Translates persisted recovery evidence back into backup values and currently applicable repair alerts.
 internal static class CadenzaRestoreEvidenceProjection
 {
+    // Restores original values and records in exports when the related recovery evidence is still current.
     public static CadenzaBackupDocument RestoreOriginalValues(
         CadenzaBackupDocument document, IReadOnlyCollection<CatalogRestoreEvidence> evidence)
     {
@@ -40,6 +42,7 @@ internal static class CadenzaRestoreEvidenceProjection
         };
     }
 
+    // Rechecks original recovery issues against the live values before passing them to the session snapshot.
     public static async Task<IReadOnlyCollection<CatalogRepairIssue>> ReadPersistedIssuesAsync(
         CadenzaDbContext context, CancellationToken cancellationToken)
     {
@@ -96,6 +99,7 @@ internal static class CadenzaRestoreEvidenceProjection
         return issues;
     }
 
+    // Checks that the current value still matches the replacement recorded during restore.
     private static bool IsStillPresent<T>(CatalogRestoreEvidence evidence, T saved)
     {
         var current = JsonSerializer.SerializeToElement(saved);

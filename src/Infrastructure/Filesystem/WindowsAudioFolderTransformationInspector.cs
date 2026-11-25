@@ -4,6 +4,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Collects Windows containment, sibling, and inventory evidence needed to evaluate a folder rename.
 public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTransformationInspector
 {
     private static readonly EnumerationOptions TopLevelEnumeration = new()
@@ -15,6 +16,7 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
         MatchCasing = MatchCasing.CaseInsensitive
     };
 
+    // Performs a batch of read-only inspections away from the UI thread.
     public Task<IReadOnlyCollection<AudioFolderTransformationInspection>> InspectAsync(
         IReadOnlyCollection<AudioFolderTransformationInspectionRequest> requests,
         CancellationToken cancellationToken = default)
@@ -24,6 +26,7 @@ public sealed class WindowsAudioFolderTransformationInspector : IAudioFolderTran
             cancellationToken);
     }
 
+    // Checks root containment and reparse points before enumerating the sibling and inventory evidence.
     private static AudioFolderTransformationInspection Inspect(
         AudioFolderTransformationInspectionRequest request,
         CancellationToken cancellationToken)

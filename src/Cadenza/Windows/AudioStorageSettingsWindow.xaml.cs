@@ -7,10 +7,12 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Lets the user review requested tier paths against committed settings before saving preferences.
 public partial class AudioStorageSettingsWindow : Window
 {
     private readonly AudioStorageApplyResult storage;
 
+    // Displays the current requested and effective settings so a transfer or mismatch is visible before confirmation.
     public AudioStorageSettingsWindow(AudioStorageOptions current, AudioStorageApplyResult storage)
     {
         ArgumentNullException.ThrowIfNull(current);

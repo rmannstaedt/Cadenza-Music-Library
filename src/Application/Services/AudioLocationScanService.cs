@@ -3,12 +3,14 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Resolves a requested scan from the session snapshot and connects durable reconciliation to optional publication.
 public sealed class AudioLocationScanService : IAudioLocationScanService
 {
     private readonly IAudioLocationRootScanner scanner;
     private readonly IAudioLocationSnapshot snapshot;
     private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
 
+    // Builds the admitted root scanner and connects it to optional session publication.
     public AudioLocationScanService(
         IAudioFilesystemReader filesystemReader,
         IAudioFileLocationRepository repository,
@@ -21,6 +23,7 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
     }
 
+    // Uses the current root binding and can defer publication until a caller has finished a larger batch.
     public async Task<AudioLocationScanResult> ScanAsync(
         AudioLocationScanRequest request,
         CancellationToken cancellationToken = default,

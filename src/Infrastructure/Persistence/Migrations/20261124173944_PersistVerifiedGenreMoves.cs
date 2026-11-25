@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations;
 
+// Stores pending verified genre moves and batch receipts across scans and process restarts.
 /// <inheritdoc />
 public partial class _20261124173944_PersistVerifiedGenreMoves : Migration
 {

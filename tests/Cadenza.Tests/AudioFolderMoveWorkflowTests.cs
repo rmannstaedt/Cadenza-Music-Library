@@ -821,12 +821,14 @@ public sealed class AudioFolderMoveWorkflowTests
             : new(options);
     }
 
+    // Simulates an acknowledgement failure after a genre transaction commits so its receipt can be verified.
     private sealed class GenreCommitFault : DbTransactionInterceptor
     {
         private Action? onCommit;
 
         public void FailNextCommit(Action action) => onCommit = action;
 
+        // Injects the requested failure after the real database commit has completed.
         public override Task TransactionCommittedAsync(
             DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
         {

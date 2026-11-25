@@ -2,8 +2,10 @@ using System.Globalization;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Filters editor lookup choices using the shared case-insensitive text matching policy.
 public static class EditorLookupTypeAhead
 {
+    // Matches stored or formatted labels and returns distinct suggestions while retaining their underlying values.
     public static IReadOnlyList<EditorLookupValue> FindMatches(
         IEnumerable<EditorLookupValue> lookupValues,
         string typedText)
@@ -16,6 +18,7 @@ public static class EditorLookupTypeAhead
             .ToArray();
     }
 
+    // Returns distinct matching strings for list fields with no separate stored display value.
     public static IReadOnlyList<string> FindMatches(
         IEnumerable<string> lookupValues,
         string typedText)

@@ -3,9 +3,11 @@ namespace Cadenza.Application.Filesystem;
 // Compares configured Windows root paths and binds journal entries to their original absolute paths.
 public static class AudioStorageRootBinding
 {
+    // Canonicalizes a local path before it is compared with a stored root binding.
     public static string Normalize(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
+    // Checks for a usable fully qualified path before creating a binding identity.
     public static bool TryNormalizeAbsolutePath(string path, out string normalized)
     {
         normalized = string.Empty;
@@ -25,12 +27,14 @@ public static class AudioStorageRootBinding
         }
     }
 
+    // Compares effective root identities independently of their enumeration order and scan timestamps.
     public static bool HaveSameBindings(IEnumerable<AudioStorageRoot> left, IEnumerable<AudioStorageRoot> right) =>
         left.Select(Identity).ToHashSet().SetEquals(right.Select(Identity));
 
     private static (string Key, string Path, AudioStorageRootRole Role) Identity(AudioStorageRoot root) =>
         (root.Key.ToUpperInvariant(), Normalize(root.RootPath).ToUpperInvariant(), root.Role);
 
+    // Checks that a stored relative path still resolves inside its original root to the exact journaled location.
     public static bool MatchesJournaledPath(string rootPath, string relativePath, string journaledPath)
     {
         if (!Path.IsPathFullyQualified(rootPath)

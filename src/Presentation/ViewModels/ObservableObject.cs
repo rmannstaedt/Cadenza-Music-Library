@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Provides change notifications used by WPF bindings for presentation state.
 public abstract class ObservableObject : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;

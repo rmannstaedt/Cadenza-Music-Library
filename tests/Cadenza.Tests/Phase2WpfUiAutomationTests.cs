@@ -10,6 +10,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Drives the assembled WPF desktop with FlaUI to verify keyboard, focus, selection, and window behavior.
 [Collection("WPF UI automation")]
 public sealed class Phase2WpfUiAutomationTests
 {
@@ -1679,6 +1680,7 @@ public sealed class Phase2WpfUiAutomationTests
     private static void WaitUntil(Func<bool> condition) =>
         TestWait.Until(condition, "The expected UI state was not reached.");
 
+    // Owns the desktop application's automation process for the duration of one UI test.
     private sealed class UiTestApplication : IDisposable
     {
         private readonly int processId;
@@ -1728,5 +1730,6 @@ public sealed class Phase2WpfUiAutomationTests
     }
 }
 
+// Serializes tests that share the Windows desktop and can affect each other's input or focus.
 [CollectionDefinition("WPF UI automation", DisableParallelization = true)]
 public sealed class WpfUiAutomationCollection;

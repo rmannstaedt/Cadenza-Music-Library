@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Introduces the first SQL inventory for storage roots, disc folders, and physical track associations.
     /// <inheritdoc />
     public partial class AddAudioFileLocations : Migration
     {

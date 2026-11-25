@@ -5,8 +5,10 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Presents the editor's catalog deletion plan using the host's WPF confirmation dialog.
 public sealed class WpfDeleteConfirmationPrompt : IDeleteConfirmationPrompt
 {
+    // Shows the affected rows and confirms explicit approval before the delete workflow continues.
     public Task<bool> ConfirmDeleteAsync(DeletePlanModel plan)
     {
         var result = MessageBox.Show(

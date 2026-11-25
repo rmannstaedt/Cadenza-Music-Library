@@ -7,6 +7,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises committed root swaps, path handovers, and preservation of history in SQL.
 public sealed class AudioStorageRootSynchronizerTests
 {
     [Fact]
@@ -166,6 +167,7 @@ public sealed class AudioStorageRootSynchronizerTests
         }
     }
 
+    // Creates isolated binding and verification contexts over the same disposable catalog.
     private sealed class TestDbContextFactory(DbContextOptions<CadenzaDbContext> options)
         : IDbContextFactory<CadenzaDbContext>
     {

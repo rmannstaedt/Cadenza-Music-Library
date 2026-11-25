@@ -8,6 +8,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Guards project dependencies and selected ownership boundaries using compiled type and assembly references.
 public sealed class ArchitectureBoundaryTests
 {
     [Fact]

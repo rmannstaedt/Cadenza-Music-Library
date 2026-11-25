@@ -4,8 +4,10 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Runs WPF tests on an STA thread with the dispatcher support their controls require.
 internal static class WpfTestThread
 {
+    // Pumps dispatcher work for an asynchronous WPF test until its action finishes.
     public static void RunWithDispatcher(Func<Task> action)
     {
         Run(() =>

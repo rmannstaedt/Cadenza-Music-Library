@@ -3,6 +3,7 @@ namespace Cadenza.Application.Abstractions;
 // Establishes catalog ownership before an interactive or maintenance writer runs.
 public interface ICatalogWriterAdmission
 {
+    // Establishes or verifies the current profile's write authority before durable operations start.
     Task ClaimOrVerifyAsync(CancellationToken cancellationToken = default);
 
     // A background worker can use an existing claim but cannot establish one.

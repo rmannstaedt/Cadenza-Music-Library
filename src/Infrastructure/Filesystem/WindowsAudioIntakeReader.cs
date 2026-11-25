@@ -13,6 +13,7 @@ public sealed class WindowsAudioIntakeReader(string? stagingBasePath) : IAudioIn
         MatchCasing = MatchCasing.CaseInsensitive
     };
 
+    // Reads the configured intake off the caller's thread for the shared session snapshot.
     public Task<AudioIntakeState> ReadAsync(CancellationToken cancellationToken) =>
         Task.Run(() => Read(cancellationToken), cancellationToken);
 

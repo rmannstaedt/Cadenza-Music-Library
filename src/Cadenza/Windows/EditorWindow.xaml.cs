@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Hosts the detached editor and owns WPF focus, lookup commits, and native close events.
 public partial class EditorWindow : Window
 {
     private const int MaxAutomaticSuggestionCount = 5;
@@ -19,6 +20,7 @@ public partial class EditorWindow : Window
 
     public bool IsClosing { get; private set; }
 
+    // Connects the saved-draft lifecycle to WPF control events and the shell's close confirmation.
     public EditorWindow(
         DiscEditorWorkspaceViewModel viewModel,
         Func<Task<bool>> confirmExternalCloseAsync)
@@ -32,6 +34,7 @@ public partial class EditorWindow : Window
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
+    // Closes the window after the view model has already resolved pending edits.
     public void CloseFromViewModel()
     {
         closingFromViewModel = true;
@@ -167,6 +170,7 @@ public partial class EditorWindow : Window
         }
     }
 
+    // Updates suggestions from deliberate text input while preserving the text box's value and caret.
     private void OnEditableLookupTextChanged(object sender, TextChangedEventArgs e)
     {
         if (updatingEditableLookupText
@@ -254,6 +258,7 @@ public partial class EditorWindow : Window
         return comboBox.Items.Count > 0 ? comboBox.Items[0] : null;
     }
 
+    // Resets transient lookup state as a draft changes so old control state cannot write to the new record.
     private void ResetEditableLookupControls()
     {
         if (IsClosing)
@@ -322,6 +327,7 @@ public partial class EditorWindow : Window
             DispatcherPriority.Input);
     }
 
+    // Commits a deliberate lookup choice through the editor binding rather than through currency changes.
     private void AcceptLookupSelection(ComboBox comboBox, object selectedItem)
     {
         var acceptedText = selectedItem is EditorLookupValue lookupValue
@@ -361,6 +367,7 @@ public partial class EditorWindow : Window
         }
     }
 
+    // Restores the typed text and caret without replacing the active editable binding.
     private static void PreserveEditableLookupText(
         ComboBox comboBox,
         TextBox textBox,

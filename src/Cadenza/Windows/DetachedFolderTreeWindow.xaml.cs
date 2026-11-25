@@ -5,12 +5,14 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Hosts one reusable Folder Tree pane and translates window motion and close into tab reattachment.
 public partial class DetachedFolderTreeWindow : Window
 {
     private readonly Func<bool> isOverMainTabStrip;
     private readonly Action<bool> setDropHighlight;
     private bool allowClose;
 
+    // Connects detached drag and drop to the shell's tab strip while keeping the pane view model.
     public DetachedFolderTreeWindow(
         FolderTreePaneViewModel pane,
         Func<bool> isOverMainTabStrip,
@@ -24,6 +26,7 @@ public partial class DetachedFolderTreeWindow : Window
 
     public event EventHandler? ReattachRequested;
 
+    // Closes the detached host after the shell has already handled the pane's lifetime.
     public void CloseFromCoordinator()
     {
         allowClose = true;

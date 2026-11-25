@@ -4,6 +4,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Presentation.Services;
 
+// Distinguishes a folder target, a credible file match, and the first-file fallback reported by catalog actions.
 public enum CatalogDiscAudioTargetResolution
 {
     Folder,
@@ -11,6 +12,7 @@ public enum CatalogDiscAudioTargetResolution
     FirstFileFallback
 }
 
+// Carries the resolved occurrence and file, plus confidence evidence for playback and Folder Tree navigation.
 public sealed record CatalogDiscAudioTarget(
     int DiscId,
     int DiscIndex,
@@ -23,8 +25,10 @@ public sealed record CatalogDiscAudioTarget(
     CatalogDiscAudioTargetResolution Resolution,
     bool DiscSpansActiveStorageRoles);
 
+// Resolves an explicit catalog audio action from retained tier evidence before any platform handoff.
 public static class CatalogDiscAudioTargetResolver
 {
+    // Reports whether the disc has active occurrences in multiple roles for scope uncertainty messages.
     public static bool DiscSpansActiveStorageRoles(
         AudioLocationSnapshotState state,
         int discId)
@@ -34,18 +38,21 @@ public static class CatalogDiscAudioTargetResolver
         return DiscSpansActiveStorageRolesCore(state, discId, BuildRootsByKey(state));
     }
 
+    // Resolves a preferred eligible folder for reveal independently of track-specific filename evidence.
     public static CatalogDiscAudioTarget? ResolveFolder(
         AudioLocationSnapshotState state,
         int discId,
         LibraryDataScope dataScope = LibraryDataScope.All) =>
         ResolveFolderCore(state, discId, dataScope);
 
+    // Resolves the disc playback target using the selected scope and the disc's available track context.
     public static CatalogDiscAudioTarget? ResolvePlayable(
         AudioLocationSnapshotState state,
         int discId,
         LibraryDataScope dataScope = LibraryDataScope.All) =>
         ResolvePlayable(state, discId, trackId: null, dataScope);
 
+    // Compares filename candidates across eligible occurrences, preserving priority on ties and falling back to the first file.
     public static CatalogDiscAudioTarget? ResolvePlayable(
         AudioLocationSnapshotState state,
         int discId,
@@ -212,11 +219,13 @@ public static class CatalogDiscAudioTargetResolver
             discSpansActiveStorageRoles);
     }
 
+    // Associates a retained occurrence with the enabled root and genre used to route the resolved target.
     private sealed record ResolvedLocation(
         AudioDiscLocationObservation Location,
         AudioStorageRoot Root,
         string GenreFilter);
 
+    // Keeps a file candidate tied to its occurrence while matching across multiple folders or roles.
     private sealed record ResolvedFileCandidate(
         ResolvedLocation Location,
         AudioFileLocationObservation File);

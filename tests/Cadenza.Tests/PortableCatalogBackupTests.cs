@@ -13,6 +13,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies portable identities and legacy review decisions across independent native backup restores.
 public sealed class PortableCatalogBackupTests
 {
     private const string RootKey = "NeoclassicalMusic";
@@ -239,6 +240,7 @@ public sealed class PortableCatalogBackupTests
             Title = title, LastModified = OriginalDate
         };
 
+    // Owns one disposable SQL catalog and native backup path for cross-catalog identity scenarios.
     private sealed class BackupCatalog : IAsyncDisposable
     {
         private BackupCatalog(string name)
@@ -315,9 +317,11 @@ public sealed class PortableCatalogBackupTests
         }
     }
 
+    // Carries retained location and verification fields for comparing backup and restore inventory.
     private sealed record InventoryRow(
         int DiscIndex, int? DiscId, string Folder, string Path, AudioLocationStatus Status, DateTime? VerifiedAt);
 
+    // Creates new SQL contexts for the same isolated backup fixture catalog.
     private sealed class BackupContextFactory(DbContextOptions<CadenzaDbContext> options)
         : IDbContextFactory<CadenzaDbContext>
     {

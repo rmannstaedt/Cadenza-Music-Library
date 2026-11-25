@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Defines the SQL keys, relationships, and constraints shared by root, folder, and physical file observations.
 internal static class AudioFileLocationModelConfiguration
 {
+    // Registers all three location mappings so their stored keys agree with reconciliation.
     public static void Configure(ModelBuilder modelBuilder)
     {
         ConfigureRoots(modelBuilder);

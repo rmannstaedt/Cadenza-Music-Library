@@ -6,6 +6,7 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza;
 
+// Starts, contains, and monitors the worker while retaining the parent side of the progress channel.
 internal sealed class StartupAudioScanWorkerLauncher(
     string connectionString,
     string coordinationDirectory,
@@ -15,6 +16,7 @@ internal sealed class StartupAudioScanWorkerLauncher(
     private static readonly TimeSpan LaunchTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(5);
 
+    // Supervises the child process, verifies the private pipe peer, and returns its terminal scan outcome.
     public async Task<AudioLocationStartupScanState> RunAsync(
         Action<AudioLocationStartupScanState> publishProgress,
         CancellationToken cancellationToken)

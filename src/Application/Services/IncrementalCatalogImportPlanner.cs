@@ -3,8 +3,10 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Application.Services;
 
+// Plans incremental catalog changes without writing, using portable identities and recency evidence.
 public static class IncrementalCatalogImportPlanner
 {
+    // Classifies each source disc and track, combining identity, timestamp, and reviewed match evidence into one preview.
     public static IncrementalImportPlan Create(
         CadenzaBackupDocument document,
         IReadOnlyCollection<Disc> catalogDiscs,
@@ -79,6 +81,7 @@ public static class IncrementalCatalogImportPlanner
         return plan;
     }
 
+    // Checks whether the backup disc's portable identity and number still identify the same catalog target.
     private static DiscTarget ResolveDisc(CadenzaBackupDisc source, CatalogIndexes catalog, IncrementalImportPlan plan)
     {
         catalog.DiscsByNumber.TryGetValue(source.DiscIndex, out var occupant);
@@ -135,6 +138,7 @@ public static class IncrementalCatalogImportPlanner
         return new(CadenzaIncrementalImportChangeKind.Update, index, null, details);
     }
 
+    // Matches a track by identity and detects moved or reused track numbers before considering its timestamp.
     private static void PlanTrack(
         IncrementalImportPlan plan,
         CatalogIndexes catalog,
@@ -235,9 +239,12 @@ public static class IncrementalCatalogImportPlanner
         return timestamp != default;
     }
 
+    // Carries the matched disc or the reason that applying its backup entry would be unsafe.
     private sealed record DiscTarget(Disc? Disc, CadenzaIncrementalImportChange? BlockingChange);
+    // Keeps the track's disc context while resolving identity collisions and moves.
     private sealed record CatalogTrack(Disc Disc, Track Track);
 
+    // Indexes the existing catalog by display numbers and portable identities for the preview.
     private sealed class CatalogIndexes(
         IReadOnlyCollection<Disc> discs,
         IReadOnlyDictionary<int, Disc> discsByNumber,

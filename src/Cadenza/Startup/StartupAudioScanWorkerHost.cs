@@ -9,10 +9,12 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza;
 
+// Runs the isolated startup scan using the catalog access and lifetime supplied by its admitted parent.
 internal static class StartupAudioScanWorkerHost
 {
     private static readonly TimeSpan GrantTimeout = TimeSpan.FromSeconds(10);
 
+    // Validates the parent grant and process supervision before invoking any catalog or scan work.
     public static async Task<int> RunAsync()
     {
         var channel = Environment.GetEnvironmentVariable(StartupAudioScanWorkerProtocol.PipeEnvironmentVariable);
@@ -61,6 +63,7 @@ internal static class StartupAudioScanWorkerHost
         }
     }
 
+    // Verifies the existing writer identity and runs the scan batch with its worker-only dependencies.
     private static async Task<AudioLocationStartupScanState> RunGrantedScanAsync(
         PipeStream pipe,
         StartupScanWorkerGrant grant,
@@ -114,6 +117,7 @@ internal static class StartupAudioScanWorkerHost
         }
     }
 
+    // Cancels the scan when the parent pipe closes so child work cannot outlive the interactive session.
     private static async Task WatchParentAsync(PipeStream pipe, CancellationTokenSource cancellation)
     {
         try
@@ -131,6 +135,7 @@ internal static class StartupAudioScanWorkerHost
         }
     }
 
+    // Builds worker SQL contexts from the connection in the authenticated parent grant.
     private sealed class WorkerDbContextFactory(string connectionString) : IDbContextFactory<CadenzaDbContext>
     {
         private readonly DbContextOptions<CadenzaDbContext> options = new DbContextOptionsBuilder<CadenzaDbContext>()
@@ -139,6 +144,7 @@ internal static class StartupAudioScanWorkerHost
                 .EnableRetryOnFailure())
             .Options;
 
+        // Creates a worker context using the same Music index comparison culture as the desktop host.
         public CadenzaDbContext CreateDbContext() => new(options, CadenzaHostFactory.MusicIndexOrderCulture);
     }
 }

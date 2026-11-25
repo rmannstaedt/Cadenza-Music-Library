@@ -12,12 +12,15 @@ public sealed class SqlCatalogWriterAdmission(
     IDbContextFactory<CadenzaDbContext> dbContextFactory,
     WindowsCatalogWriterProfile profile) : ICatalogWriterAdmission
 {
+    // Claims an unowned catalog for the current profile or verifies its existing writer claim.
     public Task ClaimOrVerifyAsync(CancellationToken cancellationToken = default) =>
         AdmitAsync(allowClaim: true, cancellationToken);
 
+    // Verifies the recorded profile without creating a claim for a worker that must use its parent's admission.
     public Task VerifyExistingAsync(CancellationToken cancellationToken = default) =>
         AdmitAsync(allowClaim: false, cancellationToken);
 
+    // Resolves the current profile, then checks or establishes the catalog's writer identity.
     private async Task AdmitAsync(bool allowClaim, CancellationToken cancellationToken)
     {
         var profileId = allowClaim

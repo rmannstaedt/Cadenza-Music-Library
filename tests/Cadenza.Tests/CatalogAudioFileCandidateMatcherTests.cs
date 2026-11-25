@@ -4,6 +4,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Verifies the filename matcher's confidence, tie handling, and recognition of real classical naming variants.
 public sealed class CatalogAudioFileCandidateMatcherTests
 {
     [Fact]

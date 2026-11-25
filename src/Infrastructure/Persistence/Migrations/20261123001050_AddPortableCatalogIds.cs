@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations;
 
+// Adds portable disc and track identities for matching native backups independently of SQL keys.
 /// <inheritdoc />
 public partial class _20261123001050_AddPortableCatalogIds : Migration
 {

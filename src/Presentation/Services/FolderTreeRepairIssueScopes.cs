@@ -6,6 +6,7 @@ namespace Cadenza.Presentation.Services;
 // Resolves the Folder Tree scopes where unresolved repairs can be inspected.
 internal static class FolderTreeRepairIssueScopes
 {
+    // Groups actionable repair evidence by tier and genre for the application-wide error box.
     public static IEnumerable<(AudioStorageRootRole? Role, string Genre)> Summarize(AudioLocationSnapshotState state)
     {
         if (state.RepairIssues.Count == 0)

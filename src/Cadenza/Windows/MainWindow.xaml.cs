@@ -15,6 +15,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza
 {
+    // Hosts the shell and implements WPF-only routing, grid realization, docking, and detached window mechanics.
     public partial class MainWindow : Window
     {
         private readonly MainWindowViewModel viewModel;
@@ -34,6 +35,7 @@ namespace Cadenza
         private bool closeConfirmed;
         private bool isShuttingDown;
 
+        // Connects shell view-model state to WPF controls, window ownership, sizing, and native input.
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
             WindowResizeHitTarget.Attach(this);
@@ -99,6 +101,7 @@ namespace Cadenza
 
         internal CultureInfo MusicIndexComparisonCulture => viewModel.Browser.LibraryRowsView.Culture ?? CultureInfo.CurrentCulture;
 
+        // Finishes first-view initialization and signals readiness for background index maintenance.
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             Loaded -= OnLoaded;
@@ -295,6 +298,7 @@ namespace Cadenza
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetCursorPos(out NativePoint point);
 
+        // Matches the Win32 point layout used to read the native pointer position for tab docking.
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint
         {
@@ -828,6 +832,7 @@ namespace Cadenza
             return IntPtr.Zero;
         }
 
+        // Invokes the active pane or catalog playback command and reports whether it accepted the input.
         private bool TryPlayCurrentContext()
         {
             return ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
@@ -884,6 +889,7 @@ namespace Cadenza
             contextMenu.IsOpen = true;
         }
 
+        // Passes deliberate grid selection to the shell while keeping restoration and scope publication from reopening the editor.
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             libraryRowsGridViewManager.NotifySelectionChanged();
@@ -1037,6 +1043,7 @@ namespace Cadenza
             return !string.IsNullOrWhiteSpace(columnName);
         }
 
+        // Rebuilds columns for the new layout so WPF cannot carry stale column state across views.
         private void ApplyLibraryRowsGridColumnLayout()
         {
             libraryRowsGridViewManager.ResetRangeSelection();

@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 
 namespace Cadenza.Application.Filesystem;
 
+// Identifies the active catalog browsing tier, with ALL representing complete-catalog visibility.
 public enum LibraryDataScope
 {
     All,
@@ -10,6 +11,7 @@ public enum LibraryDataScope
     SecondSort
 }
 
+// Holds the selected tier's disc membership and evidence rules for the consumers of that projection.
 public sealed class LibraryDataScopeMembership
 {
     internal LibraryDataScopeMembership(
@@ -34,8 +36,10 @@ public sealed class LibraryDataScopeMembership
 
     public bool IncludesOrphanUnresolvedEvidence { get; }
 
+    // Checks whether a saved disc belongs in the current catalog scope.
     public bool IncludesCatalogDisc(int discId) => CatalogDiscIds.Contains(discId);
 
+    // Checks whether the folder's catalog association or unresolved evidence belongs in the selected scope.
     public bool IncludesLocationEvidence(AudioDiscLocationObservation location)
     {
         ArgumentNullException.ThrowIfNull(location);
@@ -45,6 +49,7 @@ public sealed class LibraryDataScopeMembership
             LibraryDataScopeClassifier.IsUnresolved(location.Status));
     }
 
+    // Considers both the file and its owning folder when deciding whether unresolved evidence belongs in scope.
     public bool IncludesLocationEvidence(AudioFileLocationObservation location)
     {
         ArgumentNullException.ThrowIfNull(location);
@@ -85,8 +90,10 @@ public sealed class LibraryDataScopeMembership
     }
 }
 
+// Derives catalog membership from retained SQL locations using the common tier visibility rules.
 public static class LibraryDataScopeClassifier
 {
+    // Indexes active roles by disc to decide which catalog discs belong in the selected scope.
     public static LibraryDataScopeMembership Classify(
         AudioLocationSnapshotState snapshot,
         LibraryDataScope scope)
@@ -138,14 +145,17 @@ public static class LibraryDataScopeClassifier
         return CreateMembership(scope, includedDiscIds, catalogDiscIds);
     }
 
+    // Identifies observations that can establish positive placement in a storage role.
     public static bool IsActive(AudioLocationStatus status) =>
         status is AudioLocationStatus.Known;
 
+    // Identifies observations that still need verification or may point to a missing location.
     public static bool IsUnresolved(AudioLocationStatus status) =>
         status is AudioLocationStatus.Unverified
             or AudioLocationStatus.Stale
             or AudioLocationStatus.Missing;
 
+    // Maps a limiting tier to its required storage role, with null for the complete catalog.
     public static AudioStorageRootRole? GetSelectedRootRole(LibraryDataScope scope) => scope switch
     {
         LibraryDataScope.All => null,
@@ -155,6 +165,7 @@ public static class LibraryDataScopeClassifier
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unsupported library data scope.")
     };
 
+    // Keeps unplaced discs visible in NEW and uses active-role membership for the remaining limiting cases.
     private static bool IsIncluded(
         LibraryDataScope scope,
         AudioStorageRootRole? selectedRootRole,

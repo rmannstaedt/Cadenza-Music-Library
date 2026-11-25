@@ -6,6 +6,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Verifies root scan order, cancellation, parent snapshot publication, and worker progress framing.
 public sealed class AudioLocationStartupScanTests
 {
     [Fact]
@@ -370,6 +371,7 @@ public sealed class AudioLocationStartupScanTests
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
+    // Provides controlled root and snapshot state while counting the reads and refreshes made by startup.
     private sealed class FakeSnapshot(AudioLocationSnapshotState current) : IAudioLocationSnapshot, IAudioStorageRootReader
     {
         public AudioLocationSnapshotState Current { get; private set; } = current;
@@ -395,6 +397,7 @@ public sealed class AudioLocationStartupScanTests
         }
     }
 
+    // Fails if a startup-only scenario unexpectedly invokes the interactive refresh path.
     private sealed class UnusedRefreshService : IAudioLocationScanService
     {
         public Task<AudioLocationScanResult> ScanAsync(
@@ -404,6 +407,7 @@ public sealed class AudioLocationStartupScanTests
             bool waitForAvailability = false) => throw new NotSupportedException();
     }
 
+    // Records each scan request and lease preference while a supplied callback controls its outcome.
     private sealed class FakeScanService(
         Func<AudioLocationScanRequest, CancellationToken, Task<AudioLocationScanResult>> scan)
         : IAudioLocationRootScanner
@@ -424,6 +428,7 @@ public sealed class AudioLocationStartupScanTests
         }
     }
 
+    // Runs a supplied progress script so parent startup behavior can be tested without launching a worker.
     private sealed class FakeWorkerLauncher(
         Func<
             Action<AudioLocationStartupScanState>,
@@ -433,6 +438,7 @@ public sealed class AudioLocationStartupScanTests
     {
         public int RunCount { get; private set; }
 
+        // Counts the attempted launch and forwards the test's progress and completion sequence.
         public Task<AudioLocationStartupScanState> RunAsync(
             Action<AudioLocationStartupScanState> publishProgress,
             CancellationToken cancellationToken)

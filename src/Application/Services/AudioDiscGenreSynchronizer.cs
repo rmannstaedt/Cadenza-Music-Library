@@ -69,6 +69,7 @@ public sealed class AudioDiscGenreSynchronizer(
         return await repository.ApplyVerifiedGenresAsync(Guid.NewGuid(), coverage, candidates, cancellationToken);
     }
 
+    // Requires evidence of a usable complete root before its observations can support a genre move.
     private static bool HasVerifiedRoot(AudioLocationScanResult result) =>
         result.RootEnumerationSucceeded && result.ScannedRootPath is not null
         && result.Issues.All(issue => issue.Status != AudioLocationStatus.Excluded);
@@ -80,6 +81,7 @@ public sealed class AudioDiscGenreSynchronizer(
             && tracks.All(track => string.Equals(catalogGenre, track.Genre, StringComparison.OrdinalIgnoreCase));
     }
 
+    // Groups observations by disc number and passes only unambiguous destination evidence to the repository.
     private static IEnumerable<AudioDiscGenreCandidate> FindCandidates(
         IReadOnlyCollection<AudioLocationScanResult> results,
         IReadOnlyCollection<AudioCatalogDiscIdentity>? selectedDiscs)

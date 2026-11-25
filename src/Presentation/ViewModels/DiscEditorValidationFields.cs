@@ -1,5 +1,6 @@
 namespace Cadenza.Presentation.ViewModels;
 
+// Maps Application validation messages to the editor fields that should be highlighted.
 internal static class DiscEditorValidationFields
 {
     public const string DiscTitle = "DiscTitle";
@@ -21,6 +22,7 @@ internal static class DiscEditorValidationFields
     public const string TrackOrchestra = "TrackOrchestra";
     public const string TrackPerformedBy = "TrackPerformedBy";
 
+    // Collects unique UI field keys from the rules reported by a failed save.
     public static HashSet<string> FromErrors(IEnumerable<string> errors)
     {
         return errors

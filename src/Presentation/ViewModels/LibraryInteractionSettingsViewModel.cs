@@ -3,6 +3,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns the remembered catalog double-click and media-key preferences exposed in Settings.
 public sealed class LibraryInteractionSettingsViewModel : ObservableObject
 {
     private readonly IUserSettingsStore userSettingsStore;
@@ -10,6 +11,7 @@ public sealed class LibraryInteractionSettingsViewModel : ObservableObject
     private CatalogRowDoubleClickAction doubleClickAction;
     private MediaKeyHandlingMode mediaKeyHandling;
 
+    // Restores interaction commands from local state and reports persistence errors through the shell.
     public LibraryInteractionSettingsViewModel(
         IUserSettingsStore userSettingsStore,
         Action<string>? reportError = null)

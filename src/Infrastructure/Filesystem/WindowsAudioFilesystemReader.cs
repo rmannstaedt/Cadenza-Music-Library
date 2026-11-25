@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Enumerates configured Windows roots into read-only disc and audio observations for reconciliation.
 public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
 {
     private static readonly string IncomingRoot = Path.GetFullPath(@"F:\CD-RIP\-incoming-")
@@ -20,6 +21,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
     private readonly AudioFolderNameParser folderNameParser;
     private readonly AudioTrackFileNameParser trackFileNameParser;
 
+    // Shares the approved parsers used to distinguish catalog folders and physical file numbers.
     public WindowsAudioFilesystemReader(
         AudioFolderNameParser folderNameParser,
         AudioTrackFileNameParser trackFileNameParser)
@@ -28,6 +30,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         this.trackFileNameParser = trackFileNameParser;
     }
 
+    // Moves filesystem enumeration off the caller's thread and passes progress through the scan contract.
     public Task<AudioLocationScanResult> ScanAsync(
         AudioStorageRoot root,
         AudioLocationScanRequest request,
@@ -37,6 +40,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
         return Task.Run(() => Scan(root, request, cancellationToken, progress), cancellationToken);
     }
 
+    // Collects candidate disc folders, assigns files to their nearest disc ancestor, and records ambiguity and scan failures.
     private AudioLocationScanResult Scan(
         AudioStorageRoot root,
         AudioLocationScanRequest request,
@@ -270,6 +274,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
             ScannedRootPath = root.RootPath
         };
 
+    // Pairs the physical folder with its parsed observation while assigning nested audio files.
     private sealed record CandidateDisc(
         string FullPath,
         AudioDiscLocationObservation Observation);

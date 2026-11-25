@@ -5,8 +5,10 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Translates between native backup records and domain aggregates, including historical metadata conventions.
 internal static class CadenzaBackupMapper
 {
+    // Exports the disc fields and their ordered tracks using portable catalog identities.
     public static CadenzaBackupDisc ToBackupDisc(
         Disc disc,
         IReadOnlyDictionary<int, Track[]> tracksByDiscId)
@@ -33,6 +35,7 @@ internal static class CadenzaBackupMapper
             disc.PortableId);
     }
 
+    // Rebuilds complete disc graphs, preserving portable IDs when the backup format provides them.
     public static IReadOnlyCollection<Disc> ToImportedDiscs(CadenzaBackupDocument document)
     {
         return document.Discs
@@ -40,6 +43,7 @@ internal static class CadenzaBackupMapper
             .ToArray();
     }
 
+    // Creates the disc portion of an import before tracks are linked to their saved parent.
     public static Disc ToImportedDiscWithoutTracks(
         CadenzaBackupDisc source,
         DateTime lastModifiedUtc,
@@ -66,6 +70,7 @@ internal static class CadenzaBackupMapper
         return disc;
     }
 
+    // Normalizes legacy fields and gives the imported track its approved portable identity and revision.
     public static Track ToImportedTrack(
         CadenzaBackupTrack source,
         DateTime lastModifiedUtc,
@@ -87,6 +92,7 @@ internal static class CadenzaBackupMapper
         };
     }
 
+    // Applies changes to the existing disc entity while preserving its persisted identity.
     public static void ApplyDiscFields(
         Disc target,
         CadenzaBackupDisc source,
@@ -108,6 +114,7 @@ internal static class CadenzaBackupMapper
         NormalizeAudioFormatMetadata(target);
     }
 
+    // Applies the approved backup revision to the tracked catalog row.
     public static void ApplyTrackFields(
         Track target,
         CadenzaBackupTrack source,
@@ -125,6 +132,7 @@ internal static class CadenzaBackupMapper
         target.LastModified = lastModifiedUtc;
     }
 
+    // Marks SQL and backup revisions as UTC while preserving their stored clock values.
     public static DateTime NormalizeUtc(DateTime value)
     {
         if (value == default)
@@ -137,6 +145,7 @@ internal static class CadenzaBackupMapper
             : DateTime.SpecifyKind(value, DateTimeKind.Utc);
     }
 
+    // Serializes track metadata and identity under the native format's field conventions.
     public static CadenzaBackupTrack ToBackupTrack(Track track)
     {
         return new CadenzaBackupTrack(

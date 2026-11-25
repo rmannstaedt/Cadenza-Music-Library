@@ -1,5 +1,6 @@
 namespace Cadenza.Presentation.ViewModels;
 
+// Represents one performer keyword option and its current selection in the chooser.
 public sealed class PerformerKeywordItemViewModel : ObservableObject
 {
     private bool isSelected;

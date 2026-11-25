@@ -2,11 +2,13 @@ using System.Globalization;
 
 namespace Cadenza.Application.Filesystem;
 
+// Converts a parsed disc identity into the requested folder name for a preview or reverse plan.
 /// <summary>
 /// Formats the two approved folder-name forms.
 /// </summary>
 public sealed class AudioFolderNameFormatter
 {
+    // Preserves the catalog number, title, and segment while applying the requested naming convention.
     public string Format(
         AudioFolderIdentity identity,
         AudioFolderTransformationTarget target)

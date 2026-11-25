@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Cadenza.Infrastructure.Configuration;
 
+// Keeps concurrent profile edits and verified file publication behind a single JSON settings boundary.
 /// <summary>Applies workstation settings changes to the latest file and publishes a verified replacement.</summary>
 public sealed class UserConfigurationFile(string path)
 {
@@ -27,6 +28,7 @@ public sealed class UserConfigurationFile(string path)
         }
     }
 
+    // Reads under the writer lock, stages the updated JSON, and verifies it before replacing the settings file.
     public JsonObject Update(Action<JsonObject> update, Action<JsonObject>? verify = null)
     {
         var directory = Path.GetDirectoryName(path)!;

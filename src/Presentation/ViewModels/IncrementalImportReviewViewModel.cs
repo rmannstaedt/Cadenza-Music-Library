@@ -3,11 +3,13 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Presents the prepared incremental changes and collects explicit legacy identity resolutions during review.
 public sealed class IncrementalImportReviewViewModel : ObservableObject
 {
     private readonly int appliedCount;
     private IncrementalImportReviewRow? selectedChange;
 
+    // Builds the review rows and continuation state from the prepared approval.
     public IncrementalImportReviewViewModel(CadenzaIncrementalImportApproval preview, bool allowLegacyReview)
     {
         var summary = preview.Summary;
@@ -47,12 +49,14 @@ public sealed class IncrementalImportReviewViewModel : ObservableObject
     public bool CanContinue => appliedCount > 0 || Rows.Any(row => row.IsMatchConfirmed);
     public string ContinueLabel => Rows.Any(row => row.IsMatchConfirmed) ? "Review confirmed matches" : "Apply changes";
 
+    // Returns only the legacy matches the user was allowed to confirm and explicitly selected.
     public IReadOnlyList<CadenzaLegacyImportMatch> GetConfirmedMatches() => Rows
         .Where(row => row.IsMatchConfirmed && row.CanConfirmMatch)
         .Select(row => row.Change.LegacyMatch!)
         .ToArray();
 }
 
+// Keeps per-change details and optional legacy match confirmation state for one review row.
 public sealed class IncrementalImportReviewRow(CadenzaIncrementalImportChange change, bool allowLegacyReview)
     : ObservableObject
 {
@@ -72,6 +76,7 @@ public sealed class IncrementalImportReviewRow(CadenzaIncrementalImportChange ch
         set => SetProperty(ref isMatchConfirmed, value && CanConfirmMatch);
     }
 
+    // Formats catalog fields and inventory effects into the selected row's detailed review.
     public string DescribeDetails()
     {
         var sections = new List<string> { Change.Description };

@@ -5,6 +5,7 @@ using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Services;
 
+// Coordinates approved folder moves, durable journal transitions, and recovery from interrupted operations.
 public sealed class AudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
 {
     private readonly IAudioFileLocationRepository locationRepository;
@@ -17,6 +18,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
     private readonly IAudioStorageRootSynchronizer? rootSynchronizer;
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
 
+    // Connects approved rename plans to the filesystem adapter, journal, and shared operation admission.
     public AudioFolderTransformationExecutionService(
         IAudioFileLocationRepository locationRepository,
         IAudioFolderTransformationPlanningService planningService,
@@ -39,6 +41,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         this.audioStorageOptions = audioStorageOptions?.Value;
     }
 
+    // Holds location admission through execution, then refreshes the snapshot outside the write lease.
     public async Task<AudioFolderTransformationExecutionResult> ExecuteAsync(
         AudioFolderTransformationPlan plan,
         IReadOnlyCollection<string> approvedEntryIds,
@@ -54,6 +57,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         return operation with { SnapshotWarning = publication?.WarningMessage };
     }
 
+    // Journals approved entries, rechecks the preview, and verifies each move before reconciling its SQL paths.
     private async Task<AudioFolderTransformationExecutionResult> ExecuteCoreAsync(
         AudioFolderTransformationPlan plan,
         IReadOnlyCollection<string> approvedEntryIds,
@@ -184,6 +188,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         return await LoadResultAsync(operation.OperationId, cancellationToken);
     }
 
+    // Verifies a completed operation's current targets before proposing a move back to its original names.
     public async Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
         Guid operationId,
         CancellationToken cancellationToken = default)
@@ -256,6 +261,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         };
     }
 
+    // Acquires recovery admission, examines unfinished entries, and publishes their recovered path state.
     public async Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
         CancellationToken cancellationToken = default)
     {
@@ -275,6 +281,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         return operations.Select(operation => operation with { SnapshotWarning = publication.WarningMessage }).ToArray();
     }
 
+    // Returns unresolved journal entries for the UI to report without performing recovery.
     public async Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -291,6 +298,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             .ToArray();
     }
 
+    // Restores verifiable root bindings, then compares both names and the recorded inventory to determine each outcome.
     private async Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteCoreAsync(
         CancellationToken cancellationToken)
     {
@@ -396,6 +404,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         return results;
     }
 
+    // Matches the approval to accepted preview entries and establishes the order recorded in the journal.
     private static IReadOnlyList<AudioFolderTransformationPlanEntry> ResolveApprovedEntries(
         AudioFolderTransformationPlan plan,
         IReadOnlyCollection<string> approvedEntryIds)
@@ -468,6 +477,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             journalEntries);
     }
 
+    // Revalidates every approved entry against current evidence before the first physical move.
     private static IReadOnlyDictionary<string, string> ValidatePreflight(
         IReadOnlyList<AudioFolderTransformationPlanEntry> approvedEntries,
         IReadOnlyCollection<AudioFolderTransformationPlanEntry> currentEntries)
@@ -558,6 +568,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             cancellationToken);
     }
 
+    // Retains the in-progress entry as Started so later recovery can distinguish an uncertain move.
     private async Task<AudioFolderTransformationExecutionResult> InterruptAsync(
         Guid operationId,
         IReadOnlyList<AudioFolderTransformationPlanEntry> entries,
@@ -621,6 +632,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         }
     }
 
+    // Classifies source and target observations under the journaled binding by comparing their inventories with the approved evidence.
     private async Task<PathState> InspectPathStateAsync(
         AudioLocationSnapshotState state,
         AudioFolderTransformationPlanEntry entry,
@@ -685,6 +697,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             : new PathState(PathEvidence.Ambiguous, "The target inventory does not match the approved preview.");
     }
 
+    // Checks that current SQL still resolves the journaled source and target under the same root.
     private string? CheckJournalBinding(
         AudioLocationSnapshotState state,
         AudioFolderTransformationPlanEntry entry,
@@ -738,6 +751,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             [],
             []);
 
+    // Builds the reported outcome from durable journal state after persistence.
     private async Task<AudioFolderTransformationExecutionResult> LoadResultAsync(
         Guid operationId,
         CancellationToken cancellationToken)

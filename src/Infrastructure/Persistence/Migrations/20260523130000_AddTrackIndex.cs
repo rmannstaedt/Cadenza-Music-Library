@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Backfills stable per-disc track numbers and enforces their uniqueness.
     /// <inheritdoc />
     public partial class AddTrackIndex : Migration
     {

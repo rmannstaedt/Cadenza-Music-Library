@@ -2,6 +2,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Options;
 
+// Carries the profile's tier base paths before they are expanded into genre-specific storage roots.
 public sealed class AudioStorageOptions
 {
     public const string SectionName = "AudioStorage";
@@ -12,6 +13,7 @@ public sealed class AudioStorageOptions
 
     public string StagingBasePath { get; set; } = string.Empty;
 
+    // Resolves a concrete storage role to its configured base path for root construction.
     public string GetBasePath(AudioStorageRootRole role) => role switch
     {
         AudioStorageRootRole.Curated => CuratedBasePath,

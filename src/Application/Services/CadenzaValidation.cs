@@ -3,8 +3,10 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
 
+// Checks editor drafts against catalog identity, field, and genre rules before they reach persistence.
 internal static class CadenzaValidation
 {
+    // Collects all the draft's actionable validation problems so the editor can report them together.
     public static void Validate(DiscEditorModel disc)
     {
         var errors = new List<string>();

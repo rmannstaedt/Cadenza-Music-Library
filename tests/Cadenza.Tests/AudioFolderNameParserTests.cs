@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Verifies the supported folder token forms and preserves exact title and suffix text when converting them.
 public sealed class AudioFolderNameParserTests
 {
     private readonly AudioFolderNameParser parser = new();

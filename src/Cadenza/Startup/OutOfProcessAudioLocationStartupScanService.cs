@@ -4,13 +4,16 @@ using Cadenza.Application.Services;
 
 namespace Cadenza;
 
+// Lets the parent scan service run a worker and receive its compact progress and terminal result.
 internal interface IStartupAudioScanWorkerLauncher
 {
+    // Runs the child scan with a progress callback and cancellation owned by the parent.
     Task<AudioLocationStartupScanState> RunAsync(
         Action<AudioLocationStartupScanState> publishProgress,
         CancellationToken cancellationToken);
 }
 
+// Keeps the interactive scan lifecycle and shared snapshot publication in the parent WPF process.
 internal sealed class OutOfProcessAudioLocationStartupScanService
     : IAudioLocationStartupScanService
 {
@@ -21,6 +24,7 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
     private Task completion = Task.CompletedTask;
     private bool hasStarted;
 
+    // Pairs the worker launcher with the parent-side snapshot publisher used at completion.
     public OutOfProcessAudioLocationStartupScanService(
         IAudioLocationSnapshot snapshot,
         IStartupAudioScanWorkerLauncher workerLauncher,
@@ -54,6 +58,7 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
 
     public event EventHandler? StateChanged;
 
+    // Starts at most one worker run for the session and publishes observable progress to the workspace.
     public void Start(CancellationToken cancellationToken = default)
     {
         lock (stateLock)
@@ -71,6 +76,7 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Publishes the terminal result and refreshes persisted evidence after the worker has completed.
     private async Task RunContainedAsync(CancellationToken cancellationToken)
     {
         AudioLocationStartupScanState terminalState;

@@ -5,11 +5,13 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Cadenza;
 
+// Creates the Windows job that keeps the scan worker under the parent's lifetime.
 internal static class StartupScanWorkerJob
 {
     private const uint KillOnJobClose = 0x00002000;
     private const int JobObjectExtendedLimitInformation = 9;
 
+    // Creates the job with kill-on-close behavior so parent shutdown also ends child work.
     public static SafeFileHandle Create()
     {
         var handle = CreateJobObject(0, null);
@@ -35,6 +37,7 @@ internal static class StartupScanWorkerJob
         return handle;
     }
 
+    // Attaches the started worker process to the job before the parent supplies a scan grant.
     public static void Attach(SafeFileHandle job, Process process)
     {
         if (!AssignProcessToJobObject(job, process.SafeHandle))
@@ -44,9 +47,11 @@ internal static class StartupScanWorkerJob
         }
     }
 
+    // Lets the worker verify that Windows reports it is running inside a job.
     public static bool IsCurrentProcessSupervised() =>
         IsProcessInJob(GetCurrentProcess(), 0, out var inJob) && inJob;
 
+    // Matches the Win32 job limit structure used to set close behavior.
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicLimitInformation
     {
@@ -61,6 +66,7 @@ internal static class StartupScanWorkerJob
         public uint SchedulingClass;
     }
 
+    // Matches the native counter block required by the extended Windows job information layout.
     [StructLayout(LayoutKind.Sequential)]
     private struct IoCounters
     {
@@ -72,6 +78,7 @@ internal static class StartupScanWorkerJob
         public ulong OtherTransferCount;
     }
 
+    // Matches the extended job structure passed to Windows when configuring worker containment.
     [StructLayout(LayoutKind.Sequential)]
     private struct ExtendedLimitInformation
     {

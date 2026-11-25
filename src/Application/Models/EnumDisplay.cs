@@ -2,6 +2,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Models;
 
+// Maps stored enum values to stable catalog labels and parses the spellings accepted by imports and editors.
 public static class EnumDisplay
 {
     private static readonly TrackGenre[] UserSelectableTrackGenreValues =
@@ -28,11 +29,13 @@ public static class EnumDisplay
 
     public static IReadOnlyCollection<TrackGenre> UserSelectableTrackGenres => UserSelectableTrackGenreValues;
 
+    // Displays an unrated disc with a blank quality field.
     public static string FromDiscQuality(DiscQuality quality)
     {
         return quality == DiscQuality.Unknown ? string.Empty : quality.ToString();
     }
 
+    // Applies the catalog's established media labels and leaves unknown media blank.
     public static string FromDiscMedia(DiscMedia media)
     {
         return media switch
@@ -44,11 +47,13 @@ public static class EnumDisplay
         };
     }
 
+    // Leaves the displayed format blank when the disc has no known file format.
     public static string FromDiscFileFormat(DiscFileFormat format)
     {
         return format == DiscFileFormat.Unknown ? string.Empty : format.ToString();
     }
 
+    // Produces the stable genre spelling shared by navigation, import, and display.
     public static string FromTrackGenre(TrackGenre genre)
     {
         return genre switch
@@ -66,6 +71,7 @@ public static class EnumDisplay
         };
     }
 
+    // Supplies the curated genre list used by editor choices.
     public static IReadOnlyCollection<string> TrackGenreDisplayNames()
     {
         return UserSelectableTrackGenreValues
@@ -73,6 +79,7 @@ public static class EnumDisplay
             .ToArray();
     }
 
+    // Parses a quality field while preserving a blank as unknown.
     public static DiscQuality ToDiscQuality(string? value)
     {
         return string.IsNullOrWhiteSpace(value)
@@ -80,6 +87,7 @@ public static class EnumDisplay
             : Enum.Parse<DiscQuality>(value, ignoreCase: true);
     }
 
+    // Interprets a blank medium as the default CD and accepts the catalog's Blu-ray label.
     public static DiscMedia ToDiscMedia(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -93,6 +101,7 @@ public static class EnumDisplay
             : Enum.Parse<DiscMedia>(trimmedValue, ignoreCase: true);
     }
 
+    // Parses a file format while allowing a blank metadata field.
     public static DiscFileFormat ToDiscFileFormat(string? value)
     {
         return string.IsNullOrWhiteSpace(value)
@@ -100,6 +109,7 @@ public static class EnumDisplay
             : Enum.Parse<DiscFileFormat>(value, ignoreCase: true);
     }
 
+    // Parses a genre through the catalog aliases before trying its enum spelling.
     public static TrackGenre ToTrackGenre(string? value)
     {
         return TryParseTrackGenre(value, out var genre)
@@ -107,6 +117,7 @@ public static class EnumDisplay
             : Enum.Parse<TrackGenre>(value!, ignoreCase: true);
     }
 
+    // Recognizes historical genre names and keeps blank imports distinct from invalid spellings.
     public static bool TryParseTrackGenre(string? value, out TrackGenre genre)
     {
         genre = TrackGenre.Unknown;

@@ -5,6 +5,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that subscribers see complete snapshots and publication errors preserve committed outcomes.
 public sealed class AudioLocationSnapshotPublisherTests
 {
     [Fact]
@@ -112,6 +113,7 @@ public sealed class AudioLocationSnapshotPublisherTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
+    // Produces a configured refresh outcome independently of database access or repository writes.
     private sealed class StubSnapshot(Exception? exception = null) : IAudioLocationSnapshot
     {
         public AudioLocationSnapshotState Current { get; } = AudioLocationSnapshotState.Empty;

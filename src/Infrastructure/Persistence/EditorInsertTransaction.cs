@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Owns commit verification and retry for editor inserts whose portable IDs can identify a prior success.
 internal static class EditorInsertTransaction
 {
+    // Checks before replay and after an uncertain commit so the editor can safely keep and retry the same draft.
     public static async Task<TEntity> ExecuteAsync<TEntity>(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         Func<CadenzaDbContext, CancellationToken, Task<TEntity?>> readCommitted,

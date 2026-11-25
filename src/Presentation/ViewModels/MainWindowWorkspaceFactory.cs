@@ -5,6 +5,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Supplies the editor's shell callbacks for busy state, row reload, and status updates.
 public sealed record DiscEditorWorkspaceInteractions(
     Func<Func<Task>, Task> RunBusyAsync,
     Func<bool> CanRunCommand,
@@ -14,6 +15,7 @@ public sealed record DiscEditorWorkspaceInteractions(
     Func<DeletePlanModel, Task> ReloadRowsAfterDeleteAsync,
     Func<Task> GoToDiscAsync);
 
+// Composes the two workspace factories used by the main coordination view model.
 public sealed class MainWindowWorkspaceFactory
 {
     private readonly FolderTreeWorkspaceFactory folderTreeFactory;
@@ -27,14 +29,17 @@ public sealed class MainWindowWorkspaceFactory
         this.editorFactory = editorFactory;
     }
 
+    // Builds the available physical workspaces and routes their edit requests back to the shell.
     public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces(
         Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync) =>
         folderTreeFactory.CreateAll(editCatalogEntryAsync);
 
+    // Connects a detached editor workspace to the owning shell's interactions.
     public DiscEditorWorkspaceViewModel CreateEditor(DiscEditorWorkspaceInteractions interactions) =>
         editorFactory.Create(interactions);
 }
 
+// Builds one Folder Tree workspace per available genre plus the combined Music workspace.
 public sealed class FolderTreeWorkspaceFactory
 {
     private readonly IUserSettingsStore userSettingsStore;
@@ -46,6 +51,7 @@ public sealed class FolderTreeWorkspaceFactory
     private readonly IManagedNotesService? managedNotesService;
     private readonly IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt;
 
+    // Captures the shared filepath services that all genre workspaces will use.
     public FolderTreeWorkspaceFactory(
         IUserSettingsStore userSettingsStore,
         AudioLocationPresentationService? audioLocations = null,
@@ -66,6 +72,7 @@ public sealed class FolderTreeWorkspaceFactory
         this.forgetConfirmationPrompt = forgetConfirmationPrompt;
     }
 
+    // Creates the workspaces over shared filepath services when physical browsing is configured.
     public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll(
         Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
     {
@@ -106,6 +113,7 @@ public sealed class FolderTreeWorkspaceFactory
 
 }
 
+// Constructs the editor workspace with the editing, confirmation, and retained path services it needs.
 public sealed class DiscEditorWorkspaceFactory
 {
     private readonly ICadenzaEditingService editingService;
@@ -113,6 +121,7 @@ public sealed class DiscEditorWorkspaceFactory
     private readonly AudioLocationPresentationService? audioLocations;
     private readonly IPathRevealService? pathRevealService;
 
+    // Supplies editor persistence, confirmation, and physical location actions for new workspaces.
     public DiscEditorWorkspaceFactory(
         ICadenzaEditingService editingService,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
@@ -125,6 +134,7 @@ public sealed class DiscEditorWorkspaceFactory
         this.pathRevealService = pathRevealService;
     }
 
+    // Combines the editor's services and current shell callbacks into a new workspace.
     public DiscEditorWorkspaceViewModel Create(DiscEditorWorkspaceInteractions interactions)
     {
         ArgumentNullException.ThrowIfNull(interactions);

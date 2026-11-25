@@ -8,6 +8,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns the detached editor's working drafts, modes, save and delete commands, and browser reload requests.
 public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 {
     private readonly ICadenzaEditingService editingService;
@@ -47,6 +48,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
     private string fileLocationStatus = "unknown";
     private IReadOnlyCollection<DiscFileLocationViewModel> discFileLocations = [];
 
+    // Connects editor workflows to application editing, confirmation, and the shell's busy and selection services.
     public DiscEditorWorkspaceViewModel(
         ICadenzaEditingService editingService,
         Func<Func<Task>, Task> runBusyAsync,
@@ -233,11 +235,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyCollection<string> OrchestraSuggestions => lookupSuggestions.OrchestraSuggestions;
 
+    // Updates only the active field's suggestions for the editor's typed input.
     public int UpdateLookupSuggestions(EditorLookupField field, string typedText)
     {
         return lookupSuggestions.Update(field, typedText);
     }
 
+    // Restores the full suggestions for the field when its typed filter ends.
     public void ResetLookupSuggestions(EditorLookupField field)
     {
         lookupSuggestions.Reset(field);
@@ -416,6 +420,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
                 : !DiscEquals(SelectedDisc.ToModel(), baselineDisc)
                     || !TrackEquals(SelectedTrack.ToModel(), baselineTrack)));
 
+    // Remembers the browser row used by editor commands and invalidates loads for the previous selection.
     public void SelectRow(LibraryViewRow? row)
     {
         selectedRow = row;
@@ -424,6 +429,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditSelectionCommand.RaiseCanExecuteChanged();
     }
 
+    // Ends the editor session and invalidates any lookup or selection load still pending.
     public void CloseEditor()
     {
         editorCloseVersion++;
@@ -442,6 +448,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         ApplyAudioLocationDisplay(AudioDiscLocationDisplay.Unknown());
     }
 
+    // Rechecks editor actions after the shell's working or selection state changes.
     public void RefreshCommands()
     {
         StartNewDiscCommand.RaiseCanExecuteChanged();
@@ -457,6 +464,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         RefreshFilepathsCommand.RaiseCanExecuteChanged();
     }
 
+    // Opens the saved track from the current browser selection when it represents a track row.
     public Task OpenEditTrackForCurrentSelectionAsync()
     {
         return selectedRow?.TrackId is int trackId
@@ -464,6 +472,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             : Task.CompletedTask;
     }
 
+    // Builds a draft for the editable fields common to the selected tracks and their discs.
     public async Task OpenEditTrackSelectionAsync(IReadOnlyCollection<LibraryViewRow> rows)
     {
         var loadVersion = ++selectionEditLoadVersion;
@@ -522,11 +531,13 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             CreateSelectionTrack(selectedTracks));
     }
 
+    // Saves a draft during a selection transition while the caller owns subsequent browser navigation.
     public async Task<bool> SaveCurrentWithoutBrowserReloadAsync()
     {
         return await SaveCurrentAsync() is not null;
     }
 
+    // Saves and sends the final row identity back to the browser only for the active editor session.
     public async Task<bool> SaveCurrentAndReloadBrowserSelectionAsync()
     {
         var savedMode = editorMode;
@@ -586,6 +597,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         await OpenNewTrackForDiscAsync(selectedRow.DiscId, selectedRow.TrackId, clearTitle: false, clearOpus: true);
     }
 
+    // Loads edit data for a saved track and publishes the result only if that request is still current.
     internal async Task<bool> OpenEditTrackAsync(int discId, int trackId)
     {
         var loadVersion = ++singleTrackLoadVersion;
@@ -643,6 +655,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             : disc.Tracks.FirstOrDefault(track => track.Id == trackId) ?? disc.Tracks.FirstOrDefault();
     }
 
+    // Changes the active draft and subscriptions as one context transition before loading new suggestions.
     private void SetEditorState(EditorMode mode, DiscEditViewModel disc, TrackEditViewModel track)
     {
         editorMode = mode;
@@ -846,6 +859,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         });
     }
 
+    // Copies intentional new-disc defaults and clears fields that belong to the preceding disc.
     private static DiscEditViewModel CreateNewDisc(DiscEditViewModel? template, TrackEditViewModel? templateTrack)
     {
         var model = new DiscEditorModel
@@ -871,6 +885,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         return new DiscEditViewModel(model);
     }
 
+    // Builds an unsaved track from the chosen template and applies the calling workflow's field-reset choices.
     private static TrackEditViewModel CreateNewTrack(
         TrackEditViewModel? template,
         int discId,
@@ -1028,6 +1043,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         setStatusMessage(CreateDeleteStatusMessage(result));
     }
 
+    // Submits the correct draft for the active mode and preserves an unconfirmed insert for the next retry.
     private async Task<SavedTrackIdentity?> SaveCurrentAsync()
     {
         if (SelectedDisc is not { } activeDisc || SelectedTrack is not { } activeTrack)
@@ -1150,6 +1166,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         EditDiscCommand.RaiseCanExecuteChanged();
     }
 
+    // Retains a submitted new-entry draft and portable identities while the outcome is unconfirmed.
     private sealed record PendingEditorInsert(DiscEditorModel Disc, TrackEditorModel Track, bool IsDiscEditable);
 
     private void SetSaveValidationFields(IEnumerable<string> errors)
@@ -1213,6 +1230,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             : null;
     }
 
+    // Copies observable fields and explicit apply choices into the Application batch-edit request.
     private TrackSelectionEditModel CreateSelectionEditModel(
         IReadOnlyCollection<int> trackIds,
         bool includeTrackTitleAndOpus)
@@ -1328,6 +1346,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
         }
     }
 
+    // Publishes lookups only if the editor still owns the request and its cancellation source.
     private async Task LoadEditorLookupsAsync(
         string? genre,
         int loadVersion,
@@ -1542,6 +1561,7 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
             : $"Deleted {result.TrackCount} tracks";
     }
 
+    // Distinguishes draft modes so the editor can expose the appropriate fields, commands, and save operation.
     private enum EditorMode
     {
         NewDisc,

@@ -10,6 +10,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns browse navigation, search and sorting, and the selected catalog row across view and tier changes.
 public sealed class LibraryBrowserViewModel : ObservableObject
 {
     private readonly LibraryRowsLoader rowsLoader;
@@ -43,6 +44,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private int searchTextLoadRequestVersion;
     private CancellationTokenSource? rowsLoadCancellation;
 
+    // Restores the saved view and builds the navigation tree, commands, and initially empty result view.
     public LibraryBrowserViewModel(
         LibraryRowsLoader rowsLoader,
         IUserSettingsStore userSettingsStore,
@@ -158,6 +160,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Changes category expansion without disrupting the view selected in the navigation tree.
     public void ToggleNavigationCategoryExpansion(LibraryNavigationItem category)
     {
         if (category.IsView || category.Children.Count == 0)
@@ -186,12 +189,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Loads the restored view before warming catalog data for later navigation.
     public async Task InitializeAsync()
     {
         await LoadRowsAsync();
         StartCatalogPreload();
     }
 
+    // Requests a complete reload for the current view and search state.
     public Task LoadRowsAsync() => LoadRowsAsync(preserveExistingRows: false);
 
     internal bool IsPublishingScopeRows { get; private set; }
@@ -258,6 +263,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Marks scope-driven publication while applying rows so the shell can ignore transient selection events.
     private void PublishRows(Action publish, bool isScopeRefresh)
     {
         if (!isScopeRefresh)
@@ -277,12 +283,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Reevaluates search controls when the shell's command eligibility changes.
     public void RefreshCommands()
     {
         SearchCommand.RaiseCanExecuteChanged();
         ClearSearchCommand.RaiseCanExecuteChanged();
     }
 
+    // Invalidates and reloads catalog rows after an operation changes saved data.
     public Task ReloadRowsAsync() => ReloadRowsAsync(preserveExistingRows: false);
 
     internal async Task ReloadRowsAsync(bool preserveExistingRows)
@@ -293,6 +301,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    // Refreshes the current view only if the verified genre projection change affects its contents.
     internal async Task<bool> ApplyGenreProjectionChangeAsync(CatalogGenreProjectionChangedEventArgs change)
     {
         rowsLoader.InvalidateGenreProjections(change);
@@ -311,6 +320,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public ListSortDirection ActiveSortDirection => activeSortDirection;
 
+    // Clears identities from the previous catalog before reloading the replaced data.
     public async Task ReloadRowsAfterCatalogReplacementAsync()
     {
         selectedRowsByView.Clear();
@@ -334,6 +344,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    // Reloads visible data and restores the exact saved disc and track when present.
     public async Task ReloadRowsAndSelectAsync(int discId, int trackId)
     {
         var rowToSelect = new LibraryRowIdentity(discId, trackId);
@@ -342,6 +353,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true);
     }
 
+    // Navigates to the Music index and selects the requested disc's first visible row.
     public async Task SelectFirstDiscRowInMusicIndexAsync(int discId)
     {
         var musicIndexView = ViewOptions.Single(option =>
@@ -366,6 +378,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Chooses a surviving selection using the delete plan before reading the committed result.
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
     {
         var rowToSelect = FindSurvivingRowAfterDelete(plan);
@@ -383,12 +396,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         await ReloadRowsAsync();
     }
 
+    // Restores a selection accepted by the shell when a pending editor transition is canceled.
     public void RestoreSelectedRow(LibraryViewRow? row)
     {
         selectedRow = row;
         OnPropertyChanged(nameof(SelectedRow));
     }
 
+    // Applies a visible column's sort within the current grouping.
     public ListSortDirection SortRowsByColumn(string columnName)
     {
         if (!LibraryGridLayout.GetColumnOrder(SelectedView).Contains(columnName))
@@ -508,6 +523,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
     }
 
+    // Captures the outgoing row and keeps the view and search while loading the destination tier.
     public async Task SetDataScopeAsync(LibraryDataScope scope)
     {
         if (dataScope == scope)
@@ -541,6 +557,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    // Reloads only when the new filepath snapshot changes membership of the still-current tier.
     public async Task<bool> RefreshDataScopeMembershipAsync()
     {
         var scope = DataScope;
@@ -613,6 +630,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Reads the latest debounced search request only while its input version is current.
     private async Task LoadRowsAfterSearchTextInputAsync(int requestVersion)
     {
         await Task.Delay(150);
@@ -669,6 +687,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Applies group keys and either verified saved ordering or the current view-model sort descriptions.
     private void ConfigureGrouping(LibraryViewOption view)
     {
         var useSavedOrder = HasDefaultMusicIndexSort(view) && musicIndexOrderVersion is { } version
@@ -788,6 +807,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             : null;
     }
 
+    // Replaces all visible rows with the complete result and its verified order metadata.
     private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view, byte[]? orderVersion)
     {
         musicIndexOrderVersion = orderVersion;
@@ -861,6 +881,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SelectedRowChanged?.Invoke(this, null);
     }
 
+    // Prefers the exact row after navigation, then a surviving disc, and resets the viewport when neither exists.
     private void RestoreSelectedRowAfterRowsLoaded()
     {
         if (rowToSelectAfterReload is { } rowToSelect)
@@ -1148,6 +1169,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         _ => "ALL"
     };
 
+    // Keys remembered selection by both the stable view identity and the tier that contained the row.
     private sealed record LibraryViewSelectionKey(
         LibraryDataScope DataScope,
         string CategoryName,
@@ -1166,6 +1188,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Carries persisted disc and optional track IDs for restoring a row independently of its labels.
     private readonly record struct LibraryRowIdentity(int DiscId, int? TrackId)
     {
         public static LibraryRowIdentity From(LibraryViewRow row)

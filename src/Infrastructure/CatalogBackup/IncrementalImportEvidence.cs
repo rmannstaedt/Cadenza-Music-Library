@@ -11,8 +11,10 @@ using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Describes inventory effects and captures the catalog evidence used to recognize a stale approval.
 internal static class IncrementalImportEvidence
 {
+    // Pairs incoming and retained observations so the review can show precisely what will change.
     public static void AddInventoryChanges(IncrementalImportPlan plan, IncrementalAudioInventory inventory)
     {
         var foldersByDiscIndex = inventory.SourceFolders.ToLookup(folder => folder.CatalogDiscIndex!.Value);
@@ -134,6 +136,7 @@ internal static class IncrementalImportEvidence
     private static string? FormatTime(DateTime? value) =>
         value.HasValue ? CadenzaBackupMapper.NormalizeUtc(value.Value).ToString("O", CultureInfo.InvariantCulture) : null;
 
+    // Hashes the relevant catalog and source evidence for comparison at apply time.
     public static async Task<string> CreateSignatureAsync(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan,

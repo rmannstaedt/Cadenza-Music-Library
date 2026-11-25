@@ -4,6 +4,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks preview selection, impacted-file grouping, and execution and reverse command availability.
 public sealed class AudioFolderTransformationPreviewViewModelTests
 {
     [Fact]

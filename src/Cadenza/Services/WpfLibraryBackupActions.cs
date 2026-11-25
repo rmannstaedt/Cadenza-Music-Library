@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Runs the file picker, preview, and confirmation surfaces for the Application backup operations.
 public sealed class WpfLibraryBackupActions : ILibraryBackupActions
 {
     private readonly CadenzaBackupOperations backupOperations;
@@ -16,6 +17,7 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
         this.backupOperations = backupOperations;
     }
 
+    // Prompts for the destination and reports the result of exporting a consistent native backup.
     public async Task ExportLibraryBackupAsync()
     {
         var dialog = new SaveFileDialog
@@ -52,6 +54,7 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
         }
     }
 
+    // Prepares and confirms replacement before reporting whether the shell should reload the catalog.
     public async Task<bool> ReplaceLibraryFromBackupAsync()
     {
         var dialog = new OpenFileDialog
@@ -99,6 +102,7 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
         }
     }
 
+    // Shows the incremental changes and legacy match choices before applying the reviewed approval.
     public async Task<CadenzaBackupImportResult?> ImportNewOrModifiedLibraryBackupAsync()
     {
         var dialog = new OpenFileDialog

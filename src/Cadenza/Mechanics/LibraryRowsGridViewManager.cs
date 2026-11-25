@@ -5,6 +5,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza;
 
+// Owns catalog-specific range selection, group-aware scrolling, and positioning around editor saves.
 internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<LibraryViewRow>
 {
     private const double SingleGroupedHeaderReserve = 22;
@@ -18,6 +19,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
     private bool isApplyingRangeSelection;
     private bool isViewportResetActive;
 
+    // Connects the catalog grid to the accepted selection and the active view's grouping rules.
     public LibraryRowsGridViewManager(
         DataGrid libraryRowsGrid,
         Func<LibraryViewRow?> getSelectedRow,
@@ -32,6 +34,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         libraryRowsGrid.PreviewMouseWheel += OnDirectPointerInteraction;
     }
 
+    // Schedules a reset to the first viewport after a tier switch leaves no surviving selected disc.
     public void ScheduleViewportReset()
     {
         CancelPositionOperation();
@@ -39,11 +42,13 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         TryResetViewport();
     }
 
+    // Stops the pending reset when a more recent selection or user action owns the viewport.
     public void CancelPendingViewportReset()
     {
         isViewportResetActive = false;
     }
 
+    // Returns keyboard focus to the catalog grid and reveals its selected row with group context.
     public void FocusAndPositionSelectedRow()
     {
         libraryRowsGrid.Focus();
@@ -57,6 +62,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         }
     }
 
+    // Routes vertical, range, and horizontal browse keys while preserving the catalog selection anchor.
     public bool HandleNavigationKey(KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -125,6 +131,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         return true;
     }
 
+    // Clears the range anchor when the selection was changed outside the current range operation.
     public void NotifySelectionChanged()
     {
         if (!isApplyingRangeSelection)
@@ -133,12 +140,14 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         }
     }
 
+    // Starts the next multi-row selection from the newly accepted single-row context.
     public void ResetRangeSelection()
     {
         rangeSelectionAnchorIndex = null;
         rangeSelectionEndIndex = null;
     }
 
+    // Extends the current contiguous selection through the clicked visible row.
     public bool SelectRangeToRow(LibraryViewRow row)
     {
         var rowIndex = GetDisplayedRowIndex(row);
@@ -154,6 +163,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         return true;
     }
 
+    // Selects a typed-jump result and aligns its row and headings to the top.
     public void SelectAndPositionRowForJump(LibraryViewRow row, bool focusGrid = false)
     {
         CancelPendingViewportReset();
@@ -164,6 +174,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             focusGrid);
     }
 
+    // Reveals a row for an external request while preserving the grid's accepted selection.
     public void PositionRowWithoutSelectionChange(LibraryViewRow row)
     {
         CancelPendingViewportReset();
@@ -173,16 +184,19 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             selectAfterPosition: false);
     }
 
+    // Repositions the viewport around the saved track without changing selection.
     public void PositionEditorSavedRow(LibraryViewRow row)
     {
         PositionEditorSavedRow(row, selectAfterPosition: false, focusGrid: false);
     }
 
+    // Restores a saved selection and keeps as much of its disc visible as the viewport permits.
     public void RestoreEditorSavedRow(LibraryViewRow row, bool focusGrid)
     {
         PositionEditorSavedRow(row, selectAfterPosition: true, focusGrid);
     }
 
+    // Checks whether any realized row for a disc currently intersects the visible catalog viewport.
     public bool IsDiscVisible(int discId)
     {
         if (discId <= 0
@@ -221,6 +235,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
         return false;
     }
 
+    // Restores the requested catalog row after a reload or editor transition.
     public void RestoreSingleRowSelection(LibraryViewRow row, bool focusGrid)
     {
         CancelPendingViewportReset();
@@ -459,6 +474,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             () => TryPositionEditorDiscWindow(window));
     }
 
+    // Realizes a chosen viewport window and confirms it keeps the editor's saved row visible.
     private bool TryPositionEditorDiscWindow(LibraryDiscViewportWindow window)
     {
         libraryRowsGrid.ScrollIntoView(window.AnchorRow);
@@ -534,6 +550,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
                 || IsRowAlignedAtTop(dataGridRow, scrollViewer));
     }
 
+    // Aligns grouped results below the headings using measured previous-row geometry.
     private bool TryAlignGroupedRowBelowHeaders(ScrollViewer scrollViewer, LibraryViewRow row)
     {
         if (!TryGetRealizedRow(row, out var dataGridRow))
@@ -674,6 +691,7 @@ internal sealed class LibraryRowsGridViewManager : DataGridRowsViewManagerBase<L
             && string.Equals(left.Subcategory, right.Subcategory, StringComparison.Ordinal);
     }
 
+    // Distinguishes ordinary visibility from a jump that requires exact top alignment.
     private enum LibraryRowsGridRowPosition
     {
         EnsureVisibleWithGroupContext,

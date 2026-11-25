@@ -3,13 +3,16 @@ using Cadenza.Application.Options;
 
 namespace Cadenza.Presentation.Services;
 
+// Formats storage verification, role handover, and unavailable-folder evidence for the dialogs and persistent error box.
 public static class AudioStorageMessages
 {
+    // Shows the base path actually accepted by SQL or its unverified state in settings.
     public static string DescribeEffectivePath(AudioStorageApplyResult storage, AudioStorageRootRole role) =>
         storage.CommittedBindings is null
             ? "unverified"
             : DescribePaths(GetPaths(storage.EffectiveRoots, role));
 
+    // Identifies a base path moving between roles so the user can review its effect before saving.
     public static string[] DescribeHandovers(AudioStorageApplyResult storage, AudioStorageOptions requested)
     {
         var bindings = storage.CommittedBindings ?? [];
@@ -42,6 +45,7 @@ public static class AudioStorageMessages
         return messages.ToArray();
     }
 
+    // Summarizes failed configuration or unavailable effective roots for the application-level error box.
     public static string? BuildPersistentErrors(
         AudioStorageApplyResult? storage,
         IReadOnlyCollection<AudioStorageRoot> roots)
@@ -105,6 +109,7 @@ public static class AudioStorageMessages
             && string.Equals(normalized, committed[0], StringComparison.OrdinalIgnoreCase);
     }
 
+    // Deduplicates unavailable genres that share one Windows base path within a tier.
     private sealed class OfflinePathComparer : IEqualityComparer<(AudioStorageRootRole Role, string Base)>
     {
         public bool Equals((AudioStorageRootRole Role, string Base) x, (AudioStorageRootRole Role, string Base) y) =>

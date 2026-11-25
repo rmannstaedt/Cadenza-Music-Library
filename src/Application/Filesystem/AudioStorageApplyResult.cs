@@ -2,8 +2,10 @@ using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Filesystem;
 
+// Pairs a persisted root with its enabled state so inactive history can remain available to recovery.
 public sealed record AudioStorageBinding(AudioStorageRoot Root, bool IsEnabled);
 
+// Separates requested settings from verified SQL bindings so the UI follows the roots actually applied.
 public sealed record AudioStorageApplyResult(
     AudioStorageOptions Requested,
     IReadOnlyList<AudioStorageBinding>? CommittedBindings,

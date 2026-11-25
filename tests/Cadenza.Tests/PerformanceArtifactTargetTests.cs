@@ -2,6 +2,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Checks that a performance run selects the exact artifact and label provided by the caller.
 public sealed class PerformanceArtifactTargetTests
 {
     [Fact]
@@ -75,6 +76,7 @@ public sealed class PerformanceArtifactTargetTests
             @"PERF|variant=r2r|metric=startup|elapsed_ms=123.456|working_set_bytes=789|executable=C:\artifact\Cadenza.exe");
     }
 
+    // Owns the temporary paths used to verify performance artifact selection.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

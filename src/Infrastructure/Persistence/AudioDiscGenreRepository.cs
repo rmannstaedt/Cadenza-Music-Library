@@ -13,6 +13,7 @@ namespace Cadenza.Infrastructure.Persistence;
 public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext> dbContextFactory)
     : IAudioDiscGenreRepository
 {
+    // Revalidates current placement under the SQL lock and records the genre change or repair with a retry receipt.
     public async Task<AudioDiscGenreApplyResult> ApplyVerifiedGenresAsync(
         Guid batchId,
         IReadOnlyCollection<AudioGenreScanCoverage> coverage,
@@ -88,6 +89,7 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
             ?? throw new InvalidDataException("The saved genre scan outcome is unreadable.");
     }
 
+    // Stages changes only when the binding, scan coverage, current placement, and catalog metadata still support them.
     private static async Task<AudioDiscGenreApplyResult> StageVerifiedChangesAsync(
         CadenzaDbContext context,
         IReadOnlyCollection<AudioGenreScanCoverage> coverage,
@@ -187,6 +189,7 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
         }
     }
 
+    // Requires the current active placement to agree with the candidate and contain usable audio evidence.
     private static bool IsVerifiedPlacement(IEnumerable<GenreFolderRow> folders, AudioDiscGenreCandidate candidate) =>
         folders.All(folder =>
             folder.Status == AudioLocationStatus.Known && folder.HasAudio
@@ -200,6 +203,7 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
         && string.Equals(AudioStorageRootBinding.Normalize(root.RootPath),
             AudioStorageRootBinding.Normalize(scan.RootPath), StringComparison.OrdinalIgnoreCase);
 
+    // Carries the database evidence for checking a disc's current placement during a verified genre move.
     private sealed record GenreFolderRow(
         int DiscId, int DiscIndex, AudioLocationStatus Status, string RootKey, string RootPath, string RelativePath, bool HasAudio);
 }

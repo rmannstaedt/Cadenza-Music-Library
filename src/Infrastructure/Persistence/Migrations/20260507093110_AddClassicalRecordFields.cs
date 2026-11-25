@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Adds classical credits and the original track-level filing field used by early imports.
     /// <inheritdoc />
     public partial class AddClassicalRecordFields : Migration
     {

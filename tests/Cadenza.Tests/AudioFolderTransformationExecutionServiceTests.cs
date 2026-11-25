@@ -7,6 +7,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Exercises rename execution, interruption, reverse planning, and recovery with controlled filesystem and journal outcomes.
 public sealed class AudioFolderTransformationExecutionServiceTests
 {
     [Fact]
@@ -481,6 +482,7 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         }
     }
 
+    // Owns a disposable filesystem fixture and connects it to configurable journal, scan, and rename collaborators.
     private sealed class TransformationHarness : IAsyncDisposable
     {
         private readonly WindowsAudioFolderTransformationInspector inspector = new();
@@ -556,6 +558,7 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         public string PathFor(params string[] components) =>
             components.Aggregate(RootPath, Path.Combine);
 
+        // Uses the current fixture inventory to build the same kind of plan a user would approve.
         public Task<AudioFolderTransformationPlan> CreatePlanAsync(AudioFolderTransformationTarget target) =>
             planningService.CreatePlanAsync(
                 Repository.Current,
@@ -567,15 +570,18 @@ public sealed class AudioFolderTransformationExecutionServiceTests
                 target,
                 TestContext.Current.CancellationToken);
 
+        // Swaps the filesystem adapter to introduce specific failure timing while retaining the same journal.
         public void ReplaceMutationAdapter(IAudioFolderMutationAdapter replacement)
         {
             mutationAdapter = replacement;
             Service = CreateService();
         }
 
+        // Uses the rename harness's admission state so the tests can coordinate a competing scan.
         public AudioLocationScanService CreateScanService(IAudioFilesystemReader reader) =>
             new(reader, Repository, Repository, CreateAdmission());
 
+        // Uses the supplied publication outcome while preserving the existing fixture journal and roots.
         public void UseSnapshotPublisher(IAudioLocationSnapshotPublisher publisher)
         {
             snapshotPublisher = publisher;
@@ -651,6 +657,7 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         }
     }
 
+    // Records each attempted rename so the tests can check fail-fast ordering.
     private sealed class CountingMutationAdapter : IAudioFolderMutationAdapter
     {
         private readonly int failOnAttempt;
@@ -681,6 +688,7 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         }
     }
 
+    // Changes the filesystem before reporting a failure to exercise recovery from an uncertain move.
     private sealed class MoveThenThrowMutationAdapter : IAudioFolderMutationAdapter
     {
         private readonly WindowsAudioFolderMutationAdapter inner = new();
@@ -695,6 +703,7 @@ public sealed class AudioFolderTransformationExecutionServiceTests
         }
     }
 
+    // Hosts observations and journal state together so tests can inspect both sides of a verified rename.
     private sealed class InMemoryLocationAndOperationRepository :
         IAudioFileLocationRepository,
         IAudioFolderOperationRepository,

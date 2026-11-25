@@ -3,8 +3,10 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Application.Services;
 
+// Converts between detached editor drafts and domain entities at the editor use-case boundary.
 internal static class DiscEditorMapper
 {
+    // Builds a new draft with catalog labels and track fields for the editor.
     public static DiscEditorModel ToEditorModel(Disc disc)
     {
         var model = new DiscEditorModel
@@ -44,6 +46,7 @@ internal static class DiscEditorMapper
         return model;
     }
 
+    // Maps the disc draft and its tracks to a persistence input while retaining pending portable identities.
     public static Disc ToDomain(DiscEditorModel model)
     {
         var disc = new Disc
@@ -74,6 +77,7 @@ internal static class DiscEditorMapper
         return disc;
     }
 
+    // Maps one draft to a catalog track and supplies its stable identity for insert reconciliation.
     public static Track ToDomainTrack(TrackEditorModel model)
     {
         return new Track

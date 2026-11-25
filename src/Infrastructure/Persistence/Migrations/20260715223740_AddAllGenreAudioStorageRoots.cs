@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Adds stable audio root bindings for the remaining genre and tier combinations.
     /// <inheritdoc />
     public partial class AddAllGenreAudioStorageRoots : Migration
     {

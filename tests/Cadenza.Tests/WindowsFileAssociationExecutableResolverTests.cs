@@ -4,6 +4,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Checks the two-pass association contract and rejects missing or unusable executable results.
 public sealed class WindowsFileAssociationExecutableResolverTests
 {
     [Fact]
@@ -121,12 +122,14 @@ public sealed class WindowsFileAssociationExecutableResolverTests
         }
     }
 
+    // Captures native association-query arguments to verify both buffer-size and result calls.
     private sealed record AssociationCall(
         uint AssociationString,
         string Association,
         string? Extra,
         bool HasOutputBuffer);
 
+    // Owns the temporary executable path used to test validation of reported associations.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()
