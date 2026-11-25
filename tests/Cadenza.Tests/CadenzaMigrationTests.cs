@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using System.Text.Json;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Persistence;
@@ -21,8 +22,94 @@ public sealed class CadenzaMigrationTests
     private const string StoragePathMigration = "20261124171651_AllowInactiveAudioStoragePathReuse";
     private const string RestoreEvidenceMigration = "20261124173232_PersistCatalogRestoreEvidence";
     private const string VerifiedGenreMovesMigration = "20261124173944_PersistVerifiedGenreMoves";
+    private const string PreManagedGenresMigration = "20261125004216_AddMusicIndexTrackPositions";
     private const int HistoricDiscKey = 9070;
     private const int HistoricTrackKey = 9071;
+
+    [Fact]
+    public async Task Managed_genres_upgrade_keeps_assignments_and_root_history_and_protects_new_data_on_downgrade()
+    {
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database=CadenzaManagedGenres_{Guid.NewGuid():N};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = new CadenzaDbContext(options);
+        try
+        {
+            var migrator = dbContext.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync(PreManagedGenresMigration, token);
+            var disc = new Disc { DiscIndex = 73, Title = "Migration fixture" };
+            var known = new Track { TrackIndex = 1, Genre = TrackGenre.Classical, Title = "Andante" };
+            var unresolved = new Track { TrackIndex = 2, Title = "Finale" };
+            disc.Tracks.Add(known);
+            disc.Tracks.Add(unresolved);
+            var historicalRoot = await dbContext.AudioStorageRoots.SingleAsync(root => root.Key == "BaroqueMusic", token);
+            historicalRoot.IsEnabled = false;
+            historicalRoot.RootPath = @"D:\Audio Archive\BAROQUE";
+            historicalRoot.LastSuccessfulScanUtc = new DateTime(2026, 10, 9, 12, 0, 0, DateTimeKind.Utc);
+            dbContext.Discs.Add(disc);
+            await dbContext.SaveChangesAsync(token);
+            var originalStamp = known.LastModified;
+            var earlierGenre = "  Classic  ";
+            var originalValue = "Unrecognised \"older\" genre";
+            await dbContext.Database.ExecuteSqlAsync(
+                $"UPDATE dbo.Tracks SET Genre = {earlierGenre} WHERE Id = {known.Id}", token);
+            await dbContext.Database.ExecuteSqlAsync(
+                $"UPDATE dbo.Tracks SET Genre = {originalValue} WHERE Id = {unresolved.Id}", token);
+            dbContext.ChangeTracker.Clear();
+
+            await dbContext.Database.MigrateAsync(token);
+            (await dbContext.Genres.CountAsync(token)).Should().Be(18);
+            (await dbContext.Genres.CountAsync(genre => genre.Type == GenreType.Composition, token)).Should().Be(5);
+            var sounds = await dbContext.Genres.SingleAsync(genre => genre.Key == TrackGenre.SoundsOther, token);
+            sounds.Type.Should().Be(GenreType.Disc);
+            sounds.CreditPolicy.Should().Be(GenreCreditPolicy.RequireComposerOrPerformer);
+            var migratedTrack = await dbContext.Tracks.SingleAsync(track => track.Id == known.Id, token);
+            migratedTrack.Genre.Should().Be(TrackGenre.Classical);
+            migratedTrack.PortableId.Should().Be(known.PortableId);
+            migratedTrack.LastModified.Should().Be(originalStamp);
+            var migratedRoot = await dbContext.AudioStorageRoots.SingleAsync(root => root.Id == historicalRoot.Id, token);
+            migratedRoot.IsEnabled.Should().BeFalse();
+            migratedRoot.RootPath.Should().Be(historicalRoot.RootPath);
+            migratedRoot.LastSuccessfulScanUtc.Should().Be(historicalRoot.LastSuccessfulScanUtc);
+            var binding = await dbContext.GenreSourceBindings.SingleAsync(
+                source => source.AudioStorageRootId == historicalRoot.Id, token);
+            binding.Genre.Should().Be(TrackGenre.Baroque);
+            binding.LegacyFolderName.Should().Be("BAROQUE");
+            var evidence = await dbContext.CatalogRestoreEvidence.SingleAsync(token);
+            evidence.TrackPortableId.Should().Be(unresolved.PortableId);
+            JsonSerializer.Deserialize<string>(evidence.OriginalJson).Should().Be(originalValue);
+            (await dbContext.Tracks.SingleAsync(track => track.Id == unresolved.Id, token))
+                .Genre.Should().Be(TrackGenre.Unknown);
+
+            await migrator.MigrateAsync(PreManagedGenresMigration, token);
+            await dbContext.Database.MigrateAsync(token);
+            (await dbContext.CatalogRestoreEvidence.CountAsync(token)).Should().Be(1);
+            dbContext.ChangeTracker.Clear();
+
+            var custom = new TrackGenre(Guid.NewGuid().ToString("N"));
+            dbContext.Genres.Add(new GenreDefinition(
+                custom, "Test Blues", GenreType.Disc, GenreCreditPolicy.AllowBlank));
+            var tracks = await dbContext.Tracks.OrderBy(track => track.TrackIndex).ToArrayAsync(token);
+            tracks[0].Genre = custom;
+            tracks[1].Genre = TrackGenre.Unassigned;
+            await dbContext.SaveChangesAsync(token);
+            dbContext.ChangeTracker.Clear();
+
+            (await dbContext.Tracks.SingleAsync(track => track.Genre == custom, token))
+                .Id.Should().Be(known.Id);
+            (await dbContext.Tracks.SingleAsync(track => track.Genre == TrackGenre.Unassigned, token))
+                .Id.Should().Be(unresolved.Id);
+            var downgrade = () => migrator.MigrateAsync(PreManagedGenresMigration, token);
+            await downgrade.Should().ThrowAsync<SqlException>().WithMessage("*cannot represent the saved genre*");
+            dbContext.Database.HasPendingModelChanges().Should().BeFalse();
+            (await dbContext.Genres.CountAsync(token)).Should().Be(19);
+        }
+        finally
+        {
+            await dbContext.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
 
     [Fact]
     public async Task Music_index_positions_upgrade_and_roll_back_independently_of_catalog_tracks()

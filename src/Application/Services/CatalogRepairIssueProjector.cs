@@ -12,15 +12,18 @@ public static class CatalogRepairIssueProjector
         IReadOnlyCollection<CatalogRepairIssue> restoredIssues,
         IReadOnlyCollection<CatalogSnapshotTrack> tracks,
         IReadOnlyCollection<Disc> discCandidates,
-        IReadOnlyCollection<AudioGenreMoveEvidence> moves)
+        IReadOnlyCollection<AudioGenreMoveEvidence> moves,
+        GenreCatalogSnapshot? catalog = null)
     {
+        catalog ??= GenreCatalogSnapshot.Default;
         var metadataIssues = new List<CatalogRepairIssue>(restoredIssues);
         foreach (var track in tracks)
         {
-            foreach (var reason in CatalogRepairRules.GetTrackProblems(track.Title, track.Genre, track.Composer, track.PerformedBy))
+            foreach (var reason in CatalogRepairRules.GetTrackProblems(
+                track.Title, track.Genre, track.Composer, track.PerformedBy, catalog))
             {
                 metadataIssues.Add(new CatalogRepairIssue(reason, track.DiscIndex, track.TrackIndex,
-                    EnumDisplay.FromTrackGenre(track.Genre), DiscId: track.DiscId, TrackId: track.TrackId));
+                    catalog.FindActive(track.Genre)?.Name, DiscId: track.DiscId, TrackId: track.TrackId));
             }
         }
 
@@ -29,7 +32,7 @@ public static class CatalogRepairIssueProjector
             metadataIssues.AddRange(ProjectDiscIssues(disc));
         }
 
-        return metadataIssues.Distinct().Concat(ProjectGenreMoveIssues(moves, tracks)).ToArray();
+        return metadataIssues.Distinct().Concat(ProjectGenreMoveIssues(moves, tracks, catalog)).ToArray();
     }
 
     // Projects disc metadata problems consistently for native restore and committed snapshot reads.
@@ -40,7 +43,8 @@ public static class CatalogRepairIssueProjector
     // Reports blocking tracks in the destination genre or asks for a new scan after their data is repaired.
     private static IEnumerable<CatalogRepairIssue> ProjectGenreMoveIssues(
         IReadOnlyCollection<AudioGenreMoveEvidence> moves,
-        IReadOnlyCollection<CatalogSnapshotTrack> tracks)
+        IReadOnlyCollection<CatalogSnapshotTrack> tracks,
+        GenreCatalogSnapshot catalog)
     {
         if (moves.Count == 0)
         {
@@ -50,11 +54,16 @@ public static class CatalogRepairIssueProjector
         var tracksByDisc = tracks.ToLookup(track => track.DiscId);
         foreach (var move in moves)
         {
+            if (catalog.FindActive(move.DestinationGenre) is not { } genre)
+            {
+                continue;
+            }
+
             var folder = move.Folders.FirstOrDefault();
-            var destination = EnumDisplay.FromTrackGenre(move.DestinationGenre);
+            var destination = genre.Name;
             var reported = false;
             foreach (var track in tracksByDisc[move.DiscId].Where(track =>
-                CatalogRepairRules.GetGenreProblem(move.DestinationGenre, track.Composer, track.PerformedBy) is not null))
+                CatalogRepairRules.GetGenreProblem(move.DestinationGenre, track.Composer, track.PerformedBy, catalog) is not null))
             {
                 reported = true;
                 yield return new CatalogRepairIssue($"{destination} requires a composer or performer for this track.",

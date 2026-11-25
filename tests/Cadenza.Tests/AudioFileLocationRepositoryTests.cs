@@ -17,6 +17,70 @@ namespace Cadenza.Tests;
 public sealed class AudioFileLocationRepositoryTests
 {
     [Fact]
+    public async Task Unmatched_inventory_survives_failed_and_partial_scans_then_moves_to_known_when_verified()
+    {
+        var options = CreateOptions($"Cadenza_UnmatchedAudio_{Guid.NewGuid():N}");
+        var token = TestContext.Current.CancellationToken;
+        var factory = new TestDbContextFactory(options);
+        const string rootKey = "explicit-new";
+        const string rootPath = @"D:\Staging\-incoming-";
+        const string loose = @"Unnumbered\Prelude.flac";
+        const string numbered = "0199 Discovered";
+        const string numberedFile = "01 - Work.flac";
+        const string empty = "0200 Empty";
+        try
+        {
+            await using var context = new CadenzaDbContext(options);
+            await context.Database.EnsureCreatedAsync(token);
+            context.AudioStorageRoots.Add(new AudioStorageRootEntity
+            {
+                Key = rootKey, RootPath = rootPath, DisplayName = "NEW", Role = AudioStorageRootRole.Staging
+            });
+            await context.SaveChangesAsync(token);
+            var repository = new AudioFileLocationRepository(factory);
+            var fullRequest = new AudioLocationScanRequest(rootKey, AudioLocationScanScope.Root, []);
+            var discovery = CreateScan(rootKey, numbered, 199, numberedFile);
+            discovery = discovery with
+            {
+                DiscLocations = discovery.DiscLocations.Concat(CreateScan(rootKey, empty, 200).DiscLocations).ToArray(),
+                LooseAudioFilePaths = [loose, loose]
+            };
+            await repository.ReconcileScanAsync(fullRequest, discovery, rootPath, token);
+            var first = await repository.LoadSnapshotAsync(token);
+            first.UnmatchedLocations.Select(location => (location.RelativePath, location.ObservedDiscIndex, location.IsFolder))
+                .Should().BeEquivalentTo(new (string, int?, bool)[]
+                {
+                    (loose, null, false), (Path.Combine(numbered, numberedFile), 199, false), (empty, 200, true)
+                });
+
+            var failed = CreateSuccessfulEmptyScan(rootKey) with { RootEnumerationSucceeded = false };
+            await repository.ReconcileScanAsync(fullRequest, failed, rootPath, token);
+            var offline = await repository.LoadSnapshotAsync(token);
+            offline.Roots.Single(root => root.Key == rootKey).IsUnavailable.Should().BeTrue();
+            offline.UnmatchedLocations.Should().BeEquivalentTo(first.UnmatchedLocations);
+
+            var disc = CreateDisc(199, "Discovered", 1);
+            disc.Tracks.Single().Genre = TrackGenre.Unassigned;
+            context.Discs.Add(disc);
+            await context.SaveChangesAsync(token);
+            var selected = new AudioLocationScanRequest(rootKey, AudioLocationScanScope.Selected, [new(disc.Id, 199)]);
+            await repository.ReconcileScanAsync(selected, CreateScan(rootKey, numbered, 199, numberedFile), rootPath, token);
+            var verified = await repository.LoadSnapshotAsync(token);
+            verified.UnmatchedLocations.Select(location => location.RelativePath).Should().BeEquivalentTo(loose, empty);
+            verified.AudioFileLocations.Should().ContainSingle(file => file.DiscLocation.CatalogDiscId == disc.Id
+                && file.RelativeFilePath == numberedFile && file.Status == AudioLocationStatus.Known);
+            verified.Roots.Single(root => root.Key == rootKey).IsUnavailable.Should().BeFalse();
+
+            await repository.ReconcileScanAsync(fullRequest, CreateScan(rootKey, numbered, 199, numberedFile), rootPath, token);
+            (await repository.LoadSnapshotAsync(token)).UnmatchedLocations.Should().BeEmpty();
+        }
+        finally
+        {
+            await DeleteDatabaseAsync(options, token);
+        }
+    }
+
+    [Fact]
     public async Task Scoped_music_index_SQL_matches_the_full_snapshot_in_every_limiting_tier()
     {
         var options = CreateOptions($"Cadenza_ScopedIndex_{Guid.NewGuid():N}");
@@ -1027,7 +1091,7 @@ public sealed class AudioFileLocationRepositoryTests
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
                     cancellationToken);
                 document.Should().NotBeNull();
-                document!.FormatVersion.Should().Be(7);
+                document!.FormatVersion.Should().Be(CadenzaBackupService.CurrentFormatVersion);
                 document.DiscFileLocations.Should().ContainSingle(location =>
                     location.CatalogDiscIndex == 106
                     && location.RelativeFolderPath == "Dvorak #0106");

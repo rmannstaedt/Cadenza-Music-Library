@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Options;
+using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Persistence;
 
@@ -20,8 +21,10 @@ public sealed class AudioStorageRootSynchronizerTests
             .Options;
         var token = TestContext.Current.CancellationToken;
         var synchronizer = new AudioStorageRootSynchronizer(new TestDbContextFactory(options));
-        var prime = new AudioStorageRoot("ClassicalMusic", "MUSIC", @"C:\Workstation\A\CLASSICAL", AudioStorageRootRole.Curated, 0);
-        var secondary = new AudioStorageRoot("ClassicalMusicLessGood", "LESS GOOD", @"C:\Workstation\B\CLASSICAL", AudioStorageRootRole.Secondary, 1);
+        var prime = new AudioStorageRoot("ClassicalMusic", "MUSIC", @"C:\Workstation\A\CLASSICAL", AudioStorageRootRole.Curated, 0)
+        { GenreKey = TrackGenre.Classical, LegacyFolderName = "CLASSICAL" };
+        var secondary = new AudioStorageRoot("ClassicalMusicLessGood", "LESS GOOD", @"C:\Workstation\B\CLASSICAL", AudioStorageRootRole.Secondary, 1)
+        { GenreKey = TrackGenre.Classical, LegacyFolderName = "CLASSICAL" };
         var oldScan = DateTime.UtcNow.AddDays(-1);
 
         await using var setup = new CadenzaDbContext(options);

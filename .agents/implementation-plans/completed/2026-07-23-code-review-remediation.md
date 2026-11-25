@@ -2,7 +2,7 @@
 
 **Status:** Completed  
 **Created:** 2026-07-23  
-**Last updated:** 2026-07-23  
+**Last updated:** 2026-11-25\
 **Owner/context:** Project owner and Codex; follows the complete-solution code review at commit `e1930b8`  
 **Related skills:** `implementation-plan`, `plan-runner`  
 **Related standards/docs:** `AGENTS.md`, `.agents/context/architecture.md`, `.agents/context/decisions.md`, `.agents/standards/architecture-principles.md`, `.agents/standards/coding-standards.md`, `docs/PROJECT_GUIDE.md`, `docs/quality-requirements.md`
@@ -283,7 +283,7 @@ Resolved decisions:
 - Delete only disposable backup files created for acceptance.
 - No database, filesystem, or settings reset should be required.
 
-Post-completion user test: mandatory.
+Post-completion user testing is recorded in the [completion log](#completion-log).
 
 ## Completion Log
 
@@ -295,3 +295,4 @@ Post-completion user test: mandatory.
 - 2026-07-23: Stage 5 completed. Removed the 208 lines of historical fixture code that followed the script's unconditional return, while retaining the active assertions that both superseded Apply and Rollback modes fail closed. The quarantine script passed. No blocking user action; Stage 6 may continue automatically through all non-desktop gates.
 - 2026-07-23: Stage 6 non-desktop gates completed. Cross-cutting review found and closed one `CancellationTokenSource` disposal race in editor lookup supersession. Durable architecture, decision, quality, user-guide, progress, and handoff documentation now describe the implemented guarantees. `git diff --check` is clean apart from repository line-ending notices; solution build passed with zero warnings/errors; the complete non-UI suite passed 415/415; EF reports no pending model changes; and no build/test-created process remains. Full Phase 2 FlaUI is required because central browse/search load ownership changed, so completion is paused pending owner confirmation that the workstation UI is free.
 - 2026-07-23: Stage 6 completed after owner workstation availability confirmation. The first full Phase 2 run passed 39/40 and exposed an automation synchronization race: the empty-result navigation test treated removal of old rows as completion, then invoked the correctly disabled Editor command while the search busy gate was still active. The case passed immediately in isolation; the test now waits for command enablement, and the following complete Phase 2 run passed 40/40 in 2 minutes 29 seconds. No test-created process remained. All plan stages and automated gates are complete; post-completion owner acceptance remains mandatory.
+- 2026-11-25. Ruben confirmed that the post-completion user testing had been performed.

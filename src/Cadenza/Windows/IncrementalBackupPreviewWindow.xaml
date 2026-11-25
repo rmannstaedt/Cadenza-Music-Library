@@ -39,7 +39,7 @@
                   GridLinesVisibility="Horizontal">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="110" />
-                <DataGridTextColumn Header="Disc ID" Binding="{Binding Change.DiscIndex}" Width="80" />
+                <DataGridTextColumn Header="Disc ID" Binding="{Binding DiscIndex}" Width="80" />
                 <DataGridTextColumn Header="Track" Binding="{Binding Change.TrackIndex}" Width="68" />
                 <DataGridTextColumn Header="Details" Binding="{Binding Change.Description}" Width="*">
                     <DataGridTextColumn.ElementStyle>

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Domain.Entities;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
@@ -36,9 +37,10 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
                 var destination = CatalogAddress.Read(dbContext);
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable, cancellationToken);
+                await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
                 var choices = FrozenSet<CadenzaLegacyImportMatch>.Empty;
-                var (plan, _, signature) = await ReadPlanAsync(dbContext, document, sourceDigest, choices, cancellationToken);
-                var approval = new Approval(operationId, plan.ToResult(), Array.AsReadOnly(plan.Changes.ToArray()),
+                var (plan, _, addedGenres, signature) = await ReadPlanAsync(dbContext, document, sourceDigest, choices, cancellationToken);
+                var approval = new Approval(operationId, Summarize(plan, addedGenres), Array.AsReadOnly(plan.Changes.ToArray()),
                     destination, sourcePath, sourceDigest, document, choices, signature);
                 await transaction.CommitAsync(cancellationToken);
                 return approval;
@@ -83,10 +85,11 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
 
                 await using var transaction = await dbContext.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable, cancellationToken);
+                await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
                 string signature;
                 try
                 {
-                    (_, _, signature) = await ReadPlanAsync(dbContext, captured.Document, captured.SourceDigest,
+                    (_, _, _, signature) = await ReadPlanAsync(dbContext, captured.Document, captured.SourceDigest,
                         captured.ConfirmedLegacyMatches, cancellationToken);
                 }
                 catch (InvalidDataException)
@@ -99,9 +102,9 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
                     return null;
                 }
 
-                var (plan, _, reviewedSignature) = await ReadPlanAsync(
+                var (plan, _, addedGenres, reviewedSignature) = await ReadPlanAsync(
                     dbContext, captured.Document, captured.SourceDigest, choices, cancellationToken);
-                var approval = new Approval(operationId, plan.ToResult(), Array.AsReadOnly(plan.Changes.ToArray()),
+                var approval = new Approval(operationId, Summarize(plan, addedGenres), Array.AsReadOnly(plan.Changes.ToArray()),
                     captured.Catalog, captured.SourcePath, captured.SourceDigest, captured.Document, choices, reviewedSignature);
                 await transaction.CommitAsync(cancellationToken);
                 return approval;
@@ -133,6 +136,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
 
                     await using var transaction = await dbContext.Database.BeginTransactionAsync(
                         IsolationLevel.Serializable, cancellationToken);
+                    await AudioLocationSqlLock.AcquireAsync(dbContext, "Exclusive", cancellationToken);
                     var receipt = await ReadReceiptAsync(dbContext, captured, cancellationToken);
                     if (receipt is not null)
                     {
@@ -148,10 +152,11 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
 
                     IncrementalImportPlan plan;
                     IncrementalAudioInventory inventory;
+                    GenreDefinition[] addedGenres;
                     string signature;
                     try
                     {
-                        (plan, inventory, signature) = await ReadPlanAsync(
+                        (plan, inventory, addedGenres, signature) = await ReadPlanAsync(
                             dbContext, captured.Document, captured.SourceDigest, captured.ConfirmedLegacyMatches,
                             cancellationToken);
                     }
@@ -165,8 +170,8 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
                         return Stale("The catalog or file inventory changed after you opened the preview.");
                     }
 
-                    await ApplyPlanAsync(dbContext, plan, inventory, cancellationToken);
-                    var result = plan.ToResult();
+                    await ApplyPlanAsync(dbContext, plan, inventory, addedGenres, cancellationToken);
+                    var result = Summarize(plan, addedGenres);
                     dbContext.IncrementalImportReceipts.Add(new IncrementalImportReceipt
                     {
                         OperationId = captured.OperationId,
@@ -176,7 +181,8 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
                         AddedTrackCount = result.AddedTrackCount,
                         UpdatedTrackCount = result.UpdatedTrackCount,
                         SkippedDiscCount = result.SkippedDiscCount,
-                        SkippedTrackCount = result.SkippedTrackCount
+                        SkippedTrackCount = result.SkippedTrackCount,
+                        AddedGenreCount = result.AddedGenreCount
                     });
                     await dbContext.SaveChangesAsync(cancellationToken);
                     commitNeedsConfirmation = true;
@@ -225,7 +231,7 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
 
     // Reconstructs the plan and combines metadata, inventory, and source evidence into an approval signature.
     private static async Task<(
-        IncrementalImportPlan Plan, IncrementalAudioInventory Inventory, string Signature)> ReadPlanAsync(
+        IncrementalImportPlan Plan, IncrementalAudioInventory Inventory, GenreDefinition[] AddedGenres, string Signature)> ReadPlanAsync(
         CadenzaDbContext dbContext,
         CadenzaBackupDocument document,
         string sourceDigest,
@@ -235,22 +241,31 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         var catalog = await IncrementalImportCatalogReader.ReadAsync(dbContext, document, cancellationToken);
         var plan = IncrementalCatalogImportPlanner.Create(document, catalog, confirmedMatches);
         CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
-        var inventory = await BackupAudioLocationImporter.ReadIncrementalAsync(dbContext, plan, cancellationToken);
-        IncrementalImportFieldDetails.Describe(plan);
+        var currentDefinitions = await dbContext.Genres.AsNoTracking().OrderBy(genre => genre.Key).ToArrayAsync(cancellationToken);
+        var currentGenres = BackupGenreCatalog.ForExistingCatalog(currentDefinitions);
+        var addedGenres = document.FormatVersion >= 8 ? BackupGenreCatalog.PlanIncrementalAdditions(plan, currentGenres) : [];
+        var effectiveGenres = new GenreCatalogSnapshot(currentGenres.Definitions.Concat(addedGenres));
+        var inventory = await BackupAudioLocationImporter.ReadIncrementalAsync(dbContext, plan, effectiveGenres, cancellationToken);
+        IncrementalImportFieldDetails.Describe(plan, effectiveGenres);
         IncrementalImportEvidence.AddInventoryChanges(plan, inventory);
         var signature = await IncrementalImportEvidence.CreateSignatureAsync(
-            dbContext, plan, inventory, sourceDigest, cancellationToken);
-        return (plan, inventory, signature);
+            dbContext, plan, inventory, sourceDigest, currentDefinitions, cancellationToken);
+        return (plan, inventory, addedGenres, signature);
     }
+
+    private static CadenzaBackupImportResult Summarize(IncrementalImportPlan plan, GenreDefinition[] addedGenres) =>
+        plan.ToResult() with { AddedGenreCount = addedGenres.Length };
 
     // Stages approved catalog and audio inventory mutations for the surrounding transaction.
     private static async Task ApplyPlanAsync(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan,
         IncrementalAudioInventory inventory,
+        GenreDefinition[] addedGenres,
         CancellationToken cancellationToken)
     {
         dbContext.PreserveSuppliedLastModified = true;
+        dbContext.Genres.AddRange(addedGenres);
         IncrementalCadenzaImportApplier.Apply(dbContext, plan);
         if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
         {
@@ -261,6 +276,8 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(dbContext, cancellationToken);
         await BackupAudioLocationImporter.ApplyIncrementalAsync(
             dbContext, inventory, plan.GetAffectedDiscIndexes(), cancellationToken);
+        await BackupGenreCatalog.RetainUnboundSourcesAsync(dbContext, plan.Document,
+            cancellationToken, addedGenres.Select(genre => genre.Key).ToHashSet());
     }
 
     // Reads durable confirmation for the exact approval so retry can recognize an earlier commit.
@@ -314,7 +331,8 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
         }).ToArray()),
         AudioStorageRoots = FreezeOptional(document.AudioStorageRoots),
         DiscFileLocations = FreezeOptional(document.DiscFileLocations),
-        AudioFileLocations = FreezeOptional(document.AudioFileLocations)
+        AudioFileLocations = FreezeOptional(document.AudioFileLocations),
+        Genres = FreezeOptional(document.Genres)
     };
 
     private static IReadOnlyCollection<T>? FreezeOptional<T>(IReadOnlyCollection<T>? values) =>

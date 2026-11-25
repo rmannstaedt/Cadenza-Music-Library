@@ -16,7 +16,10 @@ public sealed record CatalogRepairIssue(
 public abstract record CadenzaReplacementPreview(
     int DiscCount,
     int TrackCount,
-    IReadOnlyCollection<CatalogRepairIssue> Issues);
+    IReadOnlyCollection<CatalogRepairIssue> Issues)
+{
+    public IReadOnlyList<string> GenreChanges { get; init; } = [];
+}
 
 // Reports the replaced catalog and any repair or post-commit publication issues to the caller.
 public sealed record CadenzaReplacementResult(

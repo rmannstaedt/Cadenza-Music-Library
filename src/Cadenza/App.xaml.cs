@@ -147,8 +147,7 @@ namespace Cadenza
                     {
                         startupScan.Start(stopping);
                     }
-                    var intake = currentHost.Services.GetRequiredService<AudioIntakeSnapshot>();
-                    startupWork = Task.WhenAll(startupScan.Completion, intake.RefreshAsync(stopping),
+                    startupWork = Task.WhenAll(startupScan.Completion,
                         RebuildMusicIndexPositionsAsync(mainWindow, currentHost.Services, stopping));
                     return;
                 }

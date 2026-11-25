@@ -164,7 +164,7 @@ public sealed class Phase3PerformanceSmokeTests
     }
 
     [Fact]
-    public void Folder_tree_unknown_tab_reopens_within_regression_threshold_for_a_large_intake()
+    public void Folder_tree_unknown_tab_reopens_within_regression_threshold_for_a_large_inventory()
     {
         using var app = LaunchApplication(largeFolderTree: true);
         using var automation = new UIA3Automation();
@@ -175,10 +175,10 @@ public sealed class Phase3PerformanceSmokeTests
 
         WaitForText(tabs, "Unknown").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "8209 unprocessed FLACs",
+            "8209 unmatched locations",
             StringComparison.Ordinal));
         var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        WaitForText(unknownGrid, "Intake 0001");
+        WaitForText(unknownGrid, "Discovery 0001");
         WaitForText(tabs, "FILES").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
             "0 audio files",
@@ -187,15 +187,15 @@ public sealed class Phase3PerformanceSmokeTests
         var stopwatch = Stopwatch.StartNew();
         WaitForText(tabs, "Unknown").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "8209 unprocessed FLACs",
+            "8209 unmatched locations",
             StringComparison.Ordinal));
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "Intake 0001");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "Discovery 0001");
         stopwatch.Stop();
         ReportMeasurement("folder-tree-unknown-reopen", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
-            "returning to the large intake should virtualize the grouped file rows");
+            "returning to the large Unknown inventory should virtualize the grouped file rows");
     }
 
     private UiTestApplication LaunchApplication(bool largeFolderTree = false)

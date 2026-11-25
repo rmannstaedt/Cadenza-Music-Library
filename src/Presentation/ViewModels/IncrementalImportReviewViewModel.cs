@@ -16,6 +16,10 @@ public sealed class IncrementalImportReviewViewModel : ObservableObject
         appliedCount = summary.AppliedCount;
         Summary = $"Discs  {summary.AddedDiscCount} added, {summary.UpdatedDiscCount} updated, {summary.SkippedDiscCount} skipped\n"
             + $"Tracks  {summary.AddedTrackCount} added, {summary.UpdatedTrackCount} updated, {summary.SkippedTrackCount} skipped";
+        if (summary.AddedGenreCount > 0)
+        {
+            Summary += $"\nGenres  {summary.AddedGenreCount} added";
+        }
         Rows = preview.Changes.Select(change => new IncrementalImportReviewRow(change, allowLegacyReview)).ToArray();
         selectedChange = Rows.FirstOrDefault(row => row.Change.FieldChanges.Count > 0 || row.Change.InventoryEffects.Count > 0)
             ?? Rows.FirstOrDefault();
@@ -63,6 +67,7 @@ public sealed class IncrementalImportReviewRow(CadenzaIncrementalImportChange ch
     private bool isMatchConfirmed;
 
     public CadenzaIncrementalImportChange Change { get; } = change;
+    public int? DiscIndex => Change.DiscIndex > 0 ? Change.DiscIndex : null;
     public string Action => Change.Action switch
     {
         CadenzaIncrementalImportChangeKind.ManualReview => "Needs review",

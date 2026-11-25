@@ -21,17 +21,16 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
             dbContextFactory,
             async dbContext =>
             {
-                var roots = await dbContext.AudioStorageRoots.AsNoTracking()
-                    .OrderBy(root => root.PreferencePriority).ThenBy(root => root.Id)
+                var roots = await GenreSourceRows.Query(dbContext)
                     .ToArrayAsync(cancellationToken);
-                var enabled = roots.Where(root => root.IsEnabled).Select(root => root.ToModel()).ToArray();
+                var enabled = roots.Where(root => root.Root.IsEnabled).Select(root => root.ToModel()).ToArray();
                 EnsureValidConfiguration(enabled);
-                return roots.Select(root => new AudioStorageBinding(root.ToModel(), root.IsEnabled)).ToArray();
+                return roots.Select(root => new AudioStorageBinding(root.ToModel(), root.Root.IsEnabled)).ToArray();
             },
             cancellationToken);
 
-    // Validates that configured keys and paths are unique before changing the committed root bindings.
-    public Task SynchronizeAsync(
+    // Reproduces historical root changes for compatibility and journal recovery fixtures.
+    internal Task SynchronizeAsync(
         IReadOnlyCollection<AudioStorageRoot> configuredRoots,
         CancellationToken cancellationToken = default)
     {
@@ -137,6 +136,13 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(folder => folder.Status, AudioLocationStatus.Stale)
                     .SetProperty(folder => folder.LastVerifiedUtc, (DateTime?)null), cancellationToken);
+            if (!restoreOnly)
+            {
+                await NestedSourceObservations.MarkStaleAsync(dbContext,
+                    existingRoots.Where(root => changedBindingIds.Contains(root.Id)).Select(root => root.RootPath),
+                    existingRoots.Where(root => root.IsEnabled && !changedBindingIds.Contains(root.Id)).ToArray(),
+                    cancellationToken);
+            }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -148,7 +154,7 @@ public sealed class AudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
             normalized, AudioStorageRootBinding.Normalize(configured),
             StringComparison.OrdinalIgnoreCase);
 
-    private static void EnsureValidConfiguration(IReadOnlyCollection<AudioStorageRoot> roots)
+    internal static void EnsureValidConfiguration(IReadOnlyCollection<AudioStorageRoot> roots)
     {
         if (roots.Any(root => !Path.IsPathFullyQualified(root.RootPath)))
         {

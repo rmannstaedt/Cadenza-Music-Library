@@ -68,6 +68,12 @@ public sealed class IncrementalImportPlan
     public void AddRepairNotice(int discIndex, int? trackIndex, string reason) =>
         RowChanges.Add(new(CadenzaIncrementalImportChangeKind.RepairIssue, discIndex, trackIndex, reason));
 
+    public void AddCatalogChange(CadenzaIncrementalImportChangeKind action, string description) =>
+        RowChanges.Add(new(action, 0, null, description));
+
+    // Leaves local observations intact when incoming paths for the disc could not be matched safely.
+    public void PreserveLocalInventoryFor(int discIndex) => BlockedInventoryDiscIndexes.Add(discIndex);
+
     // Resolves a retained disc by catalog number when constructing inventory effects.
     public Disc? FindExistingDisc(int discIndex)
     {
@@ -100,9 +106,9 @@ public sealed class IncrementalImportPlan
     }
 
     private static bool WasSkipped(CadenzaIncrementalImportChange change) =>
-        change.Action is CadenzaIncrementalImportChangeKind.Skip
+        change.DiscIndex > 0 && change.Action is (CadenzaIncrementalImportChangeKind.Skip
             or CadenzaIncrementalImportChangeKind.Conflict
-            or CadenzaIncrementalImportChangeKind.ManualReview;
+            or CadenzaIncrementalImportChangeKind.ManualReview);
 }
 
 // Carries the source disc and its normalized revision for a planned addition.

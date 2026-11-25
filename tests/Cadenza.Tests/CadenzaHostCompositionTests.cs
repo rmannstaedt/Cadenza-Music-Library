@@ -1,10 +1,10 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
-using Cadenza.Application.Options;
 using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Import;
 using Cadenza.Infrastructure.Persistence;
@@ -15,6 +15,45 @@ namespace Cadenza.Tests;
 // Verifies that startup switches select role-specific service graphs and keep UI-only dependencies isolated.
 public sealed class CadenzaHostCompositionTests
 {
+    [Fact]
+    public async Task Fresh_interactive_startup_keeps_historical_sources_disabled_even_with_legacy_profile_paths()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("CadenzaFreshSources-");
+        var settings = Path.Combine(directory.FullName, "appsettings.json");
+        var connection = $@"Server=(localdb)\MSSQLLocalDB;Database=Cadenza_FreshSources_{Guid.NewGuid():N};Integrated Security=True";
+        try
+        {
+            await File.WriteAllTextAsync(settings, JsonSerializer.Serialize(new
+            {
+                ConnectionStrings = new { Cadenza = connection },
+                AudioStorage = new { CuratedBasePath = @"D:\LegacyPrime", StagingBasePath = @"D:\LegacyNew" },
+                CadenzaImport = new { ImportOnStartupWhenDatabaseIsEmpty = false }
+            }), token);
+            using var host = CadenzaHostFactory.Build(CadenzaHostRole.Interactive, settings, Path.Combine(directory.FullName, "coordination"));
+            await using var scope = host.Services.CreateAsyncScope();
+            var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<CadenzaDbContext>>();
+            await using var database = await factory.CreateDbContextAsync(token);
+            try
+            {
+                var initializer = scope.ServiceProvider.GetRequiredService<ICadenzaInitializer>();
+                var first = await initializer.InitializeAsync(token);
+                first.Storage!.FailureMessage.Should().BeNull();
+                first.Storage.CommittedBindings.Should().NotBeNull().And.OnlyContain(binding => !binding.IsEnabled);
+                (await database.Genres.CountAsync(token)).Should().Be(18);
+                (await initializer.InitializeAsync(token)).Storage!.EffectiveRoots.Should().BeEmpty();
+            }
+            finally
+            {
+                await database.Database.EnsureDeletedAsync(token);
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("--configure-database", "DatabaseSetup")]
     [InlineData("--replace-from-file", "ReplaceFromFile")]
@@ -44,18 +83,16 @@ public sealed class CadenzaHostCompositionTests
             using var setup = CadenzaHostFactory.Build(CadenzaHostRole.DatabaseSetup, settings, coordination);
             using var uiTest = CadenzaHostFactory.Build(CadenzaHostRole.UiTest, settings, coordination);
 
-            var stagingBase = Path.Combine(directory.FullName, "Applied");
-            interactive.Services.GetRequiredService<InteractiveAudioStorage>().Result = new AudioStorageApplyResult(
-                new AudioStorageOptions { CuratedBasePath = @"D:\Rejected" },
-                [new AudioStorageBinding(new AudioStorageRoot("ClassicalCdRip", "INCOMING",
-                    Path.Combine(stagingBase, "CLASSICAL"), AudioStorageRootRole.Staging, 2), true)],
-                "The requested binding failed.");
+            var newSource = Path.Combine(directory.FullName, "Applied", "-incoming-");
+            interactive.Services.GetRequiredService<InteractiveAudioStorage>().Result = new AudioSourceStartupState(
+                [new AudioStorageBinding(new AudioStorageRoot("test-source", "NEW", newSource,
+                    AudioStorageRootRole.Staging, 2, LastFailedScanUtc: DateTime.UtcNow), true)],
+                "An older source still needs review.");
             var workspace = interactive.Services.GetRequiredService<MainWindowViewModel>();
             workspace.IsPrimeDataScopeAvailable.Should().BeFalse();
             workspace.IsNewDataScopeAvailable.Should().BeTrue();
-            workspace.PersistentErrors.Should().Contain(@"D:\Rejected").And.Contain(stagingBase);
-            var intake = await interactive.Services.GetRequiredService<IAudioIntakeReader>().ReadAsync(token);
-            intake.RootPath.Should().Be(Path.Combine(stagingBase, "-incoming-"));
+            workspace.PersistentErrors.Should().Contain("An older source still needs review.").And.Contain(newSource);
+            interactive.Services.GetRequiredService<IAudioSourceAdoption>().Should().BeOfType<AudioSourceAdoptionStore>();
             interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()
                 .BeOfType<OutOfProcessAudioLocationStartupScanService>();
             interactive.Services.GetRequiredService<IAudioFolderTransformationExecutionService>().Should()

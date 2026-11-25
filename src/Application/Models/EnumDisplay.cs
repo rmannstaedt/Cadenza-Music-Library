@@ -29,6 +29,33 @@ public static class EnumDisplay
 
     public static IReadOnlyCollection<TrackGenre> UserSelectableTrackGenres => UserSelectableTrackGenreValues;
 
+    private static readonly IReadOnlyDictionary<TrackGenre, string> GenreLabels = new Dictionary<TrackGenre, string>
+    {
+        [TrackGenre.Unknown] = string.Empty,
+        [TrackGenre.Compilations] = "Modern Compilations",
+        [TrackGenre.HeavyMetal] = "Heavy Metal",
+        [TrackGenre.JazzNeo] = "Jazz & Neo",
+        [TrackGenre.MusicalPlays] = "Musical & Plays",
+        [TrackGenre.NewAge] = "New Age",
+        [TrackGenre.SingerSongwriter] = "Singer-Songwriter",
+        [TrackGenre.SoundsOther] = "Sounds & Other",
+        [TrackGenre.ClassicCompilations] = "Classical Compilations",
+    };
+
+    private static readonly TrackGenre[] LegacyTrackGenreValues =
+    [
+        TrackGenre.Unknown,
+        TrackGenre.Romantic,
+        TrackGenre.Contemporary,
+        TrackGenre.Opera,
+        TrackGenre.Vocal,
+        TrackGenre.Chamber,
+        TrackGenre.Other
+    ];
+
+    private static readonly IReadOnlyDictionary<string, TrackGenre> TrackGenreSpellings =
+        CreateTrackGenreSpellings();
+
     // Displays an unrated disc with a blank quality field.
     public static string FromDiscQuality(DiscQuality quality)
     {
@@ -56,19 +83,7 @@ public static class EnumDisplay
     // Produces the stable genre spelling shared by navigation, import, and display.
     public static string FromTrackGenre(TrackGenre genre)
     {
-        return genre switch
-        {
-            TrackGenre.Unknown => string.Empty,
-            TrackGenre.Compilations => "Modern Compilations",
-            TrackGenre.HeavyMetal => "Heavy Metal",
-            TrackGenre.JazzNeo => "Jazz & Neo",
-            TrackGenre.MusicalPlays => "Musical & Plays",
-            TrackGenre.NewAge => "New Age",
-            TrackGenre.SingerSongwriter => "Singer-Songwriter",
-            TrackGenre.SoundsOther => "Sounds & Other",
-            TrackGenre.ClassicCompilations => "Classical Compilations",
-            _ => genre.ToString()
-        };
+        return GenreLabels.GetValueOrDefault(genre, genre.Key);
     }
 
     // Supplies the curated genre list used by editor choices.
@@ -109,12 +124,12 @@ public static class EnumDisplay
             : Enum.Parse<DiscFileFormat>(value, ignoreCase: true);
     }
 
-    // Parses a genre through the catalog aliases before trying its enum spelling.
+    // Reads the stable key from storage, translating the spellings older catalogs accepted.
     public static TrackGenre ToTrackGenre(string? value)
     {
         return TryParseTrackGenre(value, out var genre)
             ? genre
-            : Enum.Parse<TrackGenre>(value!, ignoreCase: true);
+            : new TrackGenre(value!);
     }
 
     // Recognizes historical genre names and keeps blank imports distinct from invalid spellings.
@@ -127,45 +142,27 @@ public static class EnumDisplay
             return true;
         }
 
-        var trimmedValue = value.Trim();
-
-        if (trimmedValue.Equals("Classic", StringComparison.OrdinalIgnoreCase))
-        {
-            genre = TrackGenre.Classical;
-            return true;
-        }
-
-        if (TryParseTrackGenreAlias(trimmedValue, out genre))
-        {
-            return true;
-        }
-
-        foreach (var candidate in Enum.GetValues<TrackGenre>())
-        {
-            if (candidate.ToString().Equals(trimmedValue, StringComparison.OrdinalIgnoreCase)
-                || FromTrackGenre(candidate).Equals(trimmedValue, StringComparison.OrdinalIgnoreCase))
-            {
-                genre = candidate;
-                return true;
-            }
-        }
-
-        return false;
+        return TrackGenreSpellings.TryGetValue(value.Trim(), out genre);
     }
 
-    private static bool TryParseTrackGenreAlias(string value, out TrackGenre genre)
+    private static Dictionary<string, TrackGenre> CreateTrackGenreSpellings()
     {
-        genre = value.ToLowerInvariant() switch
+        var spellings = new Dictionary<string, TrackGenre>(StringComparer.OrdinalIgnoreCase)
         {
-            "classic compilations" => TrackGenre.ClassicCompilations,
-            "classicalcompilations" => TrackGenre.ClassicCompilations,
-            "moderncompilations" => TrackGenre.Compilations,
-            "musical" => TrackGenre.MusicalPlays,
-            "musical & plays" => TrackGenre.MusicalPlays,
-            "musical and plays" => TrackGenre.MusicalPlays,
-            _ => TrackGenre.Unknown
+            ["Classic"] = TrackGenre.Classical,
+            ["classic compilations"] = TrackGenre.ClassicCompilations,
+            ["classicalcompilations"] = TrackGenre.ClassicCompilations,
+            ["moderncompilations"] = TrackGenre.Compilations,
+            ["musical"] = TrackGenre.MusicalPlays,
+            ["musical and plays"] = TrackGenre.MusicalPlays,
         };
 
-        return genre != TrackGenre.Unknown;
+        foreach (var genre in UserSelectableTrackGenreValues.Concat(LegacyTrackGenreValues))
+        {
+            spellings[genre.Key] = genre;
+            spellings[FromTrackGenre(genre)] = genre;
+        }
+
+        return spellings;
     }
 }

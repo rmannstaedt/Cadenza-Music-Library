@@ -13,8 +13,12 @@ internal sealed class IncrementalImportReceipt
     public int UpdatedTrackCount { get; init; }
     public int SkippedDiscCount { get; init; }
     public int SkippedTrackCount { get; init; }
+    public int AddedGenreCount { get; init; }
 
     // Returns the durable counts when the importer has already committed the reviewed operation.
     public CadenzaBackupImportResult ToResult() =>
-        new(AddedDiscCount, UpdatedDiscCount, AddedTrackCount, UpdatedTrackCount, SkippedDiscCount, SkippedTrackCount);
+        new(AddedDiscCount, UpdatedDiscCount, AddedTrackCount, UpdatedTrackCount, SkippedDiscCount, SkippedTrackCount)
+        {
+            AddedGenreCount = AddedGenreCount
+        };
 }

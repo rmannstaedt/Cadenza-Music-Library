@@ -11,4 +11,4 @@ public interface ICadenzaInitializer
 }
 
 // Carries the verified storage outcome and any replacement result from catalog initialization back to the host.
-public sealed record CadenzaInitializationResult(AudioStorageApplyResult? Storage, CadenzaReplacementResult? Replacement);
+public sealed record CadenzaInitializationResult(AudioSourceStartupState? Storage, CadenzaReplacementResult? Replacement);

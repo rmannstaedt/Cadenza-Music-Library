@@ -7,7 +7,8 @@ namespace Cadenza.Application.Services;
 public sealed class CadenzaBackupOperations(
     ICadenzaBackupService backupService,
     IAudioLocationOperationAdmission operationAdmission,
-    IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+    IAudioLocationSnapshotPublisher? snapshotPublisher = null,
+    GenreCatalog? genres = null)
 {
     // Exports the current catalog through the configured native backup implementation.
     public Task ExportAsync(string filePath, CancellationToken cancellationToken = default) =>
@@ -47,12 +48,14 @@ public sealed class CadenzaBackupOperations(
         CancellationToken cancellationToken = default)
     {
         CadenzaReplacementResult result;
+        AudioLocationPublicationResult genreRefresh;
         await using (await operationAdmission.AcquireAsync(cancellationToken))
         {
             result = await backupService.ApplyReplacementAsync(preview, cancellationToken);
+            genreRefresh = await RefreshGenresAsync(cancellationToken);
         }
 
-        return result with { Publication = await PublishAsync(cancellationToken) };
+        return result with { Publication = await PublishAsync(genreRefresh, cancellationToken) };
     }
 
     // Publishes the snapshot after a committed incremental import and returns other outcomes for review or retry.
@@ -61,9 +64,14 @@ public sealed class CadenzaBackupOperations(
         CancellationToken cancellationToken = default)
     {
         CadenzaIncrementalImportOutcome outcome;
+        AudioLocationPublicationResult genreRefresh = AudioLocationPublicationResult.Success;
         await using (await operationAdmission.AcquireAsync(cancellationToken))
         {
             outcome = await backupService.ApplyIncrementalImportAsync(approval, cancellationToken);
+            if (outcome.Result is { AddedGenreCount: > 0 })
+            {
+                genreRefresh = await RefreshGenresAsync(cancellationToken);
+            }
         }
 
         if (outcome.Result is not { AppliedCount: > 0 } result)
@@ -71,9 +79,35 @@ public sealed class CadenzaBackupOperations(
             return outcome;
         }
 
-        return outcome with { Result = result with { Publication = await PublishAsync(cancellationToken) } };
+        return outcome with { Result = result with { Publication = await PublishAsync(genreRefresh, cancellationToken) } };
     }
 
-    private Task<AudioLocationPublicationResult> PublishAsync(CancellationToken cancellationToken) =>
-        snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.FromResult(AudioLocationPublicationResult.Success);
+    private async Task<AudioLocationPublicationResult> RefreshGenresAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (genres is not null)
+            {
+                await genres.LoadAsync(cancellationToken);
+            }
+            return AudioLocationPublicationResult.Success;
+        }
+        catch (Exception exception)
+        {
+            return AudioLocationPublicationResult.Warning($"Cadenza could not reload the saved genres. {exception.Message}");
+        }
+    }
+
+    private async Task<AudioLocationPublicationResult> PublishAsync(
+        AudioLocationPublicationResult genreRefresh, CancellationToken cancellationToken)
+    {
+        var locations = snapshotPublisher is not null
+            ? await snapshotPublisher.PublishAsync(cancellationToken) : AudioLocationPublicationResult.Success;
+        if (genreRefresh.Succeeded)
+        {
+            return locations;
+        }
+        return locations.Succeeded ? genreRefresh
+            : AudioLocationPublicationResult.Warning($"{genreRefresh.WarningMessage}{Environment.NewLine}{locations.WarningMessage}");
+    }
 }

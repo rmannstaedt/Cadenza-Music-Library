@@ -14,6 +14,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
     private readonly ILibraryViewRowSource? libraryViewRowSource;
     private readonly Func<AudioLocationSnapshotState>? getAudioLocations;
     private readonly bool scopedIndexReadEnabled;
+    private readonly Func<GenreCatalogSnapshot>? getGenres;
     private readonly object catalogLock = new();
     private Task<IReadOnlyCollection<Disc>>? catalogLoadTask;
 
@@ -22,12 +23,14 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         IDiscReader discReader,
         ILibraryViewRowSource? libraryViewRowSource = null,
         Func<AudioLocationSnapshotState>? getAudioLocations = null,
-        bool scopedIndexReadEnabled = true)
+        bool scopedIndexReadEnabled = true,
+        Func<GenreCatalogSnapshot>? getGenres = null)
     {
         this.discReader = discReader;
         this.libraryViewRowSource = libraryViewRowSource;
         this.getAudioLocations = getAudioLocations;
         this.scopedIndexReadEnabled = scopedIndexReadEnabled;
+        this.getGenres = getGenres;
     }
 
     // Filters the catalog and projects the disc-level summaries used by browsing.
@@ -37,10 +40,13 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
+        var catalog = getGenres?.Invoke() ?? GenreCatalogSnapshot.Default;
+        var projector = new LibraryViewProjector(catalog);
+        genreFilter = ResolveViewGenre(genreFilter, catalog);
         var destinations = GetDestinationDiscs(genreFilter);
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, catalog, cancellationToken).ConfigureAwait(false);
         return await Task.Run(
-                () => LibraryViewProjector.BuildSummaries(discs, viewMode),
+                () => projector.BuildSummaries(discs, viewMode),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -53,10 +59,13 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? genreFilter,
         CancellationToken cancellationToken = default)
     {
+        var catalog = getGenres?.Invoke() ?? GenreCatalogSnapshot.Default;
+        var projector = new LibraryViewProjector(catalog);
+        genreFilter = ResolveViewGenre(genreFilter, catalog);
         var destinations = GetDestinationDiscs(genreFilter);
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, catalog, cancellationToken).ConfigureAwait(false);
         return await Task.Run(
-                () => LibraryViewProjector.BuildRows(discs, viewMode, viewName, genreFilter, destinations),
+                () => projector.BuildRows(discs, viewMode, viewName, genreFilter, destinations),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -69,6 +78,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? genreFilter,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        var catalog = getGenres?.Invoke() ?? GenreCatalogSnapshot.Default;
+        var projector = new LibraryViewProjector(catalog);
         if (CanUseMusicIndexFastPath(searchText, viewMode, viewName, genreFilter)
             && libraryViewRowSource is not null)
         {
@@ -78,16 +89,17 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
                 .ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return LibraryViewProjector.BuildMusicIndexRow(sourceRow);
+                yield return projector.BuildMusicIndexRow(sourceRow);
             }
 
             yield break;
         }
 
+        genreFilter = ResolveViewGenre(genreFilter, catalog);
         var destinations = GetDestinationDiscs(genreFilter);
-        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+        var discs = await GetDiscsForQueryAsync(searchText, genreFilter, destinations, catalog, cancellationToken).ConfigureAwait(false);
         var projectedRows = await Task.Run(
-                () => LibraryViewProjector.EnumerateRows(discs, viewMode, viewName, genreFilter, destinations).ToArray(),
+                () => projector.EnumerateRows(discs, viewMode, viewName, genreFilter, destinations).ToArray(),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -129,11 +141,12 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         }
 
         var orderVersion = orderCulture is null ? null : MusicIndexDisplayOrder.CreateVersion(orderCulture);
+        var projector = new LibraryViewProjector(getGenres?.Invoke() ?? GenreCatalogSnapshot.Default);
         var inputs = await libraryViewRowSource.LoadScopedIndexInputsAsync(scope, orderVersion, cancellationToken)
             .ConfigureAwait(false);
         return inputs is null
             ? null
-            : await Task.Run(() => BuildMusicIndexRows(inputs, scope, orderCulture, orderVersion, cancellationToken), cancellationToken)
+            : await Task.Run(() => BuildMusicIndexRows(inputs, scope, orderCulture, orderVersion, projector, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
     }
 
@@ -143,6 +156,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         LibraryDataScope scope,
         CultureInfo? orderCulture,
         byte[]? orderVersion,
+        LibraryViewProjector projector,
         CancellationToken cancellationToken)
     {
         var orderVerified = orderCulture is not null && CanUseSavedOrder(inputs.Tracks, orderCulture);
@@ -166,7 +180,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             cancellationToken.ThrowIfCancellationRequested();
             if (confidenceIndex?.IncludesTrack(track.TrackId, scope) != false)
             {
-                rows.Add(LibraryViewProjector.BuildMusicIndexRow(track));
+                rows.Add(projector.BuildMusicIndexRow(track));
             }
         }
 
@@ -215,6 +229,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         string? searchText,
         string? genreFilter,
         IReadOnlySet<int>? destinations,
+        GenreCatalogSnapshot catalog,
         CancellationToken cancellationToken)
     {
         var searchTerms = SearchTerms.Parse(searchText);
@@ -224,7 +239,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         if (catalogTask is not null)
         {
             discs = await catalogTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-            return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+            return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, catalog, cancellationToken).ConfigureAwait(false);
         }
 
         if (searchTerms.Count == 0 && string.IsNullOrWhiteSpace(genreFilter))
@@ -234,18 +249,19 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
 
         discs = await discReader.GetDiscsWithTracksAsync(genreFilter, cancellationToken)
             .ConfigureAwait(false);
-        return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
+        return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, catalog, cancellationToken).ConfigureAwait(false);
     }
 
     // Uses verified move evidence to retain destination-genre entries with enough metadata for the requested projection.
     private IReadOnlySet<int>? GetDestinationDiscs(string? genreFilter)
     {
-        if (string.IsNullOrWhiteSpace(genreFilter) || !EnumDisplay.TryParseTrackGenre(genreFilter, out var genre)
+        if (string.IsNullOrWhiteSpace(genreFilter)
             || getAudioLocations?.Invoke() is not { GenreMoves.Count: > 0 } state)
         {
             return null;
         }
 
+        var genre = EnumDisplay.ToTrackGenre(genreFilter);
         var pending = state.GenreMoves.Where(move => move.DestinationStillBound && move.DestinationGenre == genre)
             .Select(move => move.DiscId).ToHashSet();
         if (pending.Count == 0)
@@ -255,7 +271,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
 
         var destinations = state.CatalogTracks.Where(track => pending.Contains(track.DiscId))
             .GroupBy(track => track.DiscId)
-            .Where(group => group.All(track => track.Genre == group.First().Genre))
+            .Where(group => group.All(track => (track.GenreKey ?? EnumDisplay.ToTrackGenre(track.Genre))
+                == (group.First().GenreKey ?? EnumDisplay.ToTrackGenre(group.First().Genre))))
             .Select(group => group.Key).ToHashSet();
         return destinations.Count == 0 ? null : destinations;
     }
@@ -265,9 +282,10 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         IReadOnlyCollection<string> searchTerms,
         string? genreFilter,
         IReadOnlySet<int>? destinations,
+        GenreCatalogSnapshot catalog,
         CancellationToken cancellationToken)
     {
-        return Task.Run(() => ApplyFilters(discs, searchTerms, genreFilter, destinations), cancellationToken);
+        return Task.Run(() => ApplyFilters(discs, searchTerms, genreFilter, destinations, catalog), cancellationToken);
     }
 
     private Task<IReadOnlyCollection<Disc>>? GetExistingCatalogLoadTask()
@@ -301,13 +319,14 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         IReadOnlyCollection<Disc> discs,
         IReadOnlyCollection<string> searchTerms,
         string? genreFilter,
-        IReadOnlySet<int>? destinations)
+        IReadOnlySet<int>? destinations,
+        GenreCatalogSnapshot catalog)
     {
         var query = discs.AsEnumerable();
 
-        if (!string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
+        if (!string.IsNullOrWhiteSpace(genreFilter))
         {
+            var parsedGenreFilter = EnumDisplay.ToTrackGenre(genreFilter);
             query = query.Where(disc => destinations?.Contains(disc.Id) == true
                 || disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
@@ -316,7 +335,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         {
             query = query
                 .Select(disc => FilterDiscTracks(disc, searchTerms,
-                    destinations?.Contains(disc.Id) == true ? genreFilter : null))
+                    destinations?.Contains(disc.Id) == true ? catalog.Display(EnumDisplay.ToTrackGenre(genreFilter)) : null,
+                    catalog))
                 .Where(disc => disc.Tracks.Count > 0);
         }
 
@@ -326,7 +346,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             .ToArray();
     }
 
-    private static Disc FilterDiscTracks(Disc disc, IReadOnlyCollection<string> searchTerms, string? destinationGenre)
+    private static Disc FilterDiscTracks(
+        Disc disc, IReadOnlyCollection<string> searchTerms, string? destinationGenre, GenreCatalogSnapshot catalog)
     {
         var filteredDisc = new Disc
         {
@@ -345,7 +366,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             NotesMarkdown = disc.NotesMarkdown
         };
 
-        foreach (var track in disc.Tracks.Where(track => MatchesSearch(disc, track, searchTerms, destinationGenre)))
+        foreach (var track in disc.Tracks.Where(track => MatchesSearch(disc, track, searchTerms, destinationGenre, catalog)))
         {
             filteredDisc.Tracks.Add(new Track
             {
@@ -365,7 +386,8 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         return filteredDisc;
     }
 
-    private static bool MatchesSearch(Disc disc, Track track, IReadOnlyCollection<string> searchTerms, string? destinationGenre)
+    private static bool MatchesSearch(
+        Disc disc, Track track, IReadOnlyCollection<string> searchTerms, string? destinationGenre, GenreCatalogSnapshot catalog)
     {
         return SearchTerms.MatchesAllTerms(
             new[]
@@ -382,7 +404,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
                 disc.FileBitRate,
                 EnumDisplay.FromDiscQuality(disc.Quality),
                 disc.NotesMarkdown,
-                EnumDisplay.FromTrackGenre(track.Genre),
+                catalog.Display(track.Genre),
                 destinationGenre,
                 track.Title,
                 track.Composer,
@@ -393,5 +415,18 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
                 track.NotesMarkdown
             },
             searchTerms);
+    }
+
+    private static string? ResolveViewGenre(string? filter, GenreCatalogSnapshot catalog)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            return null;
+        }
+
+        var stored = EnumDisplay.ToTrackGenre(filter);
+        return catalog.FindActive(stored)?.Key.Key
+            ?? catalog.FindActive(catalog.Resolve(filter))?.Key.Key
+            ?? (EnumDisplay.TryParseTrackGenre(filter, out var legacy) ? legacy.Key : null);
     }
 }

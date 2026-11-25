@@ -16,7 +16,7 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261125004216_AddMusicIndexTrackPositions";
+    public override string LastMigrationId => "20261125225832_AddUnmatchedAudioLocations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -124,6 +124,185 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Discs", t =>
                     {
                         t.HasCheckConstraint("CK_Discs_PortableId", "[PortableId] <> '00000000-0000-0000-0000-000000000000'");
+                    });
+            });
+
+        modelBuilder.Entity("Cadenza.Domain.Entities.GenreDefinition", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("CreditPolicy")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("nvarchar(32)");
+
+                b.Property<bool>("IsRetired")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("nvarchar(16)");
+
+                b.HasKey("Key");
+
+                b.HasIndex("Name")
+                    .IsUnique()
+                    .HasFilter("[IsRetired] = 0");
+
+                b.ToTable("Genres");
+
+                b.HasData(
+                    new
+                    {
+                        Key = "Baroque",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Baroque",
+                        Type = "Composition"
+                    },
+                    new
+                    {
+                        Key = "Christmas",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Christmas",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Classical",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Classical",
+                        Type = "Composition"
+                    },
+                    new
+                    {
+                        Key = "ClassicCompilations",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Classical Compilations",
+                        Type = "Composition"
+                    },
+                    new
+                    {
+                        Key = "Ethnic",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Ethnic",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Folk",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Folk",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Gregorian",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Gregorian",
+                        Type = "Composition"
+                    },
+                    new
+                    {
+                        Key = "HeavyMetal",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Heavy Metal",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "JazzNeo",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Jazz & Neo",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Modern",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Modern",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Compilations",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Modern Compilations",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "MusicalPlays",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Musical & Plays",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Neoclassical",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Neoclassical",
+                        Type = "Composition"
+                    },
+                    new
+                    {
+                        Key = "NewAge",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "New Age",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Russian",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Russian",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "SingerSongwriter",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Singer-Songwriter",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "SoundsOther",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Sounds & Other",
+                        Type = "Disc"
+                    },
+                    new
+                    {
+                        Key = "Techno",
+                        CreditPolicy = "RequireComposerOrPerformer",
+                        IsRetired = false,
+                        Name = "Techno",
+                        Type = "Disc"
                     });
             });
 
@@ -1147,12 +1326,53 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("DiscFolderLocations");
             });
 
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.GenreChangeReceipt", b =>
+            {
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Signature")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .IsUnicode(false)
+                    .HasColumnType("char(64)")
+                    .IsFixedLength();
+
+                b.HasKey("OperationId");
+
+                b.ToTable("GenreChangeReceipts");
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.GenreSourceBinding", b =>
+            {
+                b.Property<int>("AudioStorageRootId")
+                    .HasColumnType("int");
+
+                b.Property<string>("Genre")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("LegacyFolderName")
+                    .HasMaxLength(255)
+                    .HasColumnType("nvarchar(255)");
+
+                b.HasKey("AudioStorageRootId");
+
+                b.HasIndex("Genre");
+
+                b.ToTable("GenreSourceBindings");
+            });
+
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.IncrementalImportReceipt", b =>
             {
                 b.Property<Guid>("OperationId")
                     .HasColumnType("uniqueidentifier");
 
                 b.Property<int>("AddedDiscCount")
+                    .HasColumnType("int");
+
+                b.Property<int>("AddedGenreCount")
                     .HasColumnType("int");
 
                 b.Property<int>("AddedTrackCount")
@@ -1214,6 +1434,35 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("CK_MusicIndexTrackPositions_Positive", "[DisplayPosition] > 0");
                     });
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.UnmatchedAudioLocationEntity", b =>
+            {
+                b.Property<int>("AudioStorageRootId")
+                    .HasColumnType("int");
+
+                b.Property<string>("RelativePathKey")
+                    .HasMaxLength(64)
+                    .HasColumnType("nchar(64)")
+                    .IsFixedLength();
+
+                b.Property<bool>("IsFolder")
+                    .HasColumnType("bit");
+
+                b.Property<DateTime>("LastSeenUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("ObservedDiscIndex")
+                    .HasColumnType("int");
+
+                b.Property<string>("RelativePath")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)")
+                    .UseCollation("Latin1_General_100_CI_AS");
+
+                b.HasKey("AudioStorageRootId", "RelativePathKey");
+
+                b.ToTable("UnmatchedAudioLocations");
             });
 
         modelBuilder.Entity("Cadenza.Domain.Entities.Track", b =>
@@ -1278,6 +1527,21 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Disc");
             });
 
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.GenreSourceBinding", b =>
+            {
+                b.HasOne("Cadenza.Infrastructure.Persistence.AudioStorageRootEntity", null)
+                    .WithOne()
+                    .HasForeignKey("Cadenza.Infrastructure.Persistence.GenreSourceBinding", "AudioStorageRootId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadenza.Domain.Entities.GenreDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("Genre")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.MusicIndexTrackPosition", b =>
             {
                 b.HasOne("Cadenza.Domain.Entities.Track", null)
@@ -1285,6 +1549,17 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("Cadenza.Infrastructure.Persistence.MusicIndexTrackPosition", "TrackId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.UnmatchedAudioLocationEntity", b =>
+            {
+                b.HasOne("Cadenza.Infrastructure.Persistence.AudioStorageRootEntity", "AudioStorageRoot")
+                    .WithMany()
+                    .HasForeignKey("AudioStorageRootId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("AudioStorageRoot");
             });
 
         modelBuilder.Entity("Cadenza.Domain.Entities.Disc", b =>

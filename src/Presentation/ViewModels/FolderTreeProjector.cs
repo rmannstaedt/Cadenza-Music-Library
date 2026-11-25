@@ -24,17 +24,17 @@ internal sealed record FolderTreePaneProjection(
     string? SortColumn = null,
     ListSortDirection SortDirection = ListSortDirection.Ascending);
 
-// Turns committed audio and intake observations into genre and tier-specific Folder Tree panes.
+// Turns committed catalog and audio observations into genre and tier-specific Folder Tree panes.
 internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
 {
     // Indexes shared observations once and builds the requested pane projections from the same snapshot.
     public IReadOnlyDictionary<string, FolderTreePaneProjection> Project(
         AudioLocationSnapshotState state,
-        AudioIntakeState intake,
         IReadOnlyCollection<FolderTreePaneProjectionInput> panes,
         LibraryDataScope dataScope = LibraryDataScope.All)
     {
-        var rootKeys = panes.SelectMany(pane => pane.RootKeys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var rootKeys = panes.Where(pane => pane.Kind is FolderTreePaneKind.Files or FolderTreePaneKind.Missing)
+            .SelectMany(pane => pane.RootKeys).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var folders = state.DiscLocations
             .Where(location => rootKeys.Contains(location.RootKey))
             .ToLookup(location => location.RootKey, StringComparer.OrdinalIgnoreCase);
@@ -59,7 +59,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             var roots = pane.RootKeys.Where(rootsByKey.ContainsKey).Select(key => rootsByKey[key]);
             var projection = pane.Kind switch
             {
-                FolderTreePaneKind.Unknown => ProjectIntake(intake),
+                FolderTreePaneKind.Unknown => ProjectUnknown(pane, roots, state.UnmatchedLocations),
                 FolderTreePaneKind.Missing => ProjectMissing(pane, roots, files, catalog),
                 FolderTreePaneKind.Errors => ProjectErrors(state, dataScope, catalog, rootsByKey, movesByDisc),
                 _ => ProjectFiles(pane, roots, folders, files, catalog, repairsByDisc, movesByDisc)
@@ -99,14 +99,17 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
                 continue;
             }
 
-            var found = files[root.Key].Where(IsKnownFile).ToArray();
+            var requireCatalogGenre = genre is not null && AudioGenreStorageCatalog.IsSourceWithoutGenre(root);
+            var found = files[root.Key].Where(file => IsKnownFile(file)
+                && (!requireCatalogGenre || HasCatalogGenre(file.DiscLocation, catalog))).ToArray();
             foundFiles += found.Length;
             rows.AddRange(found.Select(file => MarkRepair(
                 BuildFileRow(root, file, catalog, pane.IsCombined), repairs, moves)));
             var folderPathsWithFiles = found
                 .Select(file => file.DiscLocation.RelativeFolderPath)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            rows.AddRange(BuildDiscOnlyRows(folders[root.Key], root, folderPathsWithFiles, catalog, pane.IsCombined)
+            var rootFolders = folders[root.Key].Where(folder => !requireCatalogGenre || HasCatalogGenre(folder, catalog));
+            rows.AddRange(BuildDiscOnlyRows(rootFolders, root, folderPathsWithFiles, catalog, pane.IsCombined)
                 .Select(row => MarkRepair(row, repairs, moves)));
             rows.AddRange(issues.Select(issue => BuildIssueRow(root, issue, pane.IsCombined)));
         }
@@ -152,7 +155,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         var membership = LibraryDataScopeClassifier.Classify(state, dataScope);
         var role = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
         var relevant = state.RepairIssues.Distinct()
-            .Where(issue => IsIssueInScope(issue, role, roots, moves, membership, tracks));
+            .Where(issue => IsIssueInScope(issue, role, roots, moves, membership, tracks, state.Genres));
         var rows = relevant.Select(issue =>
         {
             var disc = issue.DiscId is int discId ? catalog.GetValueOrDefault(discId) : null;
@@ -177,17 +180,26 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         IReadOnlyDictionary<string, AudioStorageRoot> roots,
         IReadOnlyDictionary<int, AudioGenreMoveEvidence> moves,
         LibraryDataScopeMembership membership,
-        ILookup<int, AudioCatalogTrack> tracks)
+        ILookup<int, AudioCatalogTrack> tracks,
+        GenreCatalogSnapshot catalog)
     {
         if (issue.IsGenreMove && issue.DiscId is int moveDiscId && moves.TryGetValue(moveDiscId, out var move))
         {
-            return MatchesGenre(issue.Genre) && (role is null
+            return MatchesGenre(issue.Genre, catalog) && (role is null
                 || FolderTreeRepairIssueScopes.GetBoundMoveRoots(move, roots).Any(root => root.Role == role));
         }
         if (issue.RootKey is { } rootKey)
         {
-            return (genre is null || genre.Roots.Any(root => root.Key.Equals(rootKey, StringComparison.OrdinalIgnoreCase)))
-                && (role is null || (roots.TryGetValue(rootKey, out var root) && root.Role == role));
+            if (!roots.TryGetValue(rootKey, out var root))
+            {
+                return role is null && MatchesGenre(issue.Genre, catalog);
+            }
+            var genreMatches = genre is null || genre.Includes(root)
+                || (AudioGenreStorageCatalog.IsSourceWithoutGenre(root)
+                    && (issue.TrackId.HasValue || !string.IsNullOrWhiteSpace(issue.Genre)
+                        ? MatchesGenre(issue.Genre, catalog)
+                        : issue.DiscId is int rootDiscId && tracks[rootDiscId].Any(IsCatalogTrackInScope)));
+            return genreMatches && (role is null || root.Role == role);
         }
 
         if (role is not null && (issue.DiscId is not int ownedDiscId || !membership.IncludesCatalogDisc(ownedDiscId)))
@@ -197,15 +209,14 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
 
         if (genre is null || !string.IsNullOrWhiteSpace(issue.Genre) || issue.TrackId.HasValue)
         {
-            return MatchesGenre(issue.Genre);
+            return MatchesGenre(issue.Genre, catalog);
         }
 
-        return issue.DiscId is int discId && tracks[discId].Any(track => MatchesGenre(track.Genre));
+        return issue.DiscId is int discId && tracks[discId].Any(track => IsCatalogTrackInScope(track));
     }
 
-    private bool MatchesGenre(string? value) => genre is null
-        || (EnumDisplay.TryParseTrackGenre(value, out var issueGenre)
-            && EnumDisplay.TryParseTrackGenre(genre.GenreFilter, out var workspaceGenre) && issueGenre == workspaceGenre);
+    private bool MatchesGenre(string? value, GenreCatalogSnapshot catalog) =>
+        genre is null || catalog.Resolve(value) == EnumDisplay.ToTrackGenre(genre.GenreFilter);
 
     // Shows confirmed missing files and last-known files from currently unavailable roots.
     private FolderTreePaneProjection ProjectMissing(
@@ -219,8 +230,14 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         foreach (var root in roots)
         {
             var unavailable = FindUnavailableRootIssue(root, pane.Issues.GetValueOrDefault(root.Key) ?? []) is not null;
+            var requireCatalogGenre = genre is not null && AudioGenreStorageCatalog.IsSourceWithoutGenre(root);
             foreach (var file in files[root.Key])
             {
+                if (requireCatalogGenre && !HasCatalogGenre(file.DiscLocation, catalog))
+                {
+                    continue;
+                }
+
                 var confirmedMissing = file.Status == AudioLocationStatus.Missing
                     || file.DiscLocation.Status == AudioLocationStatus.Missing;
                 if (!confirmedMissing && !(unavailable && IsKnownFile(file)))
@@ -255,33 +272,46 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
                 "The configured audio storage root is unavailable.")
             : null);
 
-    // Turns unprocessed NEW intake paths into a separate pane with no assumed catalog association.
-    private static FolderTreePaneProjection ProjectIntake(AudioIntakeState intake)
+    // Groups last-seen unmatched paths by configured source and physical folder within the selected tier.
+    private static FolderTreePaneProjection ProjectUnknown(
+        FolderTreePaneProjectionInput pane,
+        IEnumerable<AudioStorageRoot> roots,
+        IReadOnlyCollection<UnmatchedAudioLocation> locations)
     {
-        if (intake.Status != AudioIntakeStatus.Available)
+        var byRoot = locations.ToLookup(location => location.RootKey, StringComparer.OrdinalIgnoreCase);
+        var rows = new List<FolderTreeRowViewModel>();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in roots)
         {
-            var status = intake.Status switch
+            var unavailable = FindUnavailableRootIssue(root, pane.Issues.GetValueOrDefault(root.Key) ?? []) is not null;
+            var tier = AudioGenreStorageCatalog.GetTierName(root.Role);
+            var source = $"{tier}  {root.RootPath}";
+            foreach (var location in byRoot[root.Key])
             {
-                AudioIntakeStatus.Disabled => "The NEW storage tier is disabled.",
-                AudioIntakeStatus.Unavailable => $"The NEW intake folder is unavailable: {intake.RootPath}",
-                _ => "Waiting for the NEW intake scan."
-            };
-            return new([], status);
+                if (!AudioStorageRootBinding.TryResolveRelativePath(root.RootPath, location.RelativePath, out var path)
+                    || root.NestedSourcePaths.Any(nested => AudioSourceTopology.IsInsideOrSame(path, nested))
+                    || !paths.Add(path))
+                {
+                    continue;
+                }
+
+                var folder = location.IsFolder ? path : Path.GetDirectoryName(path)!;
+                var relativeFolder = location.IsFolder ? location.RelativePath : Path.GetDirectoryName(location.RelativePath);
+                rows.Add(new FolderTreeRowViewModel(
+                    null, location.ObservedDiscIndex ?? 0, null, string.Empty, string.Empty, tier,
+                    folder, location.IsFolder ? "(no FLAC files)" : Path.GetFileName(path),
+                    unavailable ? "source unavailable" : "unmatched", null, source,
+                    string.IsNullOrEmpty(relativeFolder) ? Path.GetFileName(root.RootPath) : relativeFolder,
+                    LocationStatus: unavailable ? AudioLocationStatus.UnavailableRoot : AudioLocationStatus.Unknown)
+                {
+                    UnmatchedTarget = new PathRevealTarget(path,
+                        location.IsFolder ? PathRevealTargetKind.Folder : PathRevealTargetKind.File)
+                });
+            }
         }
 
-        var rows = intake.RelativeFilePaths.Select(relativePath =>
-        {
-            var fullPath = Path.Combine(intake.RootPath!, relativePath);
-            var folder = Path.GetDirectoryName(relativePath);
-            return new FolderTreeRowViewModel(
-                null, 0, null, string.Empty, string.Empty, "NEW",
-                Path.GetDirectoryName(fullPath)!, Path.GetFileName(relativePath), "unprocessed", null,
-                "Awaiting processing", string.IsNullOrEmpty(folder) ? "-incoming-" : folder)
-            {
-                IntakeFilePath = fullPath
-            };
-        }).ToArray();
-        return new(rows, CountText(rows.Length, "unprocessed FLAC", "unprocessed FLACs"));
+        var status = CountText(rows.Count, "unmatched location", "unmatched locations");
+        return new(rows, $"{status} from the last successful scan");
     }
 
     private FolderTreeRowViewModel BuildFileRow(
@@ -388,7 +418,8 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             representative.DiscIndex,
             representative.DiscTitle,
             BuildDiscCategory(representative.DiscIndex, representative.DiscTitle),
-            string.Join("; ", summary));
+            string.Join("; ", summary),
+            genreTracks.Length > 0);
     }
 
     private string BuildDiscCategory(int discIndex, string discTitle) =>
@@ -404,6 +435,11 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         string relativeFolderPath,
         bool includeStorageRole = false)
     {
+        if (root.LegacyFolderName is null && (root.GenreKey is not null || AudioGenreStorageCatalog.IsSourceWithoutGenre(root)))
+        {
+            return Path.Combine(root.RootPath, relativeFolderPath);
+        }
+
         var category = genre is null
             ? Path.Combine(Path.GetFileName(Path.TrimEndingDirectorySeparator(root.RootPath)), relativeFolderPath)
             : relativeFolderPath;
@@ -463,7 +499,9 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
     }
 
     private bool IsCatalogTrackInScope(AudioCatalogTrack track) =>
-        genre is null || string.Equals(track.Genre, genre.DisplayName, StringComparison.OrdinalIgnoreCase);
+        genre is null || (track.GenreKey is { } key
+            ? key == EnumDisplay.ToTrackGenre(genre.GenreFilter)
+            : string.Equals(track.Genre, genre.DisplayName, StringComparison.OrdinalIgnoreCase));
 
     private static string StatusText(AudioLocationStatus status) => status switch
     {
@@ -476,6 +514,9 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
 
     private static bool IsKnownFile(AudioFileLocationObservation file) =>
         IsActiveStatus(file.Status) && IsActiveStatus(file.DiscLocation.Status);
+
+    private static bool HasCatalogGenre(AudioDiscLocationObservation folder, IReadOnlyDictionary<int, CatalogDiscProjection> catalog) =>
+        folder.CatalogDiscId is int discId && catalog.GetValueOrDefault(discId)?.HasTracksInGenre == true;
 
     private static bool IsUnresolvedStatus(AudioLocationStatus status) =>
         status is AudioLocationStatus.Unverified
@@ -491,6 +532,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         int DiscIndex,
         string DiscTitle,
         string Category,
-        string Summary);
+        string Summary,
+        bool HasTracksInGenre);
 
 }

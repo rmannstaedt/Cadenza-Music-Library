@@ -10,7 +10,7 @@ namespace Cadenza.Infrastructure.Backup;
 internal static class IncrementalImportFieldDetails
 {
     // Attaches field comparisons to additions and updates using the same conversions as import.
-    public static void Describe(IncrementalImportPlan plan)
+    public static void Describe(IncrementalImportPlan plan, GenreCatalogSnapshot catalog)
     {
         var changes = new Dictionary<(int, int?), IReadOnlyCollection<CadenzaIncrementalFieldChange>>();
         foreach (var addition in plan.AddedDiscs)
@@ -27,16 +27,16 @@ internal static class IncrementalImportFieldDetails
         {
             var proposed = CadenzaBackupMapper.ToImportedTrack(addition.SourceTrack, addition.LastModifiedUtc);
             changes.Add((addition.SourceDisc.DiscIndex, addition.SourceTrack.TrackIndex),
-                Compare(TrackFields(null), TrackFields(proposed)));
+                Compare(TrackFields(null, catalog), TrackFields(proposed, catalog)));
         }
         foreach (var update in plan.UpdatedTracks)
         {
             var proposed = CadenzaBackupMapper.ToImportedTrack(update.SourceTrack, update.LastModifiedUtc);
             changes.Add((update.SourceDisc.DiscIndex, update.SourceTrack.TrackIndex),
-                Compare(TrackFields(update.ExistingTrack), TrackFields(proposed)));
+                Compare(TrackFields(update.ExistingTrack, catalog), TrackFields(proposed, catalog)));
         }
         plan.SetFieldChanges(changes);
-        AddRepairNotices(plan);
+        AddRepairNotices(plan, catalog);
     }
 
     private static (string Field, string? Value)[] DiscFields(Disc? disc) =>
@@ -55,10 +55,10 @@ internal static class IncrementalImportFieldDetails
         ("Last modified (UTC)", FormatTime(disc?.LastModified))
     ];
 
-    private static (string Field, string? Value)[] TrackFields(Track? track) =>
+    private static (string Field, string? Value)[] TrackFields(Track? track, GenreCatalogSnapshot catalog) =>
     [
         ("Title", track?.Title),
-        ("Genre", track is null ? null : EnumDisplay.FromTrackGenre(track.Genre)),
+        ("Genre", track is null ? null : catalog.Display(track.Genre)),
         ("Composer", track?.Composer),
         ("Opus", track?.Opus),
         ("Conductor", track?.Conductor),
@@ -78,7 +78,7 @@ internal static class IncrementalImportFieldDetails
             .Select(pair => new CadenzaIncrementalFieldChange(pair.First.Field, pair.First.Value, pair.Second.Value))
             .ToArray();
 
-    private static void AddRepairNotices(IncrementalImportPlan plan)
+    private static void AddRepairNotices(IncrementalImportPlan plan, GenreCatalogSnapshot catalog)
     {
         foreach (var disc in plan.Document.Discs)
         {
@@ -89,13 +89,13 @@ internal static class IncrementalImportFieldDetails
 
             foreach (var track in disc.Tracks ?? [])
             {
-                var genre = EnumDisplay.TryParseTrackGenre(track.Genre, out var parsed) ? parsed : TrackGenre.Unknown;
+                var genre = EnumDisplay.ToTrackGenre(track.Genre);
                 if (CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, track))
                 {
                     genre = TrackGenre.SoundsOther;
                 }
 
-                foreach (var problem in CatalogRepairRules.GetTrackProblems(track.Title, genre, track.Composer, track.PerformedBy))
+                foreach (var problem in CatalogRepairRules.GetTrackProblems(track.Title, genre, track.Composer, track.PerformedBy, catalog))
                 {
                     plan.AddRepairNotice(disc.DiscIndex, track.TrackIndex, problem);
                 }

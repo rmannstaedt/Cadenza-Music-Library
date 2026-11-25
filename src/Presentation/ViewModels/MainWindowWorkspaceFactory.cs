@@ -31,8 +31,13 @@ public sealed class MainWindowWorkspaceFactory
 
     // Builds the available physical workspaces and routes their edit requests back to the shell.
     public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces(
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync, GenreCatalogSnapshot? catalog = null) =>
+        folderTreeFactory.CreateAll(editCatalogEntryAsync, catalog);
+
+    public void UpdateFolderTreeWorkspaces(
+        Dictionary<string, FolderTreeWorkspaceViewModel> existing, GenreCatalogSnapshot catalog,
         Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync) =>
-        folderTreeFactory.CreateAll(editCatalogEntryAsync);
+        folderTreeFactory.UpdateGenres(existing, catalog, editCatalogEntryAsync);
 
     // Connects a detached editor workspace to the owning shell's interactions.
     public DiscEditorWorkspaceViewModel CreateEditor(DiscEditorWorkspaceInteractions interactions) =>
@@ -74,27 +79,15 @@ public sealed class FolderTreeWorkspaceFactory
 
     // Creates the workspaces over shared filepath services when physical browsing is configured.
     public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll(
-        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync, GenreCatalogSnapshot? catalog = null)
     {
         if (audioLocations is null)
         {
             return new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase);
         }
 
-        var workspaces = AudioGenreStorageCatalog.Scopes.ToDictionary(
-                scope => scope.GenreFilter,
-                scope => new FolderTreeWorkspaceViewModel(
-                    audioLocations,
-                    userSettingsStore,
-                    transformationPlanningService,
-                    transformationExecutionService,
-                    scope.GenreFilter,
-                    pathRevealService,
-                    externalAudioPlayerService,
-                    managedNotesService,
-                    forgetConfirmationPrompt,
-                    editCatalogEntryAsync: editCatalogEntryAsync),
-                StringComparer.OrdinalIgnoreCase);
+        var workspaces = new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase);
+        UpdateGenres(workspaces, catalog ?? GenreCatalogSnapshot.Default, editCatalogEntryAsync);
         workspaces.Add(
             FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey,
             new FolderTreeWorkspaceViewModel(
@@ -111,6 +104,38 @@ public sealed class FolderTreeWorkspaceFactory
         return workspaces;
     }
 
+    // Keeps existing workspaces and detached panes attached to their genre identities across a rename.
+    public void UpdateGenres(
+        Dictionary<string, FolderTreeWorkspaceViewModel> workspaces, GenreCatalogSnapshot catalog,
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
+    {
+        if (audioLocations is null)
+        {
+            return;
+        }
+
+        var activeScopes = catalog.Active.Select(AudioGenreStorageCatalog.ForGenre)
+            .ToDictionary(scope => scope.GenreFilter, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in workspaces.Keys.Where(key => key != FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey
+            && !activeScopes.ContainsKey(key)).ToArray())
+        {
+            workspaces[key].Dispose();
+            workspaces.Remove(key);
+        }
+        foreach (var scope in activeScopes.Values)
+        {
+            if (workspaces.TryGetValue(scope.GenreFilter, out var existing))
+            {
+                existing.UpdateGenreScope(scope);
+                continue;
+            }
+
+            workspaces.Add(scope.GenreFilter, new FolderTreeWorkspaceViewModel(
+                audioLocations, userSettingsStore, transformationPlanningService, transformationExecutionService,
+                scope.GenreFilter, pathRevealService, externalAudioPlayerService, managedNotesService,
+                forgetConfirmationPrompt, editCatalogEntryAsync: editCatalogEntryAsync, configuredScope: scope));
+        }
+    }
 }
 
 // Constructs the editor workspace with the editing, confirmation, and retained path services it needs.

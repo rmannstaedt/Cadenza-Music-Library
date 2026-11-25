@@ -48,6 +48,7 @@ internal static class BackupAudioLocationImporter
     public static async Task<IncrementalAudioInventory> ReadIncrementalAsync(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan,
+        GenreCatalogSnapshot catalog,
         CancellationToken cancellationToken)
     {
         var indexes = plan.GetAffectedDiscIndexes();
@@ -57,9 +58,34 @@ internal static class BackupAudioLocationImporter
         }
 
         var document = plan.Document;
-        var roots = document.FormatVersion >= 6
-            ? await ResolveLocalRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken)
-            : new Dictionary<string, AudioStorageRootEntity>(StringComparer.OrdinalIgnoreCase);
+        var roots = new Dictionary<string, AudioStorageRootEntity>(StringComparer.OrdinalIgnoreCase);
+        if (document.FormatVersion >= 8)
+        {
+            var bindings = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
+            roots = BackupGenreCatalog.MatchLocalRoots(document, bindings, catalog);
+            var unmatched = document.DiscFileLocations!
+                .Where(folder => folder.CatalogDiscIndex is int index && indexes.Contains(index)
+                    && !roots.ContainsKey(folder.RootKey))
+                .ToLookup(folder => folder.CatalogDiscIndex!.Value);
+            foreach (var affected in unmatched.OrderBy(group => group.Key))
+            {
+                plan.PreserveLocalInventoryFor(affected.Key);
+                indexes.Remove(affected.Key);
+                foreach (var rootKey in affected.Select(folder => folder.RootKey).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    plan.AddInventoryChange(affected.Key,
+                        $"Keep local file observations. Backup source '{rootKey}' has no matching local binding.");
+                }
+            }
+            if (indexes.Count == 0)
+            {
+                return IncrementalAudioInventory.Empty;
+            }
+        }
+        else if (document.FormatVersion >= 6)
+        {
+            roots = await ResolveLocalRootsAsync(dbContext, document.AudioStorageRoots!, cancellationToken);
+        }
         var sourceFolders = document.FormatVersion >= 6
             ? document.DiscFileLocations!.Where(location =>
                 location.CatalogDiscIndex is int index && indexes.Contains(index)).ToArray()
@@ -211,7 +237,7 @@ internal static class BackupAudioLocationImporter
             {
                 location = new DiscFolderLocationEntity
                 {
-                    AudioStorageRoot = roots[source.RootKey],
+                    AudioStorageRootId = roots[source.RootKey].Id,
                     RelativeFolderPath = source.RelativeFolderPath,
                     RelativeFolderPathKey = AudioPathKey.Create(source.RelativeFolderPath)
                 };

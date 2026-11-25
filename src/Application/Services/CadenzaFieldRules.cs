@@ -18,15 +18,15 @@ public static class CadenzaFieldRules
     public const int TrackPerformedByMaxLength = 1024;
 
     // Checks the catalog's allowed editor genre set so aliases and retired values do not become new selections.
-    public static bool IsUserSelectableTrackGenre(TrackGenre genre)
+    public static bool IsUserSelectableTrackGenre(TrackGenre genre, GenreCatalogSnapshot? catalog = null)
     {
-        return EnumDisplay.UserSelectableTrackGenres.Contains(genre);
+        return (catalog ?? GenreCatalogSnapshot.Default).FindActive(genre) is not null;
     }
 
-    // Allows genre validation to accept absent composer and performer for Sounds & Other.
-    public static bool CanOmitComposerOrPerformer(TrackGenre genre)
+    // Checks the saved credit rule for the genre being edited or verified.
+    public static bool CanOmitComposerOrPerformer(TrackGenre genre, GenreCatalogSnapshot? catalog = null)
     {
-        return genre == TrackGenre.SoundsOther;
+        return (catalog ?? GenreCatalogSnapshot.Default).FindActive(genre)?.CreditPolicy == GenreCreditPolicy.AllowBlank;
     }
 
     public static bool IsAllowedFileSampleRate(string? value)

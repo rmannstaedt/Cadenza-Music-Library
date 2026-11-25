@@ -40,22 +40,6 @@ internal sealed class UiTestAudioLocationOperationAdmission : IAudioLocationOper
     }
 }
 
-// Models the NEW intake without opening filesystem paths in desktop automation.
-internal sealed class UiTestAudioIntakeReader : IAudioIntakeReader
-{
-    // Returns the small or large intake fixture selected for this desktop test.
-    public Task<AudioIntakeState> ReadAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var isLargeFixture = Environment.GetEnvironmentVariable("CADENZA_UI_TEST_LARGE_FOLDER_TREE") == "1";
-        IReadOnlyList<string> files = isLargeFixture
-            ? Enumerable.Range(1, 8209).Select(index => $@"Intake {index:D4}\01 Unprocessed.flac").ToArray()
-            : [@"New recording\01 Unprocessed.flac"];
-        return Task.FromResult(new AudioIntakeState(
-            AudioIntakeStatus.Available, @"C:\CadenzaUiTest\CD-RIP\-incoming-", files));
-    }
-}
-
 // Serves deterministic catalog browse rows to desktop automation.
 internal sealed class UiTestCadenzaQueryService : ICadenzaQueryService
 {
@@ -340,6 +324,7 @@ internal sealed class UiTestCadenzaEditingService : ICadenzaEditingService
 internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioFileLocationRepository
 {
     private const int DeepFolderTreeFilesPerDisc = 580;
+    private const string UnmatchedNewRoot = "test-source-new";
 
     // Builds the configured fixture roots, cached files, and alternate test-size inventories.
     public UiTestAudioLocationState()
@@ -359,7 +344,8 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             CuratedBasePath = @"C:\CadenzaUiTest\MUSIC",
             SecondaryBasePath = @"C:\CadenzaUiTest\LESS GOOD",
             StagingBasePath = @"C:\CadenzaUiTest\CD-RIP"
-        });
+        }).Append(new AudioStorageRoot(UnmatchedNewRoot, "NEW", @"C:\CadenzaUiTest\CD-RIP\-incoming-",
+            AudioStorageRootRole.Staging, 2)).ToArray();
         if (Environment.GetEnvironmentVariable("CADENZA_UI_TEST_UNAVAILABLE_FOLDER_TREE") == "1")
         {
             roots = roots.Select(root => root.Key == "NeoclassicalMusic"
@@ -463,12 +449,25 @@ internal sealed class UiTestAudioLocationState : IAudioLocationSnapshot, IAudioF
             }
         }
 
+        var now = DateTime.UtcNow;
+        var unmatched = Environment.GetEnvironmentVariable("CADENZA_UI_TEST_LARGE_FOLDER_TREE") == "1"
+            ? Enumerable.Range(1, 8209).Select(index =>
+                new UnmatchedAudioLocation(UnmatchedNewRoot, $@"Discovery {index:D4}\01 New recording.flac", null, false, now)).ToList()
+            : [new UnmatchedAudioLocation(UnmatchedNewRoot, @"New recording\01 New recording.flac", null, false, now)];
+        if (Environment.GetEnvironmentVariable("CADENZA_UI_TEST_UNKNOWN_TIERS") == "1")
+        {
+            unmatched.Add(new UnmatchedAudioLocation("BaroqueMusic", "Loose Baroque.flac", null, false, now));
+        }
+
         Current = new AudioLocationSnapshotState(
             DateTime.UtcNow,
             roots,
             catalogTracks.ToArray(),
             discLocations.ToArray(),
-            audioFileLocations.ToArray());
+            audioFileLocations.ToArray())
+        {
+            UnmatchedLocations = unmatched
+        };
     }
 
     public AudioLocationSnapshotState Current { get; private set; }

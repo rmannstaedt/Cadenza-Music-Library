@@ -138,7 +138,19 @@ public sealed class DiscEditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyCollection<string> FileBitRates { get; }
 
-    public IReadOnlyCollection<string> TrackGenres { get; }
+    public IReadOnlyCollection<string> TrackGenres { get; private set; }
+
+    // Replaces choices before a new draft is opened, so WPF cannot write a removed selection back to the old draft.
+    public void ApplyGenreCatalog(GenreCatalogSnapshot catalog)
+    {
+        if (IsEditorOpen)
+        {
+            return;
+        }
+
+        TrackGenres = catalog.Active.Select(genre => genre.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+        OnPropertyChanged(nameof(TrackGenres));
+    }
 
     public IReadOnlyCollection<EditorLookupValue> ComposerLookupValues => lookupSuggestions.ComposerLookupValues;
 

@@ -37,21 +37,29 @@ public static class AudioStorageRootBinding
     // Checks that a stored relative path still resolves inside its original root to the exact journaled location.
     public static bool MatchesJournaledPath(string rootPath, string relativePath, string journaledPath)
     {
-        if (!Path.IsPathFullyQualified(rootPath)
-            || Path.IsPathRooted(relativePath)
-            || !Path.IsPathFullyQualified(journaledPath))
+        return TryResolveRelativePath(rootPath, relativePath, out var candidate)
+            && TryNormalizeAbsolutePath(journaledPath, out var expected)
+            && string.Equals(candidate, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Resolves observations only when they name a descendant within their configured root.
+    public static bool TryResolveRelativePath(string rootPath, string relativePath, out string path)
+    {
+        path = string.Empty;
+        if (!TryNormalizeAbsolutePath(rootPath, out var root) || Path.IsPathRooted(relativePath))
         {
             return false;
         }
 
         try
         {
-            var root = Normalize(rootPath);
             var candidate = Normalize(Path.Combine(root, relativePath));
-            var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-            return candidate.Length > root.Length
-                && candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(candidate, Normalize(journaledPath), StringComparison.OrdinalIgnoreCase);
+            if (candidate.Length <= root.Length || !AudioSourceTopology.IsInsideOrSame(candidate, root))
+            {
+                return false;
+            }
+            path = candidate;
+            return true;
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
         {

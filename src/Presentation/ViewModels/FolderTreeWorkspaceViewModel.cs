@@ -10,14 +10,13 @@ using Cadenza.Presentation.Services;
 namespace Cadenza.Presentation.ViewModels;
 
 // Coordinates the panes for one genre or all music, including projection, refresh, detachment, and physical actions.
-public sealed class FolderTreeWorkspaceViewModel : ObservableObject
+public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
 {
     private const int CurrentTabDefaultsVersion = 1;
     public const string AllMusicWorkspaceKey = "AllMusic";
 
-    private readonly AudioGenreStorageScope? scope;
-    private readonly FolderTreeProjector projector;
-    private readonly IReadOnlyCollection<AudioGenreStorageScope> scopes;
+    private AudioGenreStorageScope? scope;
+    private FolderTreeProjector projector;
     private readonly string workspaceKey;
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
@@ -38,7 +37,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private FolderTreePaneViewModel? pendingStoredPane;
     private IReadOnlyDictionary<string, FolderTreePaneProjection>? latestProjections;
     private LibraryDataScope? latestProjectionDataScope;
-    private AudioIntakeState? latestIntake;
     private Task? preparationTask;
     private LibraryDataScope dataScope = LibraryDataScope.All;
     private bool isActive = true;
@@ -63,12 +61,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         IManagedNotesService? managedNotesService = null,
         IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt = null,
         bool includeAllGenres = false,
-        Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync = null)
+        Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync = null,
+        AudioGenreStorageScope? configuredScope = null)
     {
         scope = includeAllGenres
             ? null
-            : AudioGenreStorageCatalog.GetByGenreFilter(genreFilter);
-        scopes = scope is null ? AudioGenreStorageCatalog.Scopes : [scope];
+            : configuredScope ?? AudioGenreStorageCatalog.GetByGenreFilter(genreFilter);
         projector = new FolderTreeProjector(scope);
         workspaceKey = scope?.GenreFilter ?? AllMusicWorkspaceKey;
         this.locations = locations;
@@ -86,7 +84,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         useDemandDrivenPublication = uiSynchronizationContext is DispatcherSynchronizationContext;
         DockedPanes = [];
         locations.LocationsChanged += HandleLocationsChanged;
-        locations.IntakeChanged += HandleIntakeChanged;
         locations.StartupScanStateChanged += HandleStartupScanStateChanged;
     }
 
@@ -101,12 +98,35 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     public string GenreFilter => workspaceKey;
     public string CategoryName => scope?.CategoryName ?? "Music";
     public bool IncludesAllGenres => scope is null;
+
+    // Reprojects labels without creating a second workspace when a genre is renamed.
+    internal void UpdateGenreScope(AudioGenreStorageScope next)
+    {
+        if (scope == next)
+        {
+            return;
+        }
+
+        scope = next;
+        projector = new FolderTreeProjector(next);
+        Interlocked.Increment(ref projectionGeneration);
+        HandleLocationsChanged(this, EventArgs.Empty);
+    }
+
+    public void Dispose()
+    {
+        locations.LocationsChanged -= HandleLocationsChanged;
+        locations.StartupScanStateChanged -= HandleStartupScanStateChanged;
+        Interlocked.Increment(ref projectionGeneration);
+        SetIsActive(false);
+        foreach (var pane in canonicalPanes.Where(pane => pane.IsDetached).ToArray())
+        {
+            ReattachRequested?.Invoke(this, pane);
+        }
+    }
     public LibraryDataScope DataScope => dataScope;
-    private AudioIntakeState CurrentIntake =>
-        dataScope == LibraryDataScope.New ? locations.Intake : AudioIntakeState.NotScanned;
     private bool HasCurrentProjection => latestProjectionDataScope == dataScope
-        && locations.ChangeVersion == Volatile.Read(ref lastProjectedLocationVersion)
-        && ReferenceEquals(latestIntake, CurrentIntake);
+        && locations.ChangeVersion == Volatile.Read(ref lastProjectedLocationVersion);
 
     public FolderTreePaneViewModel? SelectedPane
     {
@@ -199,7 +219,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         Interlocked.Increment(ref projectionGeneration);
         latestProjections = null;
         latestProjectionDataScope = null;
-        pendingStoredPane = value == LibraryDataScope.New && canonicalPanes.Count > 0 ? FindStoredSelectedPane() : null;
+        pendingStoredPane = canonicalPanes.Count > 0 ? FindStoredSelectedPane() : null;
         foreach (var pane in canonicalPanes.Where(pane => pane.IsDetached).ToArray())
         {
             if (ReattachRequested is null)
@@ -316,7 +336,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     {
         var state = locations.Current;
         var requestedDataScope = dataScope;
-        var intake = CurrentIntake;
         EnsurePanes(state);
         ApplyStartupScanState();
         var generation = Interlocked.Increment(ref projectionGeneration);
@@ -325,21 +344,20 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             pane.ActiveSortColumnName, pane.ActiveSortDirection,
             pane.ScanIssuesByRootKey.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)))
             .ToArray();
+        var capturedProjector = projector;
         var projections = uiSynchronizationContext is null
-            ? projector.Project(state, intake, panes, requestedDataScope)
-            : await Task.Run(() => projector.Project(state, intake, panes, requestedDataScope));
+            ? capturedProjector.Project(state, panes, requestedDataScope)
+            : await Task.Run(() => capturedProjector.Project(state, panes, requestedDataScope));
 
         if (generation != Volatile.Read(ref projectionGeneration)
             || requestedDataScope != dataScope
-            || state.Version != locations.ChangeVersion
-            || !ReferenceEquals(intake, CurrentIntake))
+            || state.Version != locations.ChangeVersion)
         {
             return;
         }
 
         latestProjections = projections;
         latestProjectionDataScope = requestedDataScope;
-        latestIntake = intake;
         var preferred = pendingStoredPane;
         pendingStoredPane = null;
         ApplyVisiblePanes(preferred);
@@ -386,7 +404,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         pane.RecoveryMessage = BuildRecoveryMessage();
-        pane.StatusText = pane.IsUnknown ? projection.StatusText : BuildStartupAwareStatus(projection.StatusText);
+        pane.StatusText = BuildStartupAwareStatus(projection.StatusText);
     }
 
     private string? BuildRecoveryMessage()
@@ -455,40 +473,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private async Task RefreshAsync(FolderTreePaneViewModel pane, bool selectedOnly)
     {
         var cancellationToken = pane.BeginRefresh();
+        var refreshScope = dataScope;
+        bool CanShowRefreshStatus() => !pane.IsUnknown || dataScope == refreshScope;
 
         try
         {
-            if (pane.IsUnknown)
-            {
-                pane.StatusText = "Checking the NEW intake folder…";
-                await locations.RefreshIntakeAsync(cancellationToken);
-                await ReloadRowsCoreAsync();
-                return;
-            }
-
-            var state = locations.Current;
-            var membership = LibraryDataScopeClassifier.Classify(state, dataScope);
-            var selectedDiscIds = selectedOnly
-                ? pane.SelectedRows
-                    .Where(row => row.DiscId.HasValue)
-                    .Select(row => row.DiscId!.Value)
-                    .ToHashSet()
-                : null;
-            var physicalDiscIds = selectedOnly
-                ? pane.SelectedRows
-                    .Select(row => row.DiscLocation)
-                    .OfType<AudioDiscLocationObservation>()
-                    .Select(location => location.CatalogDiscId)
-                    .OfType<int>()
-                    .ToHashSet()
-                : [];
-            var discs = state.CatalogTracks
-                .Where(track => selectedDiscIds is null || selectedDiscIds.Contains(track.DiscId))
-                .Where(track => physicalDiscIds.Contains(track.DiscId)
-                    || (IsCatalogTrackInScope(track) && membership.IncludesCatalogDisc(track.DiscId)))
-                .DistinctBy(track => track.DiscId)
-                .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
-                .ToArray();
+            var discs = pane.IsUnknown ? [] : GetRefreshDiscIdentities(pane, selectedOnly);
             var rootKeys = selectedOnly
                 ? pane.SelectedRows
                     .Select(row => row.DiscLocation?.RootKey)
@@ -501,7 +491,10 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 : AudioLocationScanScope.Selected;
             var progress = new Progress<AudioLocationScanProgress>(value =>
             {
-                pane.StatusText = $"Scanning… {value.DiscLocationsFound} folders, {value.AudioFilesFound} audio files";
+                if (CanShowRefreshStatus())
+                {
+                    pane.StatusText = $"Scanning… {value.DiscLocationsFound} folders, {value.AudioFilesFound} audio files";
+                }
             });
             var outcome = await locations.RefreshAsync(
                 discs,
@@ -522,38 +515,64 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             }
 
             await ReloadRowsCoreAsync();
-            pane.StatusText = BuildRefreshCompletedStatus(pane, outcome);
+            if (CanShowRefreshStatus())
+            {
+                pane.StatusText = BuildRefreshCompletedStatus(pane, outcome);
+            }
         }
         catch (OperationCanceledException)
         {
-            pane.StatusText = pane.IsUnknown
-                ? "Intake refresh cancelled. The previous scan remains visible."
-                : "Refresh cancelled. Committed results remain visible.";
+            if (CanShowRefreshStatus())
+            {
+                pane.StatusText = "Refresh cancelled. Committed results remain visible.";
+            }
         }
         catch (Exception exception)
         {
-            pane.StatusText = $"Refresh failed: {exception.Message}";
+            if (CanShowRefreshStatus())
+            {
+                pane.StatusText = $"Refresh failed: {exception.Message}";
+            }
         }
         finally
         {
             pane.EndRefresh();
             if (!HasCurrentProjection)
             {
-                // A scan or intake publication can arrive while this pane is busy.
+                // A snapshot can arrive while this pane is busy.
                 HandleLocationsChanged(this, EventArgs.Empty);
             }
         }
     }
 
+    private AudioCatalogDiscIdentity[] GetRefreshDiscIdentities(FolderTreePaneViewModel pane, bool selectedOnly)
+    {
+        var state = locations.Current;
+        var membership = LibraryDataScopeClassifier.Classify(state, dataScope);
+        var selectedDiscIds = selectedOnly ? pane.SelectedRows.Select(row => row.DiscId).OfType<int>().ToHashSet() : null;
+        var physicalDiscIds = selectedOnly
+            ? pane.SelectedRows.Select(row => row.DiscLocation?.CatalogDiscId).OfType<int>().ToHashSet()
+            : [];
+        return state.CatalogTracks.Where(track => selectedDiscIds is null || selectedDiscIds.Contains(track.DiscId))
+            .Where(track => physicalDiscIds.Contains(track.DiscId)
+                || (IsCatalogTrackInScope(track) && membership.IncludesCatalogDisc(track.DiscId)))
+            .DistinctBy(track => track.DiscId)
+            .Select(track => new AudioCatalogDiscIdentity(track.DiscId, track.DiscIndex))
+            .ToArray();
+    }
+
     private void EnsurePanes(AudioLocationSnapshotState state)
     {
+        var rootsByKey = state.Roots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
+        var definitions = BuildPaneDefinitions(rootsByKey);
         if (canonicalPanes.Count > 0)
         {
+            ReconcileLocationPanes(definitions);
+            BindUnknownSources(state.Roots);
             return;
         }
 
-        var rootsByKey = state.Roots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
-        foreach (var definition in BuildPaneDefinitions(rootsByKey))
+        foreach (var definition in definitions)
         {
             AddLocationPane(definition, FolderTreePaneKind.Files);
             AddLocationPane(definition, FolderTreePaneKind.Missing);
@@ -568,22 +587,66 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         canonicalPanes.Add(new FolderTreePaneViewModel(
             "Unknown",
             "Unknown",
-            "Unprocessed FLACs in the NEW intake folder",
+            "Audio paths without a matching catalog disc in this tier",
             null,
             RefreshAsync,
             RequestDetach,
             RequestReattach,
             SaveColumnWidth,
-            "NEW intake folder (-incoming-)",
+            "Audio without a matching catalog disc",
             pathRevealService: pathRevealService,
             externalAudioPlayerService: externalAudioPlayerService,
             useSourceOrdering: useDemandDrivenPublication,
+            retryRecoveryAsync: RetryRecoveryAsync,
             kind: FolderTreePaneKind.Unknown));
 
+        BindUnknownSources(state.Roots);
         MigrateStoredTabDefaults();
         LoadStoredState();
         pendingStoredPane = FindStoredSelectedPane();
         Volatile.Write(ref panesInitialized, 1);
+    }
+
+    private void BindUnknownSources(IReadOnlyCollection<AudioStorageRoot> roots)
+    {
+        var role = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
+        var rootKeys = roots.Where(root => role is null || root.Role == role).Select(root => root.Key).ToArray();
+        var scopeName = role is { } tier ? AudioGenreStorageCatalog.GetTierName(tier) : "ALL";
+        canonicalPanes.Single(pane => pane.IsUnknown).UpdateSources(null, rootKeys,
+            $"Audio without a matching catalog disc in {scopeName}",
+            "Audio paths without a matching catalog disc in this tier");
+    }
+
+    private void ReconcileLocationPanes(IReadOnlyCollection<PaneDefinition> definitions)
+    {
+        var keys = definitions.SelectMany(definition => new[] { definition.Key, definition.Key + "Missing" })
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var previous in canonicalPanes.Where(pane => !pane.IsErrors && !pane.IsUnknown && !keys.Contains(pane.Key)).ToArray())
+        {
+            if (previous.IsDetached)
+            {
+                ReattachRequested?.Invoke(this, previous);
+            }
+            canonicalPanes.Remove(previous);
+            rolesByPane.Remove(previous);
+        }
+
+        foreach (var definition in definitions)
+        {
+            Bind(FolderTreePaneKind.Files, definition.Key, definition.ToolTip);
+            Bind(FolderTreePaneKind.Missing, definition.Key + "Missing", "Missing files and last-known files from unavailable storage");
+            void Bind(FolderTreePaneKind kind, string key, string tooltip)
+            {
+                var previous = canonicalPanes.FirstOrDefault(pane => pane.Key == key);
+                if (previous is null)
+                {
+                    AddLocationPane(definition, kind);
+                    return;
+                }
+
+                previous.UpdateSources(definition.RootKey, definition.RootKeys, definition.ScopeText, tooltip);
+            }
+        }
     }
 
     private void AddLocationPane(PaneDefinition definition, FolderTreePaneKind kind)
@@ -624,9 +687,30 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         }
 
         var visiblePanes = canonicalPanes.Where(IsPaneInScope)
-            .Where(pane => (!pane.IsMissing && !pane.IsErrors)
+            .Where(pane => pane.Kind == FolderTreePaneKind.Files
                 || latestProjections?.GetValueOrDefault(pane.Key)?.Rows.Count > 0)
+            .OrderBy(pane => pane.Kind)
             .ToArray();
+        var unknown = canonicalPanes.Single(pane => pane.IsUnknown);
+        if (latestProjections is not null && !visiblePanes.Contains(unknown))
+        {
+            if (unknown.Rows.Count > 0)
+            {
+                unknown.SetPreparedRows([]);
+            }
+            if (unknown.IsDetached)
+            {
+                if (ReattachRequested is null)
+                {
+                    unknown.IsDetached = false;
+                }
+                else
+                {
+                    RequestReattach(unknown);
+                }
+            }
+        }
+
         var docked = visiblePanes.Where(pane => !pane.IsDetached).ToArray();
         var selected = preferredPane is not null && docked.Contains(preferredPane)
             ? preferredPane
@@ -639,7 +723,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             pane.CanDetach = dataScope == LibraryDataScope.New && !pane.IsMissing && !pane.IsErrors && visiblePanes.Contains(pane);
         }
 
-        // Keep existing tabs and their visual state when only MISSING appears or disappears.
+        // Keep existing tabs and their visual state when a conditional tab appears or disappears.
         foreach (var removed in DockedPanes.Where(pane => !docked.Contains(pane)).ToArray())
         {
             DockedPanes.Remove(removed);
@@ -658,14 +742,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private bool IsPaneInScope(FolderTreePaneViewModel pane)
     {
-        if (pane.IsErrors)
+        if (pane.IsErrors || pane.IsUnknown)
         {
             return true;
-        }
-
-        if (pane.IsUnknown)
-        {
-            return dataScope == LibraryDataScope.New;
         }
 
         return rolesByPane.TryGetValue(pane, out var role)
@@ -679,6 +758,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     private IReadOnlyCollection<PaneDefinition> BuildPaneDefinitions(
         IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
     {
+        var genreRoots = rootsByKey.Values.Where(root =>
+                scope?.Includes(root) == true || AudioGenreStorageCatalog.IsSourceWithoutGenre(root))
+            .ToLookup(root => root.Role);
         var rolePanes = IncludesAllGenres
             ? new[]
             {
@@ -686,20 +768,10 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
                 BuildAggregatePane(AudioStorageRootRole.Secondary, "LessGood", rootsByKey),
                 BuildAggregatePane(AudioStorageRootRole.Staging, "CdRip", rootsByKey)
             }
-            : scope!.Roots
-                .OrderBy(root => root.PaneOrder)
-                .Where(root => rootsByKey.ContainsKey(root.Key))
-                .Select(definition =>
-                {
-                    var root = rootsByKey[definition.Key];
-                    return new PaneDefinition(
-                        root.Key,
-                        root.RootPath,
-                        root.Key,
-                        [root.Key],
-                        BuildScopeText(root),
-                        root.Role);
-                })
+            : rootsByKey.Values
+                .GroupBy(root => root.Role)
+                .OrderBy(group => group.Min(root => root.PreferencePriority))
+                .Select(group => BuildGenreRolePane(group.Key, genreRoots[group.Key].ToArray()))
                 .ToArray();
 
         var combinedRootKeys = rolePanes
@@ -721,18 +793,12 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         string keySuffix,
         IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
     {
-        var rootKeys = scopes
-            .Select(scopeDefinition => scopeDefinition.Roots.Single(root => root.Role == role).Key)
-            .ToArray();
-        var roots = rootKeys
-            .Where(rootsByKey.ContainsKey)
-            .Select(rootKey => rootsByKey[rootKey])
-            .ToArray();
+        var roots = rootsByKey.Values.Where(root => root.Role == role).ToArray();
+        var rootKeys = roots.Select(root => root.Key).ToArray();
         var basePaths = roots
             .Select(root =>
             {
-                var categoryPath = Path.TrimEndingDirectorySeparator(root.RootPath);
-                return Path.GetDirectoryName(categoryPath) ?? categoryPath;
+                return AudioGenreStorageCatalog.GetGenreBasePath(root) ?? root.RootPath;
             })
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -751,6 +817,24 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
             role);
     }
 
+    private PaneDefinition BuildGenreRolePane(AudioStorageRootRole role, AudioStorageRoot[] roots)
+    {
+        var key = scope!.Roots.FirstOrDefault(root => root.Role == role)?.Key ?? $"{workspaceKey}-{role}";
+        if (roots.Length == 0)
+        {
+            var tier = AudioGenreStorageCatalog.GetTierName(role);
+            return new PaneDefinition(key, tier, null, [], $"No configured sources for {scope.DisplayName} in {tier}", role);
+        }
+        if (roots.Length == 1)
+        {
+            var root = roots[0];
+            return new PaneDefinition(key, root.RootPath, root.Key, [root.Key], BuildScopeText(root), role);
+        }
+
+        return new PaneDefinition(key, AudioGenreStorageCatalog.GetTierName(role), null,
+            roots.Select(root => root.Key).ToArray(), $"Roots: {string.Join(", ", roots.Select(root => root.RootPath))}", role);
+    }
+
     private static string BuildScopeText(AudioStorageRoot root)
     {
         var categoryPath = Path.TrimEndingDirectorySeparator(root.RootPath);
@@ -765,9 +849,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     {
         var paneRoots = pane.RootKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var paneScans = outcome.Results.Where(result => paneRoots.Contains(result.RootKey)).ToArray();
-        var status = outcome.Interruption ?? (pane.IsMissing
+        var status = outcome.Interruption ?? (pane.IsMissing || pane.IsUnknown
             ? pane.StatusText
-            : $"Refresh complete: {paneScans.Sum(result => result.AudioFileLocations.Count)} audio files");
+            : $"Refresh complete: {paneScans.Sum(result => result.AudioFileLocations.Count + result.LooseAudioFilePaths.Count)} audio files");
         var paneIssueCount = paneScans.Sum(result => result.Issues.Count);
         if (paneIssueCount > 0)
         {
@@ -1127,14 +1211,6 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         _ = HandleLocationsChangedAsync();
     }
 
-    private void HandleIntakeChanged(object? sender, EventArgs e)
-    {
-        if (dataScope == LibraryDataScope.New)
-        {
-            HandleLocationsChanged(sender, e);
-        }
-    }
-
     private async Task HandleLocationsChangedAsync()
     {
         if (IsPreparing)
@@ -1184,7 +1260,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     {
         ApplyStartupScanState();
         var running = locations.StartupScanState.IsRunning;
-        foreach (var pane in canonicalPanes.Where(pane => !pane.IsUnknown))
+        foreach (var pane in canonicalPanes)
         {
             if (running)
             {
@@ -1202,7 +1278,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         var startupState = locations.StartupScanState;
         foreach (var pane in canonicalPanes)
         {
-            pane.IsStartupScanRunning = !pane.IsUnknown && startupState.IsRunning;
+            pane.IsStartupScanRunning = startupState.IsRunning;
         }
 
         if (startupState.Results.Count < appliedStartupResultCount)
@@ -1307,9 +1383,9 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
     {
         var state = userSettingsStore.LoadUiState();
         var selectedKey = state?.FolderTreeSelectedTabKeys is not null
-            && state.FolderTreeSelectedTabKeys.TryGetValue(workspaceKey, out var genreSelectedKey)
+            && state.FolderTreeSelectedTabKeys.TryGetValue(SelectionSettingsKey, out var genreSelectedKey)
                 ? genreSelectedKey
-                : string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase)
+                : dataScope == LibraryDataScope.New && string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase)
                     ? state?.FolderTreeSelectedTabKey
                     : null;
         return canonicalPanes.FirstOrDefault(pane => string.Equals(
@@ -1364,7 +1440,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
 
     private void SaveSelectedPane()
     {
-        if (dataScope != LibraryDataScope.New || SelectedPane is null || pendingStoredPane is not null)
+        if (SelectedPane is null || pendingStoredPane is not null)
         {
             return;
         }
@@ -1372,13 +1448,15 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject
         var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
         state.FolderTreeTabDefaultsVersion = CurrentTabDefaultsVersion;
         state.FolderTreeSelectedTabKeys ??= new Dictionary<string, string>(StringComparer.Ordinal);
-        state.FolderTreeSelectedTabKeys[workspaceKey] = SelectedPane.Key;
-        if (string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase))
+        state.FolderTreeSelectedTabKeys[SelectionSettingsKey] = SelectedPane.Key;
+        if (dataScope == LibraryDataScope.New && string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase))
         {
             state.FolderTreeSelectedTabKey = SelectedPane.Key;
         }
         userSettingsStore.SaveUiState(state);
     }
+
+    private string SelectionSettingsKey => dataScope == LibraryDataScope.New ? workspaceKey : $"{workspaceKey}/{dataScope}";
 
     private void SaveColumnWidth(FolderTreePaneViewModel pane, string columnName, double width)
     {

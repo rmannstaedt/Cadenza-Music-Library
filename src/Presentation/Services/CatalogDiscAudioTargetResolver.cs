@@ -188,13 +188,14 @@ public static class CatalogDiscAudioTargetResolver
         AudioDiscLocationObservation location,
         IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
     {
-        if (!AudioGenreStorageCatalog.TryGetByRootKey(location.RootKey, out var scope)
-            || scope is null)
+        var root = rootsByKey[location.RootKey];
+        var genre = root.GenreKey?.Key;
+        if (genre is null && AudioGenreStorageCatalog.TryGetByRootKey(location.RootKey, out var legacy))
         {
-            return null;
+            genre = legacy?.GenreFilter;
         }
 
-        return new ResolvedLocation(location, rootsByKey[location.RootKey], scope.GenreFilter);
+        return genre is null ? null : new ResolvedLocation(location, root, genre);
     }
 
     private static CatalogDiscAudioTarget CreateTarget(

@@ -249,7 +249,8 @@ internal static class CadenzaBackupValidator
                 track.SourceDisc.DiscIndex,
                 trackIndexes,
                 requireTrackIndex: true,
-                allowLegacySoundsOtherBackupRows: true);
+                allowLegacySoundsOtherBackupRows: true,
+                acceptsManagedGenres: plan.Document.FormatVersion >= 8);
         }
     }
 
@@ -325,7 +326,8 @@ internal static class CadenzaBackupValidator
         int discIndex,
         HashSet<int> trackIndexes,
         bool requireTrackIndex,
-        bool allowLegacySoundsOtherBackupRows)
+        bool allowLegacySoundsOtherBackupRows,
+        bool acceptsManagedGenres = false)
     {
         if (requireTrackIndex && track.TrackIndex < 1)
         {
@@ -339,24 +341,40 @@ internal static class CadenzaBackupValidator
                 $"The backup contains duplicate track index {track.TrackIndex} on disc {discIndex}.");
         }
 
-        ValidateTrackFields(track, discIndex, allowLegacySoundsOtherBackupRows);
+        ValidateTrackFields(track, discIndex, allowLegacySoundsOtherBackupRows, acceptsManagedGenres);
     }
 
     private static void ValidateTrackFields(
         CadenzaBackupTrack track,
         int discIndex,
-        bool allowLegacySoundsOtherBackupRows)
+        bool allowLegacySoundsOtherBackupRows,
+        bool acceptsManagedGenres)
     {
-        var genre = ValidateTrackGenre(track.Genre, $"genre for disc {discIndex}");
-
-        if (genre == TrackGenre.Unknown)
+        if (acceptsManagedGenres)
         {
-            throw new InvalidDataException($"The backup contains an empty genre for disc {discIndex}.");
+            ValidateStringLength(track.Genre, $"genre for disc {discIndex}", 64);
         }
-
-        if (genre == TrackGenre.Other && !CanReadLegacySoundsOtherBackupRow(track, allowLegacySoundsOtherBackupRows))
+        else
         {
-            throw new InvalidDataException($"The backup contains an invalid genre for disc {discIndex}.");
+            var genre = ValidateTrackGenre(track.Genre, $"genre for disc {discIndex}");
+            if (genre == TrackGenre.Unknown)
+            {
+                throw new InvalidDataException($"The backup contains an empty genre for disc {discIndex}.");
+            }
+
+            if (genre == TrackGenre.Other && !CanReadLegacySoundsOtherBackupRow(track, allowLegacySoundsOtherBackupRows))
+            {
+                throw new InvalidDataException($"The backup contains an invalid genre for disc {discIndex}.");
+            }
+
+            // Legacy files treated missing credits as invalid outside the original Sounds & Other exception.
+            if (genre != TrackGenre.SoundsOther
+                && !(allowLegacySoundsOtherBackupRows && CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, track))
+                && string.IsNullOrWhiteSpace(track.Composer) && string.IsNullOrWhiteSpace(track.PerformedBy))
+            {
+                throw new InvalidDataException(
+                    $"The backup contains a track on disc {discIndex} without composer or performed by.");
+            }
         }
 
         ValidatePresentString(track.Composer, $"composer for disc {discIndex}", CadenzaFieldRules.TrackComposerMaxLength);
@@ -366,14 +384,6 @@ internal static class CadenzaBackupValidator
         ValidateStringLength(track.Orchestra, $"orchestra for disc {discIndex}", CadenzaFieldRules.TrackOrchestraMaxLength);
         ValidateStringLength(track.FiledUnder, $"legacy track filed under for disc {discIndex}", CadenzaFieldRules.DiscFiledUnderMaxLength);
         ValidateStringLength(track.PerformedBy, $"performed by for disc {discIndex}", CadenzaFieldRules.TrackPerformedByMaxLength);
-
-        if (!CanOmitComposerOrPerformer(genre, track, allowLegacySoundsOtherBackupRows)
-            && string.IsNullOrWhiteSpace(track.Composer)
-            && string.IsNullOrWhiteSpace(track.PerformedBy))
-        {
-            throw new InvalidDataException(
-                $"The backup contains a track on disc {discIndex} without composer or performed by.");
-        }
 
         if (track.NotesMarkdown is null)
         {
@@ -439,8 +449,7 @@ internal static class CadenzaBackupValidator
     private static TrackGenre ValidateTrackGenre(string? value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value)
-            || !EnumDisplay.TryParseTrackGenre(value, out var parsedValue)
-            || !Enum.IsDefined(parsedValue))
+            || !EnumDisplay.TryParseTrackGenre(value, out var parsedValue))
         {
             throw new InvalidDataException($"The backup contains an invalid {fieldName} value.");
         }
@@ -542,16 +551,6 @@ internal static class CadenzaBackupValidator
         {
             throw new InvalidDataException("The backup contains invalid lossy disc file metadata.");
         }
-    }
-
-    private static bool CanOmitComposerOrPerformer(
-        TrackGenre genre,
-        CadenzaBackupTrack track,
-        bool allowLegacySoundsOtherBackupRows)
-    {
-        return CadenzaFieldRules.CanOmitComposerOrPerformer(genre)
-            || (allowLegacySoundsOtherBackupRows
-                && CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, track));
     }
 
     private static bool CanReadLegacySoundsOtherBackupRow(

@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using FluentAssertions;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Models;
+using Cadenza.Domain.Entities;
+using Cadenza.Domain.Enums;
 using Cadenza.Presentation.Services;
 using Cadenza.Presentation.ViewModels;
 using static Cadenza.Presentation.ViewModels.LibraryGridLayout;
@@ -12,6 +14,39 @@ namespace Cadenza.Tests;
 // Checks navigation identity, per-view selection, grouping, and stored column layout through browser transitions.
 public sealed class Phase1CNavigationSettingsColumnTests
 {
+    [Fact]
+    public async Task Genre_rename_retains_the_view_key_and_type_changes_choose_the_genre_index()
+    {
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - track title", "Baroque")
+            }
+        };
+        var browser = CreateBrowser(new FakeQueryService(), settings);
+        var custom = new GenreDefinition(new TrackGenre("custom-music-test"), "Test Blues",
+            GenreType.Disc, GenreCreditPolicy.AllowBlank);
+        var renamed = new GenreCatalogSnapshot(BuiltInGenres.Definitions.Select(genre =>
+            genre.Key == TrackGenre.Baroque ? genre with { Name = "Early music" } : genre).Append(custom));
+        await browser.ApplyGenreCatalogAsync(renamed);
+        browser.SelectedView.Name.Should().Be("composer - track title");
+        browser.SelectedView.DisplayName.Should().Be("composer - work title");
+        browser.SelectedView.CategoryName.Should().Be("Music: Baroque");
+        browser.SelectedView.CategoryDisplayName.Should().Be("Early music");
+        browser.SelectedNavigationItem!.DisplayName.Should().Be("composer - work title");
+        browser.NavigationItems.Single(item => item.DisplayName == custom.Name).Children
+            .Select(item => item.DisplayName).Should().Equal("index", "folder tree", "performed by");
+
+        var switched = new GenreCatalogSnapshot(renamed.Definitions.Select(genre =>
+            genre.Key == TrackGenre.Baroque ? genre with { Type = GenreType.Disc } : genre));
+        await browser.ApplyGenreCatalogAsync(switched);
+        browser.SelectedView.CategoryName.Should().Be("Music: Baroque");
+        browser.SelectedView.Name.Should().Be("index");
+        browser.NavigationItems.Single(item => item.DisplayName == "Early music").Children
+            .Select(item => item.DisplayName).Should().Equal("index", "folder tree", "performed by");
+    }
+
     [Fact]
     public void Browser_restores_saved_view_or_defaults_to_music_index()
     {

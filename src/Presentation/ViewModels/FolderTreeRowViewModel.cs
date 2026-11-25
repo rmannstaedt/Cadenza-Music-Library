@@ -23,7 +23,7 @@ public sealed record FolderTreeRowViewModel(
 {
     public string DiscIndexText => DiscIndex > 0 ? DiscIndex.ToString("D4") : string.Empty;
 
-    public string? IntakeFilePath { get; init; }
+    public PathRevealTarget? UnmatchedTarget { get; init; }
 
     public CatalogRepairIssue? RepairIssue { get; init; }
 
@@ -31,10 +31,12 @@ public sealed record FolderTreeRowViewModel(
 
     public bool IsRepairRow => RepairIssue is not null && Location is null && DiscLocation is null;
 
-    public string? StatusExplanation => RepairIssue?.Reason ?? (IntakeFilePath is not null
-        ? "Unprocessed: Found in the NEW intake folder and awaiting filing."
-        : LocationStatus switch
+    public string? StatusExplanation => RepairIssue?.Reason ?? LocationStatus switch
     {
+        AudioLocationStatus.Unknown when UnmatchedTarget is not null =>
+            "The last successful scan found this path without a matching catalog disc.",
+        AudioLocationStatus.UnavailableRoot when UnmatchedTarget is not null =>
+            "The source is unavailable. This path was retained from its last successful scan.",
         AudioLocationStatus.Unknown =>
             "Unknown: Cadenza has no usable classification for this filepath observation.",
         AudioLocationStatus.Unverified =>
@@ -56,7 +58,7 @@ public sealed record FolderTreeRowViewModel(
         AudioLocationStatus.UnavailableRoot =>
             "Unavailable root: The configured storage root could not be reached or enumerated. Existing database observations were retained; this scan does not prove that their folders or files are missing.",
         _ => null
-    });
+    };
 
     public bool HasTrailingViewportReserve { get; init; }
 }

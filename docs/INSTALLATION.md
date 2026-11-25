@@ -122,7 +122,7 @@ Cadenza normally stores database configuration and local UI settings in:
 %APPDATA%\visualtech.dk\Cadenza
 ```
 
-The Database Setup dialog writes `appsettings.json` in this per-user folder so normal users do not need to edit files under `Program Files`. `Settings > Audio storage folders...` writes this workstation's optional `PRIME`, `2nd SORT`, and `NEW` base paths to the same file. A blank path disables that tier after restart without deleting retained SQL filepath history; nonblank paths must be absolute and mutually distinct. The existing staging configuration identity and a physical path named `CD-RIP` remain compatible. Window state, selected library data scope, and column width settings are stored in the same folder.
+The Database Setup dialog writes `appsettings.json` in this per-user folder. Window state, the selected library data scope, and column widths are stored there as well. Audio source bindings are stored in the catalog. Use **Settings → Manage Genres** to add full paths in **PRIME**, **NEW**, or **2nd SORT**. A new catalog starts without enabled audio sources. On upgrade, Cadenza preserves committed source paths and adopts the effective former intake as a NEW source when its ownership is clear.
 
 The installer does not ship an `appsettings.json` file. On first startup, Cadenza prompts for SQL Server setup before it attempts any database connection. The LocalDB values shown in the setup dialog are only a suggestion; Cadenza does not automatically connect to LocalDB when no connection has been configured.
 
@@ -162,7 +162,7 @@ After installation and import, use:
 Settings > Export library backup...
 ```
 
-The `.cadenza.json` backup contains the catalog, stable disc and track identities in format 7, and the last-known SQL index of audio roots, disc folders, and physical audio files. Keep a separate copy of the audio files and local settings. Supported native versions 3–6 and legacy CSV files also remain usable for replacement.
+The `.cadenza.json` backup contains the catalog, stable disc and track identities, and the last-known SQL index of audio roots, disc folders, and physical audio files. Builds with Manage Genres write format 8, which adds genre names, types, credit rules, source associations, and Unassigned track assignments. Supported native versions 3–7 and legacy CSV files remain usable for replacement. Keep a separate copy of the audio files and local settings.
 
 To replace the catalog from a native backup or Lotus Notes-compatible CSV file, use:
 
@@ -170,7 +170,7 @@ To replace the catalog from a native backup or Lotus Notes-compatible CSV file, 
 Settings > Replace library from file...
 ```
 
-Cadenza previews the disc and track counts and repair issues before replacing the SQL catalog. Unreadable or structurally unsafe backups and CSVs with no records leave the catalog in place. Native restore keeps repairable records and isolates unsafe filepath evidence. Usable restored paths begin unverified. Keep a separate backup if you might need the current catalog again.
+Cadenza previews the catalog counts, genre changes and repair issues before replacing the SQL catalog. Unreadable or structurally unsafe backups and CSVs with no records leave the catalog in place. Native restore keeps repairable records and isolates unsafe filepath evidence. Format 8 matches audio observations to local bindings by source identity, path, tier and optional genre. Foreign sources are retained as inactive history. Review and apply the receiving workstation's paths in Manage Genres, then refresh to verify them and rebuild **Unknown**. Keep a separate backup if you might need the current catalog again.
 
 ## Reconfiguring The Database
 
@@ -193,12 +193,12 @@ Save the new connection, then restart Cadenza.
 Each SQL catalog has one writable Cadenza workstation profile. The profile identity lives under `%LOCALAPPDATA%\visualtech.dk\Cadenza\Coordination`. The SQL Server can be on another machine. If Cadenza reports that a different profile owns the catalog, use the owning workstation or transfer the catalog through a backup.
 
 1. On the owning workstation, finish or recover journaled folder operations, then export a native backup and close Cadenza.
-2. On the new workstation, select an empty catalog with a different database name. Configure its local audio storage folders, then restore the native backup in that catalog.
+2. On the new workstation, select an empty catalog with a different database name and restore the native backup there. Use **Settings → Manage Genres** to review the restored sources and apply the local paths, then refresh Folder Tree.
 3. Verify catalog contents and refresh the receiving workstation's audio roots. Imported paths are unverified SQL observations until scanned locally. Use the new catalog once you confirm it is ready.
 
 ### Upgrading and rolling back
 
-Before upgrading a catalog, keep a SQL Server backup and a native backup made by the previous version. Keep the previous installer. Before restoring an older SQL backup, account for any catalog edits made after it. Close the app and let the scan worker exit, then have the database owner restore the pre-upgrade backup and use the matching earlier executable. The prior executable can read its supported native format. Use the pre-upgrade native backup when rolling back to a version that predates format 7.
+Before upgrading a catalog, keep a SQL Server backup and a native backup made by the previous version. Keep the previous installer. Before restoring an older SQL backup, account for any catalog edits made after it. Close the app and let the scan worker exit, then have the database owner restore the pre-upgrade backup and use the matching earlier executable. Use the pre-upgrade native backup when importing into an earlier version. Cadenza 2.5.3 reads format 7 and the supported earlier formats.
 
 On the first launch after upgrading from 2.5.1 or earlier, Cadenza creates the Music/index display-position table and fills it after the workspace opens. Leave Cadenza open while it prepares the positions, then restart to time startup with the saved index order.
 

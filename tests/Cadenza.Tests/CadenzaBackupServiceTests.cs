@@ -1381,17 +1381,17 @@ public sealed class CadenzaBackupServiceTests
     }
 
     [Theory]
-    [InlineData("Classic", TrackGenre.Classical)]
-    [InlineData("Classical", TrackGenre.Classical)]
-    [InlineData("HeavyMetal", TrackGenre.HeavyMetal)]
-    [InlineData("JazzNeo", TrackGenre.JazzNeo)]
-    [InlineData("MusicalPlays", TrackGenre.MusicalPlays)]
-    [InlineData("NewAge", TrackGenre.NewAge)]
-    [InlineData("SingerSongwriter", TrackGenre.SingerSongwriter)]
-    [InlineData("ClassicCompilations", TrackGenre.ClassicCompilations)]
+    [InlineData("Classic", nameof(TrackGenre.Classical))]
+    [InlineData("Classical", nameof(TrackGenre.Classical))]
+    [InlineData("HeavyMetal", nameof(TrackGenre.HeavyMetal))]
+    [InlineData("JazzNeo", nameof(TrackGenre.JazzNeo))]
+    [InlineData("MusicalPlays", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("NewAge", nameof(TrackGenre.NewAge))]
+    [InlineData("SingerSongwriter", nameof(TrackGenre.SingerSongwriter))]
+    [InlineData("ClassicCompilations", nameof(TrackGenre.ClassicCompilations))]
     public async Task Replace_from_import_file_accepts_compact_enum_style_csv_genres(
         string csvGenre,
-        TrackGenre expectedGenre)
+        string expectedGenre)
     {
         var databaseName = $"Cadenza_BackupCsvCompactGenre_{Guid.NewGuid():N}";
         var connectionString =
@@ -1422,7 +1422,7 @@ public sealed class CadenzaBackupServiceTests
 
             await using var verifyContext = new CadenzaDbContext(options);
             var track = await verifyContext.Tracks.SingleAsync(cancellationToken);
-            track.Genre.Should().Be(expectedGenre);
+            track.Genre.Key.Should().Be(expectedGenre);
         }
         finally
         {
@@ -1954,7 +1954,7 @@ public sealed class CadenzaBackupServiceTests
             await service.ExportAsync(export, token);
             var roundTrip = JsonSerializer.Deserialize<CadenzaBackupDocument>(await File.ReadAllTextAsync(export, token),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-            roundTrip.FormatVersion.Should().Be(7);
+            roundTrip.FormatVersion.Should().Be(CadenzaBackupService.CurrentFormatVersion);
             roundTrip.Discs.Single().Title.Should().Be(originalTitle);
             roundTrip.Discs.Single().Media.Should().Be(unsupportedMedia);
             roundTrip.Discs.Single().Tracks.Single().Genre.Should().Be(unsupportedGenre);

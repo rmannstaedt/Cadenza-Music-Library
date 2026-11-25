@@ -16,9 +16,10 @@ public sealed class AudioLocationScanService : IAudioLocationScanService
         IAudioFileLocationRepository repository,
         IAudioLocationSnapshot snapshot,
         IAudioLocationOperationAdmission operationAdmission,
-        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null,
+        IAudioStorageRootReader? rootReader = null)
     {
-        scanner = new AudioLocationRootScanner(filesystemReader, repository, operationAdmission);
+        scanner = new AudioLocationRootScanner(filesystemReader, repository, operationAdmission, rootReader);
         this.snapshot = snapshot;
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
     }

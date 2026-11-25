@@ -35,6 +35,7 @@ internal enum CadenzaHostRole
 // Composes role-specific hosts and separates real catalog dependencies from desktop test fixtures.
 internal static class CadenzaHostFactory
 {
+    private const string LegacyDefaultStagingBasePath = @"F:\CD-RIP";
     // WPF uses the grid language for comparison even when the workstation uses another thread culture.
     internal static CultureInfo MusicIndexOrderCulture =>
         ((XmlLanguage)FrameworkElement.LanguageProperty.GetMetadata(typeof(DataGrid)).DefaultValue).GetSpecificCulture();
@@ -150,9 +151,13 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioLocationOperationLock>(_ => new WindowsAudioLocationOperationLock(coordinationDirectory));
         services.AddSingleton<IAudioLocationOperationAdmission, AudioLocationOperationAdmission>();
         services.AddSingleton<IAudioFolderOperationRepository, AudioFolderOperationRepository>();
-        services.AddSingleton<IAudioFileLocationRepository, AudioFileLocationRepository>();
+        services.AddSingleton<AudioFileLocationRepository>();
+        services.AddSingleton<IAudioFileLocationRepository>(provider => provider.GetRequiredService<AudioFileLocationRepository>());
+        services.AddSingleton<IAudioStorageRootReader>(provider => provider.GetRequiredService<AudioFileLocationRepository>());
         services.AddSingleton<IAudioLocationSnapshot, AudioLocationSnapshot>();
         services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
+        services.AddSingleton<IGenreStore, GenreStore>();
+        services.AddSingleton<GenreCatalog>();
         services.AddSingleton<IMusicImportService, CsvMusicImportService>();
         services.AddSingleton<ICadenzaBackupService, CadenzaBackupService>();
         services.AddSingleton<CadenzaBackupOperations>();
@@ -166,13 +171,8 @@ internal static class CadenzaHostFactory
     {
         services.Configure<CadenzaImportOptions>(options => CadenzaConfiguration.BindImportOptions(configuration, options));
         var audioStorage = configuration.GetSection(AudioStorageOptions.SectionName);
-        var defaults = DefaultAudioStoragePaths.CreateOptions();
-        services.Configure<AudioStorageOptions>(options =>
-        {
-            options.CuratedBasePath = audioStorage[nameof(AudioStorageOptions.CuratedBasePath)] ?? defaults.CuratedBasePath;
-            options.SecondaryBasePath = audioStorage[nameof(AudioStorageOptions.SecondaryBasePath)] ?? defaults.SecondaryBasePath;
-            options.StagingBasePath = audioStorage[nameof(AudioStorageOptions.StagingBasePath)] ?? defaults.StagingBasePath;
-        });
+        services.Configure<AudioStorageOptions>(options => options.StagingBasePath =
+            audioStorage[nameof(AudioStorageOptions.StagingBasePath)] ?? LegacyDefaultStagingBasePath);
 
         services.AddSingleton<IDiscRepository, DiscRepository>();
         services.AddSingleton<IDiscReader>(provider => provider.GetRequiredService<IDiscRepository>());
@@ -182,12 +182,12 @@ internal static class CadenzaHostFactory
         services.AddSingleton<ILibraryViewRowSource, EfCoreLibraryViewRowSource>();
         services.AddSingleton<MusicIndexTrackPositionStore>();
         services.AddSingleton<IAudioStorageRootSynchronizer, AudioStorageRootSynchronizer>();
+        services.AddSingleton<IAudioSourceAdoption, AudioSourceAdoptionStore>();
+        services.AddSingleton<IAudioSourceAvailability, WindowsAudioSourceAvailability>();
         services.AddSingleton<IAudioFilesystemReader, WindowsAudioFilesystemReader>();
         services.AddSingleton<IAudioLocationScanService, AudioLocationScanService>();
         services.AddSingleton<IAudioDiscGenreRepository, AudioDiscGenreRepository>();
         services.AddSingleton<AudioDiscGenreSynchronizer>();
-        services.AddSingleton<IAudioIntakeReader>(provider =>
-            new WindowsAudioIntakeReader(provider.GetRequiredService<AudioStorageApplyResult>().EffectiveStagingBasePath));
         services.AddSingleton<IStartupAudioScanWorkerLauncher>(provider => new StartupAudioScanWorkerLauncher(
             connectionString, coordinationDirectory, provider.GetRequiredService<WindowsCatalogWriterProfile>()));
         services.AddSingleton<IAudioLocationStartupScanService, OutOfProcessAudioLocationStartupScanService>();
@@ -207,13 +207,15 @@ internal static class CadenzaHostFactory
             provider.GetRequiredService<IDiscReader>(),
             provider.GetRequiredService<ILibraryViewRowSource>(),
             () => provider.GetRequiredService<AudioLocationPresentationService>().Current,
-            scopedIndexReadEnabled: provider.GetRequiredService<AudioStorageApplyResult>().CommittedBindings is not null));
+            scopedIndexReadEnabled: provider.GetRequiredService<AudioSourceStartupState>().CommittedBindings is not null,
+            getGenres: () => provider.GetRequiredService<GenreCatalog>().Current));
         services.AddSingleton<ICadenzaEditingService, CadenzaEditingService>();
         services.AddSingleton<IUserSettingsStore>(_ => settingsPath is null
             ? new JsonUserSettingsStore()
             : new JsonUserSettingsStore(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!));
         services.AddSingleton<ILibraryBackupActions, WpfLibraryBackupActions>();
         services.AddSingleton<IWorkstationSettingsActions, WpfWorkstationSettingsActions>();
+        services.AddSingleton<IGenreManagementActions, WpfGenreManagementActions>();
         services.AddSingleton<IApplicationHelpActions, WpfApplicationHelpActions>();
         RegisterDesktopWorkspace(services, useConfiguredScopes: true);
     }
@@ -230,13 +232,13 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
         services.AddSingleton<IAudioLocationOperationAdmission, UiTestAudioLocationOperationAdmission>();
         services.AddSingleton<IAudioLocationScanService, UiTestAudioLocationScanService>();
-        services.AddSingleton<IAudioIntakeReader, UiTestAudioIntakeReader>();
         services.AddSingleton<IAudioLocationStartupScanService, CompletedAudioLocationStartupScanService>();
         services.AddSingleton<IAudioFolderTransformationInspector, UiTestAudioFolderTransformationInspector>();
         services.AddSingleton<IAudioFolderTransformationExecutionService, UiTestAudioFolderTransformationExecutionService>();
         services.AddSingleton<IPathRevealService, UiTestPathRevealService>();
         services.AddSingleton<IExternalAudioPlayerService, UiTestExternalAudioPlayerService>();
         services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
+        services.AddSingleton<IGenreManagementActions, UiTestGenreManagementActions>();
         RegisterDesktopWorkspace(services, useConfiguredScopes: false);
     }
 
@@ -248,7 +250,6 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioFolderTransformationPlanningService, AudioFolderTransformationPlanningService>();
         services.AddSingleton<IAudioLocationMaintenanceService, AudioLocationMaintenanceService>();
         services.AddSingleton<IAudioLocationScanBatchGate, AudioLocationScanBatchGate>();
-        services.AddSingleton<AudioIntakeSnapshot>();
         services.AddSingleton<AudioLocationPresentationService>();
         services.AddSingleton<IUiRenderScheduler, WpfUiRenderScheduler>();
         services.AddSingleton(provider => new LibraryRowsLoader(
@@ -276,9 +277,12 @@ internal static class CadenzaHostFactory
             provider.GetService<IExternalAudioPlayerService>(),
             useConfiguredScopes ? provider.GetService<IAudioLocationSnapshotPublisher>() : null,
             useConfiguredScopes
-                ? AudioGenreStorageCatalog.GetEnabledDataScopes(provider.GetRequiredService<AudioStorageApplyResult>().EffectiveRoots)
+                ? AudioGenreStorageCatalog.GetEnabledDataScopes(provider.GetRequiredService<AudioSourceStartupState>().EffectiveRoots)
                 : null,
-            provider.GetService<AudioStorageApplyResult>()));
+            provider.GetService<AudioSourceStartupState>(),
+            provider.GetService<GenreCatalog>()?.Current,
+            () => provider.GetRequiredService<GenreCatalog>().Current,
+            provider.GetService<IGenreManagementActions>()));
         services.AddSingleton<MainWindow>();
     }
 }
@@ -289,5 +293,5 @@ internal sealed record ConfiguredCatalogConnection(bool IsConfigured);
 // Carries the verified storage result from catalog initialization to interactive workspace construction.
 internal sealed class InteractiveAudioStorage
 {
-    public AudioStorageApplyResult? Result { get; set; }
+    public AudioSourceStartupState? Result { get; set; }
 }

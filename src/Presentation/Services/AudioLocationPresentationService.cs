@@ -44,7 +44,7 @@ internal sealed class CatalogGenreProjectionChangedEventArgs(
     // Checks whether a view's genre is affected, treating a changed saved genre as relevant to complete-catalog reads.
     public bool Includes(string? genreFilter) => affectedGenres is null || (string.IsNullOrWhiteSpace(genreFilter)
         ? SavedGenresChanged
-        : EnumDisplay.TryParseTrackGenre(genreFilter, out var genre) && affectedGenres.Contains(genre));
+        : affectedGenres.Contains(EnumDisplay.ToTrackGenre(genreFilter)));
 }
 
 // Coordinates filepath snapshot state, startup and manual refresh, and location diagnostics for view models.
@@ -57,10 +57,9 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioLocationStartupScanService? startupScanService;
     private readonly IAudioFolderTransformationExecutionService? transformationService;
     private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
-    private readonly AudioIntakeSnapshot? intakeSnapshot;
     private readonly AudioDiscGenreSynchronizer? genreSynchronizer;
     private readonly bool storageBindingsVerified;
-    private readonly AudioLocationSnapshotState? snapshotBeforeStorageApply;
+    private readonly AudioLocationSnapshotState? snapshotBeforeSourceAdoption;
     private readonly AudioLocationSnapshotState? initialEffectiveSnapshot;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
@@ -79,9 +78,8 @@ public sealed class AudioLocationPresentationService
         IAudioLocationStartupScanService? startupScanService = null,
         IAudioFolderTransformationExecutionService? transformationService = null,
         IAudioLocationSnapshotPublisher? snapshotPublisher = null,
-        AudioIntakeSnapshot? intakeSnapshot = null,
         AudioDiscGenreSynchronizer? genreSynchronizer = null,
-        AudioStorageApplyResult? storage = null)
+        AudioSourceStartupState? storage = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
@@ -90,15 +88,14 @@ public sealed class AudioLocationPresentationService
         this.startupScanService = startupScanService;
         this.transformationService = transformationService;
         this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
-        this.intakeSnapshot = intakeSnapshot;
         this.genreSynchronizer = genreSynchronizer;
         storageBindingsVerified = storage is null || storage.CommittedBindings is not null;
         var startupSnapshot = snapshot.Current;
         if (storage is not null && storageBindingsVerified
             && !AudioStorageRootBinding.HaveSameBindings(storage.EffectiveRoots, startupSnapshot.Roots))
         {
-            // Journal recovery may have published a snapshot before the startup rebinding transaction.
-            snapshotBeforeStorageApply = startupSnapshot;
+            // Journal recovery may have published a snapshot before the legacy source was adopted.
+            snapshotBeforeSourceAdoption = startupSnapshot;
             initialEffectiveSnapshot = AudioLocationSnapshotState.Empty with { Roots = storage.EffectiveRoots };
         }
         if (Current.LoadedAtUtc != DateTime.MinValue)
@@ -127,10 +124,9 @@ public sealed class AudioLocationPresentationService
             }
 
             var state = snapshot.Current;
-            return ReferenceEquals(state, snapshotBeforeStorageApply) ? initialEffectiveSnapshot! : state;
+            return ReferenceEquals(state, snapshotBeforeSourceAdoption) ? initialEffectiveSnapshot! : state;
         }
     }
-    public AudioIntakeState Intake => intakeSnapshot?.Current ?? AudioIntakeState.NotScanned;
     public IReadOnlyCollection<AudioFolderRecoveryIssue> PendingFolderRecovery { get; private set; } = [];
     public long ChangeVersion => Current.Version;
     public AudioLocationStartupScanState StartupScanState =>
@@ -139,27 +135,6 @@ public sealed class AudioLocationPresentationService
     public event EventHandler? LocationsChanged;
     public event EventHandler? CatalogGenresChanged;
     public event EventHandler? StartupScanStateChanged;
-    public event EventHandler? IntakeChanged
-    {
-        add
-        {
-            if (intakeSnapshot is not null)
-            {
-                intakeSnapshot.Published += value;
-            }
-        }
-        remove
-        {
-            if (intakeSnapshot is not null)
-            {
-                intakeSnapshot.Published -= value;
-            }
-        }
-    }
-
-    // Refreshes the shared intake inventory when the current workspace has a staging reader.
-    public Task RefreshIntakeAsync(CancellationToken cancellationToken) =>
-        intakeSnapshot?.RefreshAsync(cancellationToken) ?? Task.CompletedTask;
 
     // Loads the committed snapshot after recording any unresolved journal issues under the verified bindings.
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
@@ -299,7 +274,7 @@ public sealed class AudioLocationPresentationService
                 return new AudioLocationRefreshOutcome(
                     batchResults.Count,
                     batchResults.Sum(result => result.DiscLocations.Count),
-                    batchResults.Sum(result => result.AudioFileLocations.Count),
+                    batchResults.Sum(result => result.AudioFileLocations.Count + result.LooseAudioFilePaths.Count),
                     batchResults.Sum(result => result.Issues.Count),
                     batchResults,
                     publication.WarningMessage,
@@ -464,26 +439,21 @@ public sealed class AudioLocationPresentationService
     private static CatalogGenreProjectionChangedEventArgs? GetGenreChanges(
         AudioLocationSnapshotState before, AudioLocationSnapshotState after)
     {
-        var previous = before.CatalogTracks.ToDictionary(track => track.TrackId, track => track.Genre);
+        var previous = before.CatalogTracks.ToDictionary(track => track.TrackId,
+            track => track.GenreKey ?? before.Genres.Resolve(track.Genre));
         var affected = new HashSet<TrackGenre>();
         var savedGenresChanged = false;
         foreach (var track in after.CatalogTracks)
         {
-            if (!previous.TryGetValue(track.TrackId, out var oldGenre)
-                || string.Equals(oldGenre, track.Genre, StringComparison.OrdinalIgnoreCase))
+            var newGenre = track.GenreKey ?? after.Genres.Resolve(track.Genre);
+            if (!previous.TryGetValue(track.TrackId, out var oldGenre) || oldGenre == newGenre)
             {
                 continue;
             }
 
             savedGenresChanged = true;
-            if (EnumDisplay.TryParseTrackGenre(oldGenre, out var parsedOld))
-            {
-                affected.Add(parsedOld);
-            }
-            if (EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedNew))
-            {
-                affected.Add(parsedNew);
-            }
+            affected.Add(oldGenre);
+            affected.Add(newGenre);
         }
 
         var changedPlacements = ActivePlacements(before).ToHashSet();

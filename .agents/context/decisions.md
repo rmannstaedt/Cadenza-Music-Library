@@ -1032,9 +1032,9 @@ Rationale:
 
 This reduces dependency clusters and prevents ordinary and Folder Tree keyboard behavior from drifting without inventing a generic workspace model or forcing distinct grid semantics into one abstraction. Command-specific trailing scroll extent may support `List files`, but shared End/PageDown/Down boundary placement must compensate for it and leave the final row at the viewport bottom.
 
-## NEW Shows The Physical Intake In Unknown
+## Historical NEW Intake
 
-Unknown is dedicated to unprocessed FLACs in the configured NEW base's `-incoming-` subdirectory. The workstation reads this directory at startup and on explicit refresh. Every genre shows the same intake because these files await filing. Unknown offers exact-file playback and opening the containing folder. The scan result is session-local and carries no catalog IDs.
+The earlier NEW-only intake used a separate read of the staging base's `-incoming-` folder. The Explicit Audio Sources decision supersedes that behavior.
 
 ## Folder Tree Shows Missing Audio By Scope
 
@@ -1197,3 +1197,17 @@ A double-click on a catalog-linked file in a docked or detached Folder Tree open
 Enabled SQL bindings have unique normalized paths. An inactive binding keeps its stable key and observations while another tier uses that path. Startup reads back the committed roots and uses them for tier controls, scans, intake, and path actions. The main-window panel persists unresolved storage failures and offline warnings. The previous 2.5.0 reader rejects repeated root paths even in native v7.
 
 Full replacement prepares an immutable payload before confirmation and checks its digest and relevant SQL bindings before writing. Readable native backups with reconstructible identities restore repairable catalog values and isolated filepath evidence. The existing version 7 record fields carry original values during re-export. SQL persists local verified move evidence for destination projection and receipts for ambiguous commit recovery. A later successful local scan can verify a move after restore or repair. SQL downgrade guards protect evidence the earlier schema cannot represent.
+
+## Manage Genres (2026-11-25)
+
+The SQL catalog owns genre definitions with stable keys, Composition or Disc view types, and a per-genre credit rule. The existing genre names and storage associations are the initial definitions. Music is the combined view. Sounds & Other uses the standard Disc rules. The earlier fixed-genre decision describes the historical baseline.
+
+Explicit full-path sources can share a tier. A reviewed path handover creates a fresh active binding and retains the previous observation history. Nested scanning follows the most specific source. Deleting a genre requires either a replacement genre or Unassigned and deactivates its sources.
+
+Format 8 exports genre definitions and associated sources. Full restore keeps recoverable genre errors for repair, retains foreign sources as inactive, and leaves local preferences in their existing files. Incremental import preserves existing definitions and presents conflicts in review.
+
+## Explicit Audio Sources and Tier-Wide Unknown (2026-11-26)
+
+Manage Genres commits all audio sources through reviewed full paths and tiers. Existing SQL bindings carry forward. Startup adopts the former intake once when its ownership is clear, and a new catalog begins with its historical placeholders inactive. Recovery uses the committed binding and journal evidence. Sources without a genre retain the saved genre of recognized discs.
+
+Normal scans reconcile loose FLACs and unmatched numbered paths together with known observations. Folder Tree shows Unknown only when the current tier has unmatched rows. ALL combines enabled sources, and each physical path has one current owner. Failed scans retain prior evidence. Format 8 retains optional source associations and keeps foreign descriptors inactive. Unmatched inventory is rebuilt after replacement.

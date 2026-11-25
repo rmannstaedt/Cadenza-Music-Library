@@ -29,6 +29,13 @@ public sealed class EfCoreMusicDatabaseMigrator : IMusicDatabaseMigrator
         await using var lease = await operationAdmission.AcquireAsync(
             cancellationToken, waitForAvailability: true, allowIncompleteJournal: true);
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var needsFreshSourceSetup = await DbContextRetryExecutor.ExecuteAsync(dbContextFactory,
+            context => AudioSourceAdoptionStore.RecordOriginAsync(context, cancellationToken), cancellationToken);
         await dbContext.Database.MigrateAsync(cancellationToken);
+        if (needsFreshSourceSetup)
+        {
+            await DbContextRetryExecutor.ExecuteAsync(dbContextFactory,
+                context => AudioSourceAdoptionStore.CompleteFreshCatalogAsync(context, cancellationToken), cancellationToken);
+        }
     }
 }

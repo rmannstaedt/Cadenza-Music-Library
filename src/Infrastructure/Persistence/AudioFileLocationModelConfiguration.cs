@@ -5,12 +5,26 @@ namespace Cadenza.Infrastructure.Persistence;
 // Defines the SQL keys, relationships, and constraints shared by root, folder, and physical file observations.
 internal static class AudioFileLocationModelConfiguration
 {
-    // Registers all three location mappings so their stored keys agree with reconciliation.
+    // Registers the location mappings so their stored keys agree with reconciliation.
     public static void Configure(ModelBuilder modelBuilder)
     {
         ConfigureRoots(modelBuilder);
         ConfigureDiscFolderLocations(modelBuilder);
         ConfigureAudioFileLocations(modelBuilder);
+        ConfigureUnmatchedAudioLocations(modelBuilder);
+    }
+
+    private static void ConfigureUnmatchedAudioLocations(ModelBuilder modelBuilder)
+    {
+        var builder = modelBuilder.Entity<UnmatchedAudioLocationEntity>();
+        builder.ToTable("UnmatchedAudioLocations");
+        builder.HasKey(location => new { location.AudioStorageRootId, location.RelativePathKey });
+        builder.Property(location => location.RelativePathKey).HasMaxLength(64).IsFixedLength();
+        builder.Property(location => location.RelativePath).UseCollation(CadenzaDbContext.CaseInsensitiveCollation).IsRequired();
+        builder.HasOne(location => location.AudioStorageRoot)
+            .WithMany()
+            .HasForeignKey(location => location.AudioStorageRootId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureRoots(ModelBuilder modelBuilder)

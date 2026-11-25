@@ -179,6 +179,43 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 
     [Fact]
+    public async Task Source_named_incoming_uses_normal_discovery_and_respects_nested_ownership()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var storage = new DirectoryInfo(CreateTemporaryDirectory());
+        try
+        {
+            var incoming = storage.CreateSubdirectory("-incoming-");
+            var numbered = incoming.CreateSubdirectory("0012 Normal disc");
+            var ambiguous = numbered.CreateSubdirectory("0013 Ambiguous #0014");
+            var child = incoming.CreateSubdirectory("Owned separately");
+            await File.WriteAllTextAsync(Path.Combine(incoming.FullName, "Loose.FLAC"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(numbered.FullName, "Prelude.flac"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(ambiguous.FullName, "Ambiguous.flac"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(child.FullName, "Other source.flac"), "", token);
+            var root = CreateRoot(incoming.FullName) with { NestedSourcePaths = [child.FullName] };
+
+            var reader = CreateReader();
+            var full = await reader.ScanAsync(root, new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []), token);
+            full.RootEnumerationSucceeded.Should().BeTrue();
+            full.AudioFileLocations.Should().ContainSingle(file =>
+                file.DiscLocation.ObservedDiscIndex == 12 && file.RelativeFilePath == "Prelude.flac");
+            full.LooseAudioFilePaths.Should().BeEquivalentTo(
+                "Loose.FLAC", @"0012 Normal disc\0013 Ambiguous #0014\Ambiguous.flac");
+            full.Issues.Should().ContainSingle(issue => issue.Code == "ambiguous-folder-identity");
+
+            var selected = await reader.ScanAsync(root,
+                new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Selected, [new AudioCatalogDiscIdentity(1, 12)]), token);
+            selected.AudioFileLocations.Should().ContainSingle(file => file.RelativeFilePath == "Prelude.flac");
+            selected.LooseAudioFilePaths.Should().BeEmpty();
+        }
+        finally
+        {
+            storage.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Missing_category_directory_under_available_storage_is_an_empty_success()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -188,7 +225,7 @@ public sealed class WindowsAudioFilesystemReaderTests
         try
         {
             var result = await CreateReader().ScanAsync(
-                CreateRoot(rootPath),
+                CreateRoot(rootPath) with { LegacyFolderName = "NEOCLASSICAL" },
                 new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []),
                 cancellationToken);
 
@@ -197,6 +234,11 @@ public sealed class WindowsAudioFilesystemReaderTests
             result.AudioFileLocations.Should().BeEmpty();
             result.Issues.Should().BeEmpty();
             Directory.Exists(rootPath).Should().BeFalse("scanning remains read-only");
+
+            var explicitSource = await CreateReader().ScanAsync(
+                CreateRoot(rootPath), new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []), cancellationToken);
+            explicitSource.RootEnumerationSucceeded.Should().BeFalse();
+            explicitSource.Issues.Should().ContainSingle(issue => issue.Status == AudioLocationStatus.UnavailableRoot);
         }
         finally
         {

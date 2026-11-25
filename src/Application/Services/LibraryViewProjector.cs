@@ -5,10 +5,10 @@ using Cadenza.Domain.Enums;
 namespace Cadenza.Application.Services;
 
 // Applies Application's row inclusion, labels, and grouping rules to saved catalog data.
-internal static class LibraryViewProjector
+internal sealed class LibraryViewProjector(GenreCatalogSnapshot catalog)
 {
     // Builds the bounded disc-level result for browse consumers that need summaries.
-    public static IReadOnlyCollection<DiscSummary> BuildSummaries(
+    public IReadOnlyCollection<DiscSummary> BuildSummaries(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode)
     {
@@ -26,7 +26,7 @@ internal static class LibraryViewProjector
     }
 
     // Materializes a complete set of projected rows for a view.
-    public static IReadOnlyCollection<LibraryViewRow> BuildRows(
+    public IReadOnlyCollection<LibraryViewRow> BuildRows(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
         string viewName,
@@ -38,7 +38,7 @@ internal static class LibraryViewProjector
     }
 
     // Streams projection in the view's logical order and includes verified destination discs under the matching rules.
-    public static IEnumerable<LibraryViewRow> EnumerateRows(
+    public IEnumerable<LibraryViewRow> EnumerateRows(
         IEnumerable<Disc> discs,
         LibraryViewMode viewMode,
         string viewName,
@@ -50,7 +50,7 @@ internal static class LibraryViewProjector
     }
 
     // Projects the lean Music index fields using the same disc and inner headings as the general path.
-    public static LibraryViewRow BuildMusicIndexRow(CatalogTrackRow row)
+    public LibraryViewRow BuildMusicIndexRow(CatalogTrackRow row)
     {
         return new LibraryViewRow(
             row.DiscId,
@@ -67,14 +67,14 @@ internal static class LibraryViewProjector
             FormatGenre(row.Genre));
     }
 
-    private static IEnumerable<LibraryViewRow> BuildRows(
+    private IEnumerable<LibraryViewRow> BuildRows(
         Disc disc,
         LibraryViewMode viewMode,
         string viewName,
         string? genreFilter,
         bool isDestination)
     {
-        if (IsModernGenreFilter(genreFilter))
+        if (genreFilter is not null && catalog.FindActive(EnumDisplay.ToTrackGenre(genreFilter))?.Type == GenreType.Disc)
         {
             if (viewMode == LibraryViewMode.AllDiscs || ShouldIncludeModernRow(disc, viewMode, genreFilter))
             {
@@ -124,7 +124,7 @@ internal static class LibraryViewProjector
             || !string.IsNullOrWhiteSpace(track.Title);
     }
 
-    private static LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
+    private LibraryViewRow BuildModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
         var firstTrack = GetRepresentativeModernTrack(disc, genreFilter);
         var performer = ResolveModernPerformer(firstTrack?.PerformedBy, firstTrack?.Composer);
@@ -151,7 +151,7 @@ internal static class LibraryViewProjector
             : performedBy;
     }
 
-    private static bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
+    private bool ShouldIncludeModernRow(Disc disc, LibraryViewMode viewMode, string? genreFilter)
     {
         var row = BuildModernRow(disc, viewMode, genreFilter);
         return !RequiresCategory(viewMode)
@@ -162,9 +162,9 @@ internal static class LibraryViewProjector
     {
         var orderedTracks = disc.Tracks.OrderBy(track => track.Id).ToArray();
 
-        if (!string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre))
+        if (!string.IsNullOrWhiteSpace(genreFilter))
         {
+            var parsedGenre = EnumDisplay.ToTrackGenre(genreFilter);
             return orderedTracks.FirstOrDefault(track => track.Genre == parsedGenre)
                 ?? orderedTracks.FirstOrDefault();
         }
@@ -198,52 +198,17 @@ internal static class LibraryViewProjector
             or LibraryViewMode.ByInstrument;
     }
 
-    private static bool IsModernGenre(Disc disc)
-    {
-        var firstGenre = disc.Tracks
-            .OrderBy(track => track.Id)
-            .Select(track => track.Genre)
-            .FirstOrDefault();
-
-        return IsModernGenre(firstGenre);
-    }
-
-    private static bool IsModernGenreFilter(string? genreFilter)
-    {
-        return !string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
-            && IsModernGenre(parsedGenre);
-    }
-
     private static IEnumerable<Track> ApplyTrackGenreFilter(
         IEnumerable<Track> tracks,
         string? genreFilter)
     {
-        if (string.IsNullOrWhiteSpace(genreFilter)
-            || !EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
-            || IsModernGenre(parsedGenre))
+        if (string.IsNullOrWhiteSpace(genreFilter))
         {
             return tracks;
         }
 
+        var parsedGenre = EnumDisplay.ToTrackGenre(genreFilter);
         return tracks.Where(track => track.Genre == parsedGenre);
-    }
-
-    private static bool IsModernGenre(TrackGenre genre)
-    {
-        return genre is TrackGenre.Christmas
-            or TrackGenre.Compilations
-            or TrackGenre.Ethnic
-            or TrackGenre.Folk
-            or TrackGenre.HeavyMetal
-            or TrackGenre.JazzNeo
-            or TrackGenre.Modern
-            or TrackGenre.MusicalPlays
-            or TrackGenre.NewAge
-            or TrackGenre.Russian
-            or TrackGenre.SingerSongwriter
-            or TrackGenre.SoundsOther
-            or TrackGenre.Techno;
     }
 
     private static string BuildCategory(Disc disc, Track track, LibraryViewMode viewMode)
@@ -276,11 +241,6 @@ internal static class LibraryViewProjector
     {
         if (viewMode == LibraryViewMode.AllDiscs)
         {
-            if (IsModernGenreFilter(genreFilter))
-            {
-                return null;
-            }
-
             return LibraryIndexGroupingProjector.Build(
                 disc.DiscIndex,
                 disc.Title,
@@ -361,17 +321,18 @@ internal static class LibraryViewProjector
             : null;
     }
 
-    private static string FormatGenre(TrackGenre genre)
+    private string FormatGenre(TrackGenre genre)
     {
-        return EnumDisplay.FromTrackGenre(genre);
+        return catalog.Display(genre);
     }
 
-    private static IOrderedEnumerable<Disc> ApplyViewOrdering(IEnumerable<Disc> discs, LibraryViewMode viewMode)
+    private IOrderedEnumerable<Disc> ApplyViewOrdering(IEnumerable<Disc> discs, LibraryViewMode viewMode)
     {
         return viewMode switch
         {
             LibraryViewMode.ByGenre => discs
-                .OrderBy(disc => disc.Tracks.Select(track => track.Genre).FirstOrDefault())
+                .OrderBy(disc => catalog.Display(disc.Tracks.Select(track => track.Genre).FirstOrDefault()),
+                    StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(disc => disc.Title),
             LibraryViewMode.ByComposer => discs
                 .OrderBy(disc => disc.Tracks.Select(track => track.Composer).FirstOrDefault())
@@ -405,13 +366,13 @@ internal static class LibraryViewProjector
         };
     }
 
-    private static string BuildViewDetail(Disc disc, LibraryViewMode viewMode)
+    private string BuildViewDetail(Disc disc, LibraryViewMode viewMode)
     {
         return viewMode switch
         {
             LibraryViewMode.ByGenre => disc.Tracks
                 .OrderBy(track => track.Id)
-                .Select(track => EnumDisplay.FromTrackGenre(track.Genre))
+                .Select(track => catalog.Display(track.Genre))
                 .FirstOrDefault() ?? string.Empty,
             LibraryViewMode.ByComposer => disc.Tracks
                 .OrderBy(track => track.Id)

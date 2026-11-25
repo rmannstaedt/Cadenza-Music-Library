@@ -52,7 +52,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         Func<bool> canRunCommand,
         Action<string> setStatusMessage,
         Action<string> setErrorMessage,
-        LibraryDataScope dataScope = LibraryDataScope.All)
+        LibraryDataScope dataScope = LibraryDataScope.All,
+        GenreCatalogSnapshot? catalog = null)
     {
         this.rowsLoader = rowsLoader;
         this.userSettingsStore = userSettingsStore;
@@ -63,7 +64,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.dataScope = dataScope;
         uiSynchronizationContext = SynchronizationContext.Current;
 
-        ViewOptions = LibraryViewCatalog.BuildViewOptions();
+        ViewOptions = LibraryViewCatalog.BuildViewOptions(catalog);
         NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
         selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
             option.CategoryName == "Music"
@@ -88,9 +89,56 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler? RowsLoaded;
 
-    public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
+    public ObservableCollection<LibraryNavigationItem> NavigationItems { get; private set; }
 
-    public ObservableCollection<LibraryViewOption> ViewOptions { get; }
+    public ObservableCollection<LibraryViewOption> ViewOptions { get; private set; }
+
+    // Keeps the selected view by key when a label changes, then reloads rows from the new definitions.
+    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
+    {
+        var before = SelectedView;
+        var revisedOptions = LibraryViewCatalog.BuildViewOptions(catalog);
+        if (revisedOptions.SequenceEqual(ViewOptions))
+        {
+            await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
+            return;
+        }
+
+        CancelActiveRowsLoad();
+        var sort = (activeSortColumnName, activeSortDirection);
+        foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
+        {
+            item.PropertyChanged -= OnNavigationItemPropertyChanged;
+        }
+        ViewOptions = revisedOptions;
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
+        OnPropertyChanged(nameof(ViewOptions));
+        OnPropertyChanged(nameof(NavigationItems));
+        var next = ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == before.Name)
+            ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == "index")
+            ?? ViewOptions.Single(option => option.CategoryName == "Music" && option.Name == "index");
+        SelectView(next, requestLoad: false);
+        if (next.CategoryName == before.CategoryName && next.Name == before.Name && next.GenreType == before.GenreType)
+        {
+            (activeSortColumnName, activeSortDirection) = sort;
+            OnPropertyChanged(nameof(ActiveSortColumnName));
+            OnPropertyChanged(nameof(ActiveSortDirection));
+        }
+        suppressNavigationSelectionChanges = true;
+        try
+        {
+            SelectNavigationItemForView(next);
+            SelectedNavigationItem = LibraryViewCatalog.Flatten(NavigationItems).FirstOrDefault(item => item.ViewOption == next);
+        }
+        finally
+        {
+            suppressNavigationSelectionChanges = false;
+        }
+        await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
+    }
+
+    private Task ReloadAfterGenreCatalogChangeAsync(bool catalogReplaced) =>
+        catalogReplaced ? ReloadRowsAfterCatalogReplacementAsync() : ReloadRowsAsync(preserveExistingRows: true);
 
     public ObservableCollection<LibraryViewRow> LibraryRows
     {

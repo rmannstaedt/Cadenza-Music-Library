@@ -1,4 +1,5 @@
 using Cadenza.Domain.Entities;
+using Cadenza.Application.Models;
 using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
@@ -42,29 +43,30 @@ public static class CatalogRepairRules
 
     // Returns track problems that can be preserved and shown after the catalog operation completes.
     public static IEnumerable<string> GetTrackProblems(
-        string? title, TrackGenre genre, string? composer, string? performedBy)
+        string? title, TrackGenre genre, string? composer, string? performedBy, GenreCatalogSnapshot? catalog = null)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
             yield return "Enter a track title.";
         }
 
-        if (GetGenreProblem(genre, composer, performedBy) is { } genreProblem)
+        if (GetGenreProblem(genre, composer, performedBy, catalog) is { } genreProblem)
         {
             yield return genreProblem;
         }
     }
 
     // Checks whether the destination genre and supplied credits satisfy the catalog's genre rules.
-    public static string? GetGenreProblem(TrackGenre genre, string? composer, string? performedBy)
+    public static string? GetGenreProblem(
+        TrackGenre genre, string? composer, string? performedBy, GenreCatalogSnapshot? catalog = null)
     {
-        if (!CadenzaFieldRules.IsUserSelectableTrackGenre(genre))
+        if (!CadenzaFieldRules.IsUserSelectableTrackGenre(genre, catalog))
         {
             return "Choose a genre for this track.";
         }
 
         return string.IsNullOrWhiteSpace(composer) && string.IsNullOrWhiteSpace(performedBy)
-            && !CadenzaFieldRules.CanOmitComposerOrPerformer(genre)
+            && !CadenzaFieldRules.CanOmitComposerOrPerformer(genre, catalog)
             ? "Enter a composer or performer for this genre."
             : null;
     }

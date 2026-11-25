@@ -12,7 +12,16 @@ public sealed record CadenzaBackupDocument(
     IReadOnlyCollection<CadenzaBackupDisc> Discs,
     IReadOnlyCollection<CadenzaBackupStorageRoot>? AudioStorageRoots = null,
     IReadOnlyCollection<CadenzaBackupDiscLocation>? DiscFileLocations = null,
-    IReadOnlyCollection<CadenzaBackupAudioFileLocation>? AudioFileLocations = null);
+    IReadOnlyCollection<CadenzaBackupAudioFileLocation>? AudioFileLocations = null,
+    IReadOnlyCollection<CadenzaBackupGenre>? Genres = null);
+
+// Preserves the definition of a genre even when no backup track currently refers to it.
+public sealed record CadenzaBackupGenre(
+    string Key,
+    string Name,
+    string Type,
+    string CreditPolicy,
+    bool IsRetired);
 
 // Carries disc metadata and portable identity with its backup tracks, independently of SQL primary keys.
 public sealed record CadenzaBackupDisc(
@@ -57,7 +66,9 @@ public sealed record CadenzaBackupStorageRoot(
     string RootPath,
     string Role,
     int PreferencePriority,
-    bool IsEnabled);
+    bool IsEnabled,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? GenreKey = null);
 
 // Represents a saved folder observation using backup catalog numbers and a stable root key.
 public sealed record CadenzaBackupDiscLocation(

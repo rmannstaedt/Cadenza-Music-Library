@@ -85,7 +85,7 @@ internal static class StartupAudioScanWorkerHost
                 new WindowsAudioLocationOperationLock(grant.CoordinationDirectory), new AudioFolderOperationRepository(factory));
             var scanner = new AudioLocationRootScanner(
                 new WindowsAudioFilesystemReader(new AudioFolderNameParser(), new AudioTrackFileNameParser()),
-                repository, admission);
+                repository, admission, repository);
             var genres = new AudioDiscGenreSynchronizer(new AudioDiscGenreRepository(factory), admission);
             var scan = new AudioLocationStartupScanService(repository, scanner, new AudioLocationScanBatchGate(), genres);
             var reconciledCount = 0;

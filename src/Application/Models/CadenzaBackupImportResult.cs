@@ -10,6 +10,7 @@ public sealed record CadenzaBackupImportResult(
     int SkippedTrackCount)
 {
     public AudioLocationPublicationResult? Publication { get; init; }
+    public int AddedGenreCount { get; init; }
 
-    public int AppliedCount => AddedDiscCount + UpdatedDiscCount + AddedTrackCount + UpdatedTrackCount;
+    public int AppliedCount => AddedDiscCount + UpdatedDiscCount + AddedTrackCount + UpdatedTrackCount + AddedGenreCount;
 }

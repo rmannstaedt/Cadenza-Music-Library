@@ -33,7 +33,7 @@ public sealed class AudioDiscGenreSynchronizer(
                 && !found.Contains((folder.ObservedDiscIndex, folder.SegmentSuffix)))
             .Select(folder => folder.CatalogDiscId).OfType<int>().ToHashSet();
         var foundGenres = FindCandidates(results, selectedDiscs).ToDictionary(
-            candidate => candidate.DiscIndex, candidate => EnumDisplay.FromTrackGenre(candidate.Genre));
+            candidate => candidate.DiscIndex, candidate => candidate.Genre);
         var pendingMoves = beforeRefresh.GenreMoves.Select(move => move.DiscId).ToHashSet();
         var selection = selectedDiscs?.ToHashSet();
 
@@ -74,12 +74,15 @@ public sealed class AudioDiscGenreSynchronizer(
         result.RootEnumerationSucceeded && result.ScannedRootPath is not null
         && result.Issues.All(issue => issue.Status != AudioLocationStatus.Excluded);
 
-    private static bool HasDifferentCatalogGenre(IEnumerable<AudioCatalogTrack> tracks, string foundGenre)
+    private static bool HasDifferentCatalogGenre(IEnumerable<AudioCatalogTrack> tracks, TrackGenre foundGenre)
     {
-        var catalogGenre = tracks.First().Genre;
-        return !string.Equals(catalogGenre, foundGenre, StringComparison.OrdinalIgnoreCase)
-            && tracks.All(track => string.Equals(catalogGenre, track.Genre, StringComparison.OrdinalIgnoreCase));
+        var catalogGenre = GetCatalogGenre(tracks.First());
+        return catalogGenre != foundGenre && catalogGenre != TrackGenre.Unassigned
+            && tracks.All(track => catalogGenre == GetCatalogGenre(track));
     }
+
+    private static TrackGenre GetCatalogGenre(AudioCatalogTrack track) =>
+        track.GenreKey ?? EnumDisplay.ToTrackGenre(track.Genre);
 
     // Groups observations by disc number and passes only unambiguous destination evidence to the repository.
     private static IEnumerable<AudioDiscGenreCandidate> FindCandidates(
@@ -88,11 +91,11 @@ public sealed class AudioDiscGenreSynchronizer(
     {
         var selectedIds = selectedDiscs?.ToDictionary(disc => disc.DiscIndex, disc => disc.DiscId);
         var ambiguous = results.SelectMany(result => result.AmbiguousDiscIndexes).ToHashSet();
-        var genres = results.ToDictionary(result => result.RootKey, result =>
+        var genres = results.ToDictionary(result => result.RootKey, result => result.GenreKey ?? (
             AudioGenreStorageCatalog.TryGetByRootKey(result.RootKey, out var scope)
                 && EnumDisplay.TryParseTrackGenre(scope!.GenreFilter, out var genre)
                 ? genre
-                : TrackGenre.Unknown, StringComparer.OrdinalIgnoreCase);
+                : TrackGenre.Unknown), StringComparer.OrdinalIgnoreCase);
         var foldersWithAudio = results.SelectMany(result => result.AudioFileLocations)
             .Where(file => file.Status == AudioLocationStatus.Known)
             .Select(file => file.DiscLocation)

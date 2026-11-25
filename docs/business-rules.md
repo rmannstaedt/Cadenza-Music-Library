@@ -14,7 +14,7 @@ This document describes stable application rules that should remain true even if
 - BR-02.3 There is a direct 1-to-1 relationship between the internal disc identity and the user-visible disc number.
 - BR-02.4 The disc number is a user-friendly identifier that may be edited, while the internal identity is a stable reference used for data integrity.
 - BR-02.5 Tracks belong to a disc through the internal disc identity, not through the visible disc number.
-- BR-02.6 Every disc and catalog track has an immutable portable identity. Native format 7 preserves it across exports and restores while generating the receiving database's internal keys normally.
+- BR-02.6 Every disc and catalog track has an immutable portable identity. Native formats 7 and newer preserve it across exports and restores while generating the receiving database's internal keys normally.
 
 ## BR-03 — User-visible disc numbers must be positive and unique numerics
 
@@ -40,8 +40,10 @@ This document describes stable application rules that should remain true even if
 
 - BR-07.1 A track cannot be saved without a track title, which cannot be blank.
 - BR-07.2 A track must have a valid genre before it can be saved.
-- BR-07.3 User-selectable track genres are fixed to this sorted list: `Baroque`, `Christmas`, `Classical`, `Classical Compilations`, `Ethnic`, `Folk`, `Gregorian`, `Heavy Metal`, `Jazz & Neo`, `Modern`, `Modern Compilations`, `Musical & Plays`, `Neoclassical`, `New Age`, `Russian`, `Singer-Songwriter`, `Sounds & Other`, and `Techno`.
+- BR-07.3 The active catalog definitions supply the user-selectable genres. A new or upgraded catalog starts with `Baroque`, `Christmas`, `Classical`, `Classical Compilations`, `Ethnic`, `Folk`, `Gregorian`, `Heavy Metal`, `Jazz & Neo`, `Modern`, `Modern Compilations`, `Musical & Plays`, `Neoclassical`, `New Age`, `Russian`, `Singer-Songwriter`, `Sounds & Other`, and `Techno`. Music is the combined catalog view.
 - BR-07.4 The editor genre list and library navigation genre selectors must use matching user-facing genre names.
+- BR-07.5 Each genre has a stable key, display name, Composition or Disc type, and a credit rule. The default requires a composer or performer, including for Sounds & Other. A genre can expressly allow both fields to be blank.
+- BR-07.6 Deleting a genre retires its definition and active sources and reassigns only its tracks to the confirmed destination. Unassigned tracks remain in Music/index and Music Folder Tree ERRORS until assigned to an active genre.
 
 ## BR-08 — Compound editor saves persist as one operation
 
@@ -68,14 +70,15 @@ This document describes stable application rules that should remain true even if
 
 ## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native format 7 includes catalog data, stable portable disc and track identities, and the last-known disc-folder and physical-audio-file index. Supported versions 3–6 can still be restored. Native backups exclude local UI and SQL sign-in settings.
+- BR-11.1 Native format 8 adds genre definitions, source associations, and Unassigned track assignments to the catalog, portable identities, and filepath index. Supported versions 3–7 can still be restored. Native backups exclude local UI and SQL sign-in settings.
 - BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
-- BR-11.4 Incremental import is native JSON only. Format 7 matches by portable identity. A changed Disc ID, a track reassigned to another disc, or an occupied number belonging to a different identity requires manual handling. Earlier formats may add unambiguous new data, while matches to existing records require explicit confirmation and a fresh review.
+- BR-11.4 Incremental import is native JSON only. Formats 7 and newer match by portable identity. A changed Disc ID, a track reassigned to another disc, or an occupied number belonging to a different identity requires manual handling. Earlier formats may add unambiguous new data, while matches to existing records require explicit confirmation and a fresh review.
 - BR-11.5 Backup export completes a staged file before replacing the chosen destination, so a failed final write does not truncate an existing backup.
 - BR-11.6 Incremental import requires approval of the exact preview. Changes to the backup or relevant SQL baseline invalidate approval before writes. Changes and an operation receipt commit together. Confirmed retries return the receipt and its original counts.
 - BR-11.7 Complete replacement prepares the exact payload before approval or writes. An unreadable native backup, unsafe catalog identities, or a CSV with no records causes no replacement. The apply checks the file and relevant SQL root bindings before writing.
 - BR-11.8 Native restore preserves identifiable records with recoverable catalog issues, including invalid or incomplete genre metadata. Original values that cannot fit the catalog and isolated filepath observations are retained as repair evidence in the same transaction. Re-export carries them in the native payload. Unsafe paths stay inert.
+- BR-11.9 Format 8 replacement restores genre definitions and keeps reviewed local bindings in control. Importing foreign genre sources records inactive history. Incremental import can add definitions and previews conflicts with existing definitions before applying.
 
 ## BR-12 — Modification timestamps are persistence metadata
 
@@ -86,7 +89,7 @@ This document describes stable application rules that should remain true even if
 
 ## BR-13 — Legacy import spellings are normalized
 
-- BR-13.1 The user-facing and newly written genre name is `Classical`.
+- BR-13.1 The default display name for the `Classical` genre key is `Classical`.
 - BR-13.2 Import, editor input, and EF materialization accept legacy `Classic` values and normalize them to `Classical`.
 
 ## BR-14 — Physical audio files belong to discs, not catalog tracks
@@ -98,7 +101,7 @@ This document describes stable application rules that should remain true even if
 - BR-14.5 Filepath observations are last-known SQL data. A once-per-process startup scan or an explicit refresh may enumerate the filesystem; opening Folder Tree, switching its panes, or opening an editor does not itself verify paths.
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
 - BR-14.7 Incremental import applies reviewed filepath inventory in the same transaction as its participating catalog changes. A conflict or unresolved identity affecting that inventory withholds the inventory changes for the disc.
-- BR-14.8 If a configured genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. It does not create the directory. A root is unavailable only when its storage location cannot be reached or enumerated.
+- BR-14.8 If a legacy genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. An explicitly configured source is unavailable when its full path cannot be reached or enumerated. Scanning leaves directory creation to the user.
 - BR-14.9 Up to three audio-storage base paths are one workstation's configuration. A missing value receives its legacy default. An explicitly blank value disables the tier and retains SQL history. When a physical root changes, observations bound to the previous path become stale. Backup observations resolve through stable root keys to local configuration.
 - BR-14.10 Only `Known` disc-folder observations are active filepath inventory. `Unverified` is imported-but-not-locally-confirmed evidence; `Unverified`, `Stale`, and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
 - BR-14.11 A user may explicitly forget selected `Stale` or `Missing` SQL observations after confirmation. Forgetting a folder observation also removes its child file observations; forgetting a stale/missing child beneath an active folder removes only that file observation.
@@ -110,7 +113,8 @@ This document describes stable application rules that should remain true even if
 - BR-14.17 When a successful scan finds a disc folder again, it can retire its confirmed missing file observations as a group after a reorganization. Every previously observed missing file must have exactly one compatible current FLAC within that folder, and the matching current paths must be distinct. Match exact work and movement text after recognizing the track-number prefix and normalizing filename case, spacing, minor-key abbreviations such as `Gm`, and the instrumentation abbreviation `Vn & Orch`. Require explicit performer credits that agree. One credit can append names with ` & ` after the complete matching credit. The physical track numbers and subfolders can change. An incomplete or ambiguous group stays eligible for the individual exact filename rule in BR-14.15.
 - BR-14.18 A successful scan of every enabled root can verify a genre move when a recognized Disc ID resolves to a single genre with FLACs in every found folder and the complete split disc accounted for. Before changing the genre, Cadenza validates the destination's requirements against the current catalog tracks. A verified move with deficient metadata keeps the saved genre and records its destination and repair issue. A later verified scan can apply the move after repair. Conflicting IDs, incomplete coverage, missing split parts, and mixed saved genres preserve the saved genre.
 - BR-14.19 A scoped refresh can complete genre verification for an affected Disc ID when a tracked folder part is absent or the scan finds the disc in a different genre. It checks that Disc ID in the remaining enabled roots within the same batch. A retained missing folder part can trigger another check on retry. Selected scans use the nearest recognized disc folder to assign physical files, including when a different recognized disc is nested inside a selected folder.
-- BR-14.20 Enabled bindings have unique normalized paths. A disabled binding retains its key and last-known observations and can share its former path with an enabled tier. Rebinding applies in one SQL transaction. Startup uses only verified committed bindings for storage scopes, scans, intake, and filepath actions.
+- BR-14.20 Enabled bindings have unique normalized paths. A disabled binding retains its key and last-known observations and can share its former path with an enabled tier. Rebinding applies in one SQL transaction. Startup uses verified committed bindings for storage scopes, scans, and filepath actions.
+- BR-14.21 Each genre may have multiple full-path source bindings per tier. Sources without a genre also have an explicit path and tier. A path or tier handover gets a new binding and retains the previous observations. The most specific enabled source owns each nested path. A genre-less source keeps a recognized disc's saved catalog genre. Existing SQL bindings carry forward, and startup adopts the effective former intake as a NEW source when ownership is clear.
 
 ## BR-15 — Audio folder name conversion is planned before any mutation
 
@@ -158,15 +162,15 @@ This document describes stable application rules that should remain true even if
 - BR-19.7 Ordinary browsing and Folder Tree are scoped. Backup/restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global.
 - BR-19.8 Every Folder Tree scope has FILES. MISSING appears when BR-19.5 yields entries for that tier and genre. `ALL` combines enabled tiers. An unavailable root appears as a warning in FILES and retains its SQL observations.
 - BR-19.9 Changing data scope in an ordinary catalog view preserves that view and carries the selected catalog identity across scopes. Exact `Disc.Id`/track identity wins; switching from any limiting tier to `ALL` therefore restores the exact row. If the exact track is absent but the same `Disc.Id` is present, the destination selects the first visible entry for that disc. If the `Disc.Id` is absent, the destination clears selection, shows the top of the view, and reports that the selected entry is not present there. Folder Tree retains its scope-shaped pane behavior.
-- BR-19.10 `ALL` always retains the complete catalog, but its physical evidence is limited to enabled storage roots. A disabled tier contributes no selector, scope membership, Folder Tree rows, filename confidence, playback/list/open target, or scan target. Re-entering its path re-enables its retained SQL evidence on the next startup.
+- BR-19.10 `ALL` always retains the complete catalog. Its physical evidence comes from enabled sources. The enabled sources also determine the available tiers, Folder Tree rows, filename confidence, playback and folder actions, and scan targets.
 - BR-19.10 Disc membership remains the first boundary for limiting ordinary views. Within an included disc, a track is omitted only when the shared snapshot produces no confident filename match in the selected tier and at least one confident match in another limiting tier. A confident selected-tier match keeps the row even when another tier also matches. No confident match anywhere keeps the row as genuinely uncertain. `ALL` always includes every catalog row. This refinement is transient, uses active `Known` snapshot evidence and the same Application matcher as playback, performs no filesystem I/O, and does not apply to Folder Tree.
-- BR-19.11 `NEW > Unknown` lists physical FLACs beneath the configured NEW base's `-incoming-` directory. Every genre shares this read-only intake. Its paths have no disc or track assignment and are session-only.
+- BR-19.11 **Unknown** lists loose FLACs and numbered folders or their files when a scan finds no matching catalog disc. The last successful scan supplies a tier-wide list shared by all genres. **ALL** includes the enabled tiers with a single owner per path. A successful scan can move a verified path to **FILES**. Failed scans and unrelated selected-disc scans retain prior evidence.
 
 ## BR-20 — Modern performer fallback is a browsing projection
 
-- BR-20.1 In ordinary `index` and `performed by` views for every genre beneath the navigation divider, a blank or whitespace-only `PerformedBy` is displayed and grouped using that track's `Composer`.
+- BR-20.1 In ordinary `index` and `performed by` views for Disc genres, a blank or whitespace-only `PerformedBy` is displayed and grouped using that track's `Composer`.
 - BR-20.2 A nonblank explicit `PerformedBy` always wins. Explicit `Various` and `Traditional` retain their existing meaning and grouped-view exclusion; if both fields are blank, the performer remains blank and the disc remains absent from `performed by`.
-- BR-20.3 This fallback is view-time only. It never changes stored catalog data and does not apply to general `Music`, Baroque, Classical, Classical Compilations, Gregorian, or Neoclassical views.
+- BR-20.3 This fallback is a display projection for Disc genres. Music and Composition views display the recorded credits.
 
 ## BR-21 — Each SQL catalog has one writable workstation profile
 

@@ -304,24 +304,16 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Audio_storage_settings_uses_tier_labels_and_explains_blank_paths()
+    public void Source_editor_uses_accessible_full_path_and_tier_fields()
     {
-        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "AudioStorageSettingsWindow.xaml")));
-        var labels = document.Descendants(PresentationNamespace + "TextBlock")
-            .Select(element => element.Attribute("Text")?.Value)
-            .Where(value => value is not null)
-            .ToArray();
-        labels.Should().Contain(["PRIME", "2nd SORT", "NEW"]);
-        labels.Should().NotContain(["MUSIC", "LESS GOOD", "INCOMING"]);
-
-        var pathTooltips = document.Descendants(PresentationNamespace + "TextBox")
-            .Select(element => element.Attribute("ToolTip")?.Value)
-            .ToArray();
-        pathTooltips.Should().HaveCount(3);
-        foreach (var tooltip in pathTooltips)
-        {
-            tooltip.Should().ContainEquivalentOf("blank").And.ContainEquivalentOf("omit");
-        }
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "ManageGenresWindow.xaml")));
+        var path = ElementForAutomationId(document, "GenreSourcePathInput");
+        path.Attribute("AutomationProperties.Name")!.Value.Should().Be("Full source folder path");
+        var tier = ElementForAutomationId(document, "GenreSourceTierPicker");
+        tier.Attribute("AutomationProperties.Name")!.Value.Should().Be("Source tier");
+        tier.Elements(PresentationNamespace + "ComboBoxItem")
+            .Select(element => element.Attribute("Content")!.Value)
+            .Should().Equal("PRIME", "NEW", "2nd SORT");
     }
 
     [Fact]
@@ -792,29 +784,15 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Audio_storage_settings_are_workstation_specific_and_accessibly_labeled()
+    public void Manage_genres_is_the_audio_source_settings_entry_point()
     {
         var mainWindow = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
-        var dialog = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "AudioStorageSettingsWindow.xaml")));
-        var menuItem = ElementForAutomationId(mainWindow, "AudioStorageFoldersMenuItem");
-        var pathFields = dialog
-            .Descendants(PresentationNamespace + "TextBox")
-            .Where(element => GetAutomationId(element) is
-                "CuratedAudioStoragePath" or
-                "SecondaryAudioStoragePath" or
-                "StagingAudioStoragePath")
-            .ToArray();
-
-        menuItem.Attribute("Command")?.Value.Should().Contain("ConfigureAudioStorageFoldersCommand");
-        pathFields.Should().HaveCount(3);
-        pathFields.Should().OnlyContain(element => element.Attributes().Any(attribute =>
-            (attribute.Name.LocalName == "Name"
-                || attribute.Name.LocalName == "AutomationProperties.Name")
-            && attribute.Value.EndsWith("base folder", StringComparison.Ordinal)));
-        dialog.ToString().Should().Contain("this workstation's optional tier folders");
-        dialog.ToString().Should().Contain("restart Cadenza to apply changes");
+        var dialog = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "ManageGenresWindow.xaml")));
+        ElementForAutomationId(mainWindow, "ManageGenresMenuItem").Attribute("Command")?.Value.Should().Contain("ManageGenresCommand");
+        ElementForAutomationId(dialog, "FoldersWithoutGenreButton").Attribute("Command")?.Value.Should().Contain("EditSourcesWithoutGenreCommand");
         mainWindow.Descendants(PresentationNamespace + "MenuItem")
-            .Should().NotContain(element => HasAutomationId(element, "CheckForUpdatesMenuItem"));
+            .Should().NotContain(element => HasAutomationId(element, "AudioStorageFoldersMenuItem")
+                || HasAutomationId(element, "CheckForUpdatesMenuItem"));
     }
 
     [Fact]

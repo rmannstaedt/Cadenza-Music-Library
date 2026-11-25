@@ -123,7 +123,7 @@ public sealed class FolderTreePaneViewModel : ObservableObject
                 && SelectedRows.Any(row => row.DiscId.HasValue));
         RefreshCurrentTabCommand = new AsyncRelayCommand(
             () => this.refreshAsync(this, false),
-            () => !IsErrors && !IsBusy && !IsStartupScanRunning && !RequiresRecovery);
+            () => !IsErrors && RootKeys.Count > 0 && !IsBusy && !IsStartupScanRunning && !RequiresRecovery);
         RetryRecoveryCommand = new AsyncRelayCommand(
             () => retryRecoveryAsync?.Invoke(this) ?? Task.CompletedTask,
             () => retryRecoveryAsync is not null && RequiresRecovery && !IsBusy);
@@ -163,18 +163,41 @@ public sealed class FolderTreePaneViewModel : ObservableObject
 
     public string Key { get; }
     public string Header { get; }
-    public string ToolTip { get; }
-    public string? RootKey { get; }
-    public IReadOnlyCollection<string> RootKeys { get; }
+    public string ToolTip { get; private set; }
+    public string? RootKey { get; private set; }
+    public IReadOnlyCollection<string> RootKeys { get; private set; }
     public FolderTreePaneKind Kind { get; }
-    public string ScopeText { get; }
+    public string ScopeText { get; private set; }
+
+    // Keeps the pane and its saved layout while changing the sources the pane can act on.
+    internal void UpdateSources(string? key, IReadOnlyCollection<string> keys, string scopeText, string toolTip)
+    {
+        if (!RootKeys.SequenceEqual(keys, StringComparer.OrdinalIgnoreCase) || RootKey != key)
+        {
+            RootKey = key;
+            RootKeys = keys;
+            OnPropertyChanged(nameof(RootKey));
+            OnPropertyChanged(nameof(RootKeys));
+            RefreshCurrentTabCommand.RaiseCanExecuteChanged();
+        }
+        if (ScopeText != scopeText)
+        {
+            ScopeText = scopeText;
+            OnPropertyChanged(nameof(ScopeText));
+        }
+        if (ToolTip != toolTip)
+        {
+            ToolTip = toolTip;
+            OnPropertyChanged(nameof(ToolTip));
+        }
+    }
     public string RefreshAllLabel { get; }
     public string RefreshAllAutomationName =>
         string.Equals(RefreshAllLabel, "Refresh view", StringComparison.Ordinal)
             ? "Refresh current view"
             : "Refresh current tab";
     public string RefreshAllToolTip => IsUnknown
-        ? "Read the NEW intake folder again."
+        ? "Rescan the configured sources in this tier and update the Unknown list."
         : "Rescan the configured roots for this tab and update their last-known SQL file information.";
     public bool IsUnknown => Kind == FolderTreePaneKind.Unknown;
     public bool IsMissing => Kind == FolderTreePaneKind.Missing;
@@ -568,9 +591,9 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
 
         var row = SelectedRows.Single();
-        if (row.IntakeFilePath is { } intakePath)
+        if (row.UnmatchedTarget is { } target)
         {
-            return new PathRevealTarget(intakePath, PathRevealTargetKind.File);
+            return row.LocationStatus == AudioLocationStatus.Unknown ? target : null;
         }
 
         return PathRevealEligibility.Create(
@@ -613,9 +636,14 @@ public sealed class FolderTreePaneViewModel : ObservableObject
         }
 
         var row = SelectedRows.Single();
-        return row.IntakeFilePath ?? (row.Location is { } file && PathRevealEligibility.CanReveal(row.LocationStatus ?? file.Status)
+        if (row.UnmatchedTarget is { Kind: PathRevealTargetKind.File } target
+            && row.LocationStatus == AudioLocationStatus.Unknown)
+        {
+            return target.Path;
+        }
+        return row.Location is { } file && PathRevealEligibility.CanReveal(row.LocationStatus ?? file.Status)
             ? Path.Combine(row.FolderPath, file.RelativeFilePath)
-            : null);
+            : null;
     }
 
     private bool CanPreviewManagedNotes() =>

@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Backup;
@@ -20,7 +21,7 @@ public sealed class PortableCatalogBackupTests
     private static readonly DateTime OriginalDate = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task A_common_v7_baseline_preserves_identity_through_renumber_move_reuse_and_incremental_replay()
+    public async Task A_common_portable_baseline_preserves_identity_through_renumber_move_reuse_and_incremental_replay()
     {
         var token = TestContext.Current.CancellationToken;
         await using var source = await BackupCatalog.CreateAsync(token);
@@ -28,7 +29,7 @@ public sealed class PortableCatalogBackupTests
         await source.AddDiscsAsync([10, 20, 30, 40, 50], token);
         await source.Service.ExportAsync(source.BackupPath, token);
         var baseline = await ReadAsync(source.BackupPath, token);
-        baseline.FormatVersion.Should().Be(7);
+        baseline.FormatVersion.Should().Be(CadenzaBackupService.CurrentFormatVersion);
         baseline.Discs.Should().OnlyContain(disc => disc.PortableId != null && disc.PortableId != Guid.Empty);
         baseline.Discs.SelectMany(disc => disc.Tracks).Should()
             .OnlyContain(track => track.PortableId != null && track.PortableId != Guid.Empty);
@@ -99,6 +100,139 @@ public sealed class PortableCatalogBackupTests
             .Which.Title.Should().Be("Independent metadata update");
         discs.Single(disc => disc.DiscIndex == 60).Tracks.Should().ContainSingle()
             .Which.Title.Should().Be("Original work 60");
+    }
+
+    [Fact]
+    public async Task Version_eight_restores_managed_genres_and_keeps_foreign_sources_inactive()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var source = await BackupCatalog.CreateAsync(token);
+        await using var target = await BackupCatalog.CreateAsync(token);
+        var active = new GenreDefinition(new TrackGenre("test-music-box"), "Mechanical Music", GenreType.Composition,
+            GenreCreditPolicy.AllowBlank);
+        var empty = new GenreDefinition(new TrackGenre("test-empty"), "Spoken Music", GenreType.Disc,
+            GenreCreditPolicy.RequireComposerOrPerformer);
+        var paths = new[] { @"W:\Music boxes", @"W:\More music boxes" };
+        const string foreignNew = @"W:\Rips\-incoming-";
+        const string localNew = @"D:\Local imports";
+        await AddGenreAsync(source, new GenreChangeRequest(active, Sources: paths
+            .Select(path => new GenreSourceDraft(path, AudioStorageRootRole.Curated)).ToArray()), token);
+        await AddGenreAsync(source, new GenreChangeRequest(empty), token);
+        await AddGenreAsync(source, new GenreChangeRequest(null,
+            Sources: [new GenreSourceDraft(foreignNew, AudioStorageRootRole.Staging)]), token);
+        await AddGenreAsync(target, new GenreChangeRequest(null,
+            Sources: [new GenreSourceDraft(localNew, AudioStorageRootRole.Staging)]), token);
+        var targetRepository = new AudioFileLocationRepository(target.Factory);
+        var localRoot = (await targetRepository.LoadEnabledRootsAsync(token)).Single(root => root.RootPath == localNew);
+        var now = DateTime.UtcNow;
+        await targetRepository.ReconcileScanAsync(new AudioLocationScanRequest(localRoot.Key, AudioLocationScanScope.Root, []),
+            new AudioLocationScanResult(localRoot.Key, now, now, true, [], [], []) { LooseAudioFilePaths = ["Loose.flac"] },
+            localRoot.RootPath, token);
+        await source.AddDiscsAsync([10, 20], token);
+        await using (var context = source.CreateDbContext())
+        {
+            var tracks = await context.Tracks.Include(track => track.Disc).OrderBy(track => track.Disc.DiscIndex).ToArrayAsync(token);
+            tracks[0].Genre = active.Key;
+            tracks[0].Composer = string.Empty;
+            tracks[1].Genre = TrackGenre.Unassigned;
+            var explicitSourceId = await context.GenreSourceBindings.Where(binding => binding.Genre == active.Key)
+                .OrderBy(binding => binding.AudioStorageRootId).Select(binding => binding.AudioStorageRootId).FirstAsync(token);
+            var originalFolder = await context.DiscFolderLocations.SingleAsync(folder => folder.ObservedDiscIndex == 10, token);
+            originalFolder.AudioStorageRootId = explicitSourceId;
+            await context.SaveChangesAsync(token);
+        }
+
+        await source.Service.ExportAsync(source.BackupPath, token);
+        var preview = await target.Service.PrepareReplacementAsync(source.BackupPath, token);
+        preview.GenreChanges.Should().Contain(line => line.Contains("add or reactivate 2"));
+        preview.Issues.Should().NotContain(issue => issue.DiscIndex == 10 && issue.Reason.Contains("composer or performer"));
+        await target.Service.ApplyReplacementAsync(preview, token);
+
+        var definitions = await new GenreStore(target.Factory).ReadDefinitionsAsync(token);
+        definitions.Should().Contain([active, empty]);
+        await using var verification = target.CreateDbContext();
+        var restored = await verification.Tracks.OrderBy(track => track.Id).Select(track => track.Genre).ToArrayAsync(token);
+        restored.Should().BeEquivalentTo([active.Key, TrackGenre.Unassigned]);
+        var bindings = await new AudioStorageRootSynchronizer(target.Factory).ReadCommittedBindingsAsync(token);
+        var importedSources = bindings.Where(binding => binding.Root.GenreKey == active.Key).ToArray();
+        importedSources.Select(binding => binding.Root.RootPath).Should().BeEquivalentTo(paths);
+        importedSources.Should().OnlyContain(binding => !binding.IsEnabled);
+        bindings.Should().ContainSingle(binding => binding.Root.RootPath == foreignNew)
+            .Which.Should().Match<AudioStorageBinding>(binding => !binding.IsEnabled && binding.Root.GenreKey == null);
+        bindings.Should().ContainSingle(binding => binding.Root.Key == localRoot.Key && binding.IsEnabled);
+        var snapshot = await targetRepository.LoadSnapshotAsync(token);
+        snapshot.UnmatchedLocations.Should().BeEmpty();
+        snapshot.RepairIssues.Should().Contain(issue => issue.Genre == active.Name
+            && issue.DiscIndex == 10 && issue.RelativePath != null && issue.DiscId != null);
+        await target.Service.ExportAsync(target.BackupPath, token);
+        var exported = await ReadAsync(target.BackupPath, token);
+        exported.Genres.Should().Contain(genre => genre.Key == empty.Key.Key);
+        var exportedSources = exported.AudioStorageRoots!.Where(root => root.GenreKey == active.Key.Key).ToArray();
+        exportedSources.Select(root => root.RootPath).Should().BeEquivalentTo(paths);
+        exportedSources.Should().OnlyContain(root => !root.IsEnabled);
+        exported.AudioStorageRoots.Should().ContainSingle(root => root.RootPath == foreignNew
+            && root.GenreKey == null && !root.IsEnabled);
+    }
+
+    [Fact]
+    public async Task Version_eight_incremental_import_retains_foreign_genreless_sources_without_adding_genres()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var source = await BackupCatalog.CreateAsync(token);
+        await using var target = await BackupCatalog.CreateAsync(token);
+        const string path = @"W:\Rips without a genre";
+        await AddGenreAsync(source, new GenreChangeRequest(null,
+            Sources: [new GenreSourceDraft(path, AudioStorageRootRole.Staging)]), token);
+        await source.AddDiscsAsync([10], token);
+        await source.Service.ExportAsync(source.BackupPath, token);
+
+        var approval = await target.Service.PrepareIncrementalImportAsync(source.BackupPath, Guid.NewGuid(), token);
+        approval.Summary.AddedGenreCount.Should().Be(0);
+        await target.Service.ApplyIncrementalImportAsync(approval, token);
+        await target.Service.ApplyIncrementalImportAsync(approval, token);
+        var bindings = await new AudioStorageRootSynchronizer(target.Factory).ReadCommittedBindingsAsync(token);
+        bindings.Should().ContainSingle(binding => binding.Root.RootPath == path)
+            .Which.Should().Match<AudioStorageBinding>(binding => !binding.IsEnabled && binding.Root.GenreKey == null);
+    }
+
+    [Fact]
+    public async Task Version_eight_incremental_import_adds_genres_once_and_exposes_local_conflicts()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var source = await BackupCatalog.CreateAsync(token);
+        await using var target = await BackupCatalog.CreateAsync(token);
+        var imported = new GenreDefinition(new TrackGenre("test-blues-import"), "Blues", GenreType.Disc, GenreCreditPolicy.AllowBlank);
+        var baroque = new GenreCatalogSnapshot(await new GenreStore(source.Factory).ReadDefinitionsAsync(token)).FindActive(TrackGenre.Baroque)!;
+        await AddGenreAsync(source, new GenreChangeRequest(imported), token);
+        await AddGenreAsync(source, new GenreChangeRequest(baroque with { Name = "Early Works" }), token);
+        await source.AddDiscsAsync([10], token);
+        await using (var context = source.CreateDbContext())
+        {
+            var track = await context.Tracks.SingleAsync(token);
+            track.Genre = imported.Key;
+            track.Composer = string.Empty;
+            await context.SaveChangesAsync(token);
+        }
+
+        await source.Service.ExportAsync(source.BackupPath, token);
+        var approval = await target.Service.PrepareIncrementalImportAsync(source.BackupPath, Guid.NewGuid(), token);
+        approval.Summary.AddedGenreCount.Should().Be(1);
+        approval.Changes.Should().Contain(change => change.Action == CadenzaIncrementalImportChangeKind.Conflict
+            && change.Description.Contains("Early Works"));
+        approval.Changes.Should().NotContain(change => change.Action == CadenzaIncrementalImportChangeKind.RepairIssue);
+        var result = await target.Service.ApplyIncrementalImportAsync(approval, token);
+        result.Result.Should().Be(approval.Summary);
+        (await target.Service.ApplyIncrementalImportAsync(approval, token)).Should().Be(result);
+        (await new GenreStore(target.Factory).ReadDefinitionsAsync(token)).Should().Contain([imported, baroque]);
+        await using var verification = target.CreateDbContext();
+        (await verification.Tracks.SingleAsync(token)).Genre.Should().Be(imported.Key);
+    }
+
+    private static async Task AddGenreAsync(BackupCatalog catalog, GenreChangeRequest change, CancellationToken token)
+    {
+        var store = new GenreStore(catalog.Factory);
+        var state = await store.ReadChangeStateAsync(change.Definition?.Key, token);
+        await store.ApplyAsync(GenreChangePlanner.Prepare(Guid.NewGuid(), change, state), token);
     }
 
     [Fact]

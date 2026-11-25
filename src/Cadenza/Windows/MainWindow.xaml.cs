@@ -25,6 +25,7 @@ namespace Cadenza
         private readonly TaskCompletionSource initialWorkspaceLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly DispatcherTimer categoryJumpTimer = new();
         private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
+        private readonly HashSet<FolderTreeWorkspaceViewModel> subscribedFolderTreeWorkspaces = [];
         private HwndSource? windowMessageSource;
         private EditorWindow? editorWindow;
         private EditorBrowserReloadRequest? pendingEditorBrowserReload;
@@ -62,14 +63,8 @@ namespace Cadenza
             viewModel.EditorActivationRequested += OnEditorActivationRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
-            foreach (var workspace in viewModel.FolderTreeWorkspaces)
-            {
-                workspace.DetachRequested += OnFolderTreeDetachRequested;
-                workspace.ReattachRequested += OnFolderTreeReattachRequested;
-                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
-                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
-                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
-            }
+            viewModel.FolderTreeWorkspacesChanged += OnFolderTreeWorkspacesChanged;
+            OnFolderTreeWorkspacesChanged(this, EventArgs.Empty);
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -132,13 +127,10 @@ namespace Cadenza
             viewModel.TextSize.PropertyChanged -= OnTextSizePropertyChanged;
             isShuttingDown = true;
             CloseDetachedFolderTreeWindows();
-            foreach (var workspace in viewModel.FolderTreeWorkspaces)
+            viewModel.FolderTreeWorkspacesChanged -= OnFolderTreeWorkspacesChanged;
+            foreach (var workspace in subscribedFolderTreeWorkspaces.ToArray())
             {
-                workspace.DetachRequested -= OnFolderTreeDetachRequested;
-                workspace.ReattachRequested -= OnFolderTreeReattachRequested;
-                workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
-                workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
-                workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
+                DetachFolderTreeWorkspaceHandlers(workspace);
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
@@ -183,6 +175,32 @@ namespace Cadenza
             {
                 e.Handled = true;
             }
+        }
+
+        private void OnFolderTreeWorkspacesChanged(object? sender, EventArgs e)
+        {
+            foreach (var workspace in subscribedFolderTreeWorkspaces.Except(viewModel.FolderTreeWorkspaces).ToArray())
+            {
+                DetachFolderTreeWorkspaceHandlers(workspace);
+            }
+            foreach (var workspace in viewModel.FolderTreeWorkspaces.Where(subscribedFolderTreeWorkspaces.Add))
+            {
+                workspace.DetachRequested += OnFolderTreeDetachRequested;
+                workspace.ReattachRequested += OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
+                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
+            }
+        }
+
+        private void DetachFolderTreeWorkspaceHandlers(FolderTreeWorkspaceViewModel workspace)
+        {
+            subscribedFolderTreeWorkspaces.Remove(workspace);
+            workspace.DetachRequested -= OnFolderTreeDetachRequested;
+            workspace.ReattachRequested -= OnFolderTreeReattachRequested;
+            workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
+            workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
+            workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
         }
 
         private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane)

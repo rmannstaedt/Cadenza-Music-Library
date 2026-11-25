@@ -5,7 +5,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
-// Checks that requested workstation bases map to valid genre bindings and enabled browse tiers.
+// Checks legacy path interpretation and verifies browse tiers and warnings use committed sources.
 public sealed class AudioStorageConfigurationTests
 {
     [Fact]
@@ -44,17 +44,15 @@ public sealed class AudioStorageConfigurationTests
     }
 
     [Fact]
-    public void Handover_warning_uses_the_committed_tier_and_retained_assignment()
+    public void Intake_review_clears_as_soon_as_the_expected_path_is_committed_to_new()
     {
-        var original = CreateOptions();
-        var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(original);
-        var request = new AudioStorageOptions { SecondaryBasePath = original.CuratedBasePath };
-        var storage = new AudioStorageApplyResult(
-            original, roots.Select(root => new AudioStorageBinding(root, root.Role != AudioStorageRootRole.Curated)).ToArray(), null);
-
-        AudioStorageMessages.DescribeHandovers(storage, request).Should().ContainSingle().Which
-            .Should().Contain(original.CuratedBasePath).And.Contain("2nd SORT").And.Contain("PRIME");
-        AudioStorageMessages.DescribeEffectivePath(storage, AudioStorageRootRole.Curated).Should().Be("disabled");
+        const string path = @"D:\Audio\-incoming-";
+        var primeSource = new AudioStorageRoot("source-prime", "PRIME", path, AudioStorageRootRole.Curated, 0);
+        var state = new AudioSourceStartupState([new AudioStorageBinding(primeSource, true)],
+            Review: new AudioSourceReview("Review the former NEW intake.", path));
+        AudioStorageMessages.BuildPersistentErrors(state, [primeSource]).Should().Be("Review the former NEW intake.");
+        var reviewed = primeSource with { Key = "source-new", Role = AudioStorageRootRole.Staging };
+        AudioStorageMessages.BuildPersistentErrors(state, [reviewed]).Should().BeNull();
     }
 
     [Fact]
@@ -64,7 +62,7 @@ public sealed class AudioStorageConfigurationTests
         options.SecondaryBasePath = "  ";
 
         var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(options);
-        var enabledScopes = AudioGenreStorageCatalog.GetEnabledDataScopes(options);
+        var enabledScopes = AudioGenreStorageCatalog.GetEnabledDataScopes(roots);
 
         roots.Should().NotContain(root => root.Role == AudioStorageRootRole.Secondary);
         roots.Should().Contain(root => root.Role == AudioStorageRootRole.Curated);
@@ -79,7 +77,7 @@ public sealed class AudioStorageConfigurationTests
         var options = new AudioStorageOptions();
 
         AudioGenreStorageCatalog.CreateConfiguredRoots(options).Should().BeEmpty();
-        AudioGenreStorageCatalog.GetEnabledDataScopes(options)
+        AudioGenreStorageCatalog.GetEnabledDataScopes(Array.Empty<AudioStorageRoot>())
             .Should().Equal(LibraryDataScope.All);
     }
 

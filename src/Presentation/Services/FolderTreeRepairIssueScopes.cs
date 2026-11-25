@@ -16,8 +16,7 @@ internal static class FolderTreeRepairIssueScopes
 
         var roots = state.Roots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase);
         var moves = state.GenreMoves.ToDictionary(move => move.DiscId);
-        var catalogIssueDiscIds = state.RepairIssues.Where(issue => issue.RootKey is null)
-            .Select(issue => issue.DiscId).OfType<int>().ToHashSet();
+        var catalogIssueDiscIds = state.RepairIssues.Select(issue => issue.DiscId).OfType<int>().ToHashSet();
         var tracks = (catalogIssueDiscIds.Count == 0 ? Array.Empty<AudioCatalogTrack>() : state.CatalogTracks)
             .Where(track => catalogIssueDiscIds.Contains(track.DiscId))
             .ToLookup(track => track.DiscId);
@@ -33,7 +32,7 @@ internal static class FolderTreeRepairIssueScopes
         {
             if (issue.IsGenreMove && issue.DiscId is int moveDiscId && moves.TryGetValue(moveDiscId, out var move))
             {
-                var genre = GetGenreDisplayName(issue.Genre) ?? "Music";
+                var genre = state.Genres.FindActive(move.DestinationGenre)?.Name ?? "Music";
                 var roles = GetBoundMoveRoots(move, roots).Select(root => (AudioStorageRootRole?)root.Role);
                 scopes.UnionWith(roles.DefaultIfEmpty().Select(role => (role, genre)));
                 continue;
@@ -42,16 +41,26 @@ internal static class FolderTreeRepairIssueScopes
             if (issue.RootKey is { } rootKey)
             {
                 AudioGenreStorageCatalog.TryGetByRootKey(rootKey, out var genre);
-                scopes.Add((roots.GetValueOrDefault(rootKey)?.Role, genre?.DisplayName ?? "Music"));
+                var root = roots.GetValueOrDefault(rootKey);
+                var stored = root?.GenreKey is { } key ? state.Genres.FindActive(key)?.Name : null;
+                var issueGenre = stored ?? GetGenreDisplayName(issue.Genre, state.Genres) ?? genre?.DisplayName;
+                if (issueGenre is null && root is not null && AudioGenreStorageCatalog.IsSourceWithoutGenre(root)
+                    && issue.DiscId is int rootDiscId && !issue.TrackId.HasValue)
+                {
+                    scopes.UnionWith(DiscGenres(tracks[rootDiscId], state.Genres).Select(value => ((AudioStorageRootRole?)root.Role, value)));
+                }
+                else
+                {
+                    scopes.Add((root?.Role, issueGenre ?? "Music"));
+                }
                 continue;
             }
 
             var catalogTracks = issue.DiscId is int discId ? tracks[discId] : [];
             var catalogRoles = issue.DiscId is int ownedDiscId ? knownRoles[ownedDiscId] : [];
             IEnumerable<string> genres = issue.TrackId.HasValue || !string.IsNullOrWhiteSpace(issue.Genre)
-                ? [GetGenreDisplayName(issue.Genre) ?? "Music"]
-                : catalogTracks.Select(track => track.Genre).Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Select(GetGenreDisplayName).OfType<string>().DefaultIfEmpty("Music");
+                ? [GetGenreDisplayName(issue.Genre, state.Genres) ?? "Music"]
+                : DiscGenres(catalogTracks, state.Genres);
             scopes.UnionWith(from role in catalogRoles.Distinct().DefaultIfEmpty()
                              from genre in genres
                              select (role, genre));
@@ -74,8 +83,10 @@ internal static class FolderTreeRepairIssueScopes
         }
     }
 
-    private static string? GetGenreDisplayName(string? genre) =>
-        EnumDisplay.TryParseTrackGenre(genre, out var parsed)
-        && AudioGenreStorageCatalog.TryGetByGenreFilter(parsed.ToString(), out var scope)
-            ? scope!.DisplayName : null;
+    private static string? GetGenreDisplayName(string? genre, GenreCatalogSnapshot catalog) =>
+        catalog.FindActive(catalog.Resolve(genre))?.Name;
+
+    private static IEnumerable<string> DiscGenres(IEnumerable<AudioCatalogTrack> tracks, GenreCatalogSnapshot catalog) =>
+        tracks.Select(track => GetGenreDisplayName(track.Genre, catalog)).OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase).DefaultIfEmpty("Music");
 }

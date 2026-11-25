@@ -805,9 +805,9 @@ public sealed class DiscRepository : IDiscRepository
         IQueryable<Disc> query,
         string? genreFilter)
     {
-        if (!string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenreFilter))
+        if (!string.IsNullOrWhiteSpace(genreFilter))
         {
+            var parsedGenreFilter = EnumDisplay.ToTrackGenre(genreFilter);
             query = query.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenreFilter));
         }
 

@@ -12,16 +12,21 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private readonly CadenzaDeleteService deleteService;
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
     private readonly IAudioLocationOperationAdmission operationAdmission;
+    private readonly GenreCatalog? genreCatalog;
+
+    private GenreCatalogSnapshot Genres => genreCatalog?.Current ?? GenreCatalogSnapshot.Default;
 
     // Shares the catalog persistence and filepath admission boundaries with the editor's delete workflow.
     public CadenzaEditingService(
         IDiscRepository discRepository,
         IAudioLocationOperationAdmission operationAdmission,
-        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null,
+        GenreCatalog? genreCatalog = null)
     {
         this.discRepository = discRepository;
         this.snapshotPublisher = snapshotPublisher;
         this.operationAdmission = operationAdmission;
+        this.genreCatalog = genreCatalog;
         deleteService = new CadenzaDeleteService(discRepository, operationAdmission);
     }
 
@@ -31,7 +36,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var disc = await discRepository.GetDiscWithTracksByIdAsync(discId, cancellationToken);
-        return disc is null ? null : DiscEditorMapper.ToEditorModel(disc);
+        return disc is null ? null : DiscEditorMapper.ToEditorModel(disc, Genres);
     }
 
     // Collects catalog suggestions, applying the selected genre to track fields and retaining disc-level labels.
@@ -40,7 +45,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var discs = await discRepository.GetDiscsWithTracksAsync(null, cancellationToken);
-        var tracks = FilterTracksByGenre(discs.SelectMany(disc => disc.Tracks), genre).ToArray();
+        var tracks = FilterTracksByGenre(discs.SelectMany(disc => disc.Tracks), genre, Genres).ToArray();
 
         return new EditorLookupModel(
             DistinctKnownValues(tracks.Select(track => track.Composer)),
@@ -53,14 +58,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     // Validates the disc and checks its number before persisting any metadata or location-sensitive change.
     public async Task SaveDiscAsync(DiscEditorModel disc, CancellationToken cancellationToken = default)
     {
-        CadenzaValidation.Validate(disc);
+        var catalog = Genres;
+        CadenzaValidation.Validate(disc, catalog);
 
         if (await discRepository.DiscIndexExistsAsync(disc.DiscIndex, disc.Id, cancellationToken))
         {
             throw new CadenzaValidationException(new[] { "Disc id must be unique." });
         }
 
-        await SaveDiscUnderAdmissionAsync(disc, cancellationToken);
+        await SaveDiscUnderAdmissionAsync(disc, catalog, cancellationToken);
         await PublishSnapshotAsync(cancellationToken);
     }
 
@@ -69,9 +75,10 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         DiscEditorModel disc,
         CancellationToken cancellationToken = default)
     {
-        CadenzaValidation.Validate(CreateNewDiscValidationModel(disc));
+        var catalog = Genres;
+        CadenzaValidation.Validate(CreateNewDiscValidationModel(disc), catalog);
 
-        var discToSave = DiscEditorMapper.ToDomain(disc);
+        var discToSave = DiscEditorMapper.ToDomain(disc, catalog);
         discToSave.DiscIndex = 0;
         var trackPortableId = discToSave.Tracks.Single().PortableId;
         Disc savedDisc;
@@ -91,14 +98,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var disc = await GetRequiredDiscAsync(discId, cancellationToken);
-        var validationModel = DiscEditorMapper.ToEditorModel(disc);
+        var catalog = Genres;
+        var validationModel = DiscEditorMapper.ToEditorModel(disc, catalog);
         validationModel.Tracks.Clear();
         validationModel.Tracks.Add(track);
-        CadenzaValidation.Validate(validationModel);
+        CadenzaValidation.Validate(validationModel, catalog);
 
         var savedTrack = await discRepository.AddTrackAsync(
             discId,
-            DiscEditorMapper.ToDomainTrack(track),
+            DiscEditorMapper.ToDomainTrack(track, catalog),
             cancellationToken);
 
         await PublishSnapshotAsync(cancellationToken);
@@ -113,15 +121,16 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var validationModel = CreateSingleTrackValidationModel(disc, track);
-        CadenzaValidation.Validate(validationModel);
+        var catalog = Genres;
+        CadenzaValidation.Validate(validationModel, catalog);
         await EnsureDiscIndexIsUniqueAsync(disc, cancellationToken);
 
         Track savedTrack;
         await using (var lease = await AcquireIfRenumberingAsync(disc, cancellationToken))
         {
             savedTrack = await discRepository.UpdateDiscAndAddTrackAsync(
-                DiscEditorMapper.ToDomain(disc),
-                DiscEditorMapper.ToDomainTrack(track),
+                DiscEditorMapper.ToDomain(disc, catalog),
+                DiscEditorMapper.ToDomainTrack(track, catalog),
                 cancellationToken,
                 allowLocationChanges: lease is not null);
         }
@@ -138,14 +147,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var disc = await GetRequiredDiscAsync(discId, cancellationToken);
-        var validationModel = DiscEditorMapper.ToEditorModel(disc);
+        var catalog = Genres;
+        var validationModel = DiscEditorMapper.ToEditorModel(disc, catalog);
         validationModel.Tracks.Clear();
         validationModel.Tracks.Add(track);
-        CadenzaValidation.Validate(validationModel);
+        CadenzaValidation.Validate(validationModel, catalog);
 
         var savedTrack = await discRepository.UpdateTrackAsync(
             discId,
-            DiscEditorMapper.ToDomainTrack(track),
+            DiscEditorMapper.ToDomainTrack(track, catalog),
             cancellationToken,
             applyGenre: track.ApplyGenre ?? true);
 
@@ -161,7 +171,8 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         CancellationToken cancellationToken = default)
     {
         var saveModel = ReplaceTrack(disc, track);
-        CadenzaValidation.Validate(saveModel);
+        var catalog = Genres;
+        CadenzaValidation.Validate(saveModel, catalog);
         await EnsureDiscIndexIsUniqueAsync(saveModel, cancellationToken);
 
         IReadOnlyCollection<int>? genreTrackIds = track.ApplyGenre switch
@@ -170,7 +181,7 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             false => [],
             null => null
         };
-        await SaveDiscUnderAdmissionAsync(saveModel, cancellationToken, genreTrackIds);
+        await SaveDiscUnderAdmissionAsync(saveModel, catalog, cancellationToken, genreTrackIds);
         await PublishSnapshotAsync(cancellationToken);
         return new SavedTrackIdentity(saveModel.Id, track.Id);
     }
@@ -240,14 +251,16 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
             }
         }
 
+        var catalog = Genres;
         var updatedTracks = selectedTracks
             .Select(selection => ApplySelectionEdit(
                 selection.Track,
                 edit,
-                targetDiscId ?? selection.Track.DiscId))
+                targetDiscId ?? selection.Track.DiscId,
+                catalog))
             .ToArray();
 
-        ValidateUpdatedTracks(selectedTracks, updatedTracks, discs, discToCreate);
+        ValidateUpdatedTracks(selectedTracks, updatedTracks, discs, discToCreate, catalog);
 
         var savedTracks = await discRepository.UpdateDiscsAndTracksAsync(
             discsToUpdate.Values.ToArray(),
@@ -306,12 +319,13 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     // Checks whether the disc number changes before taking the location lease required for a renumbering.
     private async Task SaveDiscUnderAdmissionAsync(
         DiscEditorModel disc,
+        GenreCatalogSnapshot catalog,
         CancellationToken cancellationToken,
         IReadOnlyCollection<int>? genreTrackIds = null)
     {
         await using var lease = await AcquireIfRenumberingAsync(disc, cancellationToken);
         await discRepository.UpdateDiscAsync(
-            DiscEditorMapper.ToDomain(disc), cancellationToken, allowLocationChanges: lease is not null,
+            DiscEditorMapper.ToDomain(disc, catalog), cancellationToken, allowLocationChanges: lease is not null,
             genreTrackIds: genreTrackIds);
     }
 
@@ -480,14 +494,15 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
     private static Track ApplySelectionEdit(
         Track source,
         TrackSelectionEditModel edit,
-        int discId)
+        int discId,
+        GenreCatalogSnapshot catalog)
     {
         return new Track
         {
             Id = source.Id,
             PortableId = source.PortableId,
             DiscId = discId,
-            Genre = edit.ApplyGenre ? EnumDisplay.ToTrackGenre(edit.Genre) : source.Genre,
+            Genre = edit.ApplyGenre ? catalog.Resolve(edit.Genre) : source.Genre,
             Composer = edit.ApplyComposer ? edit.Composer : source.Composer,
             Opus = edit.ApplyTrackOpus ? edit.TrackOpus : source.Opus,
             Title = edit.ApplyTrackTitle ? edit.TrackTitle : source.Title,
@@ -572,7 +587,8 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         IReadOnlyList<SelectedTrack> originalTracks,
         IReadOnlyList<Track> updatedTracks,
         IReadOnlyCollection<Disc> existingDiscs,
-        Disc? discToCreate)
+        Disc? discToCreate,
+        GenreCatalogSnapshot catalog)
     {
         for (var index = 0; index < updatedTracks.Count; index++)
         {
@@ -581,9 +597,10 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
                 originalTracks[index],
                 updatedTrack,
                 existingDiscs,
-                discToCreate);
+                discToCreate,
+                catalog);
 
-            CadenzaValidation.Validate(validationDisc);
+            CadenzaValidation.Validate(validationDisc, catalog);
         }
     }
 
@@ -591,33 +608,17 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
         SelectedTrack originalTrack,
         Track updatedTrack,
         IReadOnlyCollection<Disc> existingDiscs,
-        Disc? discToCreate)
+        Disc? discToCreate,
+        GenreCatalogSnapshot catalog)
     {
         var domainDisc = discToCreate is not null && updatedTrack.DiscId == 0
             ? discToCreate
             : existingDiscs.SingleOrDefault(disc => disc.Id == updatedTrack.DiscId)
                 ?? originalTrack.Disc;
-        var validationDisc = DiscEditorMapper.ToEditorModel(domainDisc);
+        var validationDisc = DiscEditorMapper.ToEditorModel(domainDisc, catalog);
         validationDisc.Tracks.Clear();
-        validationDisc.Tracks.Add(TrackToEditorModel(updatedTrack));
+        validationDisc.Tracks.Add(DiscEditorMapper.ToEditorTrack(updatedTrack, catalog));
         return validationDisc;
-    }
-
-    private static TrackEditorModel TrackToEditorModel(Track track)
-    {
-        return new TrackEditorModel
-        {
-            Id = track.Id,
-            DiscId = track.DiscId,
-            Genre = EnumDisplay.FromTrackGenre(track.Genre),
-            Composer = track.Composer,
-            Opus = track.Opus,
-            Title = track.Title,
-            Conductor = track.Conductor,
-            Orchestra = track.Orchestra,
-            PerformedBy = track.PerformedBy,
-            NotesMarkdown = track.NotesMarkdown
-        };
     }
 
     // Creates an independent destination template so moving tracks into a new disc preserves the source metadata.
@@ -642,11 +643,12 @@ public sealed class CadenzaEditingService : ICadenzaEditingService
 
     private static IEnumerable<Track> FilterTracksByGenre(
         IEnumerable<Track> tracks,
-        string? genre)
+        string? genre,
+        GenreCatalogSnapshot catalog)
     {
-        return !string.IsNullOrWhiteSpace(genre)
-            && EnumDisplay.TryParseTrackGenre(genre, out var parsedGenre)
-            && parsedGenre != TrackGenre.Unknown
+        var parsedGenre = catalog.Resolve(genre);
+        return parsedGenre != TrackGenre.Unknown
+            && (catalog.FindActive(parsedGenre) is not null || EnumDisplay.TryParseTrackGenre(genre, out _))
             ? tracks.Where(track => track.Genre == parsedGenre)
             : tracks;
     }

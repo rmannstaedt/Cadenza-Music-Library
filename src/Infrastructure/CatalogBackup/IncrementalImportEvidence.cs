@@ -142,6 +142,7 @@ internal static class IncrementalImportEvidence
         IncrementalImportPlan plan,
         IncrementalAudioInventory inventory,
         string sourceDigest,
+        IReadOnlyCollection<Cadenza.Domain.Entities.GenreDefinition> currentGenres,
         CancellationToken cancellationToken)
     {
         var connection = dbContext.Database.GetDbConnection();
@@ -176,6 +177,7 @@ internal static class IncrementalImportEvidence
             connection.DataSource,
             connection.Database,
             NextDiscIndex = nextDiscIndex,
+            Genres = currentGenres,
             plan.Changes,
             NewDiscs = plan.AddedDiscs.Select(disc => new { disc.Source.DiscIndex, disc.Source.PortableId }),
             NewTracks = plan.AddedTracks.Select(track => new

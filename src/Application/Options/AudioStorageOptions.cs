@@ -2,7 +2,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Options;
 
-// Carries the profile's tier base paths before they are expanded into genre-specific storage roots.
+// Describes older profile paths used for intake adoption and compatibility fixtures.
 public sealed class AudioStorageOptions
 {
     public const string SectionName = "AudioStorage";

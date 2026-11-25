@@ -97,8 +97,10 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
         DateTime changedAt,
         CancellationToken cancellationToken)
     {
-        var enabledRoots = await context.AudioStorageRoots.AsNoTracking()
-            .Where(root => root.IsEnabled).ToArrayAsync(cancellationToken);
+        var enabledSources = await GenreSourceRows.Query(context, enabledOnly: true).ToArrayAsync(cancellationToken);
+        var enabledRoots = enabledSources.Select(source => source.Root).ToArray();
+        var rootGenres = enabledSources.ToDictionary(source => source.Root.Key,
+            source => source.ToModel().GenreKey, StringComparer.OrdinalIgnoreCase);
         var scansByRoot = coverage.ToDictionary(scan => scan.RootKey, StringComparer.OrdinalIgnoreCase);
         if (enabledRoots.Length != scansByRoot.Count || enabledRoots.Any(root =>
                 !scansByRoot.TryGetValue(root.Key, out var scan) || !IsCurrent(root, scan)))
@@ -121,7 +123,7 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
 
         // An unaccounted-for split part still prevents replacing the saved genre.
         var verified = folders.GroupBy(folder => folder.DiscId)
-            .Where(group => IsVerifiedPlacement(group, candidatesByIndex[group.First().DiscIndex]))
+            .Where(group => IsVerifiedPlacement(group, candidatesByIndex[group.First().DiscIndex], rootGenres))
             .ToDictionary(group => group.Key, group => group.ToArray());
         if (verified.Count == 0)
         {
@@ -133,21 +135,27 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
             .ToArrayAsync(cancellationToken);
         var previousIssues = await context.AudioGenreMoveIssues.Where(issue => EF.Parameter(discIds).Contains(issue.DiscId))
             .ToDictionaryAsync(issue => issue.DiscId, cancellationToken);
+        var genres = new GenreCatalogSnapshot(await context.Genres.AsNoTracking().ToArrayAsync(cancellationToken));
         var updated = new List<int>();
         var blocked = new List<int>();
         foreach (var disc in tracks.GroupBy(track => track.DiscId).OrderBy(group => group.Key))
         {
             var oldGenre = disc.First().Genre;
-            if (disc.Any(track => track.Genre != oldGenre))
+            if (oldGenre == TrackGenre.Unassigned || disc.Any(track => track.Genre != oldGenre))
             {
                 continue;
             }
 
             var placement = verified[disc.Key];
             var destination = candidatesByIndex[placement[0].DiscIndex].Genre;
+            if (genres.FindActive(destination) is null)
+            {
+                continue;
+            }
+
             var previous = previousIssues.GetValueOrDefault(disc.Key);
             if (destination != oldGenre && disc.Any(track =>
-                CatalogRepairRules.GetGenreProblem(destination, track.Composer, track.PerformedBy) is not null))
+                CatalogRepairRules.GetGenreProblem(destination, track.Composer, track.PerformedBy, genres) is not null))
             {
                 StageRepairIssue(context, disc.Key, destination, placement, previous);
                 blocked.Add(disc.Key);
@@ -190,12 +198,13 @@ public sealed class AudioDiscGenreRepository(IDbContextFactory<CadenzaDbContext>
     }
 
     // Requires the current active placement to agree with the candidate and contain usable audio evidence.
-    private static bool IsVerifiedPlacement(IEnumerable<GenreFolderRow> folders, AudioDiscGenreCandidate candidate) =>
+    private static bool IsVerifiedPlacement(
+        IEnumerable<GenreFolderRow> folders, AudioDiscGenreCandidate candidate,
+        IReadOnlyDictionary<string, TrackGenre?> rootGenres) =>
         folders.All(folder =>
             folder.Status == AudioLocationStatus.Known && folder.HasAudio
             && (!candidate.SelectedCatalogDiscId.HasValue || candidate.SelectedCatalogDiscId == folder.DiscId)
-            && AudioGenreStorageCatalog.TryGetByRootKey(folder.RootKey, out var scope)
-            && EnumDisplay.TryParseTrackGenre(scope!.GenreFilter, out var genre) && genre == candidate.Genre);
+            && rootGenres.GetValueOrDefault(folder.RootKey) == candidate.Genre);
 
     private static bool IsCurrent(AudioStorageRootEntity root, AudioGenreScanCoverage scan) =>
         root.LastSuccessfulScanUtc == scan.CompletedAtUtc

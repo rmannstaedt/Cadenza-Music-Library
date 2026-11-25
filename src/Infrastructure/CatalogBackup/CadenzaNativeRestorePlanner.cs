@@ -23,7 +23,8 @@ internal static class CadenzaNativeRestorePlanner
     public static NativeRestorePlan Prepare(
         CadenzaBackupDocument document,
         IReadOnlyDictionary<string, AudioStorageRootEntity> localRoots,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        GenreCatalogSnapshot catalog)
     {
         var evidence = new List<CatalogRestoreEvidence>();
         var issues = new List<CatalogRepairIssue>();
@@ -38,7 +39,7 @@ internal static class CadenzaNativeRestorePlanner
             var tracks = source.Tracks.Select(track =>
             {
                 var trackRepairs = new MetadataRepairs();
-                var updated = SanitizeTrack(track, trackRepairs);
+                var updated = SanitizeTrack(track, trackRepairs, catalog, document.FormatVersion >= 8);
                 repairsByTrack.Add(updated, trackRepairs);
                 return updated;
             }).ToArray();
@@ -58,7 +59,7 @@ internal static class CadenzaNativeRestorePlanner
             foreach (var (track, sourceTrack) in disc.Tracks.Zip(source.Tracks))
             {
                 repairsByTrack[sourceTrack].Save(disc, track, CadenzaBackupMapper.ToBackupTrack(track), evidence, issues);
-                AddTrackIssues(disc, track, issues);
+                AddTrackIssues(disc, track, issues, catalog);
             }
         }
 
@@ -66,25 +67,30 @@ internal static class CadenzaNativeRestorePlanner
         return new NativeRestorePlan(discs, locations, evidence.AsReadOnly(), issues.Distinct().ToArray());
     }
 
-    internal static void AddTrackIssues(Disc disc, Track track, ICollection<CatalogRepairIssue> issues)
+    internal static void AddTrackIssues(
+        Disc disc, Track track, ICollection<CatalogRepairIssue> issues, GenreCatalogSnapshot? catalog = null)
     {
-        foreach (var reason in CatalogRepairRules.GetTrackProblems(track.Title, track.Genre, track.Composer, track.PerformedBy))
+        foreach (var reason in CatalogRepairRules.GetTrackProblems(
+            track.Title, track.Genre, track.Composer, track.PerformedBy, catalog))
         {
-            issues.Add(MetadataIssue(disc, track, reason));
+            issues.Add(MetadataIssue(disc, track, reason, catalog));
         }
     }
 
-    internal static CatalogRepairIssue MetadataIssue(Disc disc, Track? track, string reason) =>
+    internal static CatalogRepairIssue MetadataIssue(
+        Disc disc, Track? track, string reason, GenreCatalogSnapshot? catalog = null) =>
         new(reason, disc.DiscIndex, track?.TrackIndex,
-            track is null ? null : EnumDisplay.FromTrackGenre(track.Genre),
+            track is null ? null : (catalog ?? GenreCatalogSnapshot.Default).FindActive(track.Genre)?.Name,
             DiscId: disc.Id == 0 ? null : disc.Id, TrackId: track is { Id: > 0 } ? track.Id : null);
 
-    private static CadenzaBackupTrack SanitizeTrack(CadenzaBackupTrack track, MetadataRepairs repairs)
+    private static CadenzaBackupTrack SanitizeTrack(
+        CadenzaBackupTrack track, MetadataRepairs repairs, GenreCatalogSnapshot catalog, bool supportsUnassigned)
     {
         var genre = track.Genre;
-        if (!EnumDisplay.TryParseTrackGenre(genre, out var parsed)
-            || (!CadenzaFieldRules.IsUserSelectableTrackGenre(parsed)
-                && !CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(parsed, track)))
+        var parsed = EnumDisplay.ToTrackGenre(genre);
+        if (catalog.FindActive(parsed) is null
+            && (!supportsUnassigned || parsed != TrackGenre.Unassigned)
+            && !CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(parsed, track))
         {
             genre = repairs.Replace(nameof(track.Genre), genre, nameof(TrackGenre.Unknown), "Choose a genre for this track.")!;
         }
@@ -212,6 +218,7 @@ internal static class CadenzaNativeRestorePlanner
         var sourceFolders = document.DiscFileLocations!;
         var sourceFiles = document.AudioFileLocations!;
         var folders = new Dictionary<string, CadenzaBackupDiscLocation>(StringComparer.OrdinalIgnoreCase);
+        var originalFolders = sourceFolders.OfType<CadenzaBackupDiscLocation>().ToLookup(FolderKey, StringComparer.OrdinalIgnoreCase);
         var duplicateFolders = FindDuplicates(sourceFolders.OfType<CadenzaBackupDiscLocation>().Select(FolderKey));
         var files = new List<CadenzaBackupAudioFileLocation>();
         var duplicateFiles = FindDuplicates(sourceFiles.OfType<CadenzaBackupAudioFileLocation>().Select(FileKey));
@@ -238,8 +245,10 @@ internal static class CadenzaNativeRestorePlanner
             var problem = FileProblem(file, sourceFolder, key, duplicateFiles);
             if (problem is not null)
             {
-                var disc = sourceFolder?.CatalogDiscIndex is int index ? catalog.GetValueOrDefault(index) : null;
-                KeepLocationEvidence(CatalogRestoreEvidenceKind.AudioFile, file, disc, sourceFolder?.ObservedDiscIndex,
+                var original = sourceFolder ?? (folderKey is not null && !duplicateFolders.Contains(folderKey)
+                    ? originalFolders[folderKey].SingleOrDefault() : null);
+                var disc = original?.CatalogDiscIndex is int index ? catalog.GetValueOrDefault(index) : null;
+                KeepLocationEvidence(CatalogRestoreEvidenceKind.AudioFile, file, disc, original?.ObservedDiscIndex,
                     file?.RootKey, file?.RelativeFilePath, problem, evidence, issues);
                 continue;
             }

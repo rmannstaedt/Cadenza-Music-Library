@@ -26,12 +26,14 @@ public sealed class MainWindowViewModel : ObservableObject
     private string statusMessage = "Ready";
     private string? errorMessage;
     private string? persistentErrors;
-    private readonly AudioStorageApplyResult? storage;
+    private readonly AudioSourceStartupState? storage;
     private readonly IEditorSelectionChangePrompt editorSelectionChangePrompt;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly ILibraryBackupActions? backupActions;
     private readonly IWorkstationSettingsActions? workstationSettingsActions;
     private readonly IApplicationHelpActions? helpActions;
+    private readonly Func<GenreCatalogSnapshot>? getGenres;
+    private readonly IGenreManagementActions? genreManagement;
     private readonly AudioLocationPresentationService? audioLocations;
     private readonly IPathRevealService? pathRevealService;
     private readonly IExternalAudioPlayerService? externalAudioPlayerService;
@@ -45,6 +47,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isOpeningFolderTreeEditor;
     private LibraryDataScope selectedDataScope;
     private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
+    private readonly MainWindowWorkspaceFactory workspaceFactory;
     private FolderTreeWorkspaceViewModel? folderTree;
 
     // Composes the shell and its workspace factories from individual service dependencies.
@@ -64,7 +67,7 @@ public sealed class MainWindowViewModel : ObservableObject
         IManagedNotesService? managedNotesService = null,
         IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
         IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null,
-        AudioStorageApplyResult? storage = null)
+        AudioSourceStartupState? storage = null)
         : this(
             queryService,
             userSettingsStore,
@@ -113,13 +116,19 @@ public sealed class MainWindowViewModel : ObservableObject
         IExternalAudioPlayerService? externalAudioPlayerService = null,
         IAudioLocationSnapshotPublisher? audioLocationSnapshotPublisher = null,
         IReadOnlyCollection<LibraryDataScope>? availableDataScopes = null,
-        AudioStorageApplyResult? storage = null)
+        AudioSourceStartupState? storage = null,
+        GenreCatalogSnapshot? catalog = null,
+        Func<GenreCatalogSnapshot>? getGenres = null,
+        IGenreManagementActions? genreManagement = null)
     {
+        this.workspaceFactory = workspaceFactory;
         this.editorSelectionChangePrompt = editorSelectionChangePrompt ?? new DefaultEditorSelectionChangePrompt();
         this.userSettingsStore = userSettingsStore;
         this.backupActions = backupActions;
         this.workstationSettingsActions = workstationSettingsActions;
         this.helpActions = helpActions;
+        this.getGenres = getGenres;
+        this.genreManagement = genreManagement;
         this.audioLocations = audioLocations;
         this.storage = storage;
         this.pathRevealService = pathRevealService;
@@ -163,9 +172,10 @@ public sealed class MainWindowViewModel : ObservableObject
             CanRunCommand,
             SetStatusMessage,
             SetErrorMessage,
-            selectedDataScope);
+            selectedDataScope,
+            catalog);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
-        folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces(EditFolderTreeCatalogEntryAsync);
+        folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces(EditFolderTreeCatalogEntryAsync, catalog);
         foreach (var workspace in folderTreeWorkspaces.Values)
         {
             _ = workspace.SetDataScopeAsync(selectedDataScope);
@@ -180,6 +190,10 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             Browser.ReloadRowsAfterDeleteAsync,
             GoToCurrentEditorDiscAsync));
+        if (catalog is not null)
+        {
+            Editor.ApplyGenreCatalog(catalog);
+        }
         OpenSelectionEditorCommand = new AsyncRelayCommand(
             OpenEditorForSelectedRowsAsync,
             () => CanRunCommand() && !Editor.IsEditorOpen && acceptedSelectedRows.Count > 0);
@@ -205,9 +219,10 @@ public sealed class MainWindowViewModel : ObservableObject
         SelectSqlServerCommand = new AsyncRelayCommand(
             SelectSqlServerAsync,
             () => CanRunCommand() && this.workstationSettingsActions is not null);
-        ConfigureAudioStorageFoldersCommand = new AsyncRelayCommand(
-            ConfigureAudioStorageFoldersAsync,
-            () => CanRunCommand() && this.workstationSettingsActions is not null);
+        ManageGenresCommand = new AsyncRelayCommand(
+            ManageGenresAsync,
+            () => CanRunCommand() && this.genreManagement is not null,
+            exception => SetErrorMessage(exception.Message));
         ShowQuickReferenceCommand = new AsyncRelayCommand(
             ShowQuickReferenceAsync,
             () => CanRunCommand() && this.helpActions is not null);
@@ -281,6 +296,39 @@ public sealed class MainWindowViewModel : ObservableObject
     public IReadOnlyCollection<FolderTreeWorkspaceViewModel> FolderTreeWorkspaces =>
         folderTreeWorkspaces.Values;
 
+    public event EventHandler? FolderTreeWorkspacesChanged;
+
+    // Connects the committed definitions to the existing browser and physical workspaces in one refresh.
+    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
+    {
+        workspaceFactory.UpdateFolderTreeWorkspaces(folderTreeWorkspaces, catalog, EditFolderTreeCatalogEntryAsync);
+        if (audioLocations?.Current is { Version: > 0 } effective)
+        {
+            var scopes = AudioGenreStorageCatalog.GetEnabledDataScopes(effective.Roots);
+            if (!availableDataScopes.SetEquals(scopes))
+            {
+                availableDataScopes.Clear();
+                availableDataScopes.UnionWith(scopes);
+                OnPropertyChanged(nameof(IsPrimeDataScopeAvailable));
+                OnPropertyChanged(nameof(IsNewDataScopeAvailable));
+                OnPropertyChanged(nameof(IsSecondSortDataScopeAvailable));
+                OnPropertyChanged(nameof(VisibleDataScopeCount));
+                if (!availableDataScopes.Contains(selectedDataScope))
+                {
+                    await SelectDataScopeAsync(LibraryDataScope.All);
+                }
+            }
+        }
+        foreach (var workspace in folderTreeWorkspaces.Values)
+        {
+            await workspace.SetDataScopeAsync(selectedDataScope);
+        }
+        FolderTreeWorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        Editor.ApplyGenreCatalog(catalog);
+        await Browser.ApplyGenreCatalogAsync(catalog, catalogReplaced);
+        OnBrowserSelectedViewChanged(Browser, Browser.SelectedView);
+    }
+
     public bool IsFolderTreeActive => Browser.IsFolderTreeView && FolderTree is not null;
 
     public bool IsCatalogViewActive => !IsFolderTreeActive;
@@ -313,7 +361,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand SelectSqlServerCommand { get; }
 
-    public AsyncRelayCommand ConfigureAudioStorageFoldersCommand { get; }
+    public AsyncRelayCommand ManageGenresCommand { get; }
 
     public AsyncRelayCommand ShowQuickReferenceCommand { get; }
 
@@ -338,7 +386,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 ReplaceLibraryFromBackupCommand.RaiseCanExecuteChanged();
                 ImportNewOrModifiedLibraryBackupCommand.RaiseCanExecuteChanged();
                 SelectSqlServerCommand.RaiseCanExecuteChanged();
-                ConfigureAudioStorageFoldersCommand.RaiseCanExecuteChanged();
+                ManageGenresCommand.RaiseCanExecuteChanged();
                 ShowQuickReferenceCommand.RaiseCanExecuteChanged();
                 ShowAboutCommand.RaiseCanExecuteChanged();
             }
@@ -574,7 +622,14 @@ public sealed class MainWindowViewModel : ObservableObject
         if (await backupActions.ReplaceLibraryFromBackupAsync())
         {
             SelectRows(Array.Empty<LibraryViewRow>());
-            await Browser.ReloadRowsAfterCatalogReplacementAsync();
+            if (getGenres is not null)
+            {
+                await ApplyGenreCatalogAsync(getGenres(), catalogReplaced: true);
+            }
+            else
+            {
+                await Browser.ReloadRowsAfterCatalogReplacementAsync();
+            }
             if (FolderTree is not null)
             {
                 await FolderTree.ReloadRowsAsync();
@@ -594,7 +649,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
         if (result is not null)
         {
-            await Browser.ReloadRowsAsync();
+            if (result.AddedGenreCount > 0 && getGenres is not null)
+            {
+                await ApplyGenreCatalogAsync(getGenres());
+            }
+            else
+            {
+                await Browser.ReloadRowsAsync();
+            }
             if (FolderTree is not null)
             {
                 await FolderTree.ReloadRowsAsync();
@@ -648,9 +710,26 @@ public sealed class MainWindowViewModel : ObservableObject
         return !IsBusy;
     }
 
-    private Task ConfigureAudioStorageFoldersAsync()
+    private async Task ManageGenresAsync()
     {
-        return workstationSettingsActions?.ConfigureAudioStorageFoldersAsync() ?? Task.CompletedTask;
+        if (genreManagement is null || !await ConfirmEditorWindowCloseAsync())
+        {
+            return;
+        }
+
+        if (Editor.IsEditorOpen)
+        {
+            Editor.CloseEditor();
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            if (await genreManagement.ShowManageGenresAsync() is { } catalog)
+            {
+                await ApplyGenreCatalogAsync(catalog);
+                StatusMessage = "Genre changes saved";
+            }
+        });
     }
 
     private async Task PlayDiscAsync()

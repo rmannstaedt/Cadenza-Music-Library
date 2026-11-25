@@ -1,7 +1,5 @@
-using Microsoft.Extensions.Options;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
-using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Services;
 
@@ -14,7 +12,6 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
     private readonly IAudioFolderMutationAdapter mutationAdapter;
     private readonly IAudioFolderOperationRepository operationRepository;
     private readonly IAudioLocationOperationAdmission operationAdmission;
-    private readonly AudioStorageOptions? audioStorageOptions;
     private readonly IAudioStorageRootSynchronizer? rootSynchronizer;
     private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
 
@@ -26,7 +23,6 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         IAudioFolderMutationAdapter mutationAdapter,
         IAudioFolderOperationRepository operationRepository,
         IAudioLocationOperationAdmission operationAdmission,
-        IOptions<AudioStorageOptions>? audioStorageOptions = null,
         IAudioStorageRootSynchronizer? rootSynchronizer = null,
         IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
@@ -38,7 +34,6 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         this.operationAdmission = operationAdmission;
         this.rootSynchronizer = rootSynchronizer;
         this.snapshotPublisher = snapshotPublisher;
-        this.audioStorageOptions = audioStorageOptions?.Value;
     }
 
     // Holds location admission through execution, then refreshes the snapshot outside the write lease.
@@ -308,20 +303,11 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
             return [];
         }
 
-        if (rootSynchronizer is not null && audioStorageOptions is not null)
+        if (rootSynchronizer is not null)
         {
-            IReadOnlyCollection<AudioStorageRoot> configuredRoots;
-            try
-            {
-                configuredRoots = AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-            {
-                // A malformed requested profile cannot help restore a journaled binding.
-                configuredRoots = [];
-            }
-
-            await rootSynchronizer.RestoreJournalBindingsAsync(configuredRoots, operations, cancellationToken);
+            var committed = await rootSynchronizer.ReadCommittedBindingsAsync(cancellationToken);
+            await rootSynchronizer.RestoreJournalBindingsAsync(
+                committed.Select(binding => binding.Root).ToArray(), operations, cancellationToken);
         }
 
         var currentState = await locationRepository.LoadSnapshotAsync(cancellationToken);

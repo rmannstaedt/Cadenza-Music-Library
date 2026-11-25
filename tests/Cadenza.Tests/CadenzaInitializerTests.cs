@@ -9,7 +9,7 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Tests;
 
-// Checks how startup orders migration, pending-folder recovery, root synchronization, and optional seed import.
+// Checks how startup orders migration, pending-folder recovery, source adoption, and optional seed import.
 public sealed class CadenzaInitializerTests
 {
     [Fact]
@@ -115,8 +115,8 @@ public sealed class CadenzaInitializerTests
             Options.Create(new CadenzaImportOptions { ReplaceDatabaseFromCsvOnStartup = true }),
             TestAudioLocationOperationAdmission.Instance,
             recovery,
-            new FakeAudioStorageRootSynchronizer(events),
-            Options.Create(new AudioStorageOptions()));
+            new FakeAudioStorageRootSynchronizer(),
+            sourceAdoption: new FakeAudioSourceAdoption(events));
 
         var outcome = await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
@@ -126,10 +126,14 @@ public sealed class CadenzaInitializerTests
     }
 
     [Fact]
-    public async Task Startup_recovers_with_persisted_bindings_before_synchronizing_workstation_roots()
+    public async Task Startup_recovers_before_adopting_sources_and_uses_only_committed_bindings()
     {
         var events = new List<string>();
-        var synchronizer = new FakeAudioStorageRootSynchronizer(events);
+        var committed = new AudioStorageRoot("explicit-new", "NEW", @"D:\Committed\-incoming-", AudioStorageRootRole.Staging, 2);
+        var adoption = new FakeAudioSourceAdoption(events)
+        {
+            Bindings = [new AudioStorageBinding(committed, true)]
+        };
         var initializer = new CadenzaInitializer(
             new FakeMusicDatabaseMigrator(events),
             new FakeDiscRepository { HasAnyResult = true },
@@ -138,20 +142,20 @@ public sealed class CadenzaInitializerTests
             Options.Create(new CadenzaImportOptions()),
             TestAudioLocationOperationAdmission.Instance,
             new FakeTransformationExecutionService(events),
-            synchronizer,
+            new FakeAudioStorageRootSynchronizer(),
             Options.Create(new AudioStorageOptions
             {
                 CuratedBasePath = "C:\\Audio\\MUSIC",
                 SecondaryBasePath = "C:\\Audio\\LESS GOOD",
                 StagingBasePath = "C:\\Audio\\CD-RIP"
-            }));
+            }),
+            sourceAdoption: adoption);
 
         var outcome = await initializer.InitializeAsync(TestContext.Current.CancellationToken);
 
-        events.Should().Equal("migrate", "recover", "synchronize");
-        synchronizer.Roots.Should().NotBeEmpty();
-        synchronizer.Roots.Should().OnlyContain(root => Path.IsPathFullyQualified(root.RootPath));
-        outcome.Storage!.EffectiveRoots.Should().BeEquivalentTo(synchronizer.Roots);
+        events.Should().Equal("migrate", "recover", "adopt");
+        adoption.LegacyPath.Should().Be(@"C:\Audio\CD-RIP");
+        outcome.Storage!.EffectiveRoots.Should().Equal(committed);
         outcome.Storage.FailureMessage.Should().BeNull();
     }
 
@@ -163,11 +167,14 @@ public sealed class CadenzaInitializerTests
         var repository = new FakeDiscRepository { HasAnyResult = true };
         var current = new AudioStorageRoot("ClassicalCdRip", "INCOMING",
             @"D:\Committed\CLASSICAL", AudioStorageRootRole.Staging, 2);
-        var synchronizer = new FakeAudioStorageRootSynchronizer([])
+        var synchronizer = new FakeAudioStorageRootSynchronizer
         {
             ExistingRoots = [current],
-            ApplyException = new InvalidOperationException("Test blocked the storage update."),
             ReadException = failRead ? new InvalidOperationException("Test blocked the root read.") : null
+        };
+        var adoption = new FakeAudioSourceAdoption([])
+        {
+            Failure = new InvalidOperationException("Test blocked source adoption.")
         };
         var initializer = new CadenzaInitializer(
             new FakeMusicDatabaseMigrator(),
@@ -177,23 +184,20 @@ public sealed class CadenzaInitializerTests
             Options.Create(new CadenzaImportOptions()),
             TestAudioLocationOperationAdmission.Instance,
             audioStorageRootSynchronizer: synchronizer,
-            audioStorageOptions: Options.Create(new AudioStorageOptions { StagingBasePath = @"E:\Requested" }));
+            sourceAdoption: adoption);
 
         var outcome = (await initializer.InitializeAsync(TestContext.Current.CancellationToken)).Storage;
 
-        outcome!.FailureMessage.Should().Contain("Test blocked the storage update.");
-        outcome.Requested.StagingBasePath.Should().Be(@"E:\Requested");
+        outcome!.FailureMessage.Should().Contain("Test blocked source adoption.");
         if (failRead)
         {
             outcome.CommittedBindings.Should().BeNull();
             outcome.EffectiveRoots.Should().BeEmpty();
-            outcome.EffectiveStagingBasePath.Should().BeNull();
             outcome.FailureMessage.Should().Contain("Test blocked the root read.");
         }
         else
         {
             outcome.EffectiveRoots.Should().Equal(current);
-            outcome.EffectiveStagingBasePath.Should().Be(@"D:\Committed");
         }
     }
 
@@ -268,20 +272,15 @@ public sealed class CadenzaInitializerTests
         }
     }
 
-    // Captures requested, restored, and committed storage bindings while recording initialization order.
-    private sealed class FakeAudioStorageRootSynchronizer(List<string> events)
-        : IAudioStorageRootSynchronizer
+    // Returns the last committed bindings independently of whether adoption succeeds.
+    private sealed class FakeAudioStorageRootSynchronizer : IAudioStorageRootSynchronizer
     {
         public Task RestoreJournalBindingsAsync(
             IReadOnlyCollection<AudioStorageRoot> configuredRoots,
             IReadOnlyCollection<AudioFolderOperationJournal> operations,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public IReadOnlyCollection<AudioStorageRoot> Roots { get; private set; } = [];
-
         public IReadOnlyCollection<AudioStorageRoot> ExistingRoots { get; init; } = [];
-
-        public Exception? ApplyException { get; init; }
 
         public Exception? ReadException { get; init; }
 
@@ -293,23 +292,26 @@ public sealed class CadenzaInitializerTests
                 return Task.FromException<IReadOnlyList<AudioStorageBinding>>(ReadException);
             }
 
-            var committed = ApplyException is null ? Roots : ExistingRoots;
             return Task.FromResult<IReadOnlyList<AudioStorageBinding>>(
-                committed.Select(root => new AudioStorageBinding(root, true)).ToArray());
+                ExistingRoots.Select(root => new AudioStorageBinding(root, true)).ToArray());
         }
 
-        public Task SynchronizeAsync(
-            IReadOnlyCollection<AudioStorageRoot> configuredRoots,
-            CancellationToken cancellationToken = default)
-        {
-            events.Add("synchronize");
-            if (ApplyException is not null)
-            {
-                return Task.FromException(ApplyException);
-            }
+    }
 
-            Roots = configuredRoots;
-            return Task.CompletedTask;
+    // Records adoption order and returns the chosen committed sources or a failure.
+    private sealed class FakeAudioSourceAdoption(List<string> events) : IAudioSourceAdoption
+    {
+        public IReadOnlyList<AudioStorageBinding> Bindings { get; init; } = [];
+        public Exception? Failure { get; init; }
+        public string? LegacyPath { get; private set; }
+
+        public Task<AudioSourceAdoptionResult> AdoptAsync(string? legacyStagingBasePath, CancellationToken cancellationToken)
+        {
+            events.Add("adopt");
+            LegacyPath = legacyStagingBasePath;
+            return Failure is null
+                ? Task.FromResult(new AudioSourceAdoptionResult(Bindings, null))
+                : Task.FromException<AudioSourceAdoptionResult>(Failure);
         }
     }
 

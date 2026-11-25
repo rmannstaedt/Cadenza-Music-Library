@@ -30,7 +30,7 @@ public static class LibraryGridLayout
     {
         return selectedView.CategoryName != "Music"
             && selectedView.GenreFilter is not null
-            && !LibraryViewCatalog.IsClassicalCategory(selectedView.CategoryName);
+            && !LibraryViewCatalog.IsCompositionView(selectedView);
     }
 
     // Selects the views whose rows need an outer heading above each group.
@@ -51,7 +51,7 @@ public static class LibraryGridLayout
     public static bool IsCategorizedIndexView(LibraryViewOption selectedView)
     {
         return selectedView.Name == "index"
-            && (selectedView.CategoryName == "Music" || LibraryViewCatalog.IsClassicalCategory(selectedView.CategoryName));
+            && (selectedView.CategoryName == "Music" || LibraryViewCatalog.IsCompositionView(selectedView));
     }
 
     // Keeps the visual indentation aligned with the view's group hierarchy.
@@ -113,7 +113,7 @@ public static class LibraryGridLayout
             };
         }
 
-        if (LibraryViewCatalog.IsClassicalCategory(selectedView.CategoryName))
+        if (LibraryViewCatalog.IsCompositionView(selectedView))
         {
             return selectedView.Name switch
             {

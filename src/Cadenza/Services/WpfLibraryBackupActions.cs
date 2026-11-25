@@ -194,6 +194,11 @@ public sealed class WpfLibraryBackupActions : ILibraryBackupActions
     private static bool ConfirmReplaceLibrary(CadenzaReplacementPreview preview)
     {
         var details = $"The selected file contains {preview.DiscCount} discs and {preview.TrackCount} tracks.";
+        if (preview.GenreChanges.Count > 0)
+        {
+            details += Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, preview.GenreChanges);
+        }
+
         if (preview.Issues.Count > 0)
         {
             var issues = preview.Issues.Take(6).Select(issue =>

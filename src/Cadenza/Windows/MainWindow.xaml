@@ -287,9 +287,9 @@
                                 <MenuItem Header="Select SQL server..."
                                           AutomationProperties.AutomationId="SelectSqlServerMenuItem"
                                           Command="{Binding SelectSqlServerCommand}" />
-                                <MenuItem Header="Audio storage folders..."
-                                          AutomationProperties.AutomationId="AudioStorageFoldersMenuItem"
-                                          Command="{Binding ConfigureAudioStorageFoldersCommand}" />
+                                <MenuItem Header="_Manage Genres..."
+                                          AutomationProperties.AutomationId="ManageGenresMenuItem"
+                                          Command="{Binding ManageGenresCommand}" />
                                 <Separator />
                                 <MenuItem Header="Quick Reference..."
                                           AutomationProperties.AutomationId="QuickReferenceMenuItem"

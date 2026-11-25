@@ -7,6 +7,7 @@ using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
+using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
@@ -14,7 +15,7 @@ namespace Cadenza.Infrastructure.Backup;
 // Implements consistent native export and checked catalog replacement, and delegates incremental imports.
 public sealed class CadenzaBackupService : ICadenzaBackupService
 {
-    public const int CurrentFormatVersion = 7;
+    public const int CurrentFormatVersion = 8;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -140,18 +141,43 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
 
         var document = await ReadDocumentAsync(stream, cancellationToken);
         CadenzaBackupValidator.ValidateStructure(document, CurrentFormatVersion);
-        var relatedRootKeys = (document.AudioStorageRoots ?? []).OfType<CadenzaBackupStorageRoot>()
+        IReadOnlySet<string>? relatedRootKeys = document.FormatVersion >= 8 ? null
+            : (document.AudioStorageRoots ?? []).OfType<CadenzaBackupStorageRoot>()
             .Select(root => root.Key).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var localRoots = relatedRootKeys.Count == 0
-            ? []
-            : await DbContextRetryExecutor.ExecuteAsync(dbContextFactory,
-                context => ReadLocalRootsAsync(context, relatedRootKeys, cancellationToken), cancellationToken);
+        var (definitions, localRoots) = await DbContextRetryExecutor.ExecuteAsync(dbContextFactory, async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+            await AudioLocationSqlLock.AcquireAsync(context, "Shared", cancellationToken);
+            var currentDefinitions = await context.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
+            var roots = await ReadLocalRootsAsync(context, relatedRootKeys, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return (currentDefinitions, roots);
+        }, cancellationToken);
+
+        var genreIssues = new List<CatalogRepairIssue>();
+        var incomingDefinitions = document.FormatVersion >= 8 ? BackupGenreCatalog.ReadDefinitions(document, genreIssues) : [];
+        if (document.FormatVersion >= 8 && incomingDefinitions.Length == 0)
+        {
+            genreIssues.Add(new CatalogRepairIssue("The backup contains no usable genre definitions. Cadenza will retain the current definitions."));
+        }
+
+        var catalog = incomingDefinitions.Length > 0 ? new GenreCatalogSnapshot(incomingDefinitions)
+            : BackupGenreCatalog.ForExistingCatalog(definitions);
+        var eligibleRoots = BackupGenreCatalog.MatchLocalRoots(document, localRoots, catalog);
         var native = CadenzaNativeRestorePlanner.Prepare(document,
-            localRoots.ToDictionary(root => root.Key, StringComparer.OrdinalIgnoreCase), cancellationToken);
+            eligibleRoots, cancellationToken, catalog);
         var nextDiscIndex = Math.Max(document.NextDiscIndex, DiscIndexAllocator.GetNextDiscIndexAfter(native.Discs));
 
         return new PreparedReplacement(filePath, digest, native.Discs, nextDiscIndex, native.Locations,
-            native.Evidence, native.Issues, relatedRootKeys, localRoots.Select(LocalRootIdentity.From).ToArray());
+            native.Evidence, Array.AsReadOnly(genreIssues.Concat(native.Issues).ToArray()),
+            relatedRootKeys, localRoots.Select(LocalRootIdentity.From).ToArray())
+        {
+            OriginalNativeDocument = document,
+            CurrentDefinitions = definitions,
+            IncomingDefinitions = incomingDefinitions,
+            GenreChanges = BackupGenreCatalog.DescribeReplacement(definitions, incomingDefinitions)
+        };
     }
 
     // Rechecks the prepared file and applies the replacement only if its evidence remains current.
@@ -223,7 +249,13 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                 await AudioLocationSqlLock.AcquireAsync(dbContext, "Exclusive", cancellationToken);
                 await VerifyLocalRootsAsync(dbContext, prepared, cancellationToken);
 
+                if (prepared.IncomingDefinitions.Count > 0)
+                {
+                    await BackupGenreCatalog.ApplyReplacementAsync(dbContext, prepared.IncomingDefinitions, cancellationToken);
+                }
+
                 await dbContext.CatalogRestoreEvidence.ExecuteDeleteAsync(cancellationToken);
+                await dbContext.UnmatchedAudioLocations.ExecuteDeleteAsync(cancellationToken);
                 await BackupAudioLocationImporter.PrepareForReplacementAsync(
                     dbContext,
                     cancellationToken);
@@ -247,6 +279,10 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                     dbContext,
                     prepared.Locations,
                     cancellationToken);
+                if (prepared.OriginalNativeDocument is { } document)
+                {
+                    await BackupGenreCatalog.RetainUnboundSourcesAsync(dbContext, document, cancellationToken);
+                }
                 dbContext.CatalogRestoreEvidence.AddRange(prepared.Evidence.Select(item => item.Copy()));
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -258,9 +294,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
     private static async Task VerifyLocalRootsAsync(
         CadenzaDbContext dbContext, PreparedReplacement prepared, CancellationToken cancellationToken)
     {
-        if (prepared.RelatedRootKeys.Count == 0)
+        if (prepared.CurrentDefinitions is { } expected)
         {
-            return;
+            var definitions = await dbContext.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
+            if (!expected.ToHashSet().SetEquals(definitions))
+            {
+                throw new CadenzaReplacementExpiredException(
+                    "The genre definitions changed. Review the replacement again with the current genres.");
+            }
         }
 
         var current = await ReadLocalRootsAsync(dbContext, prepared.RelatedRootKeys, cancellationToken);
@@ -271,18 +312,27 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         }
     }
 
-    private static async Task<AudioStorageRootEntity[]> ReadLocalRootsAsync(
-        CadenzaDbContext dbContext, IReadOnlySet<string> relatedRootKeys, CancellationToken cancellationToken)
+    private static async Task<GenreSourceRows.Row[]> ReadLocalRootsAsync(
+        CadenzaDbContext dbContext, IReadOnlySet<string>? relatedRootKeys, CancellationToken cancellationToken)
     {
-        var roots = await dbContext.AudioStorageRoots.AsNoTracking().ToArrayAsync(cancellationToken);
-        return roots.Where(root => relatedRootKeys.Contains(root.Key)).ToArray();
+        if (relatedRootKeys is { Count: 0 })
+        {
+            return [];
+        }
+
+        var roots = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
+        return relatedRootKeys is null ? roots : roots.Where(row => relatedRootKeys.Contains(row.Root.Key)).ToArray();
     }
 
     // Captures the local binding identity and enabled state used to validate a prepared restore.
-    private sealed record LocalRootIdentity(int Id, string Key, string RootPath, bool Enabled, AudioStorageRootRole Role)
+    private sealed record LocalRootIdentity(
+        int Id, string Key, string RootPath, bool Enabled, AudioStorageRootRole Role, TrackGenre? Genre, string? LegacyFolder)
     {
-        public static LocalRootIdentity From(AudioStorageRootEntity root) =>
-            new(root.Id, root.Key, root.RootPath, root.IsEnabled, root.Role);
+        public static LocalRootIdentity From(GenreSourceRows.Row row)
+        {
+            var root = row.ToModel();
+            return new(row.Root.Id, root.Key, root.RootPath, row.Root.IsEnabled, root.Role, root.GenreKey, root.LegacyFolderName);
+        }
     }
 
     // Keeps the validated replacement payload with the source digest and local bindings it was prepared against.
@@ -294,9 +344,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         CadenzaBackupDocument? Locations,
         IReadOnlyCollection<CatalogRestoreEvidence> Evidence,
         IReadOnlyCollection<CatalogRepairIssue> PreparedIssues,
-        IReadOnlySet<string> RelatedRootKeys,
+        IReadOnlySet<string>? RelatedRootKeys,
         IReadOnlyCollection<LocalRootIdentity> LocalRoots)
-        : CadenzaReplacementPreview(Discs.Count, Discs.Sum(disc => disc.Tracks.Count), PreparedIssues);
+        : CadenzaReplacementPreview(Discs.Count, Discs.Sum(disc => disc.Tracks.Count), PreparedIssues)
+    {
+        public CadenzaBackupDocument? OriginalNativeDocument { get; init; }
+        public GenreDefinition[]? CurrentDefinitions { get; init; }
+        public IReadOnlyCollection<GenreDefinition> IncomingDefinitions { get; init; } = [];
+    }
 
     private async Task<CadenzaBackupDocument> BuildDocumentAsync(CancellationToken cancellationToken)
     {
@@ -314,6 +369,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
             cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
 
         var discs = await dbContext.Discs
             .AsNoTracking()
@@ -333,11 +389,8 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             .ToDictionary(group => group.Key, group => group.ToArray());
 
         var nextDiscIndex = await GetNextDiscIndexAsync(dbContext, discs, cancellationToken);
-        var roots = await dbContext.AudioStorageRoots
-            .AsNoTracking()
-            .OrderBy(root => root.PreferencePriority)
-            .ThenBy(root => root.Id)
-            .ToArrayAsync(cancellationToken);
+        var roots = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
+        var genres = await dbContext.Genres.AsNoTracking().OrderBy(genre => genre.Key).ToArrayAsync(cancellationToken);
         var discLocations = await dbContext.DiscFolderLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
@@ -360,13 +413,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             GetApplicationVersion(),
             nextDiscIndex,
             discs.Select(disc => CadenzaBackupMapper.ToBackupDisc(disc, tracksByDiscId)).ToArray(),
-            roots.Select(root => new CadenzaBackupStorageRoot(
-                    root.Key,
-                    root.DisplayName,
-                    root.RootPath,
-                    root.Role.ToString(),
-                    root.PreferencePriority,
-                    root.IsEnabled))
+            roots.Select(row => new CadenzaBackupStorageRoot(
+                    row.Root.Key,
+                    row.Root.DisplayName,
+                    row.Root.RootPath,
+                    row.Root.Role.ToString(),
+                    row.Root.PreferencePriority,
+                    row.Root.IsEnabled,
+                    row.ToModel().GenreKey?.Key))
                 .ToArray(),
             discLocations.Select(location => new CadenzaBackupDiscLocation(
                     location.Disc?.DiscIndex,
@@ -387,7 +441,8 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                     location.Status.ToString(),
                     location.LastSeenUtc,
                     location.LastVerifiedUtc))
-                .ToArray());
+                .ToArray(),
+            Genres: BackupGenreCatalog.ForExistingCatalog(genres).Definitions.Select(BackupGenreCatalog.ToBackup).ToArray());
 
         await transaction.CommitAsync(cancellationToken);
         return CadenzaRestoreEvidenceProjection.RestoreOriginalValues(document, repairEvidence);

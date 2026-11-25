@@ -192,8 +192,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             .Select(EnumDisplay.FromTrackGenre)
             .Should().Equal(canonicalGenreDisplays);
 
-        Enum.GetValues<TrackGenre>()
-            .Where(CadenzaFieldRules.IsUserSelectableTrackGenre)
+        BuiltInGenres.Definitions.Select(definition => definition.Key)
             .Should().BeEquivalentTo(EnumDisplay.UserSelectableTrackGenres);
     }
 
@@ -214,7 +213,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     }
 
     [Fact]
-    public async Task Save_accepts_sounds_other_track_without_composer_or_performed_by()
+    public async Task Save_applies_the_standard_credit_rule_to_sounds_other()
     {
         var repository = new FakeDiscRepository();
         var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
@@ -223,10 +222,10 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         disc.Tracks[0].Composer = "";
         disc.Tracks[0].PerformedBy = "";
 
-        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
-
-        repository.UpdatedDisc.Should().NotBeNull();
-        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(TrackGenre.SoundsOther);
+        var save = () => service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+        var error = await save.Should().ThrowAsync<CadenzaValidationException>();
+        error.Which.Errors.Should().Contain("Track 1 composer or performed by is required.");
+        repository.UpdatedDisc.Should().BeNull();
     }
 
     [Theory]
@@ -275,20 +274,20 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     }
 
     [Theory]
-    [InlineData("Classic", TrackGenre.Classical)]
-    [InlineData("Classical", TrackGenre.Classical)]
-    [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
-    [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
-    [InlineData("Musical", TrackGenre.MusicalPlays)]
-    [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
-    [InlineData("New Age", TrackGenre.NewAge)]
-    [InlineData("Singer-Songwriter", TrackGenre.SingerSongwriter)]
-    [InlineData("Classical Compilations", TrackGenre.ClassicCompilations)]
-    [InlineData("Classic Compilations", TrackGenre.ClassicCompilations)]
-    [InlineData("Modern Compilations", TrackGenre.Compilations)]
+    [InlineData("Classic", nameof(TrackGenre.Classical))]
+    [InlineData("Classical", nameof(TrackGenre.Classical))]
+    [InlineData("Heavy Metal", nameof(TrackGenre.HeavyMetal))]
+    [InlineData("Jazz & Neo", nameof(TrackGenre.JazzNeo))]
+    [InlineData("Musical", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("Musical & Plays", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("New Age", nameof(TrackGenre.NewAge))]
+    [InlineData("Singer-Songwriter", nameof(TrackGenre.SingerSongwriter))]
+    [InlineData("Classical Compilations", nameof(TrackGenre.ClassicCompilations))]
+    [InlineData("Classic Compilations", nameof(TrackGenre.ClassicCompilations))]
+    [InlineData("Modern Compilations", nameof(TrackGenre.Compilations))]
     public async Task Save_accepts_display_track_genre_names(
         string genre,
-        TrackGenre expectedGenre)
+        string expectedGenre)
     {
         var repository = new FakeDiscRepository();
         var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
@@ -298,7 +297,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
 
         repository.UpdatedDisc.Should().NotBeNull();
-        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(expectedGenre);
+        repository.UpdatedDisc!.Tracks.Single().Genre.Key.Should().Be(expectedGenre);
     }
 
     [Fact]

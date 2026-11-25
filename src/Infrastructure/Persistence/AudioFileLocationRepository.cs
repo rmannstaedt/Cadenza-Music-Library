@@ -27,7 +27,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     {
         var roots = await DbContextRetryExecutor.ExecuteAsync(
             dbContextFactory, context => ReadEnabledRootRowsAsync(context, cancellationToken), cancellationToken);
-        return roots.Select(root => root.ToModel()).ToArray();
+        return AudioSourceTopology.WithNestedBoundaries(roots.Select(root => root.ToModel()));
     }
 
     // Maps one consistent set of detached SQL rows into the observations shared by browsing and editing.
@@ -38,28 +38,34 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             dbContextFactory,
             context => ReadSnapshotRowsAsync(context, cancellationToken),
             cancellationToken);
-        var rootKeys = rows.Roots.ToDictionary(root => root.Id, root => root.Key);
+        var rootKeys = rows.Roots.ToDictionary(root => root.Root.Id, root => root.Root.Key);
         var discModelsById = rows.Folders.ToDictionary(
             folder => folder.Id,
             folder => ToModel(folder, rootKeys[folder.AudioStorageRootId]));
         var fileModels = rows.Files
             .Select(file => ToModel(file, discModelsById[file.DiscFolderLocationId]))
             .ToArray();
-        var moves = ProjectGenreMoveEvidence(rows.PendingMoves, rows.Roots, rows.Folders);
-        var restoredIssues = CadenzaRestoreEvidenceProjection.ProjectPersistedIssues(rows.RestoreEvidence);
-        var repairIssues = CatalogRepairIssueProjector.Project(restoredIssues, rows.Tracks, rows.DiscRepairCandidates, moves);
+        var moves = ProjectGenreMoveEvidence(rows.PendingMoves, rows.Roots.Select(root => root.Root).ToArray(), rows.Folders);
+        var genres = new GenreCatalogSnapshot(rows.Genres);
+        var restoredIssues = CadenzaRestoreEvidenceProjection.ProjectPersistedIssues(rows.RestoreEvidence, genres);
+        var repairIssues = CatalogRepairIssueProjector.Project(restoredIssues, rows.Tracks, rows.DiscRepairCandidates, moves, genres);
 
         return new AudioLocationSnapshotState(
             DateTime.UtcNow,
-            rows.Roots.Select(root => root.ToModel()).ToArray(),
+            AudioSourceTopology.WithNestedBoundaries(rows.Roots.Select(root => root.ToModel())),
             rows.Tracks.Select(track => new AudioCatalogTrack(
                 track.DiscId, track.DiscIndex, track.DiscTitle, track.TrackId, track.TrackIndex, track.Title,
-                EnumDisplay.FromTrackGenre(track.Genre), track.Composer, track.PerformedBy, track.Opus)).ToArray(),
+                genres.Display(track.Genre), track.Composer, track.PerformedBy, track.Opus)
+                { GenreKey = track.Genre }).ToArray(),
             discModelsById.Values.ToArray(),
             fileModels)
         {
+            Genres = genres,
             RepairIssues = repairIssues,
-            GenreMoves = moves
+            GenreMoves = moves,
+            UnmatchedLocations = rows.Unmatched.Select(location => new UnmatchedAudioLocation(
+                rootKeys[location.AudioStorageRootId], location.RelativePath, location.ObservedDiscIndex,
+                location.IsFolder, location.LastSeenUtc)).ToArray()
         };
     }
 
@@ -71,6 +77,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
         await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
+        var genres = await dbContext.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
         var roots = await ReadEnabledRootRowsAsync(dbContext, cancellationToken);
         var catalogTracks = await dbContext.Tracks
             .AsNoTracking()
@@ -98,6 +105,9 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .Where(location => location.DiscFolderLocation.AudioStorageRoot.IsEnabled)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
+        var unmatched = await dbContext.UnmatchedAudioLocations.AsNoTracking()
+            .Where(location => location.AudioStorageRoot.IsEnabled)
+            .ToArrayAsync(cancellationToken);
         var restoreEvidence = await ReadRestoreIssueEvidenceAsync(dbContext, cancellationToken);
         var discRepairCandidates = await ReadDiscRepairCandidatesAsync(dbContext, cancellationToken);
         var pendingMoves = await dbContext.AudioGenreMoveIssues.AsNoTracking().OrderBy(issue => issue.DiscId)
@@ -106,7 +116,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
 
         // Release the SQL read locks before projecting the detached rows into the shared snapshot.
         await transaction.CommitAsync(cancellationToken);
-        return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities,
+        return new SnapshotRows(genres, roots, catalogTracks, discEntities, fileEntities, unmatched,
             discRepairCandidates, restoreEvidence, pendingMoves);
     }
 
@@ -172,21 +182,20 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
                 FileCodec = disc.FileCodec, FileBitRate = disc.FileBitRate
             }).ToArrayAsync(cancellationToken);
 
-    private static Task<AudioStorageRootEntity[]> ReadEnabledRootRowsAsync(
+    private static Task<GenreSourceRows.Row[]> ReadEnabledRootRowsAsync(
         CadenzaDbContext dbContext,
         CancellationToken cancellationToken) =>
-        dbContext.AudioStorageRoots.AsNoTracking()
-            .Where(root => root.IsEnabled)
-            .OrderBy(root => root.PreferencePriority)
-            .ThenBy(root => root.Id)
+        GenreSourceRows.Query(dbContext, enabledOnly: true)
             .ToArrayAsync(cancellationToken);
 
     // Holds only the materialized rows from one successful SQL read transaction.
     private sealed record SnapshotRows(
-        AudioStorageRootEntity[] Roots,
+        GenreDefinition[] Genres,
+        GenreSourceRows.Row[] Roots,
         CatalogSnapshotTrack[] Tracks,
         DiscFolderLocationEntity[] Folders,
         AudioFileLocationEntity[] Files,
+        UnmatchedAudioLocationEntity[] Unmatched,
         Disc[] DiscRepairCandidates,
         CatalogRestoreIssueEvidence? RestoreEvidence,
         PendingGenreMoveRow[] PendingMoves);
@@ -544,6 +553,8 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             reconciledDiscs.Values);
         root.LastSuccessfulScanUtc = result.CompletedAtUtc;
         root.LastFailedScanUtc = null;
+        await UnmatchedAudioLocationReconciler.ReconcileAsync(
+            dbContext, root.Id, request.Scope, result, reconciledDiscs, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await ForgetRelocatedMissingFilesAsync(
             dbContext,

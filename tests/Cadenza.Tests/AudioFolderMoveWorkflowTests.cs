@@ -25,12 +25,9 @@ public sealed class AudioFolderMoveWorkflowTests
         var token = TestContext.Current.CancellationToken;
         var fault = new GenreCommitFault();
         await using var fixture = await WorkflowFixture.CreateAsync(token, commitFault: fault);
+        await fixture.SeedHistoricalCreditlessTrackAsync(token);
         var editing = fixture.CreateEditingService();
         var source = (await editing.GetDiscForEditingAsync(fixture.OriginalDiscId, token))!.Tracks.Single();
-        source.Genre = EnumDisplay.FromTrackGenre(TrackGenre.SoundsOther);
-        source.Composer = string.Empty;
-        source.Conductor = "Known conductor";
-        await editing.UpdateTrackAsync(fixture.OriginalDiscId, source, token);
         var ordinaryDiscId = await fixture.AddDiscAsync(124, token);
         var oldFolder = fixture.CreateFolder(fixture.Baroque, "0123 Album", "01 - Creditless.flac");
         var ordinaryFolder = fixture.CreateFolder(fixture.Baroque, "0124 Album", "01 - Ordinary.flac");
@@ -272,7 +269,8 @@ public sealed class AudioFolderMoveWorkflowTests
         (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(1);
         fixture.Snapshot.Current.CatalogTracks.Should().BeEquivalentTo(before.Select(track => track with
         {
-            Genre = nameof(TrackGenre.Classical)
+            Genre = nameof(TrackGenre.Classical),
+            GenreKey = TrackGenre.Classical
         }));
         (await fixture.SynchronizeGenresAsync(results, token)).Should().Be(0);
         (await fixture.LoadCatalogRowsAsync("Baroque", token)).Should().BeEmpty();
@@ -769,6 +767,17 @@ public sealed class AudioFolderMoveWorkflowTests
             var offlinePath = Path.Combine(directory.FullName, "Offline storage");
             Directory.Move(Path.GetDirectoryName(Baroque.RootPath)!, offlinePath);
             return offlinePath;
+        }
+
+        // Recreates data written before Sounds & Other used the standard credit rule.
+        public async Task SeedHistoricalCreditlessTrackAsync(CancellationToken cancellationToken)
+        {
+            await using var context = factory.CreateDbContext();
+            var track = await context.Tracks.SingleAsync(row => row.DiscId == OriginalDiscId, cancellationToken);
+            track.Genre = TrackGenre.SoundsOther;
+            track.Composer = string.Empty;
+            track.Conductor = "Known conductor";
+            await context.SaveChangesAsync(cancellationToken);
         }
 
         public async Task<int> AddDiscAsync(int index, CancellationToken cancellationToken)

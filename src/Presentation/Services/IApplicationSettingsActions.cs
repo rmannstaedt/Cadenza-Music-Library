@@ -16,15 +16,18 @@ public interface ILibraryBackupActions
 
 }
 
-// Defines the two workstation configuration surfaces exposed from the shell settings menu.
+// Opens the workstation database configuration from the shell settings menu.
 public interface IWorkstationSettingsActions
 {
     // Opens Database Setup for an explicit change to the workstation connection.
     Task SelectSqlServerAsync();
 
-    // Opens settings for reviewing and applying the profile's tier paths.
-    Task ConfigureAudioStorageFoldersAsync();
+}
 
+// Opens the catalog-wide genre editor and returns its committed definitions for the workspace.
+public interface IGenreManagementActions
+{
+    Task<GenreCatalogSnapshot?> ShowManageGenresAsync();
 }
 
 // Keeps help and application information actions independent of the shell's view-model state.

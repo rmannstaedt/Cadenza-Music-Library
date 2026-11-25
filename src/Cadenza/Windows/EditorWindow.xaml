@@ -669,6 +669,7 @@
                                   AutomationProperties.AutomationId="TrackGenreBox"
                                   Tag="{Binding HasTrackGenreValidationError}"
                                   TabIndex="50"
+                                  IsSynchronizedWithCurrentItem="False"
                                   ItemsSource="{Binding TrackGenres}"
                                   SelectedItem="{Binding SelectedTrack.Genre, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>

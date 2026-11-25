@@ -146,6 +146,12 @@ public sealed class AudioFolderTransformationPlanner
             ? targetRelativePath
             : Path.GetFullPath(Path.Combine(root.RootPath, targetRelativePath));
 
+        if (root is not null && roots.Values.Any(other => other.Key != root.Key
+                && AudioSourceTopology.IsInsideOrSame(other.RootPath, sourcePath)))
+        {
+            rejectionReasons.Add("This folder contains another configured audio source.");
+        }
+
         if (inspectionCandidates is { Length: > 1 })
         {
             rejectionReasons.Add("The selected folder produced multiple filesystem inspections.");

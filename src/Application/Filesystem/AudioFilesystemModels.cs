@@ -1,4 +1,5 @@
 using Cadenza.Application.Models;
+using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Filesystem;
 
@@ -91,6 +92,10 @@ public sealed record AudioStorageRoot(
     DateTime? LastSuccessfulScanUtc = null,
     DateTime? LastFailedScanUtc = null)
 {
+    public TrackGenre? GenreKey { get; init; }
+    public string? LegacyFolderName { get; init; }
+    public IReadOnlyList<string> NestedSourcePaths { get; init; } = [];
+
     public bool IsUnavailable =>
         LastFailedScanUtc.HasValue
         && (!LastSuccessfulScanUtc.HasValue || LastFailedScanUtc > LastSuccessfulScanUtc);
@@ -145,7 +150,10 @@ public sealed record AudioCatalogTrack(
     string Genre,
     string? Composer = null,
     string? PerformedBy = null,
-    string? Opus = null);
+    string? Opus = null)
+{
+    public TrackGenre? GenreKey { get; init; }
+}
 
 // Records a root-relative folder and the scan evidence connecting it to a catalog disc.
 public sealed record AudioDiscLocationObservation(
@@ -167,6 +175,14 @@ public sealed record AudioFileLocationObservation(
     AudioLocationStatus Status,
     DateTime? LastSeenUtc,
     DateTime? LastVerifiedUtc);
+
+// Identifies a file or empty numbered folder whose source has supplied no matching catalog disc.
+public sealed record UnmatchedAudioLocation(
+    string RootKey,
+    string RelativePath,
+    int? ObservedDiscIndex,
+    bool IsFolder,
+    DateTime LastSeenUtc);
 
 // Identifies which root and disc scope can be reconciled by the resulting scan.
 public sealed record AudioLocationScanRequest(
@@ -198,8 +214,11 @@ public sealed record AudioLocationScanResult(
     IReadOnlyCollection<AudioLocationScanIssue> Issues)
 {
     public string? ScannedRootPath { get; init; }
+    public TrackGenre? GenreKey { get; init; }
 
     public IReadOnlyCollection<int> AmbiguousDiscIndexes { get; init; } = [];
+
+    public IReadOnlyCollection<string> LooseAudioFilePaths { get; init; } = [];
 }
 
 // Distinguishes the background startup scan's active state from its possible terminal outcomes.
@@ -229,7 +248,7 @@ public sealed record AudioLocationStartupRootSummary(
     // Reduces a reconciliation result to counts and issues for progress reporting.
     public static AudioLocationStartupRootSummary FromResult(AudioLocationScanResult result) =>
         new(result.RootKey, result.RootEnumerationSucceeded, result.DiscLocations.Count,
-            result.AudioFileLocations.Count, result.Issues);
+            result.AudioFileLocations.Count + result.LooseAudioFilePaths.Count, result.Issues);
 }
 
 // Publishes the latest startup scan progress and terminal evidence to the browser and Folder Tree.
@@ -270,9 +289,13 @@ public sealed record AudioLocationSnapshotState(
 {
     public long Version { get; init; }
 
+    public GenreCatalogSnapshot Genres { get; init; } = GenreCatalogSnapshot.Default;
+
     public IReadOnlyCollection<CatalogRepairIssue> RepairIssues { get; init; } = [];
 
     public IReadOnlyCollection<AudioGenreMoveEvidence> GenreMoves { get; init; } = [];
+
+    public IReadOnlyCollection<UnmatchedAudioLocation> UnmatchedLocations { get; init; } = [];
 
     public static AudioLocationSnapshotState Empty { get; } =
         new(DateTime.MinValue, [], [], [], []);

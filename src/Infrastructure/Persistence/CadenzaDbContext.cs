@@ -27,6 +27,12 @@ public sealed class CadenzaDbContext : DbContext
 
     public DbSet<Track> Tracks => Set<Track>();
 
+    internal DbSet<GenreDefinition> Genres => Set<GenreDefinition>();
+
+    internal DbSet<GenreSourceBinding> GenreSourceBindings => Set<GenreSourceBinding>();
+
+    internal DbSet<GenreChangeReceipt> GenreChangeReceipts => Set<GenreChangeReceipt>();
+
     internal DbSet<MusicIndexTrackPosition> MusicIndexTrackPositions => Set<MusicIndexTrackPosition>();
 
     public DbSet<CatalogState> CatalogStates => Set<CatalogState>();
@@ -36,6 +42,8 @@ public sealed class CadenzaDbContext : DbContext
     public DbSet<DiscFolderLocationEntity> DiscFolderLocations => Set<DiscFolderLocationEntity>();
 
     public DbSet<AudioFileLocationEntity> AudioFileLocations => Set<AudioFileLocationEntity>();
+
+    internal DbSet<UnmatchedAudioLocationEntity> UnmatchedAudioLocations => Set<UnmatchedAudioLocationEntity>();
 
     public DbSet<AudioFolderOperationEntity> AudioFolderOperations => Set<AudioFolderOperationEntity>();
 
@@ -196,16 +204,54 @@ public sealed class CadenzaDbContext : DbContext
 
         AudioFileLocationModelConfiguration.Configure(modelBuilder);
         AudioFolderOperationModelConfiguration.Configure(modelBuilder);
+        ConfigureGenres(modelBuilder);
         var repairEvidence = modelBuilder.Entity<CatalogRestoreEvidence>();
         repairEvidence.HasIndex(evidence => evidence.DiscPortableId);
         repairEvidence.HasIndex(evidence => evidence.TrackPortableId);
         var genreIssue = modelBuilder.Entity<AudioGenreMoveIssue>();
         genreIssue.HasKey(issue => issue.DiscId);
-        genreIssue.Property(issue => issue.DestinationGenre).HasConversion<string>().HasMaxLength(64);
+        genreIssue.Property(issue => issue.DestinationGenre)
+            .HasConversion(genre => genre.Key, value => EnumDisplay.ToTrackGenre(value))
+            .HasMaxLength(64);
         genreIssue.HasOne(issue => issue.Disc).WithOne().HasForeignKey<AudioGenreMoveIssue>(issue => issue.DiscId);
         modelBuilder.Entity<AudioGenreBatchReceipt>().HasKey(receipt => receipt.BatchId);
 
         base.OnModelCreating(modelBuilder);
+    }
+
+    private static void ConfigureGenres(ModelBuilder modelBuilder)
+    {
+        var genre = modelBuilder.Entity<GenreDefinition>();
+        genre.ToTable("Genres");
+        genre.HasKey(definition => definition.Key);
+        genre.Property(definition => definition.Key)
+            .HasConversion(key => key.Key, value => new TrackGenre(value))
+            .HasMaxLength(64)
+            .ValueGeneratedNever();
+        genre.Property(definition => definition.Name).HasMaxLength(128);
+        genre.Property(definition => definition.Type).HasConversion<string>().HasMaxLength(16);
+        genre.Property(definition => definition.CreditPolicy).HasConversion<string>().HasMaxLength(32);
+        genre.HasIndex(definition => definition.Name).IsUnique().HasFilter("[IsRetired] = 0");
+        genre.HasData(BuiltInGenres.Definitions);
+
+        var source = modelBuilder.Entity<GenreSourceBinding>();
+        source.ToTable("GenreSourceBindings");
+        source.HasKey(binding => binding.AudioStorageRootId);
+        source.Property(binding => binding.AudioStorageRootId).ValueGeneratedNever();
+        source.Property(binding => binding.Genre)
+            .HasConversion(key => key.Key, value => new TrackGenre(value))
+            .HasMaxLength(64);
+        source.Property(binding => binding.LegacyFolderName).HasMaxLength(255);
+        source.HasOne<AudioStorageRootEntity>().WithOne()
+            .HasForeignKey<GenreSourceBinding>(binding => binding.AudioStorageRootId)
+            .OnDelete(DeleteBehavior.Restrict);
+        source.HasOne<GenreDefinition>().WithMany().HasForeignKey(binding => binding.Genre)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var receipt = modelBuilder.Entity<GenreChangeReceipt>();
+        receipt.HasKey(change => change.OperationId);
+        receipt.Property(change => change.OperationId).ValueGeneratedNever();
+        receipt.Property(change => change.Signature).IsUnicode(false).IsFixedLength().HasMaxLength(64);
     }
 
     // Stamps changed catalog rows while allowing import and restore to retain supplied revisions.
