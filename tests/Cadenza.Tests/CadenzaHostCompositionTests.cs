@@ -58,6 +58,10 @@ public sealed class CadenzaHostCompositionTests
             intake.RootPath.Should().Be(Path.Combine(stagingBase, "-incoming-"));
             interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()
                 .BeOfType<OutOfProcessAudioLocationStartupScanService>();
+            interactive.Services.GetRequiredService<IAudioFolderTransformationExecutionService>().Should()
+                .BeOfType<AudioFolderTransformationExecutionService>();
+            interactive.Services.GetRequiredService<IDiscReader>().Should()
+                .BeSameAs(interactive.Services.GetRequiredService<IDiscRepository>());
             await using var database = await interactive.Services.GetRequiredService<IDbContextFactory<CadenzaDbContext>>()
                 .CreateDbContextAsync(token);
             new SqlConnectionStringBuilder(database.Database.GetConnectionString()).InitialCatalog
@@ -65,6 +69,8 @@ public sealed class CadenzaHostCompositionTests
             using var replacementScope = replacement.Services.CreateScope();
             replacementScope.ServiceProvider.GetRequiredService<IMusicDatabaseMigrator>().Should().NotBeNull();
             replacementScope.ServiceProvider.GetRequiredService<CadenzaBackupOperations>().Should().NotBeNull();
+            replacementScope.ServiceProvider.GetService<IDiscReader>().Should().BeNull();
+            replacementScope.ServiceProvider.GetService<IDiscRepository>().Should().BeNull();
             replacement.Services.GetService<MainWindowViewModel>().Should().BeNull();
             replacement.Services.GetService<IAudioLocationStartupScanService>().Should().BeNull();
 
@@ -75,6 +81,8 @@ public sealed class CadenzaHostCompositionTests
             setup.Services.GetService<IDbContextFactory<CadenzaDbContext>>().Should().BeNull();
 
             uiTest.Services.GetRequiredService<MainWindowViewModel>().Should().NotBeNull();
+            uiTest.Services.GetRequiredService<IAudioFolderTransformationExecutionService>().Should()
+                .BeOfType<UiTestAudioFolderTransformationExecutionService>();
             uiTest.Services.GetService<IDbContextFactory<CadenzaDbContext>>().Should().BeNull();
             uiTest.Services.GetService<IAudioFolderMutationAdapter>().Should().BeNull();
             uiTest.Services.GetService<IStartupAudioScanWorkerLauncher>().Should().BeNull();

@@ -63,7 +63,7 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         IReadOnlyCollection<string> approvedEntryIds,
         CancellationToken cancellationToken)
     {
-        var selectedEntries = ResolveApprovedEntries(plan, approvedEntryIds);
+        var selectedEntries = plan.ResolveApprovedEntries(approvedEntryIds);
         var operation = CreateOperation(plan, selectedEntries);
         await operationRepository.CreateAsync(operation, cancellationToken);
 
@@ -402,45 +402,6 @@ public sealed class AudioFolderTransformationExecutionService : IAudioFolderTran
         }
 
         return results;
-    }
-
-    // Matches the approval to accepted preview entries and establishes the order recorded in the journal.
-    private static IReadOnlyList<AudioFolderTransformationPlanEntry> ResolveApprovedEntries(
-        AudioFolderTransformationPlan plan,
-        IReadOnlyCollection<string> approvedEntryIds)
-    {
-        if (approvedEntryIds.Count == 0)
-        {
-            throw new InvalidOperationException("Select at least one accepted preview entry.");
-        }
-
-        var distinctIds = approvedEntryIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (distinctIds.Length != approvedEntryIds.Count)
-        {
-            throw new InvalidOperationException("Approved preview entry IDs must be unique.");
-        }
-
-        var entriesById = plan.Entries.ToDictionary(entry => entry.EntryId, StringComparer.OrdinalIgnoreCase);
-        var selected = new List<AudioFolderTransformationPlanEntry>();
-        foreach (var entryId in distinctIds)
-        {
-            if (!entriesById.TryGetValue(entryId, out var entry))
-            {
-                throw new InvalidOperationException($"Preview entry '{entryId}' is not part of this plan.");
-            }
-
-            if (!entry.IsAccepted)
-            {
-                throw new InvalidOperationException($"Preview entry '{entryId}' was rejected and cannot be executed.");
-            }
-
-            selected.Add(entry);
-        }
-
-        return selected
-            .OrderByDescending(entry => entry.SourcePath.Length)
-            .ThenBy(entry => entry.SourcePath, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
     }
 
     private static AudioFolderOperationJournal CreateOperation(

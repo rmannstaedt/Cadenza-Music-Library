@@ -1,7 +1,6 @@
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
-using Cadenza.Application.Services;
 using Cadenza.Presentation.Commands;
 using Cadenza.Presentation.Services;
 
@@ -449,39 +448,27 @@ public sealed class MainWindowViewModel : ObservableObject
         return Editor.OpenEditTrackSelectionAsync(rows);
     }
 
-    // Resolves a physical or repair row to a saved catalog track before handling editor prompts and activation.
+    // Opens or activates the resolved catalog track using the normal unsaved draft transition.
     private async Task EditFolderTreeCatalogEntryAsync(FolderTreeRowViewModel row)
     {
-        if (!CanRunCommand() || isOpeningFolderTreeEditor || audioLocations is null
-            || row.DiscId is not int discId || (row.Location is null && !row.IsRepairRow))
+        if (!CanRunCommand() || isOpeningFolderTreeEditor || audioLocations is null)
         {
             return;
         }
 
-        var file = row.Location;
-        var tracks = audioLocations.Current.CatalogTracks
-            .Where(track => track.DiscId == discId && (file is null || track.DiscIndex == file.DiscLocation.ObservedDiscIndex))
-            .OrderBy(track => track.TrackIndex).ThenBy(track => track.TrackId).ToArray();
-        if (tracks.Length == 0)
+        var resolution = FolderTreeEditorTargetResolver.Resolve(row, audioLocations.Current.CatalogTracks);
+        if (resolution?.Track is not { } target)
         {
-            SetStatusMessage($"Disc {row.DiscIndex} has no catalog track to edit.");
+            if (resolution?.StatusMessage is { } message)
+            {
+                SetStatusMessage(message);
+            }
+
             return;
         }
 
-        var match = row.IsRepairRow
-            ? tracks.FirstOrDefault(track => row.RepairIssue?.TrackId is not int trackId || track.TrackId == trackId)
-            : tracks.Length == 1
-                ? tracks[0]
-                : CatalogAudioFileCandidateMatcher.FindUniqueBestTrack(
-                    tracks, new CatalogAudioFileCandidate(file!.RelativeFilePath, file.PhysicalTrackIndex));
-        if (row.IsRepairRow && match is null)
-        {
-            SetStatusMessage($"The catalog track for this repair issue is no longer available.");
-            return;
-        }
-        var target = match ?? tracks[0];
         if (Editor.IsEditorOpen && !Editor.IsSelectionEditorOpen
-            && Editor.SelectedDisc?.Id == discId && Editor.SelectedTrack?.Id == target.TrackId)
+            && Editor.SelectedDisc?.Id == target.DiscId && Editor.SelectedTrack?.Id == target.TrackId)
         {
             EditorActivationRequested?.Invoke(this, EventArgs.Empty);
             return;
@@ -496,11 +483,11 @@ public sealed class MainWindowViewModel : ObservableObject
             }
 
             var editorAlreadyOpen = Editor.IsEditorOpen;
-            if (await Editor.OpenEditTrackAsync(discId, target.TrackId))
+            if (await Editor.OpenEditTrackAsync(target.DiscId, target.TrackId))
             {
-                if (match is null)
+                if (resolution.StatusMessage is { } message)
                 {
-                    SetStatusMessage($"Opened disc {row.DiscIndex} at its first catalog track.");
+                    SetStatusMessage(message);
                 }
 
                 if (editorAlreadyOpen)

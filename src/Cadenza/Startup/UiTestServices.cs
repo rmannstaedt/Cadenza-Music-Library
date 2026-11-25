@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.IO;
 using System.Windows.Controls;
@@ -570,9 +571,11 @@ internal sealed class UiTestAudioFolderTransformationInspector : IAudioFolderTra
     }
 }
 
-// Simulates forward rename completion for the desktop preview using an in-memory execution result.
+// Simulates completed folder renames and their reversible history in the desktop test host.
 internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFolderTransformationExecutionService
 {
+    private readonly ConcurrentDictionary<Guid, AudioFolderTransformationPlan> completedOperations = new();
+
     public Task<IReadOnlyCollection<AudioFolderRecoveryIssue>> ReadRecoveryIssuesAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyCollection<AudioFolderRecoveryIssue>>([]);
@@ -583,22 +586,61 @@ internal sealed class UiTestAudioFolderTransformationExecutionService : IAudioFo
         IReadOnlyCollection<string> approvedEntryIds,
         CancellationToken cancellationToken = default)
     {
-        var entries = approvedEntryIds.Select(entryId => new AudioFolderTransformationExecutionEntryResult(
-            entryId,
+        cancellationToken.ThrowIfCancellationRequested();
+        var completed = plan.ResolveApprovedEntries(approvedEntryIds);
+        var operationId = Guid.NewGuid();
+        completedOperations[operationId] = plan with { Entries = completed };
+        var entries = completed.Select(entry => new AudioFolderTransformationExecutionEntryResult(
+            entry.EntryId,
             AudioFolderOperationEntryState.Completed,
             "Completed and verified in UI test mode.")).ToArray();
         return Task.FromResult(new AudioFolderTransformationExecutionResult(
-            Guid.NewGuid(),
+            operationId,
             AudioFolderOperationState.Completed,
             entries,
             $"UI test operation completed: {entries.Length} folders"));
     }
 
-    // Reports that the desktop fixture has no reverse plan for the completed synthetic operation.
+    // Builds a reverse preview from the entries that completed in the matching fixture operation.
     public Task<AudioFolderTransformationPlan> CreateReversePlanAsync(
         Guid operationId,
-        CancellationToken cancellationToken = default) =>
-        throw new InvalidOperationException("UI test reverse preview requires a supplied test plan.");
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!completedOperations.TryGetValue(operationId, out var operation))
+        {
+            throw new InvalidOperationException($"Folder operation '{operationId}' was not found.");
+        }
+
+        var currentFormat = operation.Target == AudioFolderTransformationTarget.TrailingHash
+            ? AudioFolderNamingFormat.TrailingHash
+            : AudioFolderNamingFormat.Leading;
+        var target = currentFormat == AudioFolderNamingFormat.TrailingHash
+            ? AudioFolderTransformationTarget.Leading
+            : AudioFolderTransformationTarget.TrailingHash;
+        var entries = operation.Entries.Select(entry => ReverseEntry(entry, currentFormat)).ToArray();
+        return Task.FromResult(new AudioFolderTransformationPlan(
+            Guid.NewGuid(), DateTime.UtcNow, target, entries, ReverseOfOperationId: operationId));
+    }
+
+    // Relates the reverse preview to the same catalog and inventory while exchanging its paths.
+    private static AudioFolderTransformationPlanEntry ReverseEntry(
+        AudioFolderTransformationPlanEntry entry, AudioFolderNamingFormat currentFormat) =>
+        entry with
+        {
+            SourceRelativePath = entry.TargetRelativePath,
+            TargetRelativePath = entry.SourceRelativePath,
+            SourcePath = entry.TargetPath,
+            TargetPath = entry.SourcePath,
+            Identity = entry.Identity is { } identity ? identity with { Format = currentFormat } : null,
+            SourceComponentLength = entry.TargetComponentLength,
+            TargetComponentLength = entry.SourceComponentLength,
+            LongestSourcePathLength = entry.LongestTargetPathLength,
+            LongestTargetPathLength = entry.LongestSourcePathLength,
+            Warnings = entry.LongestSourcePathLength >= 260
+                ? ["The transformed folder contains a path of 260 characters or more. Use a long-path-aware tool."]
+                : []
+        };
 
     public Task<IReadOnlyCollection<AudioFolderTransformationExecutionResult>> RecoverIncompleteAsync(
         CancellationToken cancellationToken = default) =>

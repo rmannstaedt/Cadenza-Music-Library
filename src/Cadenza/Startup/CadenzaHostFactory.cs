@@ -175,6 +175,7 @@ internal static class CadenzaHostFactory
         });
 
         services.AddSingleton<IDiscRepository, DiscRepository>();
+        services.AddSingleton<IDiscReader>(provider => provider.GetRequiredService<IDiscRepository>());
         services.AddSingleton<InteractiveAudioStorage>();
         services.AddSingleton(provider => provider.GetRequiredService<InteractiveAudioStorage>().Result
             ?? throw new InvalidOperationException("Audio storage must be initialized before opening the workspace."));
@@ -203,7 +204,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IManagedNotesService, ManagedNotesService>();
         services.AddScoped<ICadenzaInitializer, CadenzaInitializer>();
         services.AddSingleton<ICadenzaQueryService>(provider => new CadenzaQueryService(
-            provider.GetRequiredService<IDiscRepository>(),
+            provider.GetRequiredService<IDiscReader>(),
             provider.GetRequiredService<ILibraryViewRowSource>(),
             () => provider.GetRequiredService<AudioLocationPresentationService>().Current,
             scopedIndexReadEnabled: provider.GetRequiredService<AudioStorageApplyResult>().CommittedBindings is not null));

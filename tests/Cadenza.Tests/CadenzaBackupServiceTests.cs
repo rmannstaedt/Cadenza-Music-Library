@@ -1945,8 +1945,11 @@ public sealed class CadenzaBackupServiceTests
             restored.Tracks.Single().LastModified.Should().Be(timestamp);
             (await verification.AudioFileLocations.AnyAsync(token)).Should().BeFalse();
 
-            var snapshot = await new AudioFileLocationRepository(factory).LoadSnapshotAsync(token);
-            snapshot.RepairIssues.Should().Contain(issue => issue.TrackId == restored.Tracks.Single().Id);
+            var locations = new AudioFileLocationRepository(factory);
+            var restoredTrackId = restored.Tracks.Single().Id;
+            var snapshot = await locations.LoadSnapshotAsync(token);
+            snapshot.RepairIssues.Should().Contain(issue => issue.TrackId == restoredTrackId
+                && issue.Reason == "Choose a genre for this track.");
             snapshot.RepairIssues.Should().Contain(issue => issue.RelativePath == unsafePath && issue.DiscId == restored.Id);
             await service.ExportAsync(export, token);
             var roundTrip = JsonSerializer.Deserialize<CadenzaBackupDocument>(await File.ReadAllTextAsync(export, token),
@@ -1958,6 +1961,12 @@ public sealed class CadenzaBackupServiceTests
             roundTrip.AudioStorageRoots.Should().Contain(unboundRoot);
             roundTrip.AudioFileLocations.Should().ContainSingle().Which.Should().Be(originalFile);
             (await service.PrepareReplacementAsync(export, token)).Issues.Should().HaveCount(preview.Issues.Count);
+
+            await verification.Tracks.Where(track => track.Id == restoredTrackId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(track => track.Genre, TrackGenre.Baroque), token);
+            var repaired = await locations.LoadSnapshotAsync(token);
+            repaired.RepairIssues.Should().NotContain(issue => issue.TrackId == restoredTrackId);
+            repaired.RepairIssues.Should().Contain(issue => issue.RelativePath == unsafePath && issue.DiscId == restored.Id);
         }
         finally
         {

@@ -5,6 +5,7 @@ using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Backup;
 using Cadenza.Infrastructure.Filesystem;
@@ -44,6 +45,9 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         var fileModels = rows.Files
             .Select(file => ToModel(file, discModelsById[file.DiscFolderLocationId]))
             .ToArray();
+        var moves = ProjectGenreMoveEvidence(rows.PendingMoves, rows.Roots, rows.Folders);
+        var restoredIssues = CadenzaRestoreEvidenceProjection.ProjectPersistedIssues(rows.RestoreEvidence);
+        var repairIssues = CatalogRepairIssueProjector.Project(restoredIssues, rows.Tracks, rows.DiscRepairCandidates, moves);
 
         return new AudioLocationSnapshotState(
             DateTime.UtcNow,
@@ -54,8 +58,8 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             discModelsById.Values.ToArray(),
             fileModels)
         {
-            RepairIssues = rows.RepairIssues,
-            GenreMoves = rows.GenreMoves
+            RepairIssues = repairIssues,
+            GenreMoves = moves
         };
     }
 
@@ -72,7 +76,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .AsNoTracking()
             .OrderBy(track => track.Disc.DiscIndex)
             .ThenBy(track => track.TrackIndex)
-            .Select(track => new SnapshotTrackRow(
+            .Select(track => new CatalogSnapshotTrack(
                 track.DiscId,
                 track.Disc.DiscIndex,
                 track.Disc.Title,
@@ -94,23 +98,22 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .Where(location => location.DiscFolderLocation.AudioStorageRoot.IsEnabled)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
-        var repairIssues = await ReadCatalogRepairIssuesAsync(dbContext, catalogTracks, cancellationToken);
-        var moves = await ReadGenreMovesAsync(dbContext, roots, discEntities, cancellationToken);
-        var moveIssues = BuildGenreMoveIssues(moves, catalogTracks);
+        var restoreEvidence = await ReadRestoreIssueEvidenceAsync(dbContext, cancellationToken);
+        var discRepairCandidates = await ReadDiscRepairCandidatesAsync(dbContext, cancellationToken);
+        var pendingMoves = await dbContext.AudioGenreMoveIssues.AsNoTracking().OrderBy(issue => issue.DiscId)
+            .Select(issue => new PendingGenreMoveRow(issue.DiscId, issue.Disc.DiscIndex, issue.DestinationGenre, issue.FoldersJson))
+            .ToArrayAsync(cancellationToken);
 
         // Release the SQL read locks before projecting the detached rows into the shared snapshot.
         await transaction.CommitAsync(cancellationToken);
-        return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities, repairIssues.Concat(moveIssues).ToArray(), moves);
+        return new SnapshotRows(roots, catalogTracks, discEntities, fileEntities,
+            discRepairCandidates, restoreEvidence, pendingMoves);
     }
 
     // Checks whether pending destination folders remain observed under the same active bindings.
-    private static async Task<IReadOnlyCollection<AudioGenreMoveEvidence>> ReadGenreMovesAsync(
-        CadenzaDbContext dbContext, AudioStorageRootEntity[] roots, DiscFolderLocationEntity[] folders,
-        CancellationToken cancellationToken)
+    private static IReadOnlyCollection<AudioGenreMoveEvidence> ProjectGenreMoveEvidence(
+        PendingGenreMoveRow[] pending, AudioStorageRootEntity[] roots, DiscFolderLocationEntity[] folders)
     {
-        var pending = await dbContext.AudioGenreMoveIssues.AsNoTracking().OrderBy(issue => issue.DiscId)
-            .Select(issue => new { issue.DiscId, issue.Disc.DiscIndex, issue.DestinationGenre, issue.FoldersJson })
-            .ToArrayAsync(cancellationToken);
         if (pending.Length == 0)
         {
             return [];
@@ -131,69 +134,43 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         }).ToArray();
     }
 
-    // Derives per-track repair messages or a refresh message from pending move evidence.
-    private static IEnumerable<CatalogRepairIssue> BuildGenreMoveIssues(
-        IReadOnlyCollection<AudioGenreMoveEvidence> moves, IEnumerable<SnapshotTrackRow> tracks)
+    // Reads the exact saved values related to durable restore evidence while the snapshot lock is held.
+    private static async Task<CatalogRestoreIssueEvidence?> ReadRestoreIssueEvidenceAsync(
+        CadenzaDbContext dbContext, CancellationToken cancellationToken)
     {
-        if (moves.Count == 0)
+        var records = await dbContext.CatalogRestoreEvidence.AsNoTracking().OrderBy(row => row.Id)
+            .ToArrayAsync(cancellationToken);
+        if (records.Length == 0)
         {
-            yield break;
+            return null;
         }
 
-        var tracksByDisc = tracks.ToLookup(track => track.DiscId);
-        foreach (var move in moves)
-        {
-            var folder = move.Folders.FirstOrDefault();
-            var destination = EnumDisplay.FromTrackGenre(move.DestinationGenre);
-            var blocked = tracksByDisc[move.DiscId].Where(track =>
-                CatalogRepairRules.GetGenreProblem(move.DestinationGenre, track.Composer, track.PerformedBy) is not null);
-            var reported = false;
-            foreach (var track in blocked)
-            {
-                reported = true;
-                yield return new CatalogRepairIssue($"{destination} requires a composer or performer for this track.",
-                    move.DiscIndex, track.TrackIndex, destination, folder?.RootKey, folder?.RelativeFolderPath,
-                    move.DiscId, track.TrackId, IsGenreMove: true);
-            }
-            if (!reported)
-            {
-                yield return new CatalogRepairIssue($"Refresh the audio folders to verify the move to {destination}.",
-                    move.DiscIndex, Genre: destination, RootKey: folder?.RootKey, RelativePath: folder?.RelativeFolderPath,
-                    DiscId: move.DiscId, IsGenreMove: true);
-            }
-        }
+        var discIds = records.Select(row => row.DiscPortableId).OfType<Guid>().Distinct().ToArray();
+        var trackIds = records.Select(row => row.TrackPortableId).OfType<Guid>().Distinct().ToArray();
+        var discs = discIds.Length == 0
+            ? new Dictionary<Guid, Disc>()
+            : await dbContext.Discs.AsNoTracking().Where(disc => EF.Parameter(discIds).Contains(disc.PortableId))
+                .ToDictionaryAsync(disc => disc.PortableId, cancellationToken);
+        var tracks = trackIds.Length == 0
+            ? new Dictionary<Guid, Track>()
+            : await dbContext.Tracks.AsNoTracking().Include(track => track.Disc)
+                .Where(track => EF.Parameter(trackIds).Contains(track.PortableId))
+                .ToDictionaryAsync(track => track.PortableId, cancellationToken);
+        return new CatalogRestoreIssueEvidence(records, discs, tracks);
     }
 
-    // Combines still-current restore evidence with metadata problems detected in the current catalog.
-    private static async Task<IReadOnlyCollection<CatalogRepairIssue>> ReadCatalogRepairIssuesAsync(
-        CadenzaDbContext dbContext, IEnumerable<SnapshotTrackRow> tracks, CancellationToken cancellationToken)
-    {
-        var issues = (await CadenzaRestoreEvidenceProjection.ReadPersistedIssuesAsync(dbContext, cancellationToken)).ToList();
-        foreach (var track in tracks)
-        {
-            foreach (var reason in CatalogRepairRules.GetTrackProblems(track.Title, track.Genre, track.Composer, track.PerformedBy))
-            {
-                issues.Add(new CatalogRepairIssue(reason, track.DiscIndex, track.TrackIndex,
-                    EnumDisplay.FromTrackGenre(track.Genre), DiscId: track.DiscId, TrackId: track.TrackId));
-            }
-        }
-
-        var discs = await dbContext.Discs.AsNoTracking().Where(disc => disc.Title.Trim() == ""
+    // Fetches only disc metadata that could need a repair check.
+    private static Task<Disc[]> ReadDiscRepairCandidatesAsync(
+        CadenzaDbContext dbContext, CancellationToken cancellationToken) =>
+        dbContext.Discs.AsNoTracking().Where(disc => disc.Title.Trim() == ""
             || disc.Media == DiscMedia.Unknown || disc.FileSampleRate != null || disc.FileBitDepth != null
             || disc.FileCodec != null || disc.FileBitRate != null)
-            .Select(disc => new Domain.Entities.Disc
+            .Select(disc => new Disc
             {
                 Id = disc.Id, DiscIndex = disc.DiscIndex, Title = disc.Title, Media = disc.Media,
                 FileSampleRate = disc.FileSampleRate, FileBitDepth = disc.FileBitDepth,
                 FileCodec = disc.FileCodec, FileBitRate = disc.FileBitRate
             }).ToArrayAsync(cancellationToken);
-        foreach (var disc in discs)
-        {
-            CadenzaNativeRestorePlanner.AddDiscIssues(disc, issues);
-        }
-
-        return issues.Distinct().ToArray();
-    }
 
     private static Task<AudioStorageRootEntity[]> ReadEnabledRootRowsAsync(
         CadenzaDbContext dbContext,
@@ -207,24 +184,15 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
     // Holds only the materialized rows from one successful SQL read transaction.
     private sealed record SnapshotRows(
         AudioStorageRootEntity[] Roots,
-        SnapshotTrackRow[] Tracks,
+        CatalogSnapshotTrack[] Tracks,
         DiscFolderLocationEntity[] Folders,
         AudioFileLocationEntity[] Files,
-        IReadOnlyCollection<CatalogRepairIssue> RepairIssues,
-        IReadOnlyCollection<AudioGenreMoveEvidence> GenreMoves);
+        Disc[] DiscRepairCandidates,
+        CatalogRestoreIssueEvidence? RestoreEvidence,
+        PendingGenreMoveRow[] PendingMoves);
 
-    // Carries the track and disc fields used by the filepath projection.
-    private sealed record SnapshotTrackRow(
-        int DiscId,
-        int DiscIndex,
-        string DiscTitle,
-        int TrackId,
-        int TrackIndex,
-        string Title,
-        TrackGenre Genre,
-        string Composer,
-        string? PerformedBy,
-        string? Opus);
+    // Carries the stored move placement for decoding against the captured roots and folders after commit.
+    private sealed record PendingGenreMoveRow(int DiscId, int DiscIndex, TrackGenre DestinationGenre, string FoldersJson);
 
     // Validates the scan scope and observed binding before retrying the SQL reconciliation as one operation.
     public Task ReconcileScanAsync(

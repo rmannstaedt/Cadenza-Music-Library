@@ -54,7 +54,7 @@ internal static class CadenzaNativeRestorePlanner
             var repairs = repairsByDisc[disc.DiscIndex];
             CaptureIncompatibleAudioFields(source, stored, repairs);
             repairs.Save(disc, null, stored, evidence, issues);
-            AddDiscIssues(disc, issues);
+            issues.AddRange(CatalogRepairIssueProjector.ProjectDiscIssues(disc));
             foreach (var (track, sourceTrack) in disc.Tracks.Zip(source.Tracks))
             {
                 repairsByTrack[sourceTrack].Save(disc, track, CadenzaBackupMapper.ToBackupTrack(track), evidence, issues);
@@ -71,36 +71,6 @@ internal static class CadenzaNativeRestorePlanner
         foreach (var reason in CatalogRepairRules.GetTrackProblems(track.Title, track.Genre, track.Composer, track.PerformedBy))
         {
             issues.Add(MetadataIssue(disc, track, reason));
-        }
-    }
-
-    internal static void AddDiscIssues(Disc disc, ICollection<CatalogRepairIssue> issues)
-    {
-        if (string.IsNullOrWhiteSpace(disc.Title))
-        {
-            issues.Add(MetadataIssue(disc, null, "Enter a disc title."));
-        }
-
-        if (disc.Media == DiscMedia.Unknown)
-        {
-            issues.Add(MetadataIssue(disc, null, "Choose a disc media type."));
-        }
-
-        if (!CadenzaFieldRules.IsAllowedFileSampleRate(disc.FileSampleRate))
-        {
-            issues.Add(MetadataIssue(disc, null, "Correct the file sample rate."));
-        }
-        if (!CadenzaFieldRules.IsAllowedFileBitDepth(disc.FileBitDepth))
-        {
-            issues.Add(MetadataIssue(disc, null, "Correct the file bit depth."));
-        }
-        if (!CadenzaFieldRules.IsAllowedFileCodec(disc.FileCodec))
-        {
-            issues.Add(MetadataIssue(disc, null, "Correct the file codec."));
-        }
-        if (!CadenzaFieldRules.IsAllowedFileBitRate(disc.FileBitRate))
-        {
-            issues.Add(MetadataIssue(disc, null, "Correct the file bit rate."));
         }
     }
 

@@ -10,7 +10,7 @@ namespace Cadenza.Application.Services;
 // Caches persisted catalog reads and delegates view shaping to Application projection rules.
 public sealed class CadenzaQueryService : ICadenzaQueryService
 {
-    private readonly IDiscRepository discRepository;
+    private readonly IDiscReader discReader;
     private readonly ILibraryViewRowSource? libraryViewRowSource;
     private readonly Func<AudioLocationSnapshotState>? getAudioLocations;
     private readonly bool scopedIndexReadEnabled;
@@ -19,12 +19,12 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
 
     // Accepts the catalog reader and optional lean Music index source used during startup.
     public CadenzaQueryService(
-        IDiscRepository discRepository,
+        IDiscReader discReader,
         ILibraryViewRowSource? libraryViewRowSource = null,
         Func<AudioLocationSnapshotState>? getAudioLocations = null,
         bool scopedIndexReadEnabled = true)
     {
-        this.discRepository = discRepository;
+        this.discReader = discReader;
         this.libraryViewRowSource = libraryViewRowSource;
         this.getAudioLocations = getAudioLocations;
         this.scopedIndexReadEnabled = scopedIndexReadEnabled;
@@ -232,7 +232,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
             return await GetCatalogLoadTask().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        discs = await discRepository.GetDiscsWithTracksAsync(genreFilter, cancellationToken)
+        discs = await discReader.GetDiscsWithTracksAsync(genreFilter, cancellationToken)
             .ConfigureAwait(false);
         return await ApplyFiltersAsync(discs, searchTerms, genreFilter, destinations, cancellationToken).ConfigureAwait(false);
     }
@@ -284,7 +284,7 @@ public sealed class CadenzaQueryService : ICadenzaQueryService
         lock (catalogLock)
         {
             DiscardUnusableCatalogLoadTask();
-            catalogLoadTask ??= discRepository.GetDiscsWithTracksAsync(null);
+            catalogLoadTask ??= discReader.GetDiscsWithTracksAsync(null);
             return catalogLoadTask;
         }
     }

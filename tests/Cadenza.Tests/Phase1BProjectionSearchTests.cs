@@ -606,7 +606,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Projection_includes_only_rows_matching_view_and_filters()
     {
-        var service = new CadenzaQueryService(new FakeDiscRepository(CreateCatalog()));
+        var service = new CadenzaQueryService(new FakeDiscReader(CreateCatalog()));
 
         var baroqueRows = await service.SearchRowsAsync(
             null,
@@ -668,7 +668,7 @@ public sealed class Phase1BProjectionSearchTests
             PerformedBy = "  "
         };
         disc.Tracks.Add(track);
-        var service = new CadenzaQueryService(new FakeDiscRepository([disc]));
+        var service = new CadenzaQueryService(new FakeDiscReader([disc]));
 
         var indexRows = await service.SearchRowsAsync(
             null,
@@ -702,7 +702,7 @@ public sealed class Phase1BProjectionSearchTests
             "Fallback Traditional Composer",
             "Traditional");
         var emptyDisc = ModernDisc(940, 1940, "Empty Album", null, null);
-        var service = new CadenzaQueryService(new FakeDiscRepository(
+        var service = new CadenzaQueryService(new FakeDiscReader(
             [explicitDisc, variousDisc, traditionalDisc, emptyDisc]));
 
         var indexRows = await service.SearchRowsAsync(
@@ -743,7 +743,7 @@ public sealed class Phase1BProjectionSearchTests
             Composer = "Classical Composer",
             Title = "Classical Track"
         });
-        var service = new CadenzaQueryService(new FakeDiscRepository([disc]));
+        var service = new CadenzaQueryService(new FakeDiscReader([disc]));
 
         var classicalIndex = await service.SearchRowsAsync(
             null,
@@ -771,7 +771,7 @@ public sealed class Phase1BProjectionSearchTests
             null,
             TrackGenre.Baroque);
         var generalService = new CadenzaQueryService(
-            new FakeDiscRepository([]),
+            new FakeDiscReader([]),
             new FakeLibraryViewRowSource([generalSource]));
         var generalRows = await ToArrayAsync(generalService.StreamRowsAsync(
             null,
@@ -790,7 +790,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Neoclassical_projection_uses_classical_track_rows()
     {
-        var service = new CadenzaQueryService(new FakeDiscRepository(CreateNeoclassicalCatalog()));
+        var service = new CadenzaQueryService(new FakeDiscReader(CreateNeoclassicalCatalog()));
 
         var rows = await service.SearchRowsAsync(
             null,
@@ -808,7 +808,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Initial_music_index_stream_uses_catalog_track_row_fast_path()
     {
-        var repository = new FakeDiscRepository(CreateCatalog());
+        var repository = new FakeDiscReader(CreateCatalog());
         var rowSource = new FakeLibraryViewRowSource(new[]
         {
             new CatalogTrackRow(
@@ -881,7 +881,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Search_stream_keeps_aggregate_projection_path()
     {
-        var repository = new FakeDiscRepository(CreateCatalog());
+        var repository = new FakeDiscReader(CreateCatalog());
         var rowSource = new FakeLibraryViewRowSource(new[]
         {
             new CatalogTrackRow(
@@ -1155,7 +1155,7 @@ public sealed class Phase1BProjectionSearchTests
             Title = "Known Song",
             PerformedBy = "Example Performer"
         });
-        var service = new CadenzaQueryService(new FakeDiscRepository(new[]
+        var service = new CadenzaQueryService(new FakeDiscReader(new[]
         {
             discWithoutPerformer,
             discWithUnknownPerformer,
@@ -1176,7 +1176,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Search_filters_current_view_by_case_insensitive_terms_across_searchable_fields()
     {
-        var service = new CadenzaQueryService(new FakeDiscRepository(CreateCatalog()));
+        var service = new CadenzaQueryService(new FakeDiscReader(CreateCatalog()));
         await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
 
         var rows = await service.SearchRowsAsync(
@@ -1201,7 +1201,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Failed_catalog_preload_is_discarded_so_the_next_request_can_retry()
     {
-        var repository = new FakeDiscRepository(CreateCatalog())
+        var repository = new FakeDiscReader(CreateCatalog())
             .FailNextGetDiscsWithTracks();
         var service = new CadenzaQueryService(repository);
         var firstAttempt = () => service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
@@ -1215,7 +1215,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Search_terms_treat_punctuation_and_whitespace_as_separators()
     {
-        var service = new CadenzaQueryService(new FakeDiscRepository(CreateCatalog()));
+        var service = new CadenzaQueryService(new FakeDiscReader(CreateCatalog()));
         await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
 
         var rows = await service.SearchRowsAsync(
@@ -1232,7 +1232,7 @@ public sealed class Phase1BProjectionSearchTests
     [Fact]
     public async Task Search_matches_editor_exposed_fields_and_disc_index_but_not_internal_ids()
     {
-        var service = new CadenzaQueryService(new FakeDiscRepository(CreateSearchFieldCatalog()));
+        var service = new CadenzaQueryService(new FakeDiscReader(CreateSearchFieldCatalog()));
         await service.PreloadCatalogAsync(TestContext.Current.CancellationToken);
 
         var searchableTerms = new[]
@@ -2843,19 +2843,19 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     // Serves controlled detached catalog aggregates and tracks full-read attempts for cache assertions.
-    private sealed class FakeDiscRepository : IDiscRepository
+    private sealed class FakeDiscReader : IDiscReader
     {
         private readonly IReadOnlyCollection<Disc> discs;
         private int getDiscsWithTracksFailuresRemaining;
 
-        public FakeDiscRepository(IReadOnlyCollection<Disc> discs)
+        public FakeDiscReader(IReadOnlyCollection<Disc> discs)
         {
             this.discs = discs;
         }
 
         public int GetDiscsWithTracksCallCount { get; private set; }
 
-        public FakeDiscRepository FailNextGetDiscsWithTracks()
+        public FakeDiscReader FailNextGetDiscsWithTracks()
         {
             getDiscsWithTracksFailuresRemaining++;
             return this;
@@ -2864,16 +2864,6 @@ public sealed class Phase1BProjectionSearchTests
         public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult(discs.Count > 0);
-        }
-
-        public Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
-
-        public Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
         }
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
@@ -2897,79 +2887,6 @@ public sealed class Phase1BProjectionSearchTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(discs.SingleOrDefault(disc => disc.Id == discId));
-        }
-
-        public Task<bool> DiscIndexExistsAsync(
-            int discIndex,
-            int? excludingDiscId = null,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(false);
-        }
-
-        public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(1);
-        }
-
-        public Task DeleteTracksAndDiscsAsync(
-            IReadOnlyCollection<int> trackIds,
-            IReadOnlyCollection<int> discIds,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
-
-        public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(disc);
-        }
-
-        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
-        {
-            track.DiscId = discId;
-            return Task.FromResult(track);
-        }
-
-        public Task<Track> UpdateDiscAndAddTrackAsync(
-            Disc disc,
-            Track track,
-            CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false)
-        {
-            track.DiscId = disc.Id;
-            return Task.FromResult(track);
-        }
-
-        public Task<Track> UpdateTrackAsync(
-            int discId,
-            Track track,
-            CancellationToken cancellationToken = default,
-            bool applyGenre = true)
-        {
-            track.DiscId = discId;
-            return Task.FromResult(track);
-        }
-
-        public Task UpdateDiscAsync(
-            Disc disc,
-            CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false,
-            IReadOnlyCollection<int>? genreTrackIds = null)
-        {
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(
-            IReadOnlyCollection<Disc> discsToUpdate,
-            IReadOnlyCollection<Track> tracks,
-            Disc? discToCreate,
-            CancellationToken cancellationToken = default,
-            bool allowLocationChanges = false,
-            bool applyGenre = true)
-        {
-            return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
-                tracks.Select(track => new SavedTrackIdentity(track.DiscId, track.Id)).ToArray());
         }
     }
 

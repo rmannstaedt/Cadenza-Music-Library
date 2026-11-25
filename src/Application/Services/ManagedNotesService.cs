@@ -7,16 +7,16 @@ namespace Cadenza.Application.Services;
 // Plans managed notes using catalog data and real target evidence, then writes only the approved items.
 public sealed class ManagedNotesService : IManagedNotesService
 {
-    private readonly IDiscRepository discRepository;
+    private readonly IDiscReader discReader;
     private readonly IManagedNotesFileStore fileStore;
     private readonly ManagedNotesDocumentRenderer renderer;
 
     public ManagedNotesService(
-        IDiscRepository discRepository,
+        IDiscReader discReader,
         IManagedNotesFileStore fileStore,
         ManagedNotesDocumentRenderer renderer)
     {
-        this.discRepository = discRepository;
+        this.discReader = discReader;
         this.fileStore = fileStore;
         this.renderer = renderer;
     }
@@ -37,7 +37,7 @@ public sealed class ManagedNotesService : IManagedNotesService
             cancellationToken.ThrowIfCancellationRequested();
             if (!discs.TryGetValue(selection.DiscId, out var disc))
             {
-                disc = await discRepository.GetDiscWithTracksByIdAsync(selection.DiscId, cancellationToken);
+                disc = await discReader.GetDiscWithTracksByIdAsync(selection.DiscId, cancellationToken);
                 discs[selection.DiscId] = disc;
             }
 

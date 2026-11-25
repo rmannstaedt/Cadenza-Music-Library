@@ -368,6 +368,44 @@ public sealed record AudioFolderTransformationPlan(
     public int AcceptedCount => Entries.Count(entry => entry.IsAccepted);
 
     public int RejectedCount => Entries.Count - AcceptedCount;
+
+    // Resolves the approved ready entries in the order used for execution and its journal.
+    public IReadOnlyList<AudioFolderTransformationPlanEntry> ResolveApprovedEntries(
+        IReadOnlyCollection<string> approvedEntryIds)
+    {
+        if (approvedEntryIds.Count == 0)
+        {
+            throw new InvalidOperationException("Select at least one accepted preview entry.");
+        }
+
+        var distinctIds = approvedEntryIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (distinctIds.Length != approvedEntryIds.Count)
+        {
+            throw new InvalidOperationException("Approved preview entry IDs must be unique.");
+        }
+
+        var entriesById = Entries.ToDictionary(entry => entry.EntryId, StringComparer.OrdinalIgnoreCase);
+        var selected = new List<AudioFolderTransformationPlanEntry>();
+        foreach (var entryId in distinctIds)
+        {
+            if (!entriesById.TryGetValue(entryId, out var entry))
+            {
+                throw new InvalidOperationException($"Preview entry '{entryId}' is not part of this plan.");
+            }
+
+            if (!entry.IsAccepted)
+            {
+                throw new InvalidOperationException($"Preview entry '{entryId}' was rejected and cannot be executed.");
+            }
+
+            selected.Add(entry);
+        }
+
+        return selected
+            .OrderByDescending(entry => entry.SourcePath.Length)
+            .ThenBy(entry => entry.SourcePath, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 }
 
 // Records one intended filesystem move and each durable step needed to resume or reconcile it safely.

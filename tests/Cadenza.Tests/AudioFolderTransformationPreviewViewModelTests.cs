@@ -65,34 +65,32 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
     [Fact]
     public async Task Execution_receives_every_ready_id_and_enables_reverse_preview()
     {
+        var token = TestContext.Current.CancellationToken;
+        var fixture = new UiTestAudioFolderTransformationExecutionService();
+        var first = CreateEntry("first") with
+        {
+            SourceComponentLength = 10, TargetComponentLength = 11,
+            LongestSourcePathLength = 42, LongestTargetPathLength = 43
+        };
+        var plan = CreatePlan(first, CreateEntry("second"), CreateEntry("blocked", "Target exists."));
         IReadOnlyCollection<string>? approvedIds = null;
-        var operationId = Guid.NewGuid();
-        var reversePlan = CreatePlan(CreateEntry("reverse"));
+        AudioFolderTransformationExecutionResult? completed = null;
         var viewModel = new AudioFolderTransformationPreviewViewModel(
-            CreatePlan(CreateEntry("first"), CreateEntry("second")),
-            ids =>
+            plan,
+            async ids =>
             {
                 approvedIds = ids.ToArray();
-                return Task.FromResult<AudioFolderTransformationExecutionResult?>(new(
-                    operationId,
-                    AudioFolderOperationState.Completed,
-                    [
-                        new AudioFolderTransformationExecutionEntryResult(
-                            "first",
-                            AudioFolderOperationEntryState.Completed,
-                            "Completed and verified."),
-                        new AudioFolderTransformationExecutionEntryResult(
-                            "second",
-                            AudioFolderOperationEntryState.Completed,
-                            "Completed and verified.")
-                    ],
-                    "completed"));
+                completed = await fixture.ExecuteAsync(plan, ids, token);
+                return completed;
             },
-            id => Task.FromResult(reversePlan.ReverseOfOperationId == id
-                ? throw new InvalidOperationException()
-                : new AudioFolderTransformationPreviewViewModel(reversePlan)));
+            async id =>
+            {
+                var reverse = await fixture.CreateReversePlanAsync(id, token);
+                return new AudioFolderTransformationPreviewViewModel(reverse, async ids =>
+                    await fixture.ExecuteAsync(reverse, ids, token));
+            });
         viewModel.PerformRenameCommand.Execute(null);
-        await WaitUntilAsync(() => viewModel.Summary == "completed");
+        await WaitUntilAsync(() => viewModel.Summary == "UI test operation completed: 2 folders");
 
         approvedIds.Should().Equal("first", "second");
         viewModel.Entries.Single(entry => entry.EntryId == "second").ExecutionStatus
@@ -104,7 +102,47 @@ public sealed class AudioFolderTransformationPreviewViewModelTests
         viewModel.ReversePreviewRequested += (_, eventArgs) => requested = eventArgs.Preview;
         viewModel.PreviewReverseCommand.Execute(null);
         await WaitUntilAsync(() => requested is not null);
-        requested!.Plan.Should().BeSameAs(reversePlan);
+
+        var reversePlan = requested!.Plan;
+        reversePlan.ReverseOfOperationId.Should().Be(completed!.OperationId);
+        reversePlan.Target.Should().Be(AudioFolderTransformationTarget.Leading);
+        reversePlan.Entries.Select(entry => entry.EntryId).Should().BeEquivalentTo("first", "second");
+        var reversed = reversePlan.Entries.Single(entry => entry.EntryId == first.EntryId);
+        reversed.SourceRelativePath.Should().Be(first.TargetRelativePath);
+        reversed.TargetRelativePath.Should().Be(first.SourceRelativePath);
+        reversed.SourcePath.Should().Be(first.TargetPath);
+        reversed.TargetPath.Should().Be(first.SourcePath);
+        reversed.Identity!.Format.Should().Be(AudioFolderNamingFormat.TrailingHash);
+        reversed.CatalogDiscId.Should().Be(first.CatalogDiscId);
+        reversed.InventoryFingerprint.Should().Be(first.InventoryFingerprint);
+        reversed.PhysicalFilePaths.Should().Equal(first.PhysicalFilePaths);
+        reversed.SourceComponentLength.Should().Be(first.TargetComponentLength);
+        reversed.TargetComponentLength.Should().Be(first.SourceComponentLength);
+        reversed.LongestSourcePathLength.Should().Be(first.LongestTargetPathLength);
+        reversed.LongestTargetPathLength.Should().Be(first.LongestSourcePathLength);
+
+        requested.PerformRenameCommand.CanExecute(null).Should().BeTrue();
+        requested.PerformRenameCommand.Execute(null);
+        await WaitUntilAsync(() => requested.Summary == "UI test operation completed: 2 folders");
+    }
+
+    [Fact]
+    public async Task Fixture_reversal_requires_a_known_operation_and_only_includes_completed_approvals()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fixture = new UiTestAudioFolderTransformationExecutionService();
+        var plan = CreatePlan(CreateEntry("approved"), CreateEntry("unapproved"), CreateEntry("blocked", "Target exists."));
+
+        await FluentActions.Awaiting(() => fixture.ExecuteAsync(plan, ["blocked"], token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*rejected*");
+        var completed = await fixture.ExecuteAsync(plan, ["APPROVED"], token);
+        var reverse = await fixture.CreateReversePlanAsync(completed.OperationId, token);
+        reverse.Entries.Should().ContainSingle().Which.EntryId.Should().Be("approved");
+
+        await FluentActions.Awaiting(() => fixture.CreateReversePlanAsync(Guid.Empty, token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*was not found*");
+        await FluentActions.Awaiting(() => fixture.CreateReversePlanAsync(completed.OperationId, new CancellationToken(true)))
+            .Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

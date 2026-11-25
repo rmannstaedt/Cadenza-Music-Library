@@ -3,27 +3,14 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Abstractions;
 
-// Defines catalog persistence for loading disc aggregates, assigning numbers, and committing editor or import writes.
-public interface IDiscRepository
+// Defines the catalog edits and imports that need both aggregate reads and transactional writes.
+public interface IDiscRepository : IDiscReader
 {
-    // Checks whether the catalog already has discs before startup considers seed import.
-    Task<bool> HasAnyAsync(CancellationToken cancellationToken = default);
-
     // Persists an additive batch of complete disc and track graphs.
     Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default);
 
     // Replaces the existing catalog with the supplied disc and track graphs.
     Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default);
-
-    // Loads browse and planning aggregates, with an optional track-genre filter.
-    Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
-        string? genreFilter,
-        CancellationToken cancellationToken = default);
-
-    // Loads one complete disc by its internal ID for editing or notes.
-    Task<Disc?> GetDiscWithTracksByIdAsync(
-        int discId,
-        CancellationToken cancellationToken = default);
 
     // Checks user-visible number uniqueness while allowing an existing disc to retain its own number.
     Task<bool> DiscIndexExistsAsync(

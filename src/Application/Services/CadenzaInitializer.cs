@@ -10,7 +10,7 @@ namespace Cadenza.Application.Services;
 public sealed class CadenzaInitializer : ICadenzaInitializer
 {
     private readonly IMusicDatabaseMigrator databaseMigrator;
-    private readonly IDiscRepository discRepository;
+    private readonly IDiscReader discReader;
     private readonly CadenzaBackupOperations backupOperations;
     private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
     private readonly IAudioLocationOperationAdmission operationAdmission;
@@ -22,7 +22,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
     // Connects startup orchestration to migration, replacement, recovery, and configured roots.
     public CadenzaInitializer(
         IMusicDatabaseMigrator databaseMigrator,
-        IDiscRepository discRepository,
+        IDiscReader discReader,
         CadenzaBackupOperations backupOperations,
         IStartupImportFilePathProvider startupImportFilePathProvider,
         IOptions<CadenzaImportOptions> importOptions,
@@ -32,7 +32,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         IOptions<AudioStorageOptions>? audioStorageOptions = null)
     {
         this.databaseMigrator = databaseMigrator;
-        this.discRepository = discRepository;
+        this.discReader = discReader;
         this.backupOperations = backupOperations;
         this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
@@ -119,7 +119,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Recheck the catalog itself so connectivity failures still go through Database Setup.
-            await discRepository.HasAnyAsync(cancellationToken);
+            await discReader.HasAnyAsync(cancellationToken);
             var verificationProblem = $"Cadenza could not verify the current SQL audio storage folders. {exception.Message}";
             return new AudioStorageApplyResult(audioStorageOptions, null,
                 applyProblem is null ? verificationProblem : $"{applyProblem} {verificationProblem}");
@@ -156,7 +156,7 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
             return null;
         }
 
-        if (await discRepository.HasAnyAsync(cancellationToken))
+        if (await discReader.HasAnyAsync(cancellationToken))
         {
             return null;
         }

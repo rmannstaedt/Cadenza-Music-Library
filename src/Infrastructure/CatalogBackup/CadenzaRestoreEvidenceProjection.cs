@@ -1,10 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cadenza.Application.Models;
+using Cadenza.Domain.Entities;
 using Cadenza.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Backup;
+
+// Carries saved restore records and their related catalog values from one committed SQL snapshot.
+internal sealed record CatalogRestoreIssueEvidence(
+    IReadOnlyCollection<CatalogRestoreEvidence> Records,
+    IReadOnlyDictionary<Guid, Disc> Discs,
+    IReadOnlyDictionary<Guid, Track> Tracks);
 
 // Translates persisted recovery evidence back into backup values and currently applicable repair alerts.
 internal static class CadenzaRestoreEvidenceProjection
@@ -42,34 +48,20 @@ internal static class CadenzaRestoreEvidenceProjection
         };
     }
 
-    // Rechecks original recovery issues against the live values before passing them to the session snapshot.
-    public static async Task<IReadOnlyCollection<CatalogRepairIssue>> ReadPersistedIssuesAsync(
-        CadenzaDbContext context, CancellationToken cancellationToken)
+    // Retains recovery issues whose recorded replacement value still matches the captured catalog row.
+    public static IReadOnlyCollection<CatalogRepairIssue> ProjectPersistedIssues(CatalogRestoreIssueEvidence? evidence)
     {
-        var rows = await context.CatalogRestoreEvidence.AsNoTracking().OrderBy(row => row.Id)
-            .ToArrayAsync(cancellationToken);
-        if (rows.Length == 0)
+        if (evidence is null)
         {
             return [];
         }
 
-        var discIds = rows.Select(row => row.DiscPortableId).OfType<Guid>().Distinct().ToArray();
-        var trackIds = rows.Select(row => row.TrackPortableId).OfType<Guid>().Distinct().ToArray();
-        var discs = discIds.Length == 0
-            ? new Dictionary<Guid, Domain.Entities.Disc>()
-            : await context.Discs.AsNoTracking().Where(disc => EF.Parameter(discIds).Contains(disc.PortableId))
-                .ToDictionaryAsync(disc => disc.PortableId, cancellationToken);
-        var tracks = trackIds.Length == 0
-            ? new Dictionary<Guid, Domain.Entities.Track>()
-            : await context.Tracks.AsNoTracking().Include(track => track.Disc)
-                .Where(track => EF.Parameter(trackIds).Contains(track.PortableId))
-                .ToDictionaryAsync(track => track.PortableId, cancellationToken);
         var issues = new List<CatalogRepairIssue>();
-        foreach (var row in rows)
+        foreach (var row in evidence.Records)
         {
             if (row.TrackPortableId is Guid trackKey)
             {
-                if (tracks.TryGetValue(trackKey, out var track) && track.Disc is not null
+                if (evidence.Tracks.TryGetValue(trackKey, out var track) && track.Disc is not null
                     && IsStillPresent(row, CadenzaBackupMapper.ToBackupTrack(track)))
                 {
                     issues.Add(CadenzaNativeRestorePlanner.MetadataIssue(track.Disc, track, row.Reason));
@@ -77,7 +69,7 @@ internal static class CadenzaRestoreEvidenceProjection
                 continue;
             }
 
-            var disc = row.DiscPortableId is Guid discKey ? discs.GetValueOrDefault(discKey) : null;
+            var disc = row.DiscPortableId is Guid discKey ? evidence.Discs.GetValueOrDefault(discKey) : null;
             if (disc is null && row.DiscPortableId.HasValue)
             {
                 continue;
@@ -85,7 +77,7 @@ internal static class CadenzaRestoreEvidenceProjection
 
             if (row.Kind == CatalogRestoreEvidenceKind.DiscField && disc is not null)
             {
-                if (IsStillPresent(row, CadenzaBackupMapper.ToBackupDisc(disc, new Dictionary<int, Domain.Entities.Track[]>())))
+                if (IsStillPresent(row, CadenzaBackupMapper.ToBackupDisc(disc, new Dictionary<int, Track[]>())))
                 {
                     issues.Add(CadenzaNativeRestorePlanner.MetadataIssue(disc, null, row.Reason));
                 }
