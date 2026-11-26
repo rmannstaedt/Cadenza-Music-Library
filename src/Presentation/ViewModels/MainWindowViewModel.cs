@@ -279,8 +279,6 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public bool IsSecondSortDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.SecondSort);
 
-    public int VisibleDataScopeCount => availableDataScopes.Count;
-
     public string? PersistentErrors => persistentErrors;
 
     public bool HasPersistentErrors => persistentErrors is not null;
@@ -326,7 +324,6 @@ public sealed class MainWindowViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsPrimeDataScopeAvailable));
                 OnPropertyChanged(nameof(IsNewDataScopeAvailable));
                 OnPropertyChanged(nameof(IsSecondSortDataScopeAvailable));
-                OnPropertyChanged(nameof(VisibleDataScopeCount));
                 if (!availableDataScopes.Contains(selectedDataScope))
                 {
                     await SelectDataScopeAsync(LibraryDataScope.All);

@@ -390,6 +390,7 @@ For this document, “editor window” means the separate window used to edit th
 - UI-39.7 Backup, restore, import, settings, editing, editor lookup suggestions, and editor file-location details remain global. An open editor remains open when scope changes.
 - UI-39.8 In an ordinary catalog view, changing scope retains the selected view, search, sorting, and grouping. The outgoing selected row is the navigation anchor: the destination restores and visibly selects its exact catalog row when present. If only the same `Disc.Id` is present, it selects the first visible entry for that disc. If the `Disc.Id` is absent, it clears selection, resets the result viewport to the top, and reports `The selected entry is not present in <tier>; showing the top of the view.` Because `ALL` contains the complete catalog, a row carried from `PRIME`, `NEW`, or `2nd SORT` must restore exactly there. WPF completes a restored selection after the destination rows are bound and does not steal focus. Folder Tree keeps its existing scope-shaped pane/tab behavior.
 - UI-39.9 A limiting-tier control appears while the catalog has an enabled source in that tier. The shared snapshot uses enabled sources for Folder Tree, membership and confidence classification, and file actions. `ALL` shows the complete SQL catalog.
+- UI-39.10 The tier buttons share the selector width equally when every label fits. Longer labels receive more space within the current pane. If the labels still need more space, they wrap within the buttons.
 
 ## UI-40 — Incremental import requires review of the changes
 

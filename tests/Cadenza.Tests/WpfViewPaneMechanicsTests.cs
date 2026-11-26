@@ -1,6 +1,9 @@
 using System.Xml.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Markup;
 using FluentAssertions;
 
 namespace Cadenza.Tests;
@@ -233,11 +236,8 @@ public sealed class WpfViewPaneMechanicsTests
     public void Library_data_selector_is_an_accessible_optional_single_choice_group()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
-        var selector = document
-            .Descendants(PresentationNamespace + "UniformGrid")
-            .Single(element =>
-                element.Attribute(XamlNamespace + "Name")?.Value == "LibraryDataScopeSelector");
-        selector.Attribute("Columns")?.Value.Should().Be("{Binding VisibleDataScopeCount}");
+        var selector = ElementForName(document, "LibraryDataScopeSelector");
+        selector.Name.LocalName.Should().Be(nameof(TierSelectorPanel));
         selector.Attributes().Should().Contain(attribute =>
             attribute.Name.LocalName == "AutomationProperties.Name"
             && attribute.Value == "Library data selector");
@@ -265,6 +265,72 @@ public sealed class WpfViewPaneMechanicsTests
             optionalButton.Attribute("Visibility")?.Value
                 .Should().Contain("DataScopeAvailable");
         }
+    }
+
+    [Fact]
+    public void Tier_selector_gives_a_renamed_button_more_room_and_recovers_equal_widths_when_possible()
+    {
+        WpfTestThread.Run(() =>
+        {
+            const double width = 247; // The minimum sidebar width minus its border and selector margins.
+            var (selector, buttons) = CreateTierSelector();
+            var secondary = buttons[^1];
+            secondary.IsChecked = true;
+            ArrangeTierSelector(selector, width);
+            buttons.Should().OnlyContain(button => button.ActualWidth == width / 4);
+            var singleLineHeight = selector.ActualHeight;
+
+            secondary.Content = "SECONDARY";
+            ArrangeTierSelector(selector, width);
+
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            buttons.Take(3).Should().OnlyContain(button => button.ActualWidth < width / 4);
+            buttons.Sum(button => button.ActualWidth).Should().BeApproximately(width, 0.001);
+            selector.ActualHeight.Should().Be(singleLineHeight);
+            secondary.IsChecked.Should().BeTrue();
+
+            TypographyResources.Apply(selector.Resources, 4);
+            ArrangeTierSelector(selector, width);
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            selector.ActualHeight.Should().Be(singleLineHeight);
+
+            ArrangeTierSelector(selector, 380);
+            buttons.Should().OnlyContain(button => button.ActualWidth == 95);
+
+            buttons[2].Visibility = Visibility.Collapsed;
+            ArrangeTierSelector(selector, 380);
+            buttons.Where(button => button.Visibility == Visibility.Visible)
+                .Should().OnlyContain(button => Math.Abs(button.ActualWidth - 380d / 3) < 0.001);
+        });
+    }
+
+    [Fact]
+    public void Tier_selector_wraps_a_long_label_without_widening_the_row_or_wrapping_short_labels()
+    {
+        WpfTestThread.Run(() =>
+        {
+            const double width = 247;
+            var (selector, buttons) = CreateTierSelector();
+            ArrangeTierSelector(selector, width);
+            var singleLineHeight = selector.ActualHeight;
+            var shortLabelHeight = Caption(buttons[0]).ActualHeight;
+            var secondary = buttons[^1];
+            var longLabel = new string('W', 64);
+
+            secondary.Content = longLabel;
+            ArrangeTierSelector(selector, width);
+
+            selector.ActualWidth.Should().Be(width);
+            selector.ActualHeight.Should().BeGreaterThan(singleLineHeight);
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            Caption(secondary).Text.Should().Be(longLabel);
+            Caption(secondary).TextTrimming.Should().Be(TextTrimming.None);
+            Caption(buttons[0]).ActualHeight.Should().Be(shortLabelHeight);
+            buttons.Sum(button => button.ActualWidth).Should().BeApproximately(width, 0.001);
+        });
+
+        static TextBlock Caption(RadioButton button) =>
+            (TextBlock)((Border)button.Template.FindName("ScopeButtonBorder", button)).Child;
     }
 
     [Fact]
@@ -980,6 +1046,33 @@ public sealed class WpfViewPaneMechanicsTests
         source.Should().Contain("RowsViewportResetRequested += OnBrowserRowsViewportResetRequested;");
         source.Should().Contain("RowsViewportResetRequested -= OnBrowserRowsViewportResetRequested;");
         source.Should().Contain("libraryRowsGridViewManager.ScheduleViewportReset();");
+    }
+
+    private static (TierSelectorPanel Selector, RadioButton[] Buttons) CreateTierSelector()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var markup = new XElement(document.Descendants(PresentationNamespace + "Style")
+            .Single(style => (string?)style.Attribute(XamlNamespace + "Key") == "DataScopeSelectorButton"));
+        markup.Attribute(XamlNamespace + "Key")!.Remove();
+        var style = (Style)XamlReader.Parse(markup.ToString());
+        var selector = new TierSelectorPanel();
+        TypographyResources.Apply(selector.Resources, 0);
+        var buttons = new[] { "ALL", "PRIME", "NEW", "2nd SORT" }
+            .Select(label => new RadioButton { Content = label, Style = style, GroupName = "LibraryDataScope" })
+            .ToArray();
+        foreach (var button in buttons)
+        {
+            selector.Children.Add(button);
+        }
+        return (selector, buttons);
+    }
+
+    private static void ArrangeTierSelector(TierSelectorPanel selector, double width)
+    {
+        selector.UpdateLayout();
+        selector.Measure(new Size(width, double.PositiveInfinity));
+        selector.Arrange(new Rect(0, 0, width, selector.DesiredSize.Height));
+        selector.UpdateLayout();
     }
 
     private static XElement LoadLibraryRowsGrid()

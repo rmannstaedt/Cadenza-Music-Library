@@ -172,7 +172,6 @@ public sealed class Phase1BProjectionSearchTests
         viewModel.IsPrimeDataScopeAvailable.Should().BeTrue();
         viewModel.IsNewDataScopeAvailable.Should().BeFalse();
         viewModel.IsSecondSortDataScopeAvailable.Should().BeFalse();
-        viewModel.VisibleDataScopeCount.Should().Be(2);
         viewModel.SelectSecondSortDataScopeCommand.CanExecute(null).Should().BeFalse();
 
         await viewModel.SelectDataScopeAsync(LibraryDataScope.SecondSort);
