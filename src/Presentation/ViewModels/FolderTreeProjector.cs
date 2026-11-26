@@ -25,7 +25,7 @@ internal sealed record FolderTreePaneProjection(
     ListSortDirection SortDirection = ListSortDirection.Ascending);
 
 // Turns committed catalog and audio observations into genre and tier-specific Folder Tree panes.
-internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
+internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre, AudioTierLabels? tierLabels = null)
 {
     // Indexes shared observations once and builds the requested pane projections from the same snapshot.
     public IReadOnlyDictionary<string, FolderTreePaneProjection> Project(
@@ -273,7 +273,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             : null);
 
     // Groups last-seen unmatched paths by configured source and physical folder within the selected tier.
-    private static FolderTreePaneProjection ProjectUnknown(
+    private FolderTreePaneProjection ProjectUnknown(
         FolderTreePaneProjectionInput pane,
         IEnumerable<AudioStorageRoot> roots,
         IReadOnlyCollection<UnmatchedAudioLocation> locations)
@@ -284,7 +284,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
         foreach (var root in roots)
         {
             var unavailable = FindUnavailableRootIssue(root, pane.Issues.GetValueOrDefault(root.Key) ?? []) is not null;
-            var tier = AudioGenreStorageCatalog.GetTierName(root.Role);
+            var tier = (tierLabels ?? AudioTierLabels.Default).For(root.Role);
             var source = $"{tier}  {root.RootPath}";
             foreach (var location in byRoot[root.Key])
             {
@@ -329,7 +329,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             location.PhysicalTrackIndex,
             discTitle,
             catalog?.Summary ?? string.Empty,
-            root.DisplayName,
+            DisplayRoot(root),
             Path.Combine(root.RootPath, location.DiscLocation.RelativeFolderPath),
             location.RelativeFilePath,
             StatusText(location.Status),
@@ -365,7 +365,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
                 null,
                 discTitle,
                 catalog?.Summary ?? string.Empty,
-                root.DisplayName,
+                DisplayRoot(root),
                 Path.Combine(root.RootPath, discLocation.RelativeFolderPath),
                 "(no FLAC files)",
                 StatusText(discLocation.Status),
@@ -388,7 +388,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             null,
             "Scan issue",
             issue.Message,
-            root.DisplayName,
+            DisplayRoot(root),
             issue.Path,
             issue.Message,
             StatusText(issue.Status),
@@ -422,6 +422,12 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             genreTracks.Length > 0);
     }
 
+    private string DisplayRoot(AudioStorageRoot root)
+    {
+        var label = tierLabels?.For(root.Role);
+        return label is null || label == AudioTierLabels.Default.For(root.Role) ? root.DisplayName : label;
+    }
+
     private string BuildDiscCategory(int discIndex, string discTitle) =>
         LibraryIndexGroupingProjector.Build(
             discIndex,
@@ -444,7 +450,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre)
             ? Path.Combine(Path.GetFileName(Path.TrimEndingDirectorySeparator(root.RootPath)), relativeFolderPath)
             : relativeFolderPath;
         return includeStorageRole
-            ? Path.Combine(root.DisplayName, category)
+            ? $"{DisplayRoot(root)}{Path.DirectorySeparatorChar}{category}"
             : category;
     }
 

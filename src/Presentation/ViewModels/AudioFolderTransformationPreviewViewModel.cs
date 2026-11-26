@@ -1,4 +1,5 @@
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Presentation.Commands;
 
 namespace Cadenza.Presentation.ViewModels;
@@ -19,13 +20,14 @@ public sealed class AudioFolderTransformationPreviewViewModel : ObservableObject
     public AudioFolderTransformationPreviewViewModel(
         AudioFolderTransformationPlan plan,
         Func<IReadOnlyCollection<string>, Task<AudioFolderTransformationExecutionResult?>>? executeAsync = null,
-        Func<Guid, Task<AudioFolderTransformationPreviewViewModel>>? createReversePreviewAsync = null)
+        Func<Guid, Task<AudioFolderTransformationPreviewViewModel>>? createReversePreviewAsync = null,
+        AudioTierLabels? tierLabels = null)
     {
         Plan = plan;
         this.executeAsync = executeAsync;
         this.createReversePreviewAsync = createReversePreviewAsync;
         Entries = plan.Entries
-            .Select(entry => new AudioFolderTransformationPreviewEntryViewModel(entry))
+            .Select(entry => new AudioFolderTransformationPreviewEntryViewModel(entry, tierLabels ?? AudioTierLabels.Default))
             .ToArray();
         Title = plan.Target == AudioFolderTransformationTarget.TrailingHash
             ? "Preview conversion to #dddd format"
@@ -223,14 +225,14 @@ public sealed class AudioFolderTransformationPreviewEntryViewModel : ObservableO
     private string executionStatus = "Not yet performed";
 
     // Formats the planned entry's checks and paths for the preview dialog.
-    public AudioFolderTransformationPreviewEntryViewModel(AudioFolderTransformationPlanEntry entry)
+    public AudioFolderTransformationPreviewEntryViewModel(AudioFolderTransformationPlanEntry entry, AudioTierLabels tierLabels)
     {
         Entry = entry;
         Status = entry.IsAccepted ? "Ready" : "Blocked";
         DiscIdentity = entry.ObservedDiscIndex > 0
             ? entry.ObservedDiscIndex.ToString("D4") + entry.Identity?.SegmentSuffix
             : string.Empty;
-        RootRole = entry.RootRole.ToString();
+        RootRole = tierLabels.For(entry.RootRole);
         Warnings = entry.Warnings.Count == 0 ? "none" : string.Join(Environment.NewLine, entry.Warnings);
         RejectionReasons = entry.IsAccepted ? "none" : string.Join(Environment.NewLine, entry.RejectionReasons);
         PathLengths = $"Folder component {entry.SourceComponentLength} → {entry.TargetComponentLength}; "

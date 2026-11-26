@@ -15,6 +15,81 @@ namespace Cadenza.Tests;
 public sealed class GenreStoreTests
 {
     [Fact]
+    public async Task Explicit_layout_retains_spacer_ids_and_appends_new_genres()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var name = $"CadenzaGenreLayout_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={name};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var factory = new TestFactory(options);
+        await using var setup = factory.CreateDbContext();
+        try
+        {
+            await setup.Database.MigrateAsync(token);
+            var store = new GenreStore(factory);
+            var before = await store.ReadCatalogAsync(token);
+            var last = before.NavigationLayout.Last();
+            var spacer = GenreNavigationEntry.ForSpacer(Guid.NewGuid());
+            GenreNavigationEntry[] layout = [last, spacer, .. before.NavigationLayout.SkipLast(1)];
+            await store.SetNavigationAsync(before.NavigationLayout, layout, token);
+
+            var reloaded = await new GenreStore(factory).ReadCatalogAsync(token);
+            reloaded.NavigationLayout.Should().Equal(layout);
+            var stale = () => store.SetNavigationAsync(before.NavigationLayout, layout.Reverse().ToArray(), token);
+            await stale.Should().ThrowAsync<InvalidOperationException>().WithMessage("*changed*");
+
+            var added = new GenreDefinition(new TrackGenre("layout-added"), "Later", GenreType.Composition,
+                GenreCreditPolicy.AllowBlank);
+            var request = new GenreChangeRequest(added);
+            var review = GenreChangePlanner.Prepare(Guid.NewGuid(), request, await store.ReadChangeStateAsync(added.Key, token));
+            await store.ApplyAsync(review, token);
+            (await store.ReadCatalogAsync(token)).NavigationLayout.Should().Equal([.. layout, GenreNavigationEntry.ForGenre(added.Key)]);
+        }
+        finally
+        {
+            await setup.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Tier_names_persist_with_stable_roles_and_reject_a_stale_review()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var name = $"CadenzaTierNames_{Guid.NewGuid():N}";
+        var options = new DbContextOptionsBuilder<CadenzaDbContext>()
+            .UseSqlServer($@"Server=(localdb)\MSSQLLocalDB;Database={name};Trusted_Connection=True;Encrypt=False")
+            .Options;
+        var factory = new TestFactory(options);
+        await using var setup = factory.CreateDbContext();
+        try
+        {
+            await setup.Database.MigrateAsync(token);
+            var store = new GenreStore(factory);
+            var previous = await store.ReadCatalogAsync(token);
+            previous.TierLabels.Should().Be(AudioTierLabels.Default);
+            var roots = await setup.AudioStorageRoots.AsNoTracking().OrderBy(root => root.Id)
+                .Select(root => new { root.Id, root.Role, root.RootPath, root.IsEnabled }).ToArrayAsync(token);
+            var requested = previous.TierLabels with { Secondary = " SECONDARY " };
+
+            var saved = await store.SetTierLabelsAsync(previous.TierLabels, requested, token);
+            saved.TierLabels.For(LibraryDataScope.SecondSort).Should().Be("SECONDARY");
+            saved.TierLabels.For(LibraryDataScope.All).Should().Be("ALL");
+            (await new GenreStore(factory).ReadCatalogAsync(token)).TierLabels.Should().Be(saved.TierLabels);
+            (await new AudioFileLocationRepository(factory).LoadSnapshotAsync(token)).Genres.TierLabels.Should().Be(saved.TierLabels);
+
+            var stale = () => store.SetTierLabelsAsync(previous.TierLabels, requested with { Secondary = "BAD" }, token);
+            await stale.Should().ThrowAsync<InvalidOperationException>().WithMessage("*changed*");
+            (await setup.AudioStorageRoots.AsNoTracking().OrderBy(root => root.Id)
+                .Select(root => new { root.Id, root.Role, root.RootPath, root.IsEnabled }).ToArrayAsync(token)).Should().Equal(roots);
+        }
+        finally
+        {
+            await setup.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task Deletion_rechecks_review_preserves_work_and_can_reassign_or_leave_tracks_unassigned()
     {
         var token = TestContext.Current.CancellationToken;

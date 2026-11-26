@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
@@ -14,9 +15,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
 {
     private const int CurrentTabDefaultsVersion = 1;
     public const string AllMusicWorkspaceKey = "AllMusic";
+    private static readonly ConditionalWeakTable<IUserSettingsStore, object> TabStateLocks = new();
 
     private AudioGenreStorageScope? scope;
     private FolderTreeProjector projector;
+    private AudioTierLabels tierLabels = AudioTierLabels.Default;
     private readonly string workspaceKey;
     private readonly AudioLocationPresentationService locations;
     private readonly IAudioFolderTransformationPlanningService? transformationPlanningService;
@@ -27,6 +30,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
     private readonly IAudioLocationForgetConfirmationPrompt forgetConfirmationPrompt;
     private readonly Func<FolderTreeRowViewModel, Task>? editCatalogEntryAsync;
     private readonly IUserSettingsStore userSettingsStore;
+    private readonly object tabStateLock;
     private readonly List<FolderTreePaneViewModel> canonicalPanes = [];
     private readonly Dictionary<FolderTreePaneViewModel, AudioStorageRootRole> rolesByPane = [];
     private readonly object preparationLock = new();
@@ -71,6 +75,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
         workspaceKey = scope?.GenreFilter ?? AllMusicWorkspaceKey;
         this.locations = locations;
         this.userSettingsStore = userSettingsStore;
+        tabStateLock = TabStateLocks.GetValue(userSettingsStore, _ => new object());
         this.transformationPlanningService = transformationPlanningService;
         this.transformationExecutionService = transformationExecutionService;
         this.pathRevealService = pathRevealService;
@@ -108,7 +113,21 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
         }
 
         scope = next;
-        projector = new FolderTreeProjector(next);
+        projector = new FolderTreeProjector(next, tierLabels);
+        Interlocked.Increment(ref projectionGeneration);
+        HandleLocationsChanged(this, EventArgs.Empty);
+    }
+
+    // Keeps tab and row labels on the current SQL preferences without replacing existing panes.
+    internal void SetTierLabels(AudioTierLabels labels)
+    {
+        if (tierLabels == labels)
+        {
+            return;
+        }
+
+        tierLabels = labels;
+        projector = new FolderTreeProjector(scope, labels);
         Interlocked.Increment(ref projectionGeneration);
         HandleLocationsChanged(this, EventArgs.Empty);
     }
@@ -611,7 +630,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
     {
         var role = LibraryDataScopeClassifier.GetSelectedRootRole(dataScope);
         var rootKeys = roots.Where(root => role is null || root.Role == role).Select(root => root.Key).ToArray();
-        var scopeName = role is { } tier ? AudioGenreStorageCatalog.GetTierName(tier) : "ALL";
+        var scopeName = tierLabels.For(dataScope);
         canonicalPanes.Single(pane => pane.IsUnknown).UpdateSources(null, rootKeys,
             $"Audio without a matching catalog disc in {scopeName}",
             "Audio paths without a matching catalog disc in this tier");
@@ -822,7 +841,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
         var key = scope!.Roots.FirstOrDefault(root => root.Role == role)?.Key ?? $"{workspaceKey}-{role}";
         if (roots.Length == 0)
         {
-            var tier = AudioGenreStorageCatalog.GetTierName(role);
+            var tier = tierLabels.For(role);
             return new PaneDefinition(key, tier, null, [], $"No configured sources for {scope.DisplayName} in {tier}", role);
         }
         if (roots.Length == 1)
@@ -831,7 +850,7 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
             return new PaneDefinition(key, root.RootPath, root.Key, [root.Key], BuildScopeText(root), role);
         }
 
-        return new PaneDefinition(key, AudioGenreStorageCatalog.GetTierName(role), null,
+        return new PaneDefinition(key, tierLabels.For(role), null,
             roots.Select(root => root.Key).ToArray(), $"Roots: {string.Join(", ", roots.Select(root => root.RootPath))}", role);
     }
 
@@ -1120,7 +1139,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
         new(
             plan,
             readyEntryIds => ExecuteTransformationAsync(pane, plan, readyEntryIds),
-            operationId => CreateReversePreviewAsync(pane, operationId));
+            operationId => CreateReversePreviewAsync(pane, operationId),
+            tierLabels);
 
     private async Task<AudioFolderTransformationExecutionResult?> ExecuteTransformationAsync(
         FolderTreePaneViewModel pane,
@@ -1381,13 +1401,17 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
 
     private FolderTreePaneViewModel? FindStoredSelectedPane()
     {
-        var state = userSettingsStore.LoadUiState();
-        var selectedKey = state?.FolderTreeSelectedTabKeys is not null
-            && state.FolderTreeSelectedTabKeys.TryGetValue(SelectionSettingsKey, out var genreSelectedKey)
-                ? genreSelectedKey
-                : dataScope == LibraryDataScope.New && string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase)
-                    ? state?.FolderTreeSelectedTabKey
-                    : null;
+        string? selectedKey;
+        lock (tabStateLock)
+        {
+            var state = userSettingsStore.LoadUiState();
+            selectedKey = state?.FolderTreeSelectedTabKeys is not null
+                && state.FolderTreeSelectedTabKeys.TryGetValue(SelectionSettingsKey, out var genreSelectedKey)
+                    ? genreSelectedKey
+                    : dataScope == LibraryDataScope.New && string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase)
+                        ? state?.FolderTreeSelectedTabKey
+                        : null;
+        }
         return canonicalPanes.FirstOrDefault(pane => string.Equals(
             pane.Key,
             selectedKey,
@@ -1402,6 +1426,14 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
+        lock (tabStateLock)
+        {
+            MigrateStoredTabDefaultsUnderLock();
+        }
+    }
+
+    private void MigrateStoredTabDefaultsUnderLock()
+    {
         var state = userSettingsStore.LoadUiState();
         if (state is null || state.FolderTreeTabDefaultsVersion >= CurrentTabDefaultsVersion)
         {
@@ -1440,20 +1472,25 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
 
     private void SaveSelectedPane()
     {
-        if (SelectedPane is null || pendingStoredPane is not null)
+        if (SelectedPane is not { } pane || pendingStoredPane is not null)
         {
             return;
         }
 
-        var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
-        state.FolderTreeTabDefaultsVersion = CurrentTabDefaultsVersion;
-        state.FolderTreeSelectedTabKeys ??= new Dictionary<string, string>(StringComparer.Ordinal);
-        state.FolderTreeSelectedTabKeys[SelectionSettingsKey] = SelectedPane.Key;
-        if (dataScope == LibraryDataScope.New && string.Equals(workspaceKey, "Neoclassical", StringComparison.OrdinalIgnoreCase))
+        // Different genre workspaces share the same saved tab map.
+        var selectionKey = SelectionSettingsKey;
+        lock (tabStateLock)
         {
-            state.FolderTreeSelectedTabKey = SelectedPane.Key;
+            var state = userSettingsStore.LoadUiState() ?? new StoredUiState();
+            state.FolderTreeTabDefaultsVersion = CurrentTabDefaultsVersion;
+            state.FolderTreeSelectedTabKeys ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            state.FolderTreeSelectedTabKeys[selectionKey] = pane.Key;
+            if (string.Equals(selectionKey, "Neoclassical", StringComparison.OrdinalIgnoreCase))
+            {
+                state.FolderTreeSelectedTabKey = pane.Key;
+            }
+            userSettingsStore.SaveUiState(state);
         }
-        userSettingsStore.SaveUiState(state);
     }
 
     private string SelectionSettingsKey => dataScope == LibraryDataScope.New ? workspaceKey : $"{workspaceKey}/{dataScope}";

@@ -44,6 +44,9 @@ This document describes stable application rules that should remain true even if
 - BR-07.4 The editor genre list and library navigation genre selectors must use matching user-facing genre names.
 - BR-07.5 Each genre has a stable key, display name, Composition or Disc type, and a credit rule. The default requires a composer or performer, including for Sounds & Other. A genre can expressly allow both fields to be blank.
 - BR-07.6 Deleting a genre retires its definition and active sources and reassigns only its tracks to the confirmed destination. Unassigned tracks remain in Music/index and Music Folder Tree ERRORS until assigned to an active genre.
+- BR-07.7 Tier names apply across the catalog and keep their stable storage roles. Each active genre appears once in navigation. The order keeps Music first and preserves spacer identities.
+- BR-07.8 A configuration CSV describes the complete active setup. An omitted genre or source becomes a reviewed retirement or deactivation. Each retiring genre with tracks needs an explicit disposition. Applying the review commits the whole replacement in one transaction.
+- BR-07.9 Reset uses the original genre definitions, order, tier labels, and paths under `F:\MUSIC`, `F:\MUSIC - LESS GOOD`, and `F:\CD-RIP`. The NEW intake is a source without a genre. Reset uses the same review and track disposition rules as CSV import.
 
 ## BR-08 — Compound editor saves persist as one operation
 
@@ -70,7 +73,7 @@ This document describes stable application rules that should remain true even if
 
 ## BR-11 — Native backup is the preferred complete library interchange format
 
-- BR-11.1 Native format 8 adds genre definitions, source associations, and Unassigned track assignments to the catalog, portable identities, and filepath index. Supported versions 3–7 can still be restored. Native backups exclude local UI and SQL sign-in settings.
+- BR-11.1 Native format 8 adds genre definitions, source associations, and Unassigned track assignments to the catalog, portable identities, and filepath index. Its optional presentation settings carry catalog-wide tier names and navigation order. Older or unusable presentation settings preserve the receiving catalog's choices, fitted to the restored genres. Supported versions 3–7 can still be restored. Native backups exclude local UI and SQL sign-in settings.
 - BR-11.2 Native backups preserve `DiscIndex`, per-disc `TrackIndex`, disc and track timestamps, disc-level metadata, catalog numbering state, configured audio roots, and supported SQL filepath observations.
 - BR-11.3 Complete replacement import may use a native JSON backup or supported legacy CSV file and replaces the SQL catalog as one deliberate operation.
 - BR-11.4 Incremental import is native JSON only. Formats 7 and newer match by portable identity. A changed Disc ID, a track reassigned to another disc, or an occupied number belonging to a different identity requires manual handling. Earlier formats may add unambiguous new data, while matches to existing records require explicit confirmation and a fresh review.
@@ -102,7 +105,7 @@ This document describes stable application rules that should remain true even if
 - BR-14.6 Backup replacement and incremental import update SQL data only. They never enumerate, verify, move, rename, create, overwrite, or delete audio folders or files.
 - BR-14.7 Incremental import applies reviewed filepath inventory in the same transaction as its participating catalog changes. A conflict or unresolved identity affecting that inventory withholds the inventory changes for the disc.
 - BR-14.8 If a legacy genre directory is absent while its parent storage directory is reachable, an explicit refresh treats that category as an empty successful scan. An explicitly configured source is unavailable when its full path cannot be reached or enumerated. Scanning leaves directory creation to the user.
-- BR-14.9 Up to three audio-storage base paths are one workstation's configuration. A missing value receives its legacy default. An explicitly blank value disables the tier and retains SQL history. When a physical root changes, observations bound to the previous path become stale. Backup observations resolve through stable root keys to local configuration.
+- BR-14.9 SQL stores each enabled full source path and its tier. A physical path change keeps the prior binding and its observation history. Native backup observations require a compatible local binding.
 - BR-14.10 Only `Known` disc-folder observations are active filepath inventory. `Unverified` is imported-but-not-locally-confirmed evidence; `Unverified`, `Stale`, and `Missing` folder/file observations are unresolved retained evidence and do not count as active inventory.
 - BR-14.11 A user may explicitly forget selected `Stale` or `Missing` SQL observations after confirmation. Forgetting a folder observation also removes its child file observations; forgetting a stale/missing child beneath an active folder removes only that file observation.
 - BR-14.12 Forgetting observations is one transactional database-only operation that revalidates every selected target. If any target is missing, changed, or no longer stale/missing, the complete batch fails without partial deletion.

@@ -158,6 +158,9 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IAudioLocationSnapshotPublisher, AudioLocationSnapshotPublisher>();
         services.AddSingleton<IGenreStore, GenreStore>();
         services.AddSingleton<GenreCatalog>();
+        services.AddSingleton<IGenreConfigurationStore, GenreConfigurationStore>();
+        services.AddSingleton<IGenreConfigurationFile, GenreConfigurationCsv>();
+        services.AddSingleton<GenreConfigurationWorkflow>();
         services.AddSingleton<IMusicImportService, CsvMusicImportService>();
         services.AddSingleton<ICadenzaBackupService, CadenzaBackupService>();
         services.AddSingleton<CadenzaBackupOperations>();
@@ -239,6 +242,7 @@ internal static class CadenzaHostFactory
         services.AddSingleton<IExternalAudioPlayerService, UiTestExternalAudioPlayerService>();
         services.AddSingleton<IManagedNotesService, UiTestManagedNotesService>();
         services.AddSingleton<IGenreManagementActions, UiTestGenreManagementActions>();
+        services.AddSingleton<IGenreConfigurationFile, GenreConfigurationCsv>();
         RegisterDesktopWorkspace(services, useConfiguredScopes: false);
     }
 

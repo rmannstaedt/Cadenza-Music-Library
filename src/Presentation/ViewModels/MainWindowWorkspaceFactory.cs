@@ -36,8 +36,14 @@ public sealed class MainWindowWorkspaceFactory
 
     public void UpdateFolderTreeWorkspaces(
         Dictionary<string, FolderTreeWorkspaceViewModel> existing, GenreCatalogSnapshot catalog,
-        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync) =>
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
+    {
         folderTreeFactory.UpdateGenres(existing, catalog, editCatalogEntryAsync);
+        foreach (var workspace in existing.Values)
+        {
+            workspace.SetTierLabels(catalog.TierLabels);
+        }
+    }
 
     // Connects a detached editor workspace to the owning shell's interactions.
     public DiscEditorWorkspaceViewModel CreateEditor(DiscEditorWorkspaceInteractions interactions) =>
@@ -101,6 +107,10 @@ public sealed class FolderTreeWorkspaceFactory
                 forgetConfirmationPrompt: forgetConfirmationPrompt,
                 includeAllGenres: true,
                 editCatalogEntryAsync: editCatalogEntryAsync));
+        foreach (var workspace in workspaces.Values)
+        {
+            workspace.SetTierLabels((catalog ?? GenreCatalogSnapshot.Default).TierLabels);
+        }
         return workspaces;
     }
 

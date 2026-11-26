@@ -32,6 +32,7 @@ public sealed class CadenzaDbContext : DbContext
     internal DbSet<GenreSourceBinding> GenreSourceBindings => Set<GenreSourceBinding>();
 
     internal DbSet<GenreChangeReceipt> GenreChangeReceipts => Set<GenreChangeReceipt>();
+    internal DbSet<GenrePresentationSettings> GenrePresentation => Set<GenrePresentationSettings>();
 
     internal DbSet<MusicIndexTrackPosition> MusicIndexTrackPositions => Set<MusicIndexTrackPosition>();
 
@@ -252,6 +253,14 @@ public sealed class CadenzaDbContext : DbContext
         receipt.HasKey(change => change.OperationId);
         receipt.Property(change => change.OperationId).ValueGeneratedNever();
         receipt.Property(change => change.Signature).IsUnicode(false).IsFixedLength().HasMaxLength(64);
+
+        var presentation = modelBuilder.Entity<GenrePresentationSettings>();
+        presentation.HasKey(settings => settings.Id);
+        presentation.Property(settings => settings.Id).ValueGeneratedNever();
+        presentation.Ignore(settings => settings.NavigationLayout);
+        presentation.Property(settings => settings.CuratedLabel).HasMaxLength(AudioTierLabels.MaxLength);
+        presentation.Property(settings => settings.StagingLabel).HasMaxLength(AudioTierLabels.MaxLength);
+        presentation.Property(settings => settings.SecondaryLabel).HasMaxLength(AudioTierLabels.MaxLength);
     }
 
     // Stamps changed catalog rows while allowing import and restore to retain supplied revisions.

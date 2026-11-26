@@ -11,6 +11,83 @@ namespace Cadenza.Tests;
 public sealed class ManageGenresViewModelTests
 {
     [Fact]
+    public void Layout_draft_moves_across_genre_types_and_applies_only_the_remaining_spacers()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        IReadOnlyList<GenreNavigationEntry>? applied = null;
+        var editor = new GenreLayoutViewModel(catalog, (expected, desired) =>
+        {
+            expected.Should().Equal(catalog.NavigationLayout);
+            applied = desired;
+            return Task.FromResult(catalog.WithNavigation(desired));
+        });
+        var modern = editor.Items.Single(item => item.Entry.GenreKey == TrackGenre.Modern.Key);
+        editor.Move(modern, editor.Items[0], after: false);
+        editor.Items[0].Should().Be(modern);
+        editor.AddSpacerCommand.Execute(null);
+        var added = editor.SelectedItem!;
+        editor.MoveUpCommand.Execute(null);
+        editor.Items[0].Should().Be(added);
+        editor.SelectedItem = editor.Items.Last(item => item.Entry.SpacerId is not null);
+        editor.RemoveSpacerCommand.Execute(null);
+        applied.Should().BeNull();
+
+        editor.ApplyCommand.Execute(null);
+        applied.Should().StartWith(new[] { added.Entry, modern.Entry });
+        applied!.Count(entry => entry.SpacerId is not null).Should().Be(1);
+    }
+
+    [Fact]
+    public void Source_summary_and_edit_choices_use_the_catalog_label_with_the_saved_role()
+    {
+        var labels = AudioTierLabels.Default with { Secondary = "SECONDARY" };
+        var catalog = new GenreCatalogSnapshot(GenreCatalogSnapshot.Default.Definitions, labels);
+        var root = new AudioStorageRoot("baroque", "2nd SORT", @"D:\Audio\Baroque", AudioStorageRootRole.Secondary, 1,
+            LastFailedScanUtc: DateTime.UtcNow)
+        {
+            GenreKey = TrackGenre.Baroque
+        };
+        var editor = new ManageGenresViewModel(catalog, [new(root, true)], _ => throw new NotSupportedException(),
+            _ => throw new NotSupportedException());
+
+        editor.SelectedGenre = catalog.FindActive(TrackGenre.Baroque);
+
+        editor.SavedDetails.Should().NotContain(root.RootPath);
+        editor.SavedSourceRows.Should().ContainSingle().Which.Should()
+            .Be(new GenreSourceSummaryRow("SECONDARY", root.RootPath, true));
+        editor.TierOptions.Should().Contain(new GenreTierOption(AudioStorageRootRole.Secondary, "SECONDARY"));
+        editor.EditCommand.Execute(null);
+        editor.SourceRows.Should().ContainSingle().Which.Tier.Should().Be(AudioStorageRootRole.Secondary);
+    }
+
+    [Fact]
+    public void Tier_name_review_rejects_duplicate_and_reserved_names_and_applies_only_the_reviewed_change()
+    {
+        var saved = AudioTierLabels.Default;
+        var applied = new List<AudioTierLabels>();
+        var editor = new TierNamesViewModel(saved, (expected, proposal) =>
+        {
+            expected.Should().Be(saved);
+            applied.Add(proposal);
+            return Task.FromResult(new GenreCatalogSnapshot(GenreCatalogSnapshot.Default.Definitions, proposal));
+        });
+
+        editor.Secondary = " prime ";
+        editor.ReviewCommand.Execute(null);
+        editor.Error.Should().Contain("different name");
+        editor.Secondary = "all";
+        editor.ReviewCommand.Execute(null);
+        editor.ApplyCommand.CanExecute(null).Should().BeFalse();
+        applied.Should().BeEmpty();
+
+        editor.Secondary = " SECONDARY ";
+        editor.ReviewCommand.Execute(null);
+        editor.ReviewRows.Should().ContainSingle().Which.Should().Be(new TierNameChange("2nd SORT", "SECONDARY"));
+        editor.ApplyCommand.Execute(null);
+        applied.Should().ContainSingle().Which.Should().Be(saved with { Secondary = "SECONDARY" });
+    }
+
+    [Fact]
     public void Folders_without_a_genre_review_and_reopen_without_changing_the_genre_list()
     {
         var catalog = GenreCatalogSnapshot.Default;

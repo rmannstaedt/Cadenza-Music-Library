@@ -163,6 +163,8 @@ Native full-library format 8 preserves portable disc and track identities, genre
 
 Manage Genres owns explicit full source paths and tier assignments. Startup preserves committed bindings and adopts the former intake once when ownership is clear. Fresh catalogs keep historical placeholders inactive. SQL enforces unique paths among enabled sources, and inactive bindings preserve observations across reviewed handovers. The workspace and worker both follow the committed SQL bindings.
 
+SQL also owns catalog-wide tier labels and an optional stable genre/spacer order. Presentation projects those settings into navigation and diagnostics. The local UI profile stores the Manage Genres window size. The Application configuration planner owns replacement semantics. Infrastructure owns the versioned CSV, revalidates the review under the existing filepath lock, and commits source handovers, track dispositions, and presentation settings together.
+
 Audio filesystem integration is catalog-adjacent rather than part of the Domain aggregate:
 
 * Application owns storage-root, disc-scan, observation, status, and snapshot contracts under `src/Application/Filesystem/`.

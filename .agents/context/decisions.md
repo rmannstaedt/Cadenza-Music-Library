@@ -1211,3 +1211,11 @@ Format 8 exports genre definitions and associated sources. Full restore keeps re
 Manage Genres commits all audio sources through reviewed full paths and tiers. Existing SQL bindings carry forward. Startup adopts the former intake once when its ownership is clear, and a new catalog begins with its historical placeholders inactive. Recovery uses the committed binding and journal evidence. Sources without a genre retain the saved genre of recognized discs.
 
 Normal scans reconcile loose FLACs and unmatched numbered paths together with known observations. Folder Tree shows Unknown only when the current tier has unmatched rows. ALL combines enabled sources, and each physical path has one current owner. Failed scans retain prior evidence. Format 8 retains optional source associations and keeps foreign descriptors inactive. Unmatched inventory is rebuilt after replacement.
+
+## Manage Genres Configuration (2026-11-26)
+
+Tier labels and navigation order belong to the SQL catalog. Stable storage roles, genre keys, and spacer identities survive display edits. Music stays first. The workstation stores the Manage Genres size with its UI state.
+
+A configuration CSV supplies the complete active configuration with explicit positions. The review covers every removed source and retiring genre. Tracks in each retiring genre require a surviving destination or Unassigned. The original preset uses the three fixed F: base paths and the ordinary NEW intake. Import and reset use the same reviewed transaction and preserve displaced source history.
+
+Full native backup replacement can restore optional version 8 presentation settings. A readable backup with missing or unusable settings can still restore its catalog. Incremental import preserves the receiving presentation choices.

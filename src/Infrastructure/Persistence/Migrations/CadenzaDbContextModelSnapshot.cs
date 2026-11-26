@@ -16,7 +16,7 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261125225832_AddUnmatchedAudioLocations";
+    public override string LastMigrationId => "20261126011516_AddGenreNavigationLayout";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1341,6 +1341,34 @@ partial class CadenzaDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("OperationId");
 
                 b.ToTable("GenreChangeReceipts");
+            });
+
+        modelBuilder.Entity("Cadenza.Infrastructure.Persistence.GenrePresentationSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int");
+
+                b.Property<string>("CuratedLabel")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("NavigationLayoutJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("SecondaryLabel")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("StagingLabel")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.HasKey("Id");
+
+                b.ToTable("GenrePresentation");
             });
 
         modelBuilder.Entity("Cadenza.Infrastructure.Persistence.GenreSourceBinding", b =>

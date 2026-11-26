@@ -15,6 +15,62 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
     public Task<IReadOnlyList<GenreDefinition>> ReadDefinitionsAsync(CancellationToken cancellationToken) =>
         DbContextRetryExecutor.ExecuteAsync(factory, context => ReadDefinitionsAsync(context, cancellationToken), cancellationToken);
 
+    public Task<GenreCatalogSnapshot> ReadCatalogAsync(CancellationToken cancellationToken) =>
+        DbContextRetryExecutor.ExecuteAsync(factory, async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await AudioLocationSqlLock.AcquireAsync(context, "Shared", cancellationToken);
+            var catalog = await GenrePresentationSettings.ReadCatalogAsync(context, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return catalog;
+        }, cancellationToken);
+
+    public Task<GenreCatalogSnapshot> SetTierLabelsAsync(
+        AudioTierLabels expected, AudioTierLabels desired, CancellationToken cancellationToken) =>
+        EditPresentationAsync(saved =>
+        {
+            var labels = desired.Validate();
+            if (saved.TierLabels != labels && saved.TierLabels != expected)
+            {
+                throw new InvalidOperationException("The tier names have changed. Reopen Manage Genres and review the names again.");
+            }
+            return saved.WithTierLabels(labels);
+        }, cancellationToken);
+
+    public Task<GenreCatalogSnapshot> SetNavigationAsync(IReadOnlyList<GenreNavigationEntry> expected,
+        IReadOnlyList<GenreNavigationEntry> desired, CancellationToken cancellationToken) =>
+        EditPresentationAsync(saved =>
+        {
+            if (!saved.NavigationLayout.SequenceEqual(desired) && !saved.NavigationLayout.SequenceEqual(expected))
+            {
+                throw new InvalidOperationException("The navigation order has changed. Reopen Manage Genres and review the order again.");
+            }
+            return saved.WithNavigation(GenreNavigationLayout.Validate(desired, saved.Active));
+        }, cancellationToken);
+
+    private Task<GenreCatalogSnapshot> EditPresentationAsync(
+        Func<GenreCatalogSnapshot, GenreCatalogSnapshot> approve, CancellationToken cancellationToken) =>
+        DbContextRetryExecutor.ExecuteAsync(factory, async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await AudioLocationSqlLock.AcquireAsync(context, "Exclusive", cancellationToken);
+            var row = await context.GenrePresentation
+                .SingleOrDefaultAsync(settings => settings.Id == GenrePresentationSettings.SingletonId, cancellationToken);
+            var definitions = await ReadDefinitionsAsync(context, cancellationToken);
+            var saved = new GenreCatalogSnapshot(definitions, row?.TierLabels, row?.NavigationLayout);
+            var desired = approve(saved);
+            if (row is null)
+            {
+                row = new GenrePresentationSettings();
+                context.GenrePresentation.Add(row);
+            }
+            row.SetTierLabels(desired.TierLabels);
+            row.SetNavigation(desired.CustomLayout);
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return desired;
+        }, cancellationToken);
+
     public Task<GenreChangeState> ReadChangeStateAsync(TrackGenre? key, CancellationToken cancellationToken) =>
         DbContextRetryExecutor.ExecuteAsync(factory, async context =>
         {
@@ -35,7 +91,7 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
             {
                 await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
                 await AudioLocationSqlLock.AcquireAsync(context, "Exclusive", cancellationToken);
-                if (await IsConfirmedAsync(context, approved, cancellationToken))
+                if (await GenreChangeReceipt.IsConfirmedAsync(context, approved.OperationId, approved.Signature, cancellationToken))
                 {
                     return await ReadDefinitionsAsync(context, cancellationToken);
                 }
@@ -60,6 +116,16 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
                     {
                         context.Genres.Update(definition);
                     }
+                    if (definition.IsRetired != state.Catalog.Find(definition.Key)?.IsRetired)
+                    {
+                        var presentation = await context.GenrePresentation.FindAsync(
+                            [GenrePresentationSettings.SingletonId], cancellationToken);
+                        if (presentation?.NavigationLayout is { } layout)
+                        {
+                            var definitionsAfterEdit = state.Catalog.Definitions.Where(genre => genre.Key != definition.Key).Append(definition);
+                            presentation.SetNavigation(GenreNavigationLayout.Fit(layout, definitionsAfterEdit));
+                        }
+                    }
                 }
 
                 if (definition is { IsRetired: true })
@@ -68,7 +134,9 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
                 }
                 else if (current.ReleasedSources.Count > 0 || current.AddedSources.Count > 0)
                 {
-                    await ApplySourcesAsync(context, current, approved.SourceAvailability, cancellationToken);
+                    var additions = current.AddedSources.Select(source => new GenreConfigurationSource(definition?.Key, source)).ToArray();
+                    await GenreSourceChanges.ApplyAsync(context, current.OperationId, current.ReleasedSources, additions,
+                        current.OverlappingSources, approved.SourceAvailability, cancellationToken);
                 }
 
                 context.GenreChangeReceipts.Add(new GenreChangeReceipt
@@ -88,7 +156,7 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var confirmed = await DbContextRetryExecutor.ExecuteAsync(factory, async context =>
-                await IsConfirmedAsync(context, approved, deadline.Token)
+                await GenreChangeReceipt.IsConfirmedAsync(context, approved.OperationId, approved.Signature, deadline.Token)
                     ? await ReadDefinitionsAsync(context, deadline.Token)
                     : null, deadline.Token);
             return confirmed ?? throw new InvalidOperationException("The genre change could not be confirmed. Review the saved genre before trying again.");
@@ -129,74 +197,6 @@ public sealed class GenreStore(IDbContextFactory<CadenzaDbContext> factory) : IG
         join root in context.AudioStorageRoots on binding.AudioStorageRootId equals root.Id
         where binding.Genre == key && root.IsEnabled
         select root;
-
-    // A changed path or tier gets a fresh observation identity. The old root remains available to history and recovery.
-    private static async Task ApplySourcesAsync(
-        CadenzaDbContext context, GenreChangePreview change, GenreSourceAvailabilityCheck? availability,
-        CancellationToken cancellationToken)
-    {
-        var releasedKeys = change.ReleasedSources.Select(source => source.Key).ToArray();
-        var released = await context.AudioStorageRoots.Where(root => releasedKeys.Contains(root.Key))
-            .ToArrayAsync(cancellationToken);
-        var releasedIds = released.Select(root => root.Id).ToArray();
-        var bindings = await context.GenreSourceBindings.Where(binding => releasedIds.Contains(binding.AudioStorageRootId))
-            .ToArrayAsync(cancellationToken);
-        foreach (var root in released)
-        {
-            root.IsEnabled = false;
-        }
-        foreach (var binding in bindings)
-        {
-            binding.LegacyFolderName = null;
-        }
-        await context.SaveChangesAsync(cancellationToken);
-
-        var added = change.AddedSources.Select((source, index) => new AudioStorageRootEntity
-        {
-            Key = $"source-{change.OperationId:N}-{index}",
-            RootPath = source.Path,
-            Role = source.Tier,
-            DisplayName = AudioGenreStorageCatalog.GetTierName(source.Tier),
-            PreferencePriority = source.Tier switch
-            {
-                AudioStorageRootRole.Curated => 0,
-                AudioStorageRootRole.Secondary => 1,
-                _ => 2
-            },
-            IsEnabled = true,
-            // An unreachable root fails before enumeration. A later scan can supersede this observation.
-            LastFailedScanUtc = availability?.UnavailablePaths.Contains(source.Path) == true ? availability.CheckedAtUtc : null
-        }).ToArray();
-        context.AudioStorageRoots.AddRange(added);
-        await context.SaveChangesAsync(cancellationToken);
-        var overlappingKeys = change.OverlappingSources.Select(source => source.Key).ToArray();
-        var retained = await context.AudioStorageRoots.AsNoTracking()
-            .Where(root => root.IsEnabled && overlappingKeys.Contains(root.Key)).ToArrayAsync(cancellationToken);
-        await NestedSourceObservations.MarkStaleAsync(context, added.Select(root => root.RootPath), retained, cancellationToken);
-        if (change.Request.Definition is { } definition)
-        {
-            context.GenreSourceBindings.AddRange(added.Select(root => new GenreSourceBinding
-            {
-                AudioStorageRootId = root.Id,
-                Genre = definition.Key
-            }));
-        }
-    }
-
-    private static async Task<bool> IsConfirmedAsync(
-        CadenzaDbContext context, GenreChangePreview approved, CancellationToken cancellationToken)
-    {
-        var signature = await context.GenreChangeReceipts.AsNoTracking()
-            .Where(receipt => receipt.OperationId == approved.OperationId)
-            .Select(receipt => receipt.Signature)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (signature is not null && !string.Equals(signature, approved.Signature, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("The saved genre operation belongs to another review.");
-        }
-
-        return signature is not null;
-    }
 
     private static async Task<IReadOnlyList<GenreDefinition>> ReadDefinitionsAsync(
         CadenzaDbContext context, CancellationToken cancellationToken) =>

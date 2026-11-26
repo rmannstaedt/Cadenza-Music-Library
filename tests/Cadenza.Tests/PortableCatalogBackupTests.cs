@@ -21,6 +21,58 @@ public sealed class PortableCatalogBackupTests
     private static readonly DateTime OriginalDate = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task Version_eight_presentation_restores_with_the_catalog_and_legacy_or_invalid_preferences_remain_recoverable()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var source = await BackupCatalog.CreateAsync(token);
+        await using var target = await BackupCatalog.CreateAsync(token);
+        await source.AddDiscsAsync([20], token);
+        var sourceGenres = new GenreStore(source.Factory);
+        var before = await sourceGenres.ReadCatalogAsync(token);
+        var labels = new AudioTierLabels("Primary", "Intake", "Archive");
+        var layout = before.NavigationLayout.Reverse().Prepend(GenreNavigationEntry.ForSpacer(Guid.NewGuid())).ToArray();
+        await sourceGenres.SetTierLabelsAsync(before.TierLabels, labels, token);
+        await sourceGenres.SetNavigationAsync(before.NavigationLayout, layout, token);
+        await source.Service.ExportAsync(source.BackupPath, token);
+        var document = await ReadAsync(source.BackupPath, token);
+        document.FormatVersion.Should().Be(8);
+        document.GenrePresentation.Should().NotBeNull();
+
+        var preview = await target.Service.PrepareReplacementAsync(source.BackupPath, token);
+        preview.GenreChanges.Should().Contain(text => text.Contains("tier names and navigation order"));
+        var targetGenres = new GenreStore(target.Factory);
+        var temporaryNames = AudioTierLabels.Default with { Secondary = "Local archive" };
+        await targetGenres.SetTierLabelsAsync(AudioTierLabels.Default, temporaryNames, token);
+        var applyStale = () => target.Service.ApplyReplacementAsync(preview, token);
+        await applyStale.Should().ThrowAsync<CadenzaReplacementExpiredException>().WithMessage("*tier names or navigation*");
+
+        var restored = await target.Service.ReplaceFromBackupAsync(source.BackupPath, token);
+        restored.DiscCount.Should().Be(1);
+        var saved = await targetGenres.ReadCatalogAsync(token);
+        saved.TierLabels.Should().Be(labels);
+        saved.CustomLayout.Should().Equal(layout);
+
+        foreach (var format in new[] { 7, 8 })
+        {
+            var legacy = document with { FormatVersion = format, GenrePresentation = null };
+            await File.WriteAllTextAsync(source.BackupPath, JsonSerializer.Serialize(legacy), token);
+            (await target.Service.ReplaceFromBackupAsync(source.BackupPath, token)).DiscCount.Should().Be(1);
+            saved = await targetGenres.ReadCatalogAsync(token);
+            saved.TierLabels.Should().Be(labels);
+            saved.CustomLayout.Should().Equal(layout);
+        }
+
+        var invalid = document with { GenrePresentation = JsonSerializer.SerializeToElement("damaged optional settings") };
+        await File.WriteAllTextAsync(source.BackupPath, JsonSerializer.Serialize(invalid), token);
+        var recovered = await target.Service.ReplaceFromBackupAsync(source.BackupPath, token);
+        recovered.DiscCount.Should().Be(1);
+        recovered.Issues.Should().Contain(issue => issue.Reason.Contains("navigation order are unusable"));
+        saved = await targetGenres.ReadCatalogAsync(token);
+        saved.TierLabels.Should().Be(labels);
+        saved.CustomLayout.Should().Equal(layout);
+    }
+
+    [Fact]
     public async Task A_common_portable_baseline_preserves_identity_through_renumber_move_reuse_and_incremental_replay()
     {
         var token = TestContext.Current.CancellationToken;

@@ -246,7 +246,7 @@ public sealed class WpfViewPaneMechanicsTests
             .ToArray();
 
         buttons.Select(button => button.Attribute("Content")?.Value)
-            .Should().Equal("ALL", "PRIME", "NEW", "2nd SORT");
+            .Should().Equal("ALL", "{Binding TierLabels.Curated}", "{Binding TierLabels.Staging}", "{Binding TierLabels.Secondary}");
         foreach (var button in buttons)
         {
             button.Attribute("GroupName")?.Value.Should().Be("LibraryDataScope");
@@ -311,9 +311,9 @@ public sealed class WpfViewPaneMechanicsTests
         path.Attribute("AutomationProperties.Name")!.Value.Should().Be("Full source folder path");
         var tier = ElementForAutomationId(document, "GenreSourceTierPicker");
         tier.Attribute("AutomationProperties.Name")!.Value.Should().Be("Source tier");
-        tier.Elements(PresentationNamespace + "ComboBoxItem")
-            .Select(element => element.Attribute("Content")!.Value)
-            .Should().Equal("PRIME", "NEW", "2nd SORT");
+        tier.Attribute("ItemsSource")!.Value.Should().Contain("TierOptions");
+        tier.Attribute("SelectedValuePath")!.Value.Should().Be("Role");
+        tier.Attribute("DisplayMemberPath")!.Value.Should().Be("Label");
     }
 
     [Fact]
@@ -833,7 +833,7 @@ public sealed class WpfViewPaneMechanicsTests
             "IncreaseTextSizeMenuItem");
 
         mainWindow.Descendants(PresentationNamespace + "TextBlock")
-            .Single(element => element.Attribute("Text")?.Value == "◆")
+            .Single(element => element.Attribute("Text")?.Value == "*")
             .Attribute("FontSize")?.Value.Should().Be("9");
         editor.Descendants(PresentationNamespace + "Button")
             .Single(element => GetAutomationId(element) == "RefreshFilepathsButton")

@@ -144,15 +144,15 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         IReadOnlySet<string>? relatedRootKeys = document.FormatVersion >= 8 ? null
             : (document.AudioStorageRoots ?? []).OfType<CadenzaBackupStorageRoot>()
             .Select(root => root.Key).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (definitions, localRoots) = await DbContextRetryExecutor.ExecuteAsync(dbContextFactory, async context =>
+        var (currentCatalog, localRoots) = await DbContextRetryExecutor.ExecuteAsync(dbContextFactory, async context =>
         {
             await using var transaction = await context.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable, cancellationToken);
             await AudioLocationSqlLock.AcquireAsync(context, "Shared", cancellationToken);
-            var currentDefinitions = await context.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
+            var saved = await GenrePresentationSettings.ReadCatalogAsync(context, cancellationToken);
             var roots = await ReadLocalRootsAsync(context, relatedRootKeys, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return (currentDefinitions, roots);
+            return (saved, roots);
         }, cancellationToken);
 
         var genreIssues = new List<CatalogRepairIssue>();
@@ -162,8 +162,15 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             genreIssues.Add(new CatalogRepairIssue("The backup contains no usable genre definitions. Cadenza will retain the current definitions."));
         }
 
-        var catalog = incomingDefinitions.Length > 0 ? new GenreCatalogSnapshot(incomingDefinitions)
-            : BackupGenreCatalog.ForExistingCatalog(definitions);
+        var catalog = incomingDefinitions.Length > 0 ? currentCatalog.WithDefinitions(incomingDefinitions) : currentCatalog;
+        var presentation = document.FormatVersion >= 8
+            ? BackupGenrePresentation.Read(document.GenrePresentation, catalog, JsonOptions, genreIssues) : null;
+        var changes = BackupGenreCatalog.DescribeReplacement(currentCatalog.Definitions, incomingDefinitions).ToList();
+        if (presentation is not null && (presentation.TierLabels != currentCatalog.TierLabels
+            || !SameLayout(presentation.NavigationLayout, currentCatalog.CustomLayout)))
+        {
+            changes.Add("Apply the tier names and navigation order from the backup.");
+        }
         var eligibleRoots = BackupGenreCatalog.MatchLocalRoots(document, localRoots, catalog);
         var native = CadenzaNativeRestorePlanner.Prepare(document,
             eligibleRoots, cancellationToken, catalog);
@@ -174,9 +181,11 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             relatedRootKeys, localRoots.Select(LocalRootIdentity.From).ToArray())
         {
             OriginalNativeDocument = document,
-            CurrentDefinitions = definitions,
+            CurrentGenreCatalog = currentCatalog,
             IncomingDefinitions = incomingDefinitions,
-            GenreChanges = BackupGenreCatalog.DescribeReplacement(definitions, incomingDefinitions)
+            Presentation = presentation ?? (incomingDefinitions.Length > 0 && currentCatalog.CustomLayout is not null
+                ? BackupGenrePresentation.FromCatalog(catalog) : null),
+            GenreChanges = changes.AsReadOnly()
         };
     }
 
@@ -253,6 +262,12 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                 {
                     await BackupGenreCatalog.ApplyReplacementAsync(dbContext, prepared.IncomingDefinitions, cancellationToken);
                 }
+                if (prepared.Presentation is { } preferences)
+                {
+                    var settings = await GenrePresentationSettings.GetOrCreateAsync(dbContext, cancellationToken);
+                    settings.SetTierLabels(preferences.TierLabels);
+                    settings.SetNavigation(preferences.NavigationLayout);
+                }
 
                 await dbContext.CatalogRestoreEvidence.ExecuteDeleteAsync(cancellationToken);
                 await dbContext.UnmatchedAudioLocations.ExecuteDeleteAsync(cancellationToken);
@@ -294,13 +309,18 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
     private static async Task VerifyLocalRootsAsync(
         CadenzaDbContext dbContext, PreparedReplacement prepared, CancellationToken cancellationToken)
     {
-        if (prepared.CurrentDefinitions is { } expected)
+        if (prepared.CurrentGenreCatalog is { } expected)
         {
-            var definitions = await dbContext.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
-            if (!expected.ToHashSet().SetEquals(definitions))
+            var saved = await GenrePresentationSettings.ReadCatalogAsync(dbContext, cancellationToken);
+            if (!expected.HasSameDefinitions(saved))
             {
                 throw new CadenzaReplacementExpiredException(
                     "The genre definitions changed. Review the replacement again with the current genres.");
+            }
+            if (expected.TierLabels != saved.TierLabels || !SameLayout(expected.CustomLayout, saved.CustomLayout))
+            {
+                throw new CadenzaReplacementExpiredException(
+                    "The tier names or navigation order changed. Review the replacement again.");
             }
         }
 
@@ -311,6 +331,9 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                 "The SQL audio storage bindings changed. Review the replacement again with the current folders.");
         }
     }
+
+    private static bool SameLayout(IReadOnlyList<GenreNavigationEntry>? first, IReadOnlyList<GenreNavigationEntry>? second) =>
+        first is null ? second is null : second is not null && first.SequenceEqual(second);
 
     private static async Task<GenreSourceRows.Row[]> ReadLocalRootsAsync(
         CadenzaDbContext dbContext, IReadOnlySet<string>? relatedRootKeys, CancellationToken cancellationToken)
@@ -349,8 +372,9 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         : CadenzaReplacementPreview(Discs.Count, Discs.Sum(disc => disc.Tracks.Count), PreparedIssues)
     {
         public CadenzaBackupDocument? OriginalNativeDocument { get; init; }
-        public GenreDefinition[]? CurrentDefinitions { get; init; }
+        public GenreCatalogSnapshot? CurrentGenreCatalog { get; init; }
         public IReadOnlyCollection<GenreDefinition> IncomingDefinitions { get; init; } = [];
+        public BackupGenrePresentation? Presentation { get; init; }
     }
 
     private async Task<CadenzaBackupDocument> BuildDocumentAsync(CancellationToken cancellationToken)
@@ -390,7 +414,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
 
         var nextDiscIndex = await GetNextDiscIndexAsync(dbContext, discs, cancellationToken);
         var roots = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
-        var genres = await dbContext.Genres.AsNoTracking().OrderBy(genre => genre.Key).ToArrayAsync(cancellationToken);
+        var catalog = await GenrePresentationSettings.ReadCatalogAsync(dbContext, cancellationToken);
         var discLocations = await dbContext.DiscFolderLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
@@ -442,7 +466,9 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                     location.LastSeenUtc,
                     location.LastVerifiedUtc))
                 .ToArray(),
-            Genres: BackupGenreCatalog.ForExistingCatalog(genres).Definitions.Select(BackupGenreCatalog.ToBackup).ToArray());
+            Genres: catalog.Definitions.OrderBy(genre => genre.Key.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(BackupGenreCatalog.ToBackup).ToArray(),
+            GenrePresentation: JsonSerializer.SerializeToElement(BackupGenrePresentation.FromCatalog(catalog), JsonOptions));
 
         await transaction.CommitAsync(cancellationToken);
         return CadenzaRestoreEvidenceProjection.RestoreOriginalValues(document, repairEvidence);

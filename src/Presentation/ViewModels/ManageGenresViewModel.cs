@@ -25,6 +25,7 @@ public sealed class ManageGenresViewModel : ObservableObject
     private GenreDeleteDestination? deleteDestination;
     private bool isBusy;
     private string? error;
+    private string? configurationStatus;
 
     public ManageGenresViewModel(
         GenreCatalogSnapshot catalog,
@@ -36,7 +37,8 @@ public sealed class ManageGenresViewModel : ObservableObject
         this.bindings = bindings;
         this.prepare = prepare;
         this.apply = apply;
-        Genres = catalog.Active.OrderBy(genre => genre.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        Genres = catalog.NavigationLayout.Where(entry => entry.GenreKey is not null)
+            .Select(entry => catalog.FindActive(new TrackGenre(entry.GenreKey!))!).ToArray();
         selectedGenre = Genres.FirstOrDefault();
         AddCommand = new RelayCommand(StartNew, () => IsBrowsing);
         EditCommand = new RelayCommand(() => BeginDraft(SelectedGenre!, retire: false), () => IsBrowsing && SelectedGenre is not null);
@@ -50,6 +52,10 @@ public sealed class ManageGenresViewModel : ObservableObject
     }
 
     public IReadOnlyList<GenreDefinition> Genres { get; }
+    public GenreCatalogSnapshot Catalog => catalog;
+    public AudioTierLabels TierLabels => catalog.TierLabels;
+    public IReadOnlyList<GenreTierOption> TierOptions => AudioTierLabels.Roles
+        .Select(role => new GenreTierOption(role, TierLabels.For(role))).ToArray();
     public ObservableCollection<GenreSourceEditorRow> SourceRows { get; } = [];
     public IReadOnlyList<GenreDeleteDestination> DeleteDestinations { get; private set; } = [];
     public GenreCatalogSnapshot? CommittedCatalog { get; private set; }
@@ -72,6 +78,9 @@ public sealed class ManageGenresViewModel : ObservableObject
             if (SetProperty(ref selectedGenre, value))
             {
                 OnPropertyChanged(nameof(SavedDetails));
+                OnPropertyChanged(nameof(SavedSourceRows));
+                OnPropertyChanged(nameof(HasSavedSources));
+                OnPropertyChanged(nameof(ShowNoSavedSources));
                 OnPropertyChanged(nameof(InactiveSourceHistory));
                 OnPropertyChanged(nameof(HasInactiveSourceHistory));
                 EditCommand.RaiseCanExecuteChanged();
@@ -120,6 +129,7 @@ public sealed class ManageGenresViewModel : ObservableObject
     }
     public bool CanInteract => !IsBusy;
     public string? Error { get => error; private set => SetProperty(ref error, value); }
+    public string? ConfigurationStatus { get => configurationStatus; private set => SetProperty(ref configurationStatus, value); }
     public IReadOnlyList<string> ReviewDetails { get; private set; } = [];
 
     public string SavedDetails
@@ -131,21 +141,27 @@ public sealed class ManageGenresViewModel : ObservableObject
                 return "Add a genre to configure its views and source folders.";
             }
 
-            var sources = bindings.Where(binding => binding.IsEnabled && binding.Root.GenreKey == genre.Key)
-                .Select(binding => DescribeSource(binding.Root)).DefaultIfEmpty("No active source folders.");
-            return string.Join(Environment.NewLine,
-                new[] { $"{genre.Type} genre", DescribePolicy(genre.CreditPolicy) }.Concat(sources));
+            return $"{genre.Type} genre{Environment.NewLine}{DescribePolicy(genre.CreditPolicy)}";
         }
     }
 
+    public IReadOnlyList<GenreSourceSummaryRow> SavedSourceRows => SelectedGenre is { } selected
+        ? bindings.Where(binding => binding.IsEnabled && binding.Root.GenreKey == selected.Key)
+            .Select(binding => new GenreSourceSummaryRow(TierLabels.For(binding.Root.Role),
+                binding.Root.RootPath, binding.Root.IsUnavailable)).ToArray()
+        : [];
+
+    public bool HasSavedSources => SavedSourceRows.Count > 0;
+    public bool ShowNoSavedSources => SelectedGenre is not null && !HasSavedSources;
+
     public string InactiveSourceHistory => string.Join(Environment.NewLine, bindings
         .Where(binding => !binding.IsEnabled && binding.Root.GenreKey == SelectedGenre?.Key && SelectedGenre is not null)
-        .Select(binding => DescribeSource(binding.Root, includeAvailability: false)));
+        .Select(binding => DescribeSource(binding.Root)));
     public bool HasInactiveSourceHistory => InactiveSourceHistory.Length > 0;
 
     public string InactiveSourcesWithoutGenre => string.Join(Environment.NewLine, bindings
         .Where(binding => !binding.IsEnabled && binding.Root.GenreKey is null)
-        .Select(binding => DescribeSource(binding.Root, includeAvailability: false)));
+        .Select(binding => DescribeSource(binding.Root)));
     public bool HasInactiveSourcesWithoutGenre => editingWithoutGenre && InactiveSourcesWithoutGenre.Length > 0;
 
     private void StartNew() => BeginDraft(new GenreDefinition(new TrackGenre($"user-{Guid.NewGuid():N}"),
@@ -258,6 +274,45 @@ public sealed class ManageGenresViewModel : ObservableObject
         }
     }
 
+    // Returns a committed configuration from a child editor through the same window result.
+    public void CompleteConfigurationChange(GenreCatalogSnapshot committed)
+    {
+        CommittedCatalog = committed;
+        ChangeCommitted?.Invoke(this, EventArgs.Empty);
+    }
+
+    // Keeps file exchanges and their errors in the manager while it waits for the dialog or SQL.
+    public async Task RunConfigurationActionAsync(
+        Func<Task<(GenreCatalogSnapshot? Committed, string? Status)>> action)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        IsBusy = true;
+        Error = null;
+        ConfigurationStatus = null;
+        (GenreCatalogSnapshot? Committed, string? Status) result = default;
+        try
+        {
+            result = await action();
+            ConfigurationStatus = result.Status;
+        }
+        catch (Exception exception)
+        {
+            Error = exception.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        if (result.Committed is { } saved)
+        {
+            CompleteConfigurationChange(saved);
+        }
+    }
+
+
     private IEnumerable<string> DescribeReview(GenreChangePreview preview)
     {
         var definition = preview.Request.Definition;
@@ -290,12 +345,12 @@ public sealed class ManageGenresViewModel : ObservableObject
         foreach (var source in definition is { IsRetired: true } ? preview.CurrentSources : preview.ReleasedSources)
         {
             var owner = source.GenreKey is { } genre ? $" for '{catalog.Display(genre)}'" : string.Empty;
-            yield return $"Deactivate {DescribeSource(source, includeAvailability: false)}{owner}. Its observations are kept in history.";
+            yield return $"Deactivate {DescribeSource(source)}{owner}. Its observations are kept in history.";
         }
         foreach (var source in preview.AddedSources)
         {
             var unavailable = preview.SourceAvailability?.UnavailablePaths.Contains(source.Path) == true;
-            var tier = AudioGenreStorageCatalog.GetTierName(source.Tier);
+            var tier = TierLabels.For(source.Tier);
             yield return $"Add {tier} folder '{source.Path}'." + (unavailable ? " This folder is currently unavailable." : "");
         }
         foreach (var source in preview.OverlappingSources)
@@ -311,9 +366,7 @@ public sealed class ManageGenresViewModel : ObservableObject
     private static string DescribePolicy(GenreCreditPolicy rule) => rule == GenreCreditPolicy.AllowBlank
         ? "Composer and performer may both be blank." : "Each track requires a composer or performer.";
 
-    private static string DescribeSource(AudioStorageRoot source, bool includeAvailability = true) =>
-        $"{AudioGenreStorageCatalog.GetTierName(source.Role)} '{source.RootPath}'"
-        + (includeAvailability && source.IsUnavailable ? " (unavailable)" : string.Empty);
+    private string DescribeSource(AudioStorageRoot source) => $"{TierLabels.For(source.Role)} '{source.RootPath}'";
 
     private void NotifyStage()
     {
@@ -344,8 +397,14 @@ public sealed class ManageGenresViewModel : ObservableObject
     }
 }
 
+// Keeps the ComboBox label separate from the tier identity stored with a source.
+public sealed record GenreTierOption(AudioStorageRootRole Role, string Label);
+
 // Identifies the exact destination chosen for a deleted genre's tracks.
 public sealed record GenreDeleteDestination(TrackGenre Key, string Label);
+
+// Separates the active source's tier, folder and availability for the saved overview.
+public sealed record GenreSourceSummaryRow(string Tier, string Folder, bool IsUnavailable);
 
 // Allows a source path and tier to be edited without updating the saved binding.
 public sealed class GenreSourceEditorRow : ObservableObject

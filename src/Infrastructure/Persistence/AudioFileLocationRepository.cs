@@ -46,7 +46,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
             .Select(file => ToModel(file, discModelsById[file.DiscFolderLocationId]))
             .ToArray();
         var moves = ProjectGenreMoveEvidence(rows.PendingMoves, rows.Roots.Select(root => root.Root).ToArray(), rows.Folders);
-        var genres = new GenreCatalogSnapshot(rows.Genres);
+        var genres = rows.Genres;
         var restoredIssues = CadenzaRestoreEvidenceProjection.ProjectPersistedIssues(rows.RestoreEvidence, genres);
         var repairIssues = CatalogRepairIssueProjector.Project(restoredIssues, rows.Tracks, rows.DiscRepairCandidates, moves, genres);
 
@@ -77,7 +77,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
         await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
-        var genres = await dbContext.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
+        var genres = await GenrePresentationSettings.ReadCatalogAsync(dbContext, cancellationToken);
         var roots = await ReadEnabledRootRowsAsync(dbContext, cancellationToken);
         var catalogTracks = await dbContext.Tracks
             .AsNoTracking()
@@ -190,7 +190,7 @@ public sealed class AudioFileLocationRepository : IAudioFileLocationRepository, 
 
     // Holds only the materialized rows from one successful SQL read transaction.
     private sealed record SnapshotRows(
-        GenreDefinition[] Genres,
+        GenreCatalogSnapshot Genres,
         GenreSourceRows.Row[] Roots,
         CatalogSnapshotTrack[] Tracks,
         DiscFolderLocationEntity[] Folders,

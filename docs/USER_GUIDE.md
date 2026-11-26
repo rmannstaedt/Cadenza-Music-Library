@@ -263,11 +263,25 @@ Open **Settings → Manage Genres** to add, edit, or delete a genre. For each ge
 
 Add any number of source folders using their full paths and a tier of **PRIME**, **NEW**, or **2nd SORT**. A genre can use multiple folders in the same tier. Review the changes before applying them. Moving a path to a different genre or tier deactivates the prior binding and shows it in **Inactive source history**. When folders are nested, each file belongs to the most specific configured source. A newly configured folder that is unavailable during review is also flagged beside Settings and in Folder Tree **FILES** after applying it.
 
+The saved overview lists the tier and full path in separate columns below the credit rule. Cadenza remembers the Manage Genres window size on this workstation.
+
 Use **Folders without a genre** for a source that should keep the catalog genre of any disc it recognizes. On upgrade, Cadenza keeps existing SQL source paths and adopts the former intake, such as `F:\CD-RIP\-incoming-`, as a NEW source when its ownership is clear. The red error panel beside Settings reports any path that needs review. A fresh catalog starts with no enabled audio sources.
 
 Renaming keeps the existing catalog assignments and saved view settings. Changing type updates the menu. If the current view is unavailable for the new type, Cadenza opens that genre's Index.
 
 When deleting a genre, choose another genre for its tracks or **Leave tracks Unassigned**. The review shows affected track and disc counts and the source folders that will become inactive. Find Unassigned tracks in **Music → index** and **Music → folder tree → ERRORS**, then assign each track in Edit Music. Use **Discard draft** to return to the saved genre list before applying a change.
+
+Use **Tier names** to rename the storage tiers throughout this SQL catalog. Each name must be distinct. **ALL** remains the complete-catalog selector.
+
+Use **Arrange genres** to drag a genre or spacer above or below another item. **Move up** and **Move down** also work with **Alt+Up** and **Alt+Down**. Add or remove `*` spacers, then choose **Apply order**. **Music** stays at the top.
+
+### Configuration CSV
+
+**Export CSV** saves the committed genre definitions, storage tiers, paths, and menu order, including inactive history. Open it as UTF-8 with a semicolon delimiter and keep the header, keys, and paths as text. You can sort the rows. The **Position** column controls menu order.
+
+**Import CSV** treats the file as the complete active configuration. A missing active genre is retired and a missing active source is deactivated. The review lists every removal and asks for a surviving destination or **Unassigned** for each retiring genre that has tracks. Source rows can leave **GenreKey** blank for a folder without a genre. **GenreName** and **TierName** on a source row are for reading. Edit the corresponding **Genre** or **Tier** row to rename them. **History** rows show old definitions and bindings. Only **Active** rows take part in the replacement. A spacer uses a unique GUID in **ItemKey**.
+
+**Reset to original configuration** reviews the original genre names, tier names, and menu order along with the folders under `F:\MUSIC`, `F:\MUSIC - LESS GOOD`, and `F:\CD-RIP`. The preset includes `F:\CD-RIP\-incoming-` in **NEW**. You can export the current configuration from the review before applying. Cadenza retains catalog records and displaced source history, and asks where to assign tracks in retiring genres.
 
 ## Library Backups
 
@@ -277,7 +291,7 @@ Use the settings button at the bottom of the view selector pane:
 Settings > Export library backup...
 ```
 
-Cadenza writes a native format-8 `.cadenza.json` backup from one consistent SQL state. The backup includes the catalog, stable disc and track identities, catalog numbering state, genre definitions, source associations, disc folders, and physical audio-file paths. Back up FLAC files and local settings separately.
+Cadenza writes a native format-8 `.cadenza.json` backup from one consistent SQL state. It includes the catalog, stable disc and track identities, catalog numbering state, genre definitions, tier names, navigation order, source associations, disc folders, and physical audio-file paths. Back up FLAC files and local settings separately.
 
 To replace the library from a file, use:
 
@@ -287,7 +301,7 @@ Settings > Replace library from file...
 
 Before asking you to confirm replacement, Cadenza checks the selected file and shows its disc and track counts and any repair issues. An unreadable file or a backup with unusable catalog identities leaves the current catalog in place. A change to the file or relevant SQL storage paths requires a fresh review. An empty or header-only CSV also leaves the current catalog in place.
 
-Cadenza accepts native versions 3–8, Lotus Notes-compatible CSV, and headerless legacy v1 SQL export CSV. Native restore preserves catalog numbers and supplied timestamps. Formats 7 and 8 also preserve portable identities. Format 8 preserves custom genres, their credit rules, Unassigned tracks, and source paths with or without a genre. Foreign sources stay inactive and can be reviewed in Manage Genres. Missing credits, an unfamiliar genre, and other repairable values appear in Folder Tree **ERRORS** after a successful restore. Re-export preserves original values that could not be stored in the catalog and isolated filepath evidence. Formats 6 and newer restore usable filepath observations as unverified SQL data. Refresh the folders to establish local evidence and rebuild **Unknown** after replacement. CSV replacement assigns fresh track indexes and timestamps.
+Cadenza accepts native versions 3–8, Lotus Notes-compatible CSV, and headerless legacy v1 SQL export CSV. Native restore preserves catalog numbers and supplied timestamps. Formats 7 and 8 also preserve portable identities. Format 8 preserves custom genres, their credit rules, Unassigned tracks, and source paths with or without a genre. A full restore applies usable tier names and navigation order from a backup that carries them. Older backups retain the receiving catalog's settings and fit the order to the restored genres. Foreign sources stay inactive and can be reviewed in Manage Genres. Missing credits, an unfamiliar genre, and other repairable values appear in Folder Tree **ERRORS** after a successful restore. Re-export preserves original values that could not be stored in the catalog and isolated filepath evidence. Formats 6 and newer restore usable filepath observations as unverified SQL data. Refresh the folders to establish local evidence and rebuild **Unknown** after replacement. CSV replacement assigns fresh track indexes and timestamps.
 
 To import only newer data from a native backup, use:
 

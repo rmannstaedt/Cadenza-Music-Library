@@ -14,10 +14,30 @@ public sealed class GenreCatalog(
 
     public GenreCatalogSnapshot Current => Volatile.Read(ref current);
 
+    internal void AcceptCommittedConfiguration(GenreCatalogSnapshot committed) => Volatile.Write(ref current, committed);
+
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var definitions = await store.ReadDefinitionsAsync(cancellationToken);
-        Volatile.Write(ref current, new GenreCatalogSnapshot(definitions));
+        Volatile.Write(ref current, await store.ReadCatalogAsync(cancellationToken));
+    }
+
+    // Renames tiers under the same operation admission used for source edits.
+    public async Task<GenreCatalogSnapshot> SetTierLabelsAsync(
+        AudioTierLabels expected, AudioTierLabels desired, CancellationToken cancellationToken)
+    {
+        await using var admission = await operationAdmission.AcquireAsync(cancellationToken);
+        var saved = await store.SetTierLabelsAsync(expected, desired.Validate(), cancellationToken);
+        Volatile.Write(ref current, saved);
+        return saved;
+    }
+
+    public async Task<GenreCatalogSnapshot> SetNavigationAsync(IReadOnlyList<GenreNavigationEntry> expected,
+        IReadOnlyList<GenreNavigationEntry> desired, CancellationToken cancellationToken)
+    {
+        await using var admission = await operationAdmission.AcquireAsync(cancellationToken);
+        var saved = await store.SetNavigationAsync(expected, desired, cancellationToken);
+        Volatile.Write(ref current, saved);
+        return saved;
     }
 
     public async Task<GenreChangePreview> PreviewAsync(GenreChangeRequest request, CancellationToken cancellationToken)
@@ -40,7 +60,7 @@ public sealed class GenreCatalog(
         await using (await operationAdmission.AcquireAsync(cancellationToken))
         {
             var definitions = await store.ApplyAsync(approved, cancellationToken);
-            Volatile.Write(ref current, new GenreCatalogSnapshot(definitions));
+            Volatile.Write(ref current, Current.WithDefinitions(definitions));
         }
 
         await snapshotPublisher.PublishAsync(cancellationToken);

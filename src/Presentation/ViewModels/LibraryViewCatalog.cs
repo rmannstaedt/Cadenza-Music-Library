@@ -42,22 +42,12 @@ public static class LibraryViewCatalog
         ("performed by", LibraryViewMode.ByPerformer)
     ];
 
-    private static readonly TrackGenre[] BuiltInMenuOrder =
-    [
-        TrackGenre.Baroque, TrackGenre.Classical, TrackGenre.ClassicCompilations, TrackGenre.Gregorian,
-        TrackGenre.Neoclassical, TrackGenre.Christmas, TrackGenre.Compilations, TrackGenre.Ethnic,
-        TrackGenre.Folk, TrackGenre.HeavyMetal, TrackGenre.JazzNeo, TrackGenre.Modern, TrackGenre.MusicalPlays,
-        TrackGenre.NewAge, TrackGenre.Russian, TrackGenre.SingerSongwriter, TrackGenre.SoundsOther, TrackGenre.Techno
-    ];
-
     // Creates a stable view key for every view supplied by the genre type.
     public static ObservableCollection<LibraryViewOption> BuildViewOptions(GenreCatalogSnapshot? catalog = null)
     {
         var options = new ObservableCollection<LibraryViewOption>(
             MusicViews.Select(view => new LibraryViewOption(view.Name, view.Mode, "Music")));
-        foreach (var genre in (catalog ?? GenreCatalogSnapshot.Default).Active
-            .OrderBy(genre => genre.Type).ThenBy(genre => MenuOrder(genre.Key))
-            .ThenBy(genre => genre.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var genre in GenreNavigationLayout.InDefaultOrder((catalog ?? GenreCatalogSnapshot.Default).Active))
         {
             var scope = AudioGenreStorageCatalog.ForGenre(genre);
             var views = genre.Type == GenreType.Composition ? CompositionViews : DiscViews;
@@ -76,28 +66,23 @@ public static class LibraryViewCatalog
 
     // Keeps the view options as the source of navigation so the menu and selected view use the same keys.
     public static ObservableCollection<LibraryNavigationItem> BuildNavigationItems(
-        IReadOnlyCollection<LibraryViewOption> viewOptions, PropertyChangedEventHandler itemPropertyChangedHandler)
+        IReadOnlyCollection<LibraryViewOption> viewOptions, IReadOnlyList<GenreNavigationEntry> layout,
+        PropertyChangedEventHandler itemPropertyChangedHandler)
     {
-        var items = new ObservableCollection<LibraryNavigationItem>();
-        var hasSeparator = false;
-        foreach (var views in viewOptions.GroupBy(option => option.CategoryName))
+        var music = viewOptions.Where(option => option.GenreFilter is null);
+        var genres = viewOptions.Where(option => option.GenreFilter is not null)
+            .ToLookup(option => option.GenreFilter!, StringComparer.OrdinalIgnoreCase);
+        var items = new ObservableCollection<LibraryNavigationItem> { BuildCategory(music) };
+        foreach (var entry in layout)
         {
-            var first = views.First();
-            if (!hasSeparator && first.GenreType == GenreType.Disc)
+            if (entry.SpacerId is { } spacer)
             {
-                items.Add(new LibraryNavigationItem(string.Empty, isSeparator: true));
-                hasSeparator = true;
+                items.Add(new LibraryNavigationItem($"spacer-{spacer:N}", isSeparator: true, displayName: "*"));
             }
-
-            var category = new LibraryNavigationItem(first.CategoryName, displayName: first.CategoryDisplayName)
+            else if (entry.GenreKey is { } key && genres.Contains(key))
             {
-                IsExpanded = first.GenreFilter is null
-            };
-            foreach (var option in views)
-            {
-                category.Children.Add(new LibraryNavigationItem(option.Name, option, displayName: option.DisplayName));
+                items.Add(BuildCategory(genres[key]));
             }
-            items.Add(category);
         }
 
         foreach (var item in Flatten(items))
@@ -105,6 +90,20 @@ public static class LibraryViewCatalog
             item.PropertyChanged += itemPropertyChangedHandler;
         }
         return items;
+    }
+
+    private static LibraryNavigationItem BuildCategory(IEnumerable<LibraryViewOption> views)
+    {
+        var first = views.First();
+        var category = new LibraryNavigationItem(first.CategoryName, displayName: first.CategoryDisplayName)
+        {
+            IsExpanded = first.GenreFilter is null
+        };
+        foreach (var option in views)
+        {
+            category.Children.Add(new LibraryNavigationItem(option.Name, option, displayName: option.DisplayName));
+        }
+        return category;
     }
 
     public static bool IsCompositionView(LibraryViewOption view) => view.GenreType is { } type
@@ -147,9 +146,4 @@ public static class LibraryViewCatalog
         }
     }
 
-    private static int MenuOrder(TrackGenre key)
-    {
-        var index = Array.IndexOf(BuiltInMenuOrder, key);
-        return index >= 0 ? index : int.MaxValue;
-    }
 }

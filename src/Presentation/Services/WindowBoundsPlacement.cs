@@ -10,6 +10,21 @@ public static class WindowBoundsPlacement
     public const double EditorMinimumWidth = 980;
     public const double EditorMinimumHeight = 520;
 
+    // Clamps valid dialog dimensions to the owner's work area on the current monitor.
+    public static StoredWindowSize? FitSizeToWorkArea(
+        StoredWindowSize? saved, Size workArea, double minimumWidth, double minimumHeight)
+    {
+        if (saved is null || !double.IsFinite(saved.Width) || !double.IsFinite(saved.Height)
+            || saved.Width < minimumWidth || saved.Height < minimumHeight
+            || !double.IsFinite(workArea.Width) || !double.IsFinite(workArea.Height)
+            || workArea.Width <= 0 || workArea.Height <= 0)
+        {
+            return null;
+        }
+
+        return new StoredWindowSize(Math.Min(saved.Width, workArea.Width), Math.Min(saved.Height, workArea.Height));
+    }
+
     // Stores the main window's normal restore geometry together with its maximized state.
     public static StoredUiState CaptureWindowBounds(
         StoredUiState? existingState,

@@ -13,6 +13,8 @@ namespace Cadenza.Presentation.ViewModels;
 // Owns browse navigation, search and sorting, and the selected catalog row across view and tier changes.
 public sealed class LibraryBrowserViewModel : ObservableObject
 {
+    private AudioTierLabels tierLabels;
+    private GenreCatalogSnapshot currentGenreCatalog;
     private readonly LibraryRowsLoader rowsLoader;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly Func<Func<Task>, Task> runBusyAsync;
@@ -62,10 +64,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
         this.dataScope = dataScope;
+        currentGenreCatalog = catalog ?? GenreCatalogSnapshot.Default;
+        tierLabels = currentGenreCatalog.TierLabels;
         uiSynchronizationContext = SynchronizationContext.Current;
 
         ViewOptions = LibraryViewCatalog.BuildViewOptions(catalog);
-        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, currentGenreCatalog.NavigationLayout,
+            OnNavigationItemPropertyChanged);
         selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
             option.CategoryName == "Music"
             && option.Name == "index");
@@ -93,27 +98,37 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public ObservableCollection<LibraryViewOption> ViewOptions { get; private set; }
 
+    internal void UpdateTierLabels(AudioTierLabels labels) => tierLabels = labels;
+
     // Keeps the selected view by key when a label changes, then reloads rows from the new definitions.
     public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
     {
         var before = SelectedView;
+        var layoutChanged = !currentGenreCatalog.NavigationLayout.SequenceEqual(catalog.NavigationLayout);
+        var presentationOnly = layoutChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog);
+        currentGenreCatalog = catalog;
+        UpdateTierLabels(catalog.TierLabels);
         var revisedOptions = LibraryViewCatalog.BuildViewOptions(catalog);
-        if (revisedOptions.SequenceEqual(ViewOptions))
+        var viewsChanged = !revisedOptions.SequenceEqual(ViewOptions);
+        if (!viewsChanged && !layoutChanged)
         {
             await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
             return;
         }
 
-        CancelActiveRowsLoad();
         var sort = (activeSortColumnName, activeSortDirection);
+        var expansion = NavigationItems.ToDictionary(item => item.Name, item => item.IsExpanded, StringComparer.OrdinalIgnoreCase);
         foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
         {
             item.PropertyChanged -= OnNavigationItemPropertyChanged;
         }
-        ViewOptions = revisedOptions;
-        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
-        OnPropertyChanged(nameof(ViewOptions));
-        OnPropertyChanged(nameof(NavigationItems));
+        if (viewsChanged)
+        {
+            CancelActiveRowsLoad();
+            ViewOptions = revisedOptions;
+            OnPropertyChanged(nameof(ViewOptions));
+        }
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, catalog.NavigationLayout, OnNavigationItemPropertyChanged);
         var next = ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == before.Name)
             ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == "index")
             ?? ViewOptions.Single(option => option.CategoryName == "Music" && option.Name == "index");
@@ -128,13 +143,21 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         try
         {
             SelectNavigationItemForView(next);
+            foreach (var item in NavigationItems)
+            {
+                item.IsExpanded = LibraryViewCatalog.ContainsView(item, next) || expansion.GetValueOrDefault(item.Name);
+            }
             SelectedNavigationItem = LibraryViewCatalog.Flatten(NavigationItems).FirstOrDefault(item => item.ViewOption == next);
+            OnPropertyChanged(nameof(NavigationItems));
         }
         finally
         {
             suppressNavigationSelectionChanges = false;
         }
-        await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
+        if (!presentationOnly)
+        {
+            await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
+        }
     }
 
     private Task ReloadAfterGenreCatalogChangeAsync(bool catalogReplaced) =>
@@ -1209,13 +1232,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
-    private static string DataScopeDisplayName(LibraryDataScope scope) => scope switch
-    {
-        LibraryDataScope.Prime => "PRIME",
-        LibraryDataScope.New => "NEW",
-        LibraryDataScope.SecondSort => "2nd SORT",
-        _ => "ALL"
-    };
+    private string DataScopeDisplayName(LibraryDataScope scope) => tierLabels.For(scope);
 
     // Keys remembered selection by both the stable view identity and the tier that contained the row.
     private sealed record LibraryViewSelectionKey(

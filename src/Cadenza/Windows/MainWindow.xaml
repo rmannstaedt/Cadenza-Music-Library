@@ -65,9 +65,9 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              RecognizesAccessKey="True" />
+                            <TextBlock Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -169,10 +169,8 @@
                     <TextBlock x:Name="NavigationSectionDividerIcon"
                                Grid.Column="1"
                                Margin="7,0"
-                               FontFamily="Segoe UI Symbol"
-                               FontSize="9"
                                Foreground="#64748B"
-                               Text="◆" />
+                               Text="*" />
                     <Border Grid.Column="2"
                             Height="1"
                             VerticalAlignment="Center"
@@ -197,6 +195,7 @@
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                    <Setter Property="AutomationProperties.Name" Value="Genre spacer" />
                     <Setter Property="IsEnabled" Value="False" />
                     <Setter Property="Focusable" Value="False" />
                     <Setter Property="IsHitTestVisible" Value="False" />
@@ -234,33 +233,42 @@
                     <RadioButton x:Name="PrimeDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="PrimeDataScopeButton"
-                                 AutomationProperties.Name="PRIME library data"
-                                 Content="PRIME"
-                                 ToolTip="Show discs assigned to the MUSIC storage folder."
+                                 AutomationProperties.Name="{Binding TierLabels.Curated, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Curated}"
                                  Visibility="{Binding IsPrimeDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsPrimeDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectPrimeDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Curated, StringFormat='Show discs assigned to {0}.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
                     <RadioButton x:Name="NewDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="NewDataScopeButton"
-                                 AutomationProperties.Name="NEW library data"
-                                 Content="NEW"
-                                 ToolTip="Show discs assigned to INCOMING, plus discs without an active location."
+                                 AutomationProperties.Name="{Binding TierLabels.Staging, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Staging}"
                                  Visibility="{Binding IsNewDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsNewDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectNewDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Staging, StringFormat='Show discs assigned to {0}, plus discs without an active location.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
                     <RadioButton x:Name="SecondSortDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="SecondSortDataScopeButton"
-                                 AutomationProperties.Name="2nd SORT library data"
-                                 Content="2nd SORT"
-                                 ToolTip="Show discs assigned to the LESS GOOD storage folder."
+                                 AutomationProperties.Name="{Binding TierLabels.Secondary, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Secondary}"
                                  Visibility="{Binding IsSecondSortDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsSecondSortDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectSecondSortDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Secondary, StringFormat='Show discs assigned to {0}.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
                 </UniformGrid>
 
                 <DockPanel DockPanel.Dock="Bottom">

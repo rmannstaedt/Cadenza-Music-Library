@@ -37,6 +37,7 @@ public sealed class StoredUiState
     public StoredWindowBounds? WindowBounds { get; set; }
 
     public StoredWindowBounds? EditorWindowBounds { get; set; }
+    public StoredWindowSize? ManageGenresWindowSize { get; set; }
 
     public string? FolderTreeSelectedTabKey { get; set; }
 
@@ -73,6 +74,9 @@ public static class LibraryDataScopeSettings
 
 // Identifies the remembered navigation view using stable category, view, and optional genre keys.
 public sealed record StoredSelectedView(string CategoryName, string Name, string? GenreFilter);
+
+// Remembers the dimensions of a dialog whose position is determined by its owner.
+public sealed record StoredWindowSize(double Width, double Height);
 
 // Preserves restorable window geometry separately from the maximized state.
 public sealed record StoredWindowBounds(

@@ -266,6 +266,15 @@ internal sealed class IncrementalCadenzaBackupImporter(IDbContextFactory<Cadenza
     {
         dbContext.PreserveSuppliedLastModified = true;
         dbContext.Genres.AddRange(addedGenres);
+        if (addedGenres.Length > 0)
+        {
+            var settings = await dbContext.GenrePresentation.FindAsync([GenrePresentationSettings.SingletonId], cancellationToken);
+            if (settings?.NavigationLayout is { } layout)
+            {
+                var definitions = await dbContext.Genres.AsNoTracking().ToArrayAsync(cancellationToken);
+                settings.SetNavigation(GenreNavigationLayout.Fit(layout, definitions.Concat(addedGenres)));
+            }
+        }
         IncrementalCadenzaImportApplier.Apply(dbContext, plan);
         if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
         {

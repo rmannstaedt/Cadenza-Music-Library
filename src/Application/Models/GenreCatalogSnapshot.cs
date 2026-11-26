@@ -10,10 +10,14 @@ public sealed class GenreCatalogSnapshot
     private readonly FrozenDictionary<TrackGenre, GenreDefinition> byKey;
     private readonly FrozenDictionary<string, GenreDefinition> byName;
 
-    public GenreCatalogSnapshot(IEnumerable<GenreDefinition> definitions)
+    public GenreCatalogSnapshot(IEnumerable<GenreDefinition> definitions, AudioTierLabels? tierLabels = null,
+        IReadOnlyList<GenreNavigationEntry>? customLayout = null)
     {
+        TierLabels = tierLabels ?? AudioTierLabels.Default;
         Definitions = Array.AsReadOnly(definitions.ToArray());
         Active = Array.AsReadOnly(Definitions.Where(genre => !genre.IsRetired).ToArray());
+        CustomLayout = customLayout is null ? null : GenreNavigationLayout.Fit(customLayout, Active);
+        NavigationLayout = CustomLayout ?? GenreNavigationLayout.CreateDefault(Active);
         byKey = Definitions.ToFrozenDictionary(genre => genre.Key);
         byName = Active.ToFrozenDictionary(genre => genre.Name, StringComparer.OrdinalIgnoreCase);
     }
@@ -21,6 +25,16 @@ public sealed class GenreCatalogSnapshot
     public static GenreCatalogSnapshot Default { get; } = new(BuiltInGenres.Definitions);
     public IReadOnlyList<GenreDefinition> Definitions { get; }
     public IReadOnlyList<GenreDefinition> Active { get; }
+    public AudioTierLabels TierLabels { get; }
+    public IReadOnlyList<GenreNavigationEntry>? CustomLayout { get; }
+    public IReadOnlyList<GenreNavigationEntry> NavigationLayout { get; }
+
+    public GenreCatalogSnapshot WithDefinitions(IEnumerable<GenreDefinition> definitions) => new(definitions, TierLabels, CustomLayout);
+    public GenreCatalogSnapshot WithTierLabels(AudioTierLabels labels) => new(Definitions, labels, CustomLayout);
+    public GenreCatalogSnapshot WithNavigation(IReadOnlyList<GenreNavigationEntry>? layout) => new(Definitions, TierLabels, layout);
+
+    public bool HasSameDefinitions(GenreCatalogSnapshot other) => Definitions.Count == other.Definitions.Count
+        && Definitions.All(genre => other.Find(genre.Key) == genre);
 
     public GenreDefinition? Find(TrackGenre key) => byKey.GetValueOrDefault(key);
 

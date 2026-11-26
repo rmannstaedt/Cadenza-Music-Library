@@ -1,0 +1,69 @@
+<Window x:Class="Cadenza.GenreConfigurationReviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="780" Height="570" MinWidth="550" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontSize="{DynamicResource TextSize.Body}"
+        AutomationProperties.AutomationId="GenreConfigurationReviewWindow">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Show" />
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ListBox x:Name="DetailsList" ItemsSource="{Binding Details}" Padding="6"
+                 AutomationProperties.AutomationId="GenreConfigurationReviewDetails"
+                 AutomationProperties.Name="Configuration changes"
+                 HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3,0,5" /></DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <DockPanel Grid.Row="1" Margin="0,12,0,0" IsEnabled="{Binding CanClose}"
+                   Visibility="{Binding HasTrackChoices, Converter={StaticResource Show}}">
+            <TextBlock DockPanel.Dock="Top" Text="Choose a destination for each retiring genre's tracks."
+                       TextWrapping="Wrap" Margin="0,0,0,4" />
+            <ScrollViewer MaxHeight="145" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding TrackChoices}" Grid.IsSharedSizeScope="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RetiringGenre" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Label Content="{Binding Label}" MaxWidth="280" Target="{Binding ElementName=Destination}" Padding="0,3,12,0" />
+                                <ComboBox x:Name="Destination" Grid.Column="1" SelectedItem="{Binding Destination, Mode=TwoWay}"
+                                          ItemsSource="{Binding DataContext.Destinations, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          DisplayMemberPath="Label" IsSynchronizedWithCurrentItem="False"
+                                          AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="ConfigurationDestinationPicker" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+            <ProgressBar Height="4" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource Show}}"
+                         AutomationProperties.Name="Applying the configuration" />
+            <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <StackPanel Grid.Row="3" Margin="0,8,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="ExportCurrentButton" Content="_Export current CSV…" Click="OnExportCurrent"
+                    IsEnabled="{Binding CanClose}" Margin="0,0,8,0" Padding="10,4"
+                    ToolTip="Save the current configuration before applying the reset." />
+            <Button Content="_Apply configuration" Command="{Binding ApplyCommand}" Margin="0,0,8,0" Padding="10,4"
+                    AutomationProperties.AutomationId="ApplyGenreConfigurationButton"
+                    ToolTip="Commit the reviewed configuration and track assignments together." />
+            <Button Content="Cancel" IsCancel="True" IsEnabled="{Binding CanClose}" Padding="10,4"
+                    AutomationProperties.AutomationId="CancelGenreConfigurationButton"
+                    ToolTip="Close and discard the configuration review." />
+        </StackPanel>
+    </Grid>
+</Window>

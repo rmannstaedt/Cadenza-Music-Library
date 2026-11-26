@@ -9,6 +9,25 @@ namespace Cadenza.Tests;
 public sealed class JsonUserSettingsStoreTests
 {
     [Fact]
+    public void Manage_genres_window_size_round_trips_alongside_the_saved_view()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new JsonUserSettingsStore(temp.Path);
+        var view = new StoredSelectedView("Music", "index", null);
+        var size = new StoredWindowSize(890, 550);
+
+        store.SaveUiState(new StoredUiState { SelectedView = view });
+        var state = store.LoadUiState()!;
+        state.ManageGenresWindowSize.Should().BeNull();
+        state.ManageGenresWindowSize = size;
+        store.SaveUiState(state);
+
+        var reopened = new JsonUserSettingsStore(temp.Path).LoadUiState()!;
+        reopened.ManageGenresWindowSize.Should().Be(size);
+        reopened.SelectedView.Should().Be(view);
+    }
+
+    [Fact]
     public void SaveColumnWidths_writes_to_current_settings_directory()
     {
         using var temp = new TemporaryDirectory();

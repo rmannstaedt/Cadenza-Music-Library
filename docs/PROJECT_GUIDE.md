@@ -259,6 +259,8 @@ Runtime database configuration:
 - The installer does not ship an `appsettings.json` file and no SQL connection is assumed by default.
 - `%APPDATA%\visualtech.dk\Cadenza\appsettings.json` stores the selected per-user connection string.
 - The same file can contain an older `AudioStorage:StagingBasePath` value. One-time startup adoption uses it only when needed to identify the previously effective intake. **Manage Genres** commits full source paths and tier assignments to SQL, including sources without a genre.
+- The optional `GenrePresentation` SQL row stores the three catalog-wide tier labels and the custom navigation order. Stable role, genre, and spacer identities survive display edits. The workstation settings store only the Manage Genres window size.
+- Manage Genres configuration CSV uses UTF-8 with a BOM, quoted semicolon-delimited rows, and explicit menu positions. The Application planner checks a complete configuration and the affected track revisions. Infrastructure rechecks the review under the filepath SQL lock and commits definitions, track dispositions, source bindings, preferences, and a receipt together.
 - UI settings such as column widths and window state are stored in the same `%APPDATA%\visualtech.dk\Cadenza` folder.
 - Runtime startup does not read an app-local `appsettings.json`; remove the per-user file to reset database setup.
 - If no SQL connection has been configured, startup opens the database setup dialog with LocalDB shown only as a suggestion.
@@ -269,7 +271,7 @@ Native library backup:
 
 - `ICadenzaBackupService` is the Application export contract.
 - `CadenzaBackupService` in Infrastructure exports the SQL catalog and supported last-known filesystem index to a versioned `.cadenza.json` document, replaces SQL data from native JSON or the catalog from Lotus Notes-compatible CSV files, and imports new/modified rows from native JSON backups.
-- Native backup export includes catalog data, portable disc and track identities, disc-owned filepath observations, and original repair evidence. Versions 3–7 remain readable. Format 8 matches usable observations against the receiving SQL source key, path, tier and genre. Observations without a matching local binding remain inert.
+- Native backup export includes catalog data, portable disc and track identities, disc-owned filepath observations, and original repair evidence. Versions 3–7 remain readable. Format 8 matches usable observations against the receiving SQL source key, path, tier and genre. Observations without a matching local binding remain inert. Optional format 8 tier labels and navigation order apply during full replacement. Incremental import keeps local presentation choices.
 - Native backup export writes a same-directory staged file and replaces the chosen destination only after serialization succeeds.
 - Format 7 uses immutable portable identities for discs and tracks and keeps their catalog numbers and `LastModified` values. Format 5 introduced disc-level media metadata and corrected version 6 added disc-owned location observations.
 - Format 8 preserves active and retired genre definitions, optional source associations, and intentional Unassigned track assignments. Foreign source descriptors are retained as inactive history. Unmatched audio is a local scan cache that can be rebuilt after replacement.

@@ -1,4 +1,5 @@
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.Services;
 
@@ -7,7 +8,8 @@ public static class AudioStorageMessages
 {
     public static string? BuildPersistentErrors(
         AudioSourceStartupState? storage,
-        IReadOnlyCollection<AudioStorageRoot> roots)
+        IReadOnlyCollection<AudioStorageRoot> roots,
+        AudioTierLabels? labels = null)
     {
         var messages = new List<string>();
         if (storage?.FailureMessage is { } reason)
@@ -23,7 +25,7 @@ public static class AudioStorageMessages
                      .GroupBy(root => (root.Role, Base: AudioGenreStorageCatalog.GetGenreBasePath(root) ?? root.RootPath),
                          new OfflinePathComparer()))
         {
-            var tier = AudioGenreStorageCatalog.GetTierName(group.Key.Role);
+            var tier = (labels ?? AudioTierLabels.Default).For(group.Key.Role);
             var root = group.First();
             var count = group.Count();
             messages.Add(count == 1

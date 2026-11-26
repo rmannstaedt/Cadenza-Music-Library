@@ -15,6 +15,37 @@ namespace Cadenza.Tests;
 public sealed class Phase1CNavigationSettingsColumnTests
 {
     [Fact]
+    public async Task Genre_reordering_preserves_the_selected_folder_tree_rows_and_expansion()
+    {
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "folder tree", "Baroque")
+            }
+        };
+        var browser = CreateBrowser(new FakeQueryService(), settings);
+        var initial = GenreCatalogSnapshot.Default;
+        var initialRows = browser.LibraryRows;
+        var before = browser.SelectedView;
+        browser.NavigationItems.Single(item => item.DisplayName == "Folk").IsExpanded = true;
+        var spacer = GenreNavigationEntry.ForSpacer(Guid.NewGuid());
+        var layout = initial.NavigationLayout.Reverse().Prepend(spacer).ToArray();
+
+        await browser.ApplyGenreCatalogAsync(initial.WithNavigation(layout));
+
+        browser.NavigationItems[0].DisplayName.Should().Be("Music");
+        browser.NavigationItems[1].IsSeparator.Should().BeTrue();
+        browser.NavigationItems[1].Children.Should().BeEmpty();
+        browser.NavigationItems[1].DisplayName.Should().Be("*");
+        browser.NavigationItems.Count(item => item.IsSeparator).Should().Be(2);
+        browser.NavigationItems.Single(item => item.DisplayName == "Folk").IsExpanded.Should().BeTrue();
+        browser.SelectedNavigationItem!.ViewOption.Should().BeSameAs(before);
+        browser.SelectedView.Should().BeSameAs(before);
+        browser.LibraryRows.Should().BeSameAs(initialRows);
+    }
+
+    [Fact]
     public async Task Genre_rename_retains_the_view_key_and_type_changes_choose_the_genre_index()
     {
         var settings = new FakeUserSettingsStore
@@ -181,14 +212,14 @@ public sealed class Phase1CNavigationSettingsColumnTests
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
 
-        browser.NavigationItems.Select(item => item.Name).Take(8).Should().Equal(
+        browser.NavigationItems.Select(item => item.IsSeparator ? item.DisplayName : item.Name).Take(8).Should().Equal(
             "Music",
             "Music: Baroque",
             "Music: Classical",
             "Music: Classical Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
-            string.Empty,
+            "*",
             "Music: Christmas");
 
         var separator = browser.NavigationItems.Single(item => item.IsSeparator);

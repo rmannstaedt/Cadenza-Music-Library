@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Cadenza.Application.Models;
@@ -13,7 +14,9 @@ public sealed record CadenzaBackupDocument(
     IReadOnlyCollection<CadenzaBackupStorageRoot>? AudioStorageRoots = null,
     IReadOnlyCollection<CadenzaBackupDiscLocation>? DiscFileLocations = null,
     IReadOnlyCollection<CadenzaBackupAudioFileLocation>? AudioFileLocations = null,
-    IReadOnlyCollection<CadenzaBackupGenre>? Genres = null);
+    IReadOnlyCollection<CadenzaBackupGenre>? Genres = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    JsonElement? GenrePresentation = null);
 
 // Preserves the definition of a genre even when no backup track currently refers to it.
 public sealed record CadenzaBackupGenre(

@@ -75,21 +75,29 @@ public static class GenreChangePlanner
             return null;
         }
 
-        var name = draft.Name.Trim();
-        if (draft.Key == TrackGenre.Unknown || draft.Key == TrackGenre.Unassigned || draft.Key.Key.Length > 64
-            || name.Length is 0 or > NameMaxLength || name.Equals("Music", StringComparison.OrdinalIgnoreCase)
-            || !Enum.IsDefined(draft.Type) || !Enum.IsDefined(draft.CreditPolicy))
-        {
-            throw new ArgumentException("Enter a distinct genre name and choose a genre type and credit rule.");
-        }
+        var normalized = ValidateDefinition(draft);
 
         if (previous is { IsRetired: true } || catalog.Active.Any(genre => genre.Key != draft.Key
-                && genre.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                && genre.Name.Equals(normalized.Name, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException("The genre was removed or its name is already in use.");
         }
 
-        return draft with { Name = name };
+        return normalized;
+    }
+
+    // Shares the saved genre identity and field rules with complete configuration replacement.
+    public static GenreDefinition ValidateDefinition(GenreDefinition definition)
+    {
+        var name = definition.Name.Trim();
+        if (definition.Key == TrackGenre.Unknown || definition.Key == TrackGenre.Unassigned || definition.Key.Key.Length > 64
+            || name.Length is 0 or > NameMaxLength || name.Equals("Music", StringComparison.OrdinalIgnoreCase)
+            || !Enum.IsDefined(definition.Type) || !Enum.IsDefined(definition.CreditPolicy))
+        {
+            throw new ArgumentException("Enter a distinct genre name and choose a genre type and credit rule.");
+        }
+
+        return definition with { Name = name };
     }
 
     private static GenreSourceDraft[] NormalizeSources(IReadOnlyList<GenreSourceDraft> drafts)
@@ -98,16 +106,26 @@ public static class GenreChangePlanner
         var requested = new List<GenreSourceDraft>(drafts.Count);
         foreach (var draft in drafts)
         {
-            if (!Enum.IsDefined(draft.Tier)
-                || !AudioStorageRootBinding.TryNormalizeAbsolutePath(draft.Path.Trim(), out var path)
-                || path.Length > 450 || !paths.Add(path))
+            var normalized = ValidateSource(draft);
+            if (!paths.Add(normalized.Path))
             {
                 throw new ArgumentException("Each source needs a distinct, fully qualified folder path and a tier.");
             }
-            requested.Add(draft with { Path = path });
+            requested.Add(normalized);
         }
 
         return requested.ToArray();
+    }
+
+    // Applies the standard Windows path and role rules before a requested source can claim ownership.
+    public static GenreSourceDraft ValidateSource(GenreSourceDraft draft)
+    {
+        if (!Enum.IsDefined(draft.Tier)
+            || !AudioStorageRootBinding.TryNormalizeAbsolutePath(draft.Path.Trim(), out var path) || path.Length > 450)
+        {
+            throw new ArgumentException("Each source needs a distinct, fully qualified folder path and a tier.");
+        }
+        return draft with { Path = path };
     }
 
     private static bool Matches(AudioStorageRoot source, GenreSourceDraft draft) =>

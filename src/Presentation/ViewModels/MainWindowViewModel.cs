@@ -46,6 +46,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool isSelectingSavedEditorRow;
     private bool isOpeningFolderTreeEditor;
     private LibraryDataScope selectedDataScope;
+    private GenreCatalogSnapshot currentGenreCatalog;
     private readonly Dictionary<string, FolderTreeWorkspaceViewModel> folderTreeWorkspaces;
     private readonly MainWindowWorkspaceFactory workspaceFactory;
     private FolderTreeWorkspaceViewModel? folderTree;
@@ -128,6 +129,7 @@ public sealed class MainWindowViewModel : ObservableObject
         this.workstationSettingsActions = workstationSettingsActions;
         this.helpActions = helpActions;
         this.getGenres = getGenres;
+        currentGenreCatalog = catalog ?? GenreCatalogSnapshot.Default;
         this.genreManagement = genreManagement;
         this.audioLocations = audioLocations;
         this.storage = storage;
@@ -269,6 +271,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public bool IsAllDataScopeSelected => SelectedDataScope == LibraryDataScope.All;
 
+    public AudioTierLabels TierLabels => currentGenreCatalog.TierLabels;
+
     public bool IsPrimeDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.Prime);
 
     public bool IsNewDataScopeAvailable => availableDataScopes.Contains(LibraryDataScope.New);
@@ -301,6 +305,16 @@ public sealed class MainWindowViewModel : ObservableObject
     // Connects the committed definitions to the existing browser and physical workspaces in one refresh.
     public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
     {
+        var labelsChanged = catalog.TierLabels != TierLabels;
+        var labelsOnly = labelsChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog)
+            && catalog.NavigationLayout.SequenceEqual(currentGenreCatalog.NavigationLayout);
+        currentGenreCatalog = catalog;
+        if (labelsChanged)
+        {
+            OnPropertyChanged(nameof(TierLabels));
+            Browser.UpdateTierLabels(TierLabels);
+            UpdatePersistentErrors();
+        }
         workspaceFactory.UpdateFolderTreeWorkspaces(folderTreeWorkspaces, catalog, EditFolderTreeCatalogEntryAsync);
         if (audioLocations?.Current is { Version: > 0 } effective)
         {
@@ -324,6 +338,10 @@ public sealed class MainWindowViewModel : ObservableObject
             await workspace.SetDataScopeAsync(selectedDataScope);
         }
         FolderTreeWorkspacesChanged?.Invoke(this, EventArgs.Empty);
+        if (labelsOnly)
+        {
+            return;
+        }
         Editor.ApplyGenreCatalog(catalog);
         await Browser.ApplyGenreCatalogAsync(catalog, catalogReplaced);
         OnBrowserSelectedViewChanged(Browser, Browser.SelectedView);
@@ -942,7 +960,7 @@ public sealed class MainWindowViewModel : ObservableObject
         var current = audioLocations?.Current;
         var roots = current is { Version: > 0 } ? current.Roots : storage?.EffectiveRoots ?? [];
         var messages = new List<string>();
-        if (AudioStorageMessages.BuildPersistentErrors(storage, roots) is { } storageErrors)
+        if (AudioStorageMessages.BuildPersistentErrors(storage, roots, TierLabels) is { } storageErrors)
         {
             messages.Add(storageErrors);
         }
@@ -951,7 +969,7 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             messages.AddRange(FolderTreeRepairIssueScopes.Summarize(current).Select(scope =>
             {
-                var tier = scope.Role is { } role ? AudioGenreStorageCatalog.GetTierName(role) : "ALL";
+                var tier = scope.Role is { } role ? TierLabels.For(role) : "ALL";
                 return $"File errors in {tier} {scope.Genre}.";
             }));
         }
@@ -1186,14 +1204,7 @@ public sealed class MainWindowViewModel : ObservableObject
         StatusMessage = $"Selected {row.DiscTitle}";
     }
 
-    private static string DataScopeDisplayName(LibraryDataScope scope) => scope switch
-    {
-        LibraryDataScope.Prime => "PRIME",
-        LibraryDataScope.New => "NEW",
-        LibraryDataScope.SecondSort => "2nd SORT",
-        LibraryDataScope.All => "ALL",
-        _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unsupported library data scope.")
-    };
+    private string DataScopeDisplayName(LibraryDataScope scope) => TierLabels.For(scope);
 
     private async Task ReloadRowsAndSelectFromEditorAsync(EditorBrowserReloadRequest request)
     {
