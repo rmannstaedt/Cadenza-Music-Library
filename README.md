@@ -4,7 +4,7 @@ Cadenza is a WPF .NET 11 desktop application for managing a large personal music
 
 The solution, source projects, namespaces, assets, and executable use Cadenza. On upgrade, missing settings are copied from the former MusicLibrary profile into %APPDATA%\visualtech.dk\Cadenza, preserving the configured SQL database and preferences. Legacy configuration keys, .musiclibrary.json backups, and existing managed notes remain supported; new exports use .cadenza.json.
 
-The main window displays Cadenza Music Library. The current source metadata version is 2.5.3. The latest built installer is recorded in `.agents/context/progress.md`.
+The main window displays Cadenza Music Library. The current source version is 2.6.0. The latest built installer is recorded in `.agents/context/progress.md`.
 
 The main-window selector begins with `ALL`, followed by each enabled limiting tier in the order `PRIME | NEW | 2nd SORT`. Each tier uses its configured sources. `NEW` also includes unlocated catalog discs, and `ALL` shows the complete catalog. Within a limiting tier, an ordinary track confidently found only in another enabled tier is omitted. Uncertain tracks stay visible. Cadenza remembers the selection and uses last-known SQL filepath data to determine tier membership. Editing, lookup, backup, import, settings, and editor file-location details remain global.
 
@@ -16,9 +16,9 @@ Folder Tree prepares the last-known SQL index off the WPF dispatcher, including 
 
 The project is being developed toward MVVM + Clean/Layered Architecture with clear separation between domain entities, application/use-case logic, infrastructure/persistence, presentation view models, and WPF composition.
 
-Cadenza runs as one interactive instance per Windows session and binds each writable SQL catalog to one workstation profile. That profile can connect to a remote SQL Server. Its three optional audio-storage base paths are saved under `%APPDATA%`. A blank path disables the tier and retains its SQL history. Changing a root's physical path retires the previous observations as stale until the new location is scanned.
+Cadenza runs as one interactive instance per Windows session and binds each writable SQL catalog to one workstation profile. That profile can connect to a remote SQL Server. SQL stores the catalog's source bindings and retains the previous observations when a source path or tier changes.
 
-New native backups use format 7 with stable disc and catalog-track identities. Incremental import previews exact changes, flags Disc ID changes and track moves for manual handling, and blocks matches against a reused track number. [User Guide](docs/USER_GUIDE.md#library-backups)
+New native backups use format 8 with stable disc and track identities, genre definitions, and optional genre associations for audio sources. Incremental import previews exact changes, flags Disc ID changes and track moves for manual handling, and blocks matches against a reused track number. [User Guide](docs/USER_GUIDE.md#library-backups)
 
 ## Repository Structure
 

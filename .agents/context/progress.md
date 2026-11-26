@@ -12,7 +12,9 @@ This file is only for compact current status. Durable architecture, behaviour, a
 
 ## Current Status
 
-* Unified audio sources and tier-wide Unknown are implemented through Stage 3. Stage 4 passed 934 non-desktop tests, EF verification, and actual upgrade and worker checks on both disposable rollback copies. Desktop WPF automation and matched ALL/PRIME timing await the owner's confirmation. See `.agents/implementation-plans/active/2026-11-25-unify-audio-sources-and-unknown.md`.
+* Version 2.6.0 (2026-11-26) packages Manage Genres, full-path audio sources, and tier-wide Unknown. The unsigned Windows x64 installer is `artifacts/installer/CadenzaSetup-2.6.0.exe` (55,696,355 bytes, SHA-256 `A2A73D25E85E5728565F901A72CAC533BC814F8DBA6736DEA3EB0B0530629F73`). The Release build completed with zero warnings or errors, all 934 non-desktop tests passed, and both binary version checks and the published worker startup check passed. Owner installation and feature acceptance are pending. See `.agents/implementation-plans/completed/2026-11-25-unify-audio-sources-and-unknown.md`.
+
+* Unified audio sources and tier-wide Unknown completed Stage 4 on 2026-11-26. All 934 non-desktop tests, 55 WPF tests, and 7 Release performance smoke tests passed. The 8,209-entry Unknown tab reopened in 271 ms. Matched Music/index startup medians were 2.113 s in ALL and 2.285 s in PRIME. EF and both disposable upgrade and native restore checks passed. Mandatory owner acceptance is pending. See `.agents/implementation-plans/completed/2026-11-25-unify-audio-sources-and-unknown.md`.
 
 * Manage Genres implementation and automated verification are complete. Debug and Release builds, 925 non-desktop tests, 55 WPF automation tests, 7 performance smoke tests, and the EF model check passed. The matched fixture totals were 2.09 to 2.15 s in ALL and 2.33 to 2.38 s in PRIME. The extra time was primarily in catalog initialization. Mandatory owner acceptance is pending. See `.agents/implementation-plans/completed/2026-11-25-user-managed-genres.md`.
 

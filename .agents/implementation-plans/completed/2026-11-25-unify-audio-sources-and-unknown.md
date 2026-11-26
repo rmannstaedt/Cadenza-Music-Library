@@ -1,6 +1,6 @@
 # Manage source folders in one place and show Unknown in every tier
 
-- **Status** Active
+- **Status** Completed. Owner acceptance pending
 - **Created** 2026-11-25
 - **Last updated** 2026-11-26
 - **Owner and context** Ruben requested removal of the Audio Storage Folders dialog and its inherited tier bulk editing. He proposed using Unknown for audio that Cadenza cannot match to a catalog disc in any tier.
@@ -93,7 +93,7 @@ Tier-wide scope, normal matching inside `-incoming-`, and the source configurati
 
 ## Final User Test Instructions
 
-Use a disposable copy of the catalog and Windows test profile. Populate test sources in PRIME, 2nd SORT, and NEW with copies of a known disc, a numbered folder with no catalog record, and loose FLACs. In the earlier version verify that NEW Unknown is supplied by the old intake. Save a pane selection and column width, and export a native backup before upgrading.
+Use a disposable copy of the catalog and a disposable Windows profile. Run the [Cadenza 2.6.0 installer](../../../artifacts/installer/CadenzaSetup-2.6.0.exe) and open Cadenza from the Start Menu. Confirm Database Setup points to the disposable catalog. Populate test sources in PRIME, 2nd SORT, and NEW with copies of a known disc, a numbered folder with no catalog record, and loose FLACs. In the earlier version verify that NEW Unknown is supplied by the old intake. Save a pane selection and column width, and export a native backup before upgrading.
 
 1. Start the new build against the copy. Inspect Settings and Manage Genres. Confirm all effective sources retain their full paths and tiers. Confirm the old `-incoming-` path appears as a NEW source without a genre. Restart once more and check that it appears exactly once.
 2. After startup scanning, open Music → Folder Tree in each tier. Check that the known disc is in FILES and unmatched FLACs and unknown disc identities are in Unknown. In NEW verify the old intake entries. In ALL verify that each unmatched file appears once with its source. Check that the same tier-wide list is accessible from a genre's Folder Tree.
@@ -113,3 +113,19 @@ Post-completion user test: mandatory.
 - 2026-11-25. Stage 2 completed. Normal scans use committed nested ownership, keep loose FLACs and unmatched numbered files or empty folders in a rebuildable SQL inventory, and update it with known observations in one transaction. Disposable tests cover no attachment under ambiguous folders, scan failure retention, partial scope, and a verified Unknown-to-known transition for an Unassigned catalog track. Build passed with zero warnings and errors, 92 focused scanner, SQL, snapshot, worker, and journal tests passed, and EF has no pending model changes. No blocking user action.
 - 2026-11-26. Stage 3 completed. Interactive startup uses only committed sources. The former storage dialog, bulk startup editing, and second intake reader are retired. The conditional tier-wide Unknown tab uses the same snapshot, refresh, and startup scan as FILES. Reviewed foreign sources with or without a genre remain inactive through native replacement, incremental import, and re-export. Updated the user, setup, architecture, and behavior guides. Build passed with zero warnings and errors. All 231 focused startup, Folder Tree, Manage Genres, backup, and worker tests passed, including the real fresh interactive migration through the application initializer. No blocking user action.
 - 2026-11-26. Stage 4 passed code, architecture, UI source, and documentation review and all desktop-independent verification. Debug and Release builds were clean. All 934 non-desktop tests passed, EF reports no pending changes, and the whitespace check is clean. SQL rollback verification restored disposable v2.5.3 and Manage Genres copies. Each preserved 54 original root IDs, tiers, paths, and enablement flags. The interactive initializer added exactly one NEW source, retained the saved pane selection, and was idempotent on retry. The private worker scanned 37 enabled sources once in each copy and published the pre-existing loose FLAC to Unknown. Both v7 and v8 native replacements passed and a normal rescan rebuilt Unknown. Both rollback backups retain their original hashes. See `artifacts/validation/unified-audio-sources/upgrade-verification.json`. The matched Release probe builds. WPF automation, performance smoke, and matched ALL/PRIME measurements require the owner's current desktop confirmation. Stage 4 is open. User action required.
+- 2026-11-26. Stage 4 completed after Ruben confirmed desktop availability. All 55 Phase 2 WPF tests and all 7 Phase 3 Release performance smoke tests passed. The Unknown tab reopened in 271.19 ms with 8,209 entries. The earlier 934 non-desktop tests, EF verification, and disposable upgrade and restore checks remain current for the same source. The matched startup comparison used five alternating launches per build and tier on the same disposable SQL catalog. Both builds displayed the same row counts. The current medians were 26.77 ms faster in ALL and 33.34 ms faster in PRIME on this fixture. The disposable timing catalog and profile were removed and all test processes exited. No blocking user action. Mandatory post-completion user acceptance is pending.
+
+- 2026-11-26. Built and verified the Cadenza 2.6.0 Windows x64 installer for owner acceptance. The Release build and all 934 non-desktop tests passed. Verified the setup and published app versions, x64 payload, and standalone worker exit. Owner installation and feature acceptance are pending.
+
+### Stage 4 Music/index startup measurements
+
+Timings run from process launch until the first populated WPF frame. All times in the table are medians in milliseconds from five launches per build and tier. The SQL fixture contained 8,640 tracks, and both builds used the indexed Music/index path.
+
+| Tier | Build | Rows | SQL read | In-memory processing | WPF display | Total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| ALL | Manage Genres | 8,640 | 72.88 | 5.64 | 195.50 | 2140.20 |
+| ALL | Unified sources | 8,640 | 69.72 | 5.81 | 193.44 | 2113.43 |
+| PRIME | Manage Genres | 5,280 | 174.24 | 127.38 | 148.74 | 2318.56 |
+| PRIME | Unified sources | 5,280 | 170.77 | 124.20 | 147.94 | 2285.22 |
+
+[Raw matched startup timings](../../../artifacts/validation/unified-audio-sources/stage4-matched-startup.json) · [WPF test results](../../../artifacts/validation/unified-audio-sources/stage4-wpf.trx) · [Release performance smoke results](../../../artifacts/validation/unified-audio-sources/stage4-performance.trx) · [SQL upgrade and restore verification](../../../artifacts/validation/unified-audio-sources/upgrade-verification.json)
