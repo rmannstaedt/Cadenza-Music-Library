@@ -8,6 +8,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Exercises native WPF performer editing, including insertion, deletion, completion, and binding preservation.
 public sealed class PerformerTextCompletionTests
 {
     private const string Soprano = "Dame Margaret Price, soprano";

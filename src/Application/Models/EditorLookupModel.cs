@@ -1,5 +1,6 @@
 namespace Cadenza.Application.Models;
 
+// Collects saved catalog values used to suggest editor completions without opening a draft.
 public sealed record EditorLookupModel(
     IReadOnlyCollection<string> Composers,
     IReadOnlyCollection<string> Conductors,

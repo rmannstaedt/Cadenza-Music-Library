@@ -5,6 +5,7 @@ using System.Windows.Media;
 
 namespace Cadenza;
 
+// Adds resize-edge hit testing for standard windows that retain native Windows chrome.
 /// <summary>
 /// Extends the native resize hit target slightly into ordinary WPF windows while
 /// preserving their standard Windows frame, caption, and caption buttons.
@@ -32,6 +33,7 @@ internal sealed class WindowResizeHitTarget
         window.Closed += OnClosed;
     }
 
+    // Registers resize handling for the supplied window and ties it to the window's source lifetime.
     public static void Attach(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -134,6 +136,7 @@ internal sealed class WindowResizeHitTarget
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(nint windowHandle, out NativeRect windowRect);
 
+    // Matches the Win32 rectangle layout used when computing resize edges.
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
     {

@@ -4,22 +4,24 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Application.Services;
 
+// Plans managed notes using catalog data and real target evidence, then writes only the approved items.
 public sealed class ManagedNotesService : IManagedNotesService
 {
-    private readonly IDiscRepository discRepository;
+    private readonly IDiscReader discReader;
     private readonly IManagedNotesFileStore fileStore;
     private readonly ManagedNotesDocumentRenderer renderer;
 
     public ManagedNotesService(
-        IDiscRepository discRepository,
+        IDiscReader discReader,
         IManagedNotesFileStore fileStore,
         ManagedNotesDocumentRenderer renderer)
     {
-        this.discRepository = discRepository;
+        this.discReader = discReader;
         this.fileStore = fileStore;
         this.renderer = renderer;
     }
 
+    // Reuses each disc's metadata across selected folders and classifies targets from read-only file inspection.
     public async Task<ManagedNotesPlan> CreatePlanAsync(
         IReadOnlyCollection<ManagedNotesTargetSelection> selections,
         CancellationToken cancellationToken = default)
@@ -35,7 +37,7 @@ public sealed class ManagedNotesService : IManagedNotesService
             cancellationToken.ThrowIfCancellationRequested();
             if (!discs.TryGetValue(selection.DiscId, out var disc))
             {
-                disc = await discRepository.GetDiscWithTracksByIdAsync(selection.DiscId, cancellationToken);
+                disc = await discReader.GetDiscWithTracksByIdAsync(selection.DiscId, cancellationToken);
                 discs[selection.DiscId] = disc;
             }
 
@@ -63,6 +65,7 @@ public sealed class ManagedNotesService : IManagedNotesService
         return new ManagedNotesPlan(entries);
     }
 
+    // Executes ready entries in order and reports remaining entries as unstarted when a write fails.
     public async Task<ManagedNotesWriteBatchResult> ExecuteAsync(
         ManagedNotesPlan plan,
         IReadOnlyCollection<string> entryIds,

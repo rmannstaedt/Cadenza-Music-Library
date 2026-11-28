@@ -381,10 +381,10 @@ The installer should not require LocalDB, assume a developer machine SQL Server 
 Tradeoffs:
 
 * Database setup is a WPF executable concern because it is first-run UI and configuration composition.
-* SQL reachability testing exists in the executable so it can run before a valid DI/persistence configuration exists.
+* WPF owns the setup dialog. The Infrastructure SQL probe and configuration resolver are usable before an interactive database host is configured.
 * The setup test verifies login/server reachability through `master`; database creation and migration still happen through EF Core startup migration.
-* Windows Authentication remains the default and recommended choice. New or incomplete connection settings default to encrypted transport while retaining `TrustServerCertificate=True` for LocalDB and ordinary self-signed SQL Server installations.
-* SQL-authentication credentials remain in the existing per-user connection string. This plaintext-at-rest convenience tradeoff is accepted to avoid Credential Manager, DPAPI, installation-time credential handling, and additional prompts.
+* Windows Authentication remains the default. New remote endpoints use encryption with certificate validation. LocalDB and existing explicit settings retain their setup behavior. A self-signed server needs an explicit trust selection on a new endpoint.
+* SQL passwords use Windows current-user DPAPI protection in the per-user file. The resolver verifies a staged rewrite before removing legacy plaintext from the current file. This preserves ordinary startup and keeps the separate legacy file available under the existing upgrade contract.
 
 Related:
 
@@ -571,9 +571,9 @@ Implications:
 * Settings `Export library backup...`, `Replace library from file...`, and `Import new or modified library data...` are active.
 * Replacement import accepts native JSON or Lotus Notes-compatible CSV files. It uses the selected file type, not a specific filename.
 * JSON replacement import validates the backup before replacing SQL data. CSV replacement uses the existing CSV parser and replacement rules.
-* Incremental import requires native JSON `DiscIndex`, per-disc `TrackIndex`, and compares `LastModified`; rows without `LastModified` are skipped before validation.
+* Format 7 incremental import compares portable identities and timestamps. A changed Disc ID or reassigned track requires manual handling. An occupied track number does not identify a track. Legacy matches to existing rows require explicit confirmation and exact re-review. Rows without a modification timestamp are skipped.
 * Corrected format version 6 is the first supported filepath payload and associates physical files only with their recognized disc folder. The rejected pre-release version-6 track/file association shape is intentionally unsupported.
-* Incremental import applies the complete filepath inventory once for every disc participating through an added or updated catalog track; unaffected discs remain untouched. Versions 3-5 contribute an explicit empty inventory for participating discs.
+* An approved incremental import applies reviewed observations in the same transaction as its catalog changes and durable receipt. Unresolved identities withhold dependent inventory changes. A receipt allows a retry to report the committed counts without replaying changes.
 * Replacement and incremental import are SQL-only. They never enumerate, verify, move, rename, create, overwrite, or delete audio files on disk.
 
 Related:
@@ -599,9 +599,9 @@ Implications:
 * Migration `RenameDiscFileLocationsToDiscFolderLocations` renames the existing table and audio-file foreign key without recreating either table or losing observations. The corrected version-6 JSON property remains `DiscFileLocations` for backup compatibility.
 * An optional leading physical track number is retained only for display and ordering; unnumbered FLAC files are still part of the disc inventory.
 * Several disc-folder occurrences, staging overlap, split suffix folders, duplicate physical numbers, and several files for one work are normal rather than conflict states.
-* `Folder Tree` known-role projections group `Known` physical files by catalog disc and relative folder. `NEW > Unknown` contains one catalog-gap row per identity without known inventory plus retained `Unverified`/`Stale`/`Missing` evidence, never one row per catalog track.
+* Folder Tree groups FILES and MISSING by catalog disc and relative folder. NEW's Unknown tab lists the physical intake independently of catalog IDs.
 * A missing configured genre directory beneath a reachable storage parent is a successful empty scan and is never created by Cadenza. An unreachable parent or enumeration failure remains an unavailable-root result.
-* Scan issues belong to every affected role/combined projection. They are not duplicated into `Unknown`, whose additional physical rows are limited to unresolved `Unverified`/`Stale`/`Missing` SQL observations.
+* Scan issues belong to FILES for the affected role or combined projection. An unavailable root contributes its warning in place of cached rows.
 * The editor lists all retained disc-folder paths and never displays a physical-file path for its selected catalog track.
 * Manual refresh is disc/root scoped. Opening Folder Tree, switching tabs, or opening the editor reads the shared SQL snapshot and initiates no scan; the independent once-per-startup scan may already be running.
 * The corrective migration removes only the rejected provisional location observations, creates the disc-owned audio-file table, and preserves the catalog, configured roots, and all on-disk files.
@@ -646,7 +646,7 @@ Decision:
 
 The Folder Tree selection and ready/blocked preview define the batch. Ready and blocked are system-validation outcomes, not user acceptance choices, and every blocked entry displays its reason. The preview footer explains revalidation, fail-fast behavior, collision protection, journaling/reversal, and the need to pause FreeFileSync and close programs using the folders. `Perform rename` is the single explicit execution action: it submits every ready entry directly and excludes blocked entries. No redundant per-entry checkbox or second confirmation dialog is required. Application revalidates the entire ready set before mutation, executes same-parent renames in deterministic fail-fast order, verifies the target inventory, and only then asks Infrastructure to reconcile the SQL location within the journal-entry transaction. A unique SQL operation/entry journal exists before mutation. Execution and recovery are serialized, and an incomplete journal blocks another rename.
 
-Recovery inspects the journal and actual source/target state. It may finalize a started entry only when the source is absent and the target inventory matches the journal fingerprint; it never starts or repeats a rename. A reverse is a new separately reviewed preview derived only from a fully verified completed journal and targets the ordinary leading form.
+Recovery verifies the original enabled root binding, exact source and target paths, catalog disc, and file inventory. It may finalize a verified completed move or establish a verified no-move outcome. Unavailable or ambiguous evidence remains pending. Recovery reconciles SQL only. A reverse requires a new separately approved preview.
 
 The former parenthetical compatibility parser and enum value were removed after the owner confirmed all such folders had already been renamed. A data-only migration removes any remaining reproducible SQL location observations carrying that obsolete format; it never accesses or changes the audio filesystem.
 
@@ -1006,7 +1006,7 @@ Several in-process coordinators and caches assume one interactive owner. Enforci
 
 Decision:
 
-Store one local set of up to three optional tier base paths in the per-user configuration file. The rows are displayed as `PRIME`, `2nd SORT`, and `NEW`; the staging path retains its internal `CD-RIP` compatibility identity. A missing configuration key receives its legacy default, while an explicitly blank path disables that tier. Logical root keys and genre scopes remain stable. Startup synchronizes enabled SQL paths and root `IsEnabled` state by key while retaining root IDs, scan history, and observations. Disabled roots are excluded from the shared UI snapshot, scans, matching, and physical actions without deleting history. Native backup import may use root keys to restore observations but must ignore foreign physical paths and must not support multiple workstation profiles.
+One Windows-local workstation profile claims each writable SQL catalog before startup migration or catalog mutation. The profile stores up to three optional tier paths and the SQL roots keep their stable logical keys. A blank tier excludes its roots and retains history. A physical remap retires previous observations as stale. Transfer uses a native backup restored into a fresh catalog after the current owner resolves journaled work. The shared workstation lease covers scans, transformations and recovery, root remaps, cleanup, import, and catalog changes that can change location identity.
 
 Rationale:
 
@@ -1032,23 +1032,27 @@ Rationale:
 
 This reduces dependency clusters and prevents ordinary and Folder Tree keyboard behavior from drifting without inventing a generic workspace model or forcing distinct grid semantics into one abstraction. Command-specific trailing scroll extent may support `List files`, but shared End/PageDown/Down boundary placement must compensate for it and leave the final row at the viewport bottom.
 
-## Stale And Missing Audio Observations Are Reconciled In Unknown
+## Historical NEW Intake
+
+The earlier NEW-only intake used a separate read of the staging base's `-incoming-` folder. The Explicit Audio Sources decision supersedes that behavior.
+
+## Folder Tree Shows Missing Audio By Scope
 
 Decision:
 
-Known-role projections show only active `Known` observations. `NEW > Unknown` combines catalog discs without known filepath inventory with retained `Unverified`, `Stale`, and `Missing` folder/file evidence. Successful scan reconciliation automatically forgets an already-missing file observation when the same catalog `Disc.Id` has a `Known` file elsewhere whose basename and extension match under case-insensitive Windows semantics. Partial matches retain every non-matching missing file, and failed or unavailable scans cannot trigger cleanup. A missing parent folder is removed only when no retained child evidence remains. `Forget selected...` remains an explicitly confirmed database-only cleanup for other stale/missing rows: stale/missing folders are removed with their child file observations, while stale/missing child files beneath a known folder may be removed independently. Every mixed manual target is revalidated and deleted in one transaction. Catalog data and the audio filesystem are never deleted or changed.
+Every scope has FILES for recorded locations from a successful scan. MISSING shows confirmed missing files and previously found files under unavailable roots in the selected tier and genre. The display uses `missing (root unavailable)` for previously found files while SQL retains their last-known status. Unverified and stale evidence stays in SQL pending local reconciliation. Successful reconciliation can retire a complete missing disc inventory when the same Disc ID has one known inventory with exactly the same unique physical track numbers. Either inventory can span folders with distinct split suffixes across enabled and available roots. Per-file reconciliation also retires a confirmed missing observation when the same catalog `Disc.Id` has a `Known` file elsewhere whose basename and extension match under case-insensitive Windows semantics. Per-file matches keep every unmatched missing file. Within a currently verified disc folder, the owner approved automatic cleanup when each missing file has a distinct current match by normalized work and movement and compatible performer credits. A missing parent folder is removed only when no retained child evidence remains. `Forget selected...` in MISSING confirms SQL-only cleanup of eligible confirmed missing observations. A missing folder is removed with its child observations, and a missing child under a known folder can be removed independently. The repository revalidates every target in the same transaction.
 
 Rationale:
 
-Unresolved observations must be visible where catalog/filepath reconciliation already occurs, but irrelevant history should not permanently clutter that surface. Same-disc exact-filename evidence is sufficient to recognize a moved file without inventing catalog-track association or fuzzy matching; requiring prior successful missing verification prevents unavailable storage from causing cleanup. Status-gated transactional cleanup preserves unmatched evidence and active inventory, and prevents the word “delete” from implying filesystem or catalog deletion. A location that still exists can be rediscovered by a later startup scan or explicit refresh.
+Showing confirmed missing files in their actual storage scope keeps routine browsing focused on available audio and gives operators a specific place to investigate absences. Exact filenames for the same disc provide sufficient evidence for individual moves after a successful scan confirms absence. Matching the complete numbered inventory across the split parts covers a move with renamed files under the owner's convention that copies receive new Disc IDs. An unavailable root contributes its warning to FILES. Showing its last-known files in MISSING keeps these paths visible until recovery while preserving the earlier observations in SQL. A subsequent scan can rediscover an observation removed by a manual forget operation.
 
 ## General Music Aggregates Folder Trees And Startup Scans Once
 
 Decision:
 
-General `Music` has its own stable `folder tree` view immediately after `index`. Its `MUSIC`, `LESS GOOD`, and `CD-RIP` panes aggregate all 18 concrete genre roots by storage role, while every projected row retains the concrete root key used for refresh, transformation, reveal, playback, notes, and cleanup. General `Unknown` spans the complete catalog. Its persisted pane/column state uses the new `AllMusic` key; existing genre keys are unchanged.
+General `Music` has its own stable `folder tree` view immediately after `index`. It aggregates all 18 genre roots in the selected tier and all enabled roles under ALL. Every location row keeps its concrete root key for refresh, transformation, reveal, playback, notes, and cleanup. General Music keeps its `AllMusic` persisted key. Under NEW it shares the same intake as each genre.
 
-After the main window is shown, the WPF composition root starts one hidden helper invocation of the same executable at Idle process priority. Application `AudioLocationStartupScanService` runs inside that helper and scans every configured root using the existing reconciliation service, typed lifecycle state, host-shutdown cancellation, deferred per-root snapshot publication, and per-root failure containment. The interactive process receives prefixed line-delimited state through redirected standard output and refreshes its shared SQL snapshot once after terminal worker state. Folder Tree shows last-known SQL rows plus progress while scanning. Every manual filepath refresh surface is temporarily disabled, and the Presentation refresh boundary rejects overlap. Manual refresh returns after completion for changes made during the session. This is neither a watcher nor a recurring scan.
+After the main window is shown, the interactive role starts the same executable as a private low-priority worker. A bounded versioned same-user pipe carries root summaries and issues. Parent and child verify peer process IDs. The parent assigns a kill-on-close Windows job before granting the admitted SQL connection and writer profile. The worker verifies the existing claim and runs Application root reconciliation. Progress is coalesced on the parent dispatcher. Verified terminal or confirmed partial reconciliation triggers one parent snapshot publication. The first desktop filepath read can run while the worker is active. Snapshot and reconciliation SQL transactions take a shared and exclusive lock on the same catalog-scoped resource before touching tables. The lock ends with the transaction. This preserves a consistent read while preventing the two transactions from deadlocking over their table locks.
 
 Restoring Folder Tree at startup does not make filepath preparation a startup prerequisite. Browser initialization completes first, the selected workspace is captured for contained background preparation, and snapshot loading runs outside the WPF dispatcher. Its indeterminate loading surface remains non-modal and accessible; navigation stays available, and late completion never changes the user's selected view.
 
@@ -1093,10 +1097,9 @@ retains the complete current rows until their atomic replacement is ready. A dir
 row identity into the destination: exact identity wins; if only the `Disc.Id` survives, the first
 visible entry for that disc is selected; and if the disc is absent, selection is cleared and the view
 is reset to the top with a truthful status message. Because `ALL` is the complete catalog, a row
-arriving from a limiting tier must restore exactly there. Folder Tree exposes direct `MUSIC`, `LESS GOOD`, and combined
-known-role trees for `PRIME`, `2nd SORT`, and `ALL`; `NEW` alone exposes `INCOMING | Unknown`.
-`Unknown` retains unresolved unverified/stale/missing evidence, even for a disc known elsewhere,
-except exact same-disc filenames removed by proven-relocation reconciliation. Scoped
+arriving from a limiting tier must restore exactly there. Folder Tree uses FILES and conditional MISSING for each storage scope.
+NEW also shows Unknown for the shared intake of physical FLACs.
+Scoped
 catalog Play/List/Open uses only the selected storage role; `ALL` Play/List compares all retained roles while role preference breaks equal matches and determines fallback. A still-visible uncertain scattered-disc row may report that the current tier lacks confidence without changing scope or targeting. Backup,
 restore, import, settings, editing, editor lookup suggestions, and editor file locations remain
 global. Switching scope performs no filesystem scan. A blank configured tier path removes its selector and physical evidence from the shared UI snapshot, including `ALL` physical matching, but never removes catalog rows or retained SQL observations. A persisted selection for a disabled tier normalizes to `ALL`.
@@ -1176,3 +1179,54 @@ The owner renamed the main-window title to Cadenza Music Library and requested a
 The XAML source-inspection tests identify the repository using the shared Directory.Build.props marker rather than a specific solution filename. Current documentation commands quote the solution's spaces. The previous layout cleanup's malformed documentation-only layer/icon paths are corrected; no production C# behavior was changed for this release.
 
 Debug and Release builds are clean and the full non-UI suite passes 717/717. The compiled MainWindow BAML in both Release outputs contains the requested title. Official self-contained win-x64, single-file, ordinary ReadyToRun packaging succeeds through installer/build-installer.ps1. The new artifact and hash are recorded in progress/HANDOFF; installation and visible owner title acceptance remain manual.
+
+## Catalog Genre After a Folder Move (2026-11-24)
+
+After verifying every enabled genre root in one scan batch, Cadenza can update the catalog tracks for a recognized Disc ID found in a single configured genre. This also aligns previously scanned moves whose old locations have cleared. All parts of a split disc must be accounted for. A conflicting or ambiguous Disc ID, a retained missing split part, an incomplete scan, or mixed catalog genres preserves the existing genre assignments.
+
+The configured root keys determine the physical genre. SQL revalidates the current root bindings, completed scan timestamps, and catalog identity under the filepath snapshot lock before applying the change. The startup worker and explicit refresh use the same synchronization policy. An editor refresh limits updates to its selected discs. Browser caches reload after a committed genre change, and an editor save preserves a genre its user did not edit. See BR-14.18 and UI-33.21.
+
+A scoped Folder Tree refresh uses newly absent or retained missing disc folders and differing physical genres to identify the affected Disc IDs. It reuses the active pane's scan evidence and checks those identifiers in the remaining enabled roots within the same batch. The shared snapshot publishes the source and destination together. A selected filesystem scan reads audio files beneath requested folders and respects nested recognized disc ownership. See BR-14.19.
+
+## Folder Tree Double-Click Opens Edit Music (2026-11-24)
+
+A double-click on a catalog-linked file in a docked or detached Folder Tree opens Edit Music. Cadenza chooses the strongest unique credible filename match on the linked disc and uses the first catalog track when the filename is inconclusive. The editor uses its existing unsaved-changes prompt. Explicit Play and playback shortcuts target the selected physical file. The editor groups its read-only paths under a single Disc filepaths heading, with the field spanning the area beside Open folder. See BR-17.5, UI-33.7, and UI-37.8.
+
+## Code Review Remediation (2026-11-24)
+
+Enabled SQL bindings have unique normalized paths. An inactive binding keeps its stable key and observations while another tier uses that path. Startup reads back the committed roots and uses them for tier controls, scans, intake, and path actions. The main-window panel persists unresolved storage failures and offline warnings. The previous 2.5.0 reader rejects repeated root paths even in native v7.
+
+Full replacement prepares an immutable payload before confirmation and checks its digest and relevant SQL bindings before writing. Readable native backups with reconstructible identities restore repairable catalog values and isolated filepath evidence. The existing version 7 record fields carry original values during re-export. SQL persists local verified move evidence for destination projection and receipts for ambiguous commit recovery. A later successful local scan can verify a move after restore or repair. SQL downgrade guards protect evidence the earlier schema cannot represent.
+
+## Manage Genres (2026-11-25)
+
+The SQL catalog owns genre definitions with stable keys, Composition or Disc view types, and a per-genre credit rule. The existing genre names and storage associations are the initial definitions. Music is the combined view. Sounds & Other uses the standard Disc rules. The earlier fixed-genre decision describes the historical baseline.
+
+Explicit full-path sources can share a tier. A reviewed path handover creates a fresh active binding and retains the previous observation history. Nested scanning follows the most specific source. Deleting a genre requires either a replacement genre or Unassigned and deactivates its sources.
+
+Format 8 exports genre definitions and associated sources. Full restore keeps recoverable genre errors for repair, retains foreign sources as inactive, and leaves local preferences in their existing files. Incremental import preserves existing definitions and presents conflicts in review.
+
+## Explicit Audio Sources and Tier-Wide Unknown (2026-11-26)
+
+Manage Genres commits all audio sources through reviewed full paths and tiers. Existing SQL bindings carry forward. Startup adopts the former intake once when its ownership is clear, and a new catalog begins with its historical placeholders inactive. Recovery uses the committed binding and journal evidence. Sources without a genre retain the saved genre of recognized discs.
+
+Normal scans reconcile loose FLACs and unmatched numbered paths together with known observations. Folder Tree shows Unknown only when the current tier has unmatched rows. ALL combines enabled sources, and each physical path has one current owner. Failed scans retain prior evidence. Format 8 retains optional source associations and keeps foreign descriptors inactive. Unmatched inventory is rebuilt after replacement.
+
+## Manage Genres Configuration (2026-11-26)
+
+Tier labels and navigation order belong to the SQL catalog. Stable storage roles, genre keys, and spacer identities survive display edits. Music stays first. The workstation stores the Manage Genres size with its UI state.
+
+A configuration CSV supplies the complete active source folder list through TierName, GenreName, and SourcePath. The receiving catalog supplies genre and tier definitions. Unfamiliar tier names require an explicit mapping before review. Arrange Genres sets menu order independently of the file. Import reviews folder additions, reassignments, and deactivations. The original preset uses the three fixed F: base paths and the ordinary NEW intake. Reset covers the complete configuration and requires a surviving destination or Unassigned for tracks in each retiring genre. Import and reset preserve displaced source history.
+
+Full native backup replacement can restore optional version 8 presentation settings. A readable backup with missing or unusable settings can still restore its catalog. Incremental import preserves the receiving presentation choices.
+
+
+## Genre Navigation Follows Tier Sources (2026-11-28)
+
+Music is available in each enabled tier. ALL shows every active genre. A limiting tier lists the genres with an enabled assigned source there, including offline sources. The saved Arrange Genres order continues to place the visible genres and spacers.
+
+Startup uses the verified source bindings already loaded before the window opens. Closing Manage Genres refreshes from the committed inventory after an edit or CSV import. If an open view disappears, Music opens the equivalent view or Index. Music Folder Tree carries files from sources without a genre.
+
+## Actionable Audio Folder Warnings (2026-11-28)
+
+An automatic missing-source warning requires a saved audio-file reference under that source, including unmatched audio files. The main-window error panel, Folder Tree FILES, and the startup issue count use the same condition. Explicit refresh and configuration review display their availability details. The persistent error panel uses read-only text that supports native selection and copy.

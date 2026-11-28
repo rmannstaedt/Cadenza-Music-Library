@@ -1,8 +1,13 @@
 using FluentAssertions;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Xml.Linq;
+using Cadenza.Application.Models;
+using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks WPF wiring and accessible states that connect the Folder Tree workspace to its visual hosts.
 public sealed class FolderTreeWpfMechanicsTests
 {
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -20,10 +25,8 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)tabs.Attribute("PreviewKeyDown")).Should().Be("OnFolderTreeTabsPreviewKeyDown");
         ((string?)tabs.Attribute("PreviewMouseDoubleClick")).Should().Be("OnFolderTreeTabPreviewMouseDoubleClick");
         tabs.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
-        var directPane = FindByAutomationId(document, "FolderTreeDirectPane");
-        ((string?)directPane.Attribute("Content")).Should().Be("{Binding FolderTree.SelectedPane}");
-        directPane.Descendants().Should().Contain(element => element.Name.LocalName == "FolderTreePane");
-        document.ToString().Should().Contain("{Binding FolderTree.ShowsPaneTabs}");
+        document.Descendants()
+            .Should().ContainSingle(element => element.Name.LocalName == "FolderTreePane");
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public sealed class FolderTreeWpfMechanicsTests
         ((string?)clearSearch.Attribute("Click")).Should().Be("OnClearSearchButtonClick");
         play.Parent.Should().BeSameAs(reveal.Parent).And.BeSameAs(notes.Parent).And.BeSameAs(forget.Parent);
         ((string?)forget.Attribute("Visibility")).Should()
-            .Be("{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}");
+            .Be("{Binding IsMissing, Converter={StaticResource BooleanToVisibilityConverter}}");
         refreshSelected.Parent.Should().BeSameAs(refreshTab.Parent);
         ((string?)refreshTab.Attribute("Content")).Should().Be("{Binding RefreshAllLabel}");
         GridColumn(play.Parent!).Should().BeLessThan(GridColumn(status));
@@ -114,25 +117,55 @@ public sealed class FolderTreeWpfMechanicsTests
     }
 
     [Fact]
-    public void Folder_tree_file_double_click_routes_to_the_existing_play_command()
+    public void Folder_tree_double_click_edits_the_clicked_catalog_repair_row()
     {
-        var source = File.ReadAllText(FindRepositoryFile(Path.Combine("src", "Cadenza", "Controls", "FolderTreePane.xaml.cs")));
-        var handlerStart = source.IndexOf(
-            "private void OnRowsGridMouseDoubleClick",
-            StringComparison.Ordinal);
-        var handlerEnd = source.IndexOf(
-            "private void SelectSingleRow",
-            handlerStart,
-            StringComparison.Ordinal);
+        WpfTestThread.Run(() =>
+        {
+            var issue = new CatalogRepairIssue("Enter a composer or performer.", 654, 1, "Baroque",
+                DiscId: 42, TrackId: 70);
+            var repair = new FolderTreeRowViewModel(42, 654, 1, "Dawn Chorus", "", "", "", "0654 Dawn Chorus",
+                issue.Reason, null, Category: "654: Dawn Chorus") { RepairIssue = issue };
+            var diagnostic = new FolderTreeRowViewModel(null, 0, null, "Storage evidence", "", "", "", "Unsafe path",
+                "The restored path is unsafe.", null, Category: "Storage evidence")
+            {
+                RepairIssue = new CatalogRepairIssue("The restored path is unsafe.")
+            };
+            var edited = new List<FolderTreeRowViewModel>();
+            var viewModel = new FolderTreePaneViewModel(
+                "BaroqueErrors", "ERRORS", "", null, (_, _) => Task.CompletedTask, _ => { }, _ => { }, (_, _, _) => { },
+                kind: FolderTreePaneKind.Errors,
+                editCatalogEntryAsync: row =>
+                {
+                    edited.Add(row);
+                    return Task.CompletedTask;
+                });
+            viewModel.SetRows([repair, diagnostic]);
 
-        handlerStart.Should().BeGreaterThanOrEqualTo(0);
-        handlerEnd.Should().BeGreaterThan(handlerStart);
-        var handler = source[handlerStart..handlerEnd];
-        handler.Should().Contain("FolderTreeRowViewModel { Location: not null } row");
-        handler.Should().Contain("SelectSingleRow(row, viewModel);");
-        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.CanExecute(null)");
-        handler.Should().Contain("viewModel.PlayInMusicPlayerCommand.Execute(null)");
-        handler.Should().NotContain("PlayFileAsync");
+            var pane = new FolderTreePane { DataContext = viewModel };
+            var grid = (DataGrid)pane.FindName("RowsGrid");
+            grid.ItemsSource = viewModel.RowsView;
+            grid.SelectedItem = diagnostic;
+            grid.SelectedItem.Should().BeSameAs(diagnostic);
+
+            RaiseDoubleClick(diagnostic, MouseButton.Left).Should().BeFalse();
+            RaiseDoubleClick(repair, MouseButton.Right).Should().BeFalse();
+            edited.Should().BeEmpty();
+
+            RaiseDoubleClick(repair, MouseButton.Left).Should().BeTrue();
+            edited.Should().ContainSingle().Which.Should().BeSameAs(repair);
+
+            bool RaiseDoubleClick(FolderTreeRowViewModel row, MouseButton button)
+            {
+                // WPF delivers the direct event to the grid with the clicked row as the original source.
+                var input = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button)
+                {
+                    RoutedEvent = Control.MouseDoubleClickEvent,
+                    Source = new DataGridRow { Item = row }
+                };
+                grid.RaiseEvent(input);
+                return input.Handled;
+            }
+        });
     }
 
     [Fact]
@@ -225,12 +258,18 @@ public sealed class FolderTreeWpfMechanicsTests
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "EditorWindow.xaml")));
         var discPaths = FindByAutomationId(document, "DiscFilePathsBox");
+        var heading = FindByAutomationId(document, "DiscFilepathsHeading");
         var refresh = FindByAutomationId(document, "RefreshFilepathsButton");
         var locationPath = FindByAutomationId(document, "DiscFileLocationPathBox");
         var reveal = FindByAutomationId(document, "RevealDiscLocationInFileManagerButton");
 
         ((string?)discPaths.Attribute("IsReadOnly")).Should().Be("True");
         ((string?)discPaths.Attribute("Text")).Should().Contain("Mode=OneWay");
+        ((string?)heading.Attribute("Text")).Should().Be("Disc filepaths");
+        document.Descendants(Presentation + "TextBlock")
+            .Should().ContainSingle(element => (string?)element.Attribute("Text") == "Disc filepaths");
+        GridColumn(discPaths.Parent!).Should().Be(0);
+        ((string?)discPaths.Parent!.Attribute("Grid.ColumnSpan")).Should().Be("2");
         ((string?)refresh.Attribute("ToolTip")).Should().Contain("Rescan the selected disc folders");
         ((string?)refresh.Attribute("Content")).Should().NotContain("Refresh");
         ((string?)locationPath.Attribute("IsReadOnly")).Should().Be("True");

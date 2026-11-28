@@ -3,10 +3,12 @@ using System.Windows.Controls;
 
 namespace Cadenza;
 
+// Applies performer completion only to valid user insertions in the bound WPF text box.
 internal sealed class PerformerTextCompletion
 {
     private bool updatingText;
 
+    // Matches the current performer-line prefix and selects the completion suffix without replacing the binding.
     public void OnTextChanged(
         TextBox textBox,
         TextChangedEventArgs args,

@@ -2,11 +2,13 @@ using System.Diagnostics;
 
 namespace Cadenza.Tests;
 
+// Polls explicit test conditions with a deadline that can account for workstation speed.
 internal static class TestWait
 {
     private static readonly TimeSpan DefaultTimeout = Scale(TimeSpan.FromSeconds(10));
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
 
+    // Waits synchronously for an observable desktop or process condition before failing with context.
     public static void Until(
         Func<bool> condition,
         string failureMessage = "The expected state was not reached.",
@@ -38,6 +40,7 @@ internal static class TestWait
         throw new TimeoutException(failureMessage, lastException);
     }
 
+    // Waits asynchronously for a test condition while honoring the caller's cancellation token.
     public static async Task UntilAsync(
         Func<bool> condition,
         string failureMessage = "The expected state was not reached.",

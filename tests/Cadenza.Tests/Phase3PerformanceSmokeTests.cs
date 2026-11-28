@@ -6,6 +6,7 @@ using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Measures startup and common desktop actions against performance thresholds on the selected executable.
 [Collection("WPF UI automation")]
 public sealed class Phase3PerformanceSmokeTests
 {
@@ -163,7 +164,7 @@ public sealed class Phase3PerformanceSmokeTests
     }
 
     [Fact]
-    public void Folder_tree_unknown_tab_reopens_within_regression_threshold_at_real_catalog_scale()
+    public void Folder_tree_unknown_tab_reopens_within_regression_threshold_for_a_large_inventory()
     {
         using var app = LaunchApplication(largeFolderTree: true);
         using var automation = new UIA3Automation();
@@ -174,27 +175,27 @@ public sealed class Phase3PerformanceSmokeTests
 
         WaitForText(tabs, "Unknown").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "8209 catalog discs",
+            "8209 unmatched locations",
             StringComparison.Ordinal));
         var unknownGrid = WaitForAutomationId(window, "FolderTreeRowsGrid");
-        WaitForText(unknownGrid, "10001: Scale disc 1");
-        WaitForText(tabs, "INCOMING").Click();
+        WaitForText(unknownGrid, "Discovery 0001");
+        WaitForText(tabs, "FILES").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "0 last-known SQL rows",
+            "0 audio files",
             StringComparison.Ordinal));
 
         var stopwatch = Stopwatch.StartNew();
         WaitForText(tabs, "Unknown").Click();
         WaitUntil(() => FindByAutomationId(window, "FolderTreeStatusText").Name.StartsWith(
-            "8209 catalog discs",
+            "8209 unmatched locations",
             StringComparison.Ordinal));
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "10001: Scale disc 1");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "Discovery 0001");
         stopwatch.Stop();
         ReportMeasurement("folder-tree-unknown-reopen", stopwatch.Elapsed, app.Application);
 
         stopwatch.Elapsed.Should().BeLessThan(
             UiActionRegressionThreshold,
-            "returning to the real-scale Unknown pane should virtualize grouped rows rather than realize the full catalog");
+            "returning to the large Unknown inventory should virtualize the grouped file rows");
     }
 
     private UiTestApplication LaunchApplication(bool largeFolderTree = false)
@@ -353,6 +354,7 @@ public sealed class Phase3PerformanceSmokeTests
     private static void WaitUntil(Func<bool> condition) =>
         TestWait.Until(condition, "The expected UI state was not reached.");
 
+    // Owns the measured application process so successive runs begin with a fresh desktop instance.
     private sealed class UiTestApplication : IDisposable
     {
         public UiTestApplication(FlaUI.Core.Application application)

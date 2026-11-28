@@ -1,5 +1,6 @@
 namespace Cadenza.Application.Models;
 
+// Reports the applied and skipped catalog changes and any subsequent snapshot publication warning.
 public sealed record CadenzaBackupImportResult(
     int AddedDiscCount,
     int UpdatedDiscCount,
@@ -8,5 +9,8 @@ public sealed record CadenzaBackupImportResult(
     int SkippedDiscCount,
     int SkippedTrackCount)
 {
-    public int AppliedCount => AddedDiscCount + UpdatedDiscCount + AddedTrackCount + UpdatedTrackCount;
+    public AudioLocationPublicationResult? Publication { get; init; }
+    public int AddedGenreCount { get; init; }
+
+    public int AppliedCount => AddedDiscCount + UpdatedDiscCount + AddedTrackCount + UpdatedTrackCount + AddedGenreCount;
 }

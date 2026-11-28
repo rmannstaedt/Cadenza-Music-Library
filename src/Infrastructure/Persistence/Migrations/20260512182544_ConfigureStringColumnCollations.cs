@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Applies explicit collations to existing text columns so they use the intended comparison semantics.
     /// <inheritdoc />
     public partial class ConfigureStringColumnCollations : Migration
     {

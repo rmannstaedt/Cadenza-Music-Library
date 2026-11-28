@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Creates the first SQL disc and track schema with the catalog relationship and legacy key indexes.
     /// <inheritdoc />
     public partial class InitialCreate : Migration
     {

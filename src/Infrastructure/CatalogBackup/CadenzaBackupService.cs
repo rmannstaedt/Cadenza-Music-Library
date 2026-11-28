@@ -1,17 +1,21 @@
 using System.Data;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
+using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Implements consistent native export and checked catalog replacement, and delegates incremental imports.
 public sealed class CadenzaBackupService : ICadenzaBackupService
 {
-    public const int CurrentFormatVersion = 6;
+    public const int CurrentFormatVersion = 8;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -22,15 +26,19 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
 
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
     private readonly IMusicImportService? musicImportService;
+    private readonly IncrementalCadenzaBackupImporter incrementalImporter;
 
+    // Connects the SQL catalog contexts and optional CSV import source used by backup workflows.
     public CadenzaBackupService(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         IMusicImportService? musicImportService = null)
     {
         this.dbContextFactory = dbContextFactory;
         this.musicImportService = musicImportService;
+        incrementalImporter = new IncrementalCadenzaBackupImporter(dbContextFactory);
     }
 
+    // Captures one committed SQL snapshot before publishing the serialized backup document.
     public async Task ExportAsync(string filePath, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -81,27 +89,38 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         }
     }
 
-    public async Task ReplaceFromBackupAsync(string filePath, CancellationToken cancellationToken = default)
+    // Runs the replacement workflow for a native backup source.
+    public async Task<CadenzaReplacementResult> ReplaceFromBackupAsync(
+        string filePath, CancellationToken cancellationToken = default)
     {
-        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: true, cancellationToken);
-        var discs = CadenzaBackupMapper.ToImportedDiscs(document);
-        var nextDiscIndex = Math.Max(
-            document.NextDiscIndex,
-            DiscIndexAllocator.GetNextDiscIndexAfter(discs));
-
-        await ReplaceWithDiscsAsync(
-            discs,
-            nextDiscIndex,
-            preserveSuppliedLastModified: true,
-            document,
-            cancellationToken);
+        var preview = await PrepareReplacementAsync(filePath, allowCsv: false, cancellationToken);
+        return await ApplyReplacementAsync(preview, cancellationToken);
     }
 
-    public async Task ReplaceFromImportFileAsync(string filePath, CancellationToken cancellationToken = default)
+    // Runs preparation and replacement for an allowed native or CSV import file.
+    public async Task<CadenzaReplacementResult> ReplaceFromImportFileAsync(
+        string filePath, CancellationToken cancellationToken = default)
     {
-        var extension = Path.GetExtension(filePath);
+        var preview = await PrepareReplacementAsync(filePath, cancellationToken);
+        return await ApplyReplacementAsync(preview, cancellationToken);
+    }
 
-        if (string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
+    // Prepares replacement data and file evidence for a later confirmed apply.
+    public async Task<CadenzaReplacementPreview> PrepareReplacementAsync(
+        string filePath, CancellationToken cancellationToken = default) =>
+        await PrepareReplacementAsync(filePath, allowCsv: true, cancellationToken);
+
+    // Parses the source and captures the identities, inputs, and validation evidence needed before replacement.
+    private async Task<PreparedReplacement> PrepareReplacementAsync(
+        string filePath, bool allowCsv, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        filePath = Path.GetFullPath(filePath);
+        await using var stream = File.OpenRead(filePath);
+        var digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+        stream.Position = 0;
+
+        if (allowCsv && string.Equals(Path.GetExtension(filePath), ".csv", StringComparison.OrdinalIgnoreCase))
         {
             if (musicImportService is null)
             {
@@ -109,100 +128,149 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             }
 
             var discs = await musicImportService.ImportAsync(filePath, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (discs.Count == 0)
+            {
+                throw new InvalidDataException("The selected CSV does not contain any catalog records.");
+            }
+
             CadenzaBackupValidator.ValidateImportedDiscs(discs);
-            await ReplaceWithDiscsAsync(
-                discs,
-                DiscIndexAllocator.GetNextDiscIndexAfter(discs),
-                preserveSuppliedLastModified: false,
-                backupDocument: null,
-                cancellationToken);
-            return;
+            return new PreparedReplacement(filePath, digest, discs, DiscIndexAllocator.GetNextDiscIndexAfter(discs),
+                Locations: null, [], [], new HashSet<string>(StringComparer.OrdinalIgnoreCase), []);
         }
 
-        await ReplaceFromBackupAsync(filePath, cancellationToken);
+        var document = await ReadDocumentAsync(stream, cancellationToken);
+        CadenzaBackupValidator.ValidateStructure(document, CurrentFormatVersion);
+        IReadOnlySet<string>? relatedRootKeys = document.FormatVersion >= 8 ? null
+            : (document.AudioStorageRoots ?? []).OfType<CadenzaBackupStorageRoot>()
+            .Select(root => root.Key).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (currentCatalog, localRoots) = await DbContextRetryExecutor.ExecuteAsync(dbContextFactory, async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+            await AudioLocationSqlLock.AcquireAsync(context, "Shared", cancellationToken);
+            var saved = await GenrePresentationSettings.ReadCatalogAsync(context, cancellationToken);
+            var roots = await ReadLocalRootsAsync(context, relatedRootKeys, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return (saved, roots);
+        }, cancellationToken);
+
+        var genreIssues = new List<CatalogRepairIssue>();
+        var incomingDefinitions = document.FormatVersion >= 8 ? BackupGenreCatalog.ReadDefinitions(document, genreIssues) : [];
+        if (document.FormatVersion >= 8 && incomingDefinitions.Length == 0)
+        {
+            genreIssues.Add(new CatalogRepairIssue("The backup contains no usable genre definitions. Cadenza will retain the current definitions."));
+        }
+
+        var catalog = incomingDefinitions.Length > 0 ? currentCatalog.WithDefinitions(incomingDefinitions) : currentCatalog;
+        var presentation = document.FormatVersion >= 8
+            ? BackupGenrePresentation.Read(document.GenrePresentation, catalog, JsonOptions, genreIssues) : null;
+        var changes = BackupGenreCatalog.DescribeReplacement(currentCatalog.Definitions, incomingDefinitions).ToList();
+        if (presentation is not null && (presentation.TierLabels != currentCatalog.TierLabels
+            || !SameLayout(presentation.NavigationLayout, currentCatalog.CustomLayout)))
+        {
+            changes.Add("Apply the tier names and navigation order from the backup.");
+        }
+        var eligibleRoots = BackupGenreCatalog.MatchLocalRoots(document, localRoots, catalog);
+        var native = CadenzaNativeRestorePlanner.Prepare(document,
+            eligibleRoots, cancellationToken, catalog);
+        var nextDiscIndex = Math.Max(document.NextDiscIndex, DiscIndexAllocator.GetNextDiscIndexAfter(native.Discs));
+
+        return new PreparedReplacement(filePath, digest, native.Discs, nextDiscIndex, native.Locations,
+            native.Evidence, Array.AsReadOnly(genreIssues.Concat(native.Issues).ToArray()),
+            relatedRootKeys, localRoots.Select(LocalRootIdentity.From).ToArray())
+        {
+            OriginalNativeDocument = document,
+            CurrentGenreCatalog = currentCatalog,
+            IncomingDefinitions = incomingDefinitions,
+            Presentation = presentation ?? (incomingDefinitions.Length > 0 && currentCatalog.CustomLayout is not null
+                ? BackupGenrePresentation.FromCatalog(catalog) : null),
+            GenreChanges = changes.AsReadOnly()
+        };
     }
 
-    public async Task<CadenzaBackupImportResult> ImportNewOrModifiedFromBackupAsync(
-        string filePath,
-        CancellationToken cancellationToken = default)
+    // Rechecks the prepared file and applies the replacement only if its evidence remains current.
+    public async Task<CadenzaReplacementResult> ApplyReplacementAsync(
+        CadenzaReplacementPreview preview, CancellationToken cancellationToken = default)
     {
-        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
-        CadenzaBackupImportResult? plannedResult = null;
+        if (preview is not PreparedReplacement prepared)
+        {
+            throw new ArgumentException("Cadenza needs a prepared replacement.", nameof(preview));
+        }
 
-        var result = await DbContextRetryExecutor.ExecuteAsync(
-            dbContextFactory,
-            async dbContext =>
-            {
-                dbContext.PreserveSuppliedLastModified = true;
-                var plan = await IncrementalCadenzaImportPlanner.BuildPlanAsync(
-                    dbContext,
-                    document,
-                    cancellationToken);
-                CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
-                plannedResult ??= plan.ToResult();
+        await using var stream = OpenPreparedFile(prepared.FilePath);
+        var digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+        if (digest != prepared.FileDigest)
+        {
+            throw new CadenzaReplacementExpiredException("The selected file changed. Review the new replacement before applying it.");
+        }
 
-                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-                IncrementalCadenzaImportApplier.Apply(dbContext, plan);
-
-                if (plan.AddedDiscs.Count > 0 || plan.UpdatedDiscs.Count > 0)
-                {
-                    await DiscIndexAllocator.EnsureNextDiscIndexAtLeastAsync(
-                        dbContext,
-                        plan.NextDiscIndexAfterImportedDiscs(),
-                        cancellationToken);
-                }
-
-                await dbContext.SaveChangesAsync(cancellationToken);
-                var selectedTrackKeys = plan.AddedTracks
-                    .Select(track => (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex))
-                    .Concat(plan.UpdatedTracks.Select(track =>
-                        (track.SourceDisc.DiscIndex, track.SourceTrack.TrackIndex)))
-                    .ToArray();
-                await BackupAudioLocationImporter.ApplyIncrementalAsync(
-                    dbContext,
-                    document,
-                    selectedTrackKeys,
-                    cancellationToken);
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return plannedResult;
-            },
-            cancellationToken);
-        return result;
+        await ReplaceWithDiscsAsync(prepared, cancellationToken);
+        return new CadenzaReplacementResult(prepared.DiscCount, prepared.TrackCount, prepared.Issues);
     }
 
-    public async Task<CadenzaBackupImportResult> PreviewNewOrModifiedFromBackupAsync(
-        string filePath,
-        CancellationToken cancellationToken = default)
+    private static FileStream OpenPreparedFile(string filePath)
     {
-        var document = await ReadAndValidateDocumentAsync(filePath, validateReplacementRows: false, cancellationToken);
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var plan = await IncrementalCadenzaImportPlanner.BuildPlanAsync(
-            dbContext,
-            document,
-            cancellationToken);
-        CadenzaBackupValidator.ValidateIncrementalImportPlan(plan);
-        return plan.ToResult();
+        try
+        {
+            return File.OpenRead(filePath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new CadenzaReplacementExpiredException($"The selected file is no longer readable. {exception.Message}");
+        }
     }
 
+    // Builds the native incremental preview with a durable operation identity.
+    public Task<CadenzaIncrementalImportApproval> PrepareIncrementalImportAsync(
+        string filePath,
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.PrepareAsync(filePath, operationId, cancellationToken);
+
+    // Rebuilds the preview with explicitly accepted legacy identity resolutions.
+    public Task<CadenzaIncrementalImportApproval?> ReviewLegacyImportMatchesAsync(
+        CadenzaIncrementalImportApproval preview,
+        IReadOnlyCollection<CadenzaLegacyImportMatch> matches,
+        Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.ReviewLegacyMatchesAsync(preview, matches, operationId, cancellationToken);
+
+    // Applies the prepared incremental changes through their receipt-aware transaction.
+    public Task<CadenzaIncrementalImportOutcome> ApplyIncrementalImportAsync(
+        CadenzaIncrementalImportApproval approval,
+        CancellationToken cancellationToken = default) =>
+        incrementalImporter.ApplyAsync(approval, cancellationToken);
+
+    // Replaces the domain rows and reconciles backup and retained evidence in a single durable operation.
     private async Task ReplaceWithDiscsAsync(
-        IReadOnlyCollection<Disc> discs,
-        int nextDiscIndex,
-        bool preserveSuppliedLastModified,
-        CadenzaBackupDocument? backupDocument,
+        PreparedReplacement prepared,
         CancellationToken cancellationToken)
     {
-        var snapshots = discs.Select(CatalogEntityCloner.CloneDisc).ToArray();
-
         await DbContextRetryExecutor.ExecuteAsync(
             dbContextFactory,
             async dbContext =>
             {
-                dbContext.PreserveSuppliedLastModified = preserveSuppliedLastModified;
-                var attemptDiscs = snapshots.Select(CatalogEntityCloner.CloneDisc).ToArray();
-                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                dbContext.PreserveSuppliedLastModified = prepared.Locations is not null;
+                var attemptDiscs = prepared.Discs.Select(CatalogEntityCloner.CloneDisc).ToArray();
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable, cancellationToken);
+                await AudioLocationSqlLock.AcquireAsync(dbContext, "Exclusive", cancellationToken);
+                await VerifyLocalRootsAsync(dbContext, prepared, cancellationToken);
 
+                if (prepared.IncomingDefinitions.Count > 0)
+                {
+                    await BackupGenreCatalog.ApplyReplacementAsync(dbContext, prepared.IncomingDefinitions, cancellationToken);
+                }
+                if (prepared.Presentation is { } preferences)
+                {
+                    var settings = await GenrePresentationSettings.GetOrCreateAsync(dbContext, cancellationToken);
+                    settings.SetTierLabels(preferences.TierLabels);
+                    settings.SetNavigation(preferences.NavigationLayout);
+                }
+
+                await dbContext.CatalogRestoreEvidence.ExecuteDeleteAsync(cancellationToken);
+                await dbContext.UnmatchedAudioLocations.ExecuteDeleteAsync(cancellationToken);
                 await BackupAudioLocationImporter.PrepareForReplacementAsync(
                     dbContext,
                     cancellationToken);
@@ -219,17 +287,94 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
 
                 await DiscIndexAllocator.ResetNextDiscIndexAsync(
                     dbContext,
-                    nextDiscIndex,
+                    prepared.NextDiscIndex,
                     cancellationToken);
-                await dbContext.SaveChangesAsync(cancellationToken);
+                await MusicIndexTrackPositionStore.SaveCatalogChangesAsync(dbContext, cancellationToken);
                 await BackupAudioLocationImporter.ApplyReplacementAsync(
                     dbContext,
-                    backupDocument,
+                    prepared.Locations,
                     cancellationToken);
+                if (prepared.OriginalNativeDocument is { } document)
+                {
+                    await BackupGenreCatalog.RetainUnboundSourcesAsync(dbContext, document, cancellationToken);
+                }
+                dbContext.CatalogRestoreEvidence.AddRange(prepared.Evidence.Select(item => item.Copy()));
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             },
             cancellationToken);
+    }
+
+    // Rechecks affected root bindings after approval to prevent applying location evidence to a different path.
+    private static async Task VerifyLocalRootsAsync(
+        CadenzaDbContext dbContext, PreparedReplacement prepared, CancellationToken cancellationToken)
+    {
+        if (prepared.CurrentGenreCatalog is { } expected)
+        {
+            var saved = await GenrePresentationSettings.ReadCatalogAsync(dbContext, cancellationToken);
+            if (!expected.HasSameDefinitions(saved))
+            {
+                throw new CadenzaReplacementExpiredException(
+                    "The genre definitions changed. Review the replacement again with the current genres.");
+            }
+            if (expected.TierLabels != saved.TierLabels || !SameLayout(expected.CustomLayout, saved.CustomLayout))
+            {
+                throw new CadenzaReplacementExpiredException(
+                    "The tier names or navigation order changed. Review the replacement again.");
+            }
+        }
+
+        var current = await ReadLocalRootsAsync(dbContext, prepared.RelatedRootKeys, cancellationToken);
+        if (!prepared.LocalRoots.ToHashSet().SetEquals(current.Select(LocalRootIdentity.From)))
+        {
+            throw new CadenzaReplacementExpiredException(
+                "The SQL audio storage bindings changed. Review the replacement again with the current folders.");
+        }
+    }
+
+    private static bool SameLayout(IReadOnlyList<GenreNavigationEntry>? first, IReadOnlyList<GenreNavigationEntry>? second) =>
+        first is null ? second is null : second is not null && first.SequenceEqual(second);
+
+    private static async Task<GenreSourceRows.Row[]> ReadLocalRootsAsync(
+        CadenzaDbContext dbContext, IReadOnlySet<string>? relatedRootKeys, CancellationToken cancellationToken)
+    {
+        if (relatedRootKeys is { Count: 0 })
+        {
+            return [];
+        }
+
+        var roots = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
+        return relatedRootKeys is null ? roots : roots.Where(row => relatedRootKeys.Contains(row.Root.Key)).ToArray();
+    }
+
+    // Captures the local binding identity and enabled state used to validate a prepared restore.
+    private sealed record LocalRootIdentity(
+        int Id, string Key, string RootPath, bool Enabled, AudioStorageRootRole Role, TrackGenre? Genre, string? LegacyFolder)
+    {
+        public static LocalRootIdentity From(GenreSourceRows.Row row)
+        {
+            var root = row.ToModel();
+            return new(row.Root.Id, root.Key, root.RootPath, row.Root.IsEnabled, root.Role, root.GenreKey, root.LegacyFolderName);
+        }
+    }
+
+    // Keeps the validated replacement payload with the source digest and local bindings it was prepared against.
+    private sealed record PreparedReplacement(
+        string FilePath,
+        string FileDigest,
+        IReadOnlyCollection<Disc> Discs,
+        int NextDiscIndex,
+        CadenzaBackupDocument? Locations,
+        IReadOnlyCollection<CatalogRestoreEvidence> Evidence,
+        IReadOnlyCollection<CatalogRepairIssue> PreparedIssues,
+        IReadOnlySet<string>? RelatedRootKeys,
+        IReadOnlyCollection<LocalRootIdentity> LocalRoots)
+        : CadenzaReplacementPreview(Discs.Count, Discs.Sum(disc => disc.Tracks.Count), PreparedIssues)
+    {
+        public CadenzaBackupDocument? OriginalNativeDocument { get; init; }
+        public GenreCatalogSnapshot? CurrentGenreCatalog { get; init; }
+        public IReadOnlyCollection<GenreDefinition> IncomingDefinitions { get; init; } = [];
+        public BackupGenrePresentation? Presentation { get; init; }
     }
 
     private async Task<CadenzaBackupDocument> BuildDocumentAsync(CancellationToken cancellationToken)
@@ -240,6 +385,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             cancellationToken);
     }
 
+    // Reads backup tables under one transaction so the export can reconstruct a coherent catalog.
     private static async Task<CadenzaBackupDocument> BuildDocumentAttemptAsync(
         CadenzaDbContext dbContext,
         CancellationToken cancellationToken)
@@ -247,6 +393,7 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
             cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
 
         var discs = await dbContext.Discs
             .AsNoTracking()
@@ -266,11 +413,8 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             .ToDictionary(group => group.Key, group => group.ToArray());
 
         var nextDiscIndex = await GetNextDiscIndexAsync(dbContext, discs, cancellationToken);
-        var roots = await dbContext.AudioStorageRoots
-            .AsNoTracking()
-            .OrderBy(root => root.PreferencePriority)
-            .ThenBy(root => root.Id)
-            .ToArrayAsync(cancellationToken);
+        var roots = await GenreSourceRows.Query(dbContext).ToArrayAsync(cancellationToken);
+        var catalog = await GenrePresentationSettings.ReadCatalogAsync(dbContext, cancellationToken);
         var discLocations = await dbContext.DiscFolderLocations
             .AsNoTracking()
             .Include(location => location.AudioStorageRoot)
@@ -283,6 +427,8 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             .ThenInclude(location => location.AudioStorageRoot)
             .OrderBy(location => location.Id)
             .ToArrayAsync(cancellationToken);
+        var repairEvidence = await dbContext.CatalogRestoreEvidence.AsNoTracking()
+            .OrderBy(row => row.Id).ToArrayAsync(cancellationToken);
 
         var document = new CadenzaBackupDocument(
             CurrentFormatVersion,
@@ -291,13 +437,14 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             GetApplicationVersion(),
             nextDiscIndex,
             discs.Select(disc => CadenzaBackupMapper.ToBackupDisc(disc, tracksByDiscId)).ToArray(),
-            roots.Select(root => new CadenzaBackupStorageRoot(
-                    root.Key,
-                    root.DisplayName,
-                    root.RootPath,
-                    root.Role.ToString(),
-                    root.PreferencePriority,
-                    root.IsEnabled))
+            roots.Select(row => new CadenzaBackupStorageRoot(
+                    row.Root.Key,
+                    row.Root.DisplayName,
+                    row.Root.RootPath,
+                    row.Root.Role.ToString(),
+                    row.Root.PreferencePriority,
+                    row.Root.IsEnabled,
+                    row.ToModel().GenreKey?.Key))
                 .ToArray(),
             discLocations.Select(location => new CadenzaBackupDiscLocation(
                     location.Disc?.DiscIndex,
@@ -318,10 +465,13 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
                     location.Status.ToString(),
                     location.LastSeenUtc,
                     location.LastVerifiedUtc))
-                .ToArray());
+                .ToArray(),
+            Genres: catalog.Definitions.OrderBy(genre => genre.Key.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(BackupGenreCatalog.ToBackup).ToArray(),
+            GenrePresentation: JsonSerializer.SerializeToElement(BackupGenrePresentation.FromCatalog(catalog), JsonOptions));
 
         await transaction.CommitAsync(cancellationToken);
-        return document;
+        return CadenzaRestoreEvidenceProjection.RestoreOriginalValues(document, repairEvidence);
     }
 
     private static async Task<int> GetNextDiscIndexAsync(
@@ -343,32 +493,30 @@ public sealed class CadenzaBackupService : ICadenzaBackupService
             .InformationalVersion;
     }
 
-    private static async Task<CadenzaBackupDocument> ReadAndValidateDocumentAsync(
-        string filePath,
+    internal static async Task<CadenzaBackupDocument> ReadAndValidateDocumentAsync(
+        Stream stream,
         bool validateReplacementRows,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            throw new ArgumentException("A backup file path is required.", nameof(filePath));
-        }
-
-        await using var stream = File.OpenRead(filePath);
-        var document = await JsonSerializer.DeserializeAsync<CadenzaBackupDocument>(
-            stream,
-            JsonOptions,
-            cancellationToken);
-
-        if (document is null)
-        {
-            throw new InvalidDataException("The backup file is empty or invalid.");
-        }
-
+        var document = await ReadDocumentAsync(stream, cancellationToken);
         CadenzaBackupValidator.ValidateDocument(
             document,
             CurrentFormatVersion,
             validateReplacementRows);
         return document;
+    }
+
+    private static async Task<CadenzaBackupDocument> ReadDocumentAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await JsonSerializer.DeserializeAsync<CadenzaBackupDocument>(stream, JsonOptions, cancellationToken)
+                ?? throw new InvalidDataException("The backup file is empty or invalid.");
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Cadenza could not read the selected backup or its required catalog fields.", exception);
+        }
     }
 
 }

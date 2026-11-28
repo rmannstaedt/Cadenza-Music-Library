@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,14 +15,17 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza
 {
+    // Hosts the shell and implements WPF-only routing, grid realization, docking, and detached window mechanics.
     public partial class MainWindow : Window
     {
         private readonly MainWindowViewModel viewModel;
         private readonly IUserSettingsStore userSettingsStore;
         private readonly LibraryRowsGridViewManager libraryRowsGridViewManager;
         private readonly EditorViewportFollowSession editorViewportFollowSession = new();
+        private readonly TaskCompletionSource initialWorkspaceLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly DispatcherTimer categoryJumpTimer = new();
         private readonly Dictionary<FolderTreePaneViewModel, DetachedFolderTreeWindow> detachedFolderTreeWindows = new();
+        private readonly HashSet<FolderTreeWorkspaceViewModel> subscribedFolderTreeWorkspaces = [];
         private HwndSource? windowMessageSource;
         private EditorWindow? editorWindow;
         private EditorBrowserReloadRequest? pendingEditorBrowserReload;
@@ -32,6 +36,7 @@ namespace Cadenza
         private bool closeConfirmed;
         private bool isShuttingDown;
 
+        // Connects shell view-model state to WPF controls, window ownership, sizing, and native input.
         public MainWindow(MainWindowViewModel viewModel, IUserSettingsStore userSettingsStore)
         {
             WindowResizeHitTarget.Attach(this);
@@ -55,16 +60,11 @@ namespace Cadenza
             viewModel.Browser.PropertyChanged += OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting += OnEditorBrowserReloadStarting;
             viewModel.EditorBrowserReloadCompleted += OnEditorBrowserReloadCompleted;
+            viewModel.EditorActivationRequested += OnEditorActivationRequested;
             viewModel.Editor.PropertyChanged += OnEditorPropertyChanged;
             viewModel.TextSize.PropertyChanged += OnTextSizePropertyChanged;
-            foreach (var workspace in viewModel.FolderTreeWorkspaces)
-            {
-                workspace.DetachRequested += OnFolderTreeDetachRequested;
-                workspace.ReattachRequested += OnFolderTreeReattachRequested;
-                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
-                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
-                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
-            }
+            viewModel.FolderTreeWorkspacesChanged += OnFolderTreeWorkspacesChanged;
+            OnFolderTreeWorkspacesChanged(this, EventArgs.Empty);
             RestoreWindowBounds();
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -92,11 +92,17 @@ namespace Cadenza
             base.OnClosed(e);
         }
 
+        internal Task InitialWorkspaceLoaded => initialWorkspaceLoaded.Task;
+
+        internal CultureInfo MusicIndexComparisonCulture => viewModel.Browser.LibraryRowsView.Culture ?? CultureInfo.CurrentCulture;
+
+        // Finishes first-view initialization and signals readiness for background index maintenance.
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             Loaded -= OnLoaded;
             await viewModel.InitializeAsync();
             ApplyLibraryRowsGridColumnLayout();
+            initialWorkspaceLoaded.TrySetResult();
         }
 
         private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -121,13 +127,10 @@ namespace Cadenza
             viewModel.TextSize.PropertyChanged -= OnTextSizePropertyChanged;
             isShuttingDown = true;
             CloseDetachedFolderTreeWindows();
-            foreach (var workspace in viewModel.FolderTreeWorkspaces)
+            viewModel.FolderTreeWorkspacesChanged -= OnFolderTreeWorkspacesChanged;
+            foreach (var workspace in subscribedFolderTreeWorkspaces.ToArray())
             {
-                workspace.DetachRequested -= OnFolderTreeDetachRequested;
-                workspace.ReattachRequested -= OnFolderTreeReattachRequested;
-                workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
-                workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
-                workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
+                DetachFolderTreeWorkspaceHandlers(workspace);
             }
             viewModel.Browser.SelectedRowRestored -= OnBrowserSelectedRowRestored;
             viewModel.Browser.SelectedRowAlignedToTopRequested -= OnBrowserSelectedRowAlignedToTopRequested;
@@ -136,6 +139,7 @@ namespace Cadenza
             viewModel.Browser.PropertyChanged -= OnBrowserPropertyChanged;
             viewModel.EditorBrowserReloadStarting -= OnEditorBrowserReloadStarting;
             viewModel.EditorBrowserReloadCompleted -= OnEditorBrowserReloadCompleted;
+            viewModel.EditorActivationRequested -= OnEditorActivationRequested;
             SaveWindowBounds();
             if (viewModel.Editor.IsEditorOpen)
             {
@@ -171,6 +175,32 @@ namespace Cadenza
             {
                 e.Handled = true;
             }
+        }
+
+        private void OnFolderTreeWorkspacesChanged(object? sender, EventArgs e)
+        {
+            foreach (var workspace in subscribedFolderTreeWorkspaces.Except(viewModel.FolderTreeWorkspaces).ToArray())
+            {
+                DetachFolderTreeWorkspaceHandlers(workspace);
+            }
+            foreach (var workspace in viewModel.FolderTreeWorkspaces.Where(subscribedFolderTreeWorkspaces.Add))
+            {
+                workspace.DetachRequested += OnFolderTreeDetachRequested;
+                workspace.ReattachRequested += OnFolderTreeReattachRequested;
+                workspace.PaneActivationRequested += OnFolderTreePaneActivationRequested;
+                workspace.TransformationPreviewRequested += OnFolderTransformationPreviewRequested;
+                workspace.ManagedNotesPreviewRequested += OnManagedNotesPreviewRequested;
+            }
+        }
+
+        private void DetachFolderTreeWorkspaceHandlers(FolderTreeWorkspaceViewModel workspace)
+        {
+            subscribedFolderTreeWorkspaces.Remove(workspace);
+            workspace.DetachRequested -= OnFolderTreeDetachRequested;
+            workspace.ReattachRequested -= OnFolderTreeReattachRequested;
+            workspace.PaneActivationRequested -= OnFolderTreePaneActivationRequested;
+            workspace.TransformationPreviewRequested -= OnFolderTransformationPreviewRequested;
+            workspace.ManagedNotesPreviewRequested -= OnManagedNotesPreviewRequested;
         }
 
         private void OnFolderTreeDetachRequested(object? sender, FolderTreePaneViewModel pane)
@@ -286,6 +316,7 @@ namespace Cadenza
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetCursorPos(out NativePoint point);
 
+        // Matches the Win32 point layout used to read the native pointer position for tab docking.
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint
         {
@@ -330,10 +361,17 @@ namespace Cadenza
             }
         }
 
+        private void OnEditorActivationRequested(object? sender, EventArgs e) => ShowEditorWindow();
+
         private void ShowEditorWindow()
         {
             if (editorWindow is not null)
             {
+                if (editorWindow.WindowState == WindowState.Minimized)
+                {
+                    editorWindow.WindowState = WindowState.Normal;
+                }
+
                 editorWindow.Activate();
                 return;
             }
@@ -692,7 +730,7 @@ namespace Cadenza
                 return;
             }
 
-            if (IsTextEntryControl(originalSource))
+            if (IsTextEntryControl(originalSource) || PersistentErrorTextBox.IsKeyboardFocusWithin)
             {
                 return;
             }
@@ -812,6 +850,7 @@ namespace Cadenza
             return IntPtr.Zero;
         }
 
+        // Invokes the active pane or catalog playback command and reports whether it accepted the input.
         private bool TryPlayCurrentContext()
         {
             return ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
@@ -868,6 +907,7 @@ namespace Cadenza
             contextMenu.IsOpen = true;
         }
 
+        // Passes deliberate grid selection to the shell while keeping restoration and scope publication from reopening the editor.
         private async void OnLibraryRowsGridSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             libraryRowsGridViewManager.NotifySelectionChanged();
@@ -1021,6 +1061,7 @@ namespace Cadenza
             return !string.IsNullOrWhiteSpace(columnName);
         }
 
+        // Rebuilds columns for the new layout so WPF cannot carry stale column state across views.
         private void ApplyLibraryRowsGridColumnLayout()
         {
             libraryRowsGridViewManager.ResetRangeSelection();
@@ -1135,16 +1176,10 @@ namespace Cadenza
                 && pane.TryHandleDiscIdJumpKey(e);
         }
 
-        private bool ExecuteEditSelectionCommand()
-        {
-            if (!viewModel.Editor.EditSelectionCommand.CanExecute(null))
-            {
-                return false;
-            }
-
-            viewModel.Editor.EditSelectionCommand.Execute(null);
-            return true;
-        }
+        private bool ExecuteEditSelectionCommand() =>
+            ExecuteCommandIfAvailable(viewModel.IsFolderTreeActive
+                ? viewModel.FolderTree?.SelectedPane?.EditCatalogEntryCommand
+                : viewModel.Editor.EditSelectionCommand);
 
         private static bool TryGetTypedJumpText(Key key, out string text)
         {

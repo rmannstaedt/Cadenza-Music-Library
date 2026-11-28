@@ -3,10 +3,12 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Wraps a disc draft for editing and keeps text and metadata choices in sync with the saved model.
 public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
 {
     private string discIndexText;
 
+    // Initializes the editable number text and child track drafts from the loaded disc.
     public DiscEditViewModel(DiscEditorModel model)
         : base(model)
     {
@@ -171,6 +173,7 @@ public sealed class DiscEditViewModel : ModelBackedViewModel<DiscEditorModel>
 
     public ObservableCollection<TrackEditViewModel> Tracks { get; }
 
+    // Creates the disc payload for an Application save using the current fields and draft tracks.
     public DiscEditorModel ToModel()
     {
         var result = new DiscEditorModel

@@ -2,9 +2,11 @@ namespace Cadenza.Domain.Entities;
 
 using Cadenza.Domain.Enums;
 
+// Owns the catalog number, shared metadata, and tracks for a disc. Track relationships use its internal Id.
 public sealed class Disc
 {
     public int Id { get; set; }
+    public Guid PortableId { get; init; } = Guid.NewGuid();
 
     public int DiscIndex { get; set; }
 

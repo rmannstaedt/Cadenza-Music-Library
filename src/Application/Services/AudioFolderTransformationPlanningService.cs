@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Supplies current inspection evidence to the pure folder transformation planner.
 public sealed class AudioFolderTransformationPlanningService : IAudioFolderTransformationPlanningService
 {
     private readonly IAudioFolderTransformationInspector inspector;
@@ -16,6 +17,7 @@ public sealed class AudioFolderTransformationPlanningService : IAudioFolderTrans
         this.planner = planner;
     }
 
+    // Deduplicates selected paths and inspects the ones with known roots before building a preview.
     public async Task<AudioFolderTransformationPlan> CreatePlanAsync(
         AudioLocationSnapshotState state,
         IReadOnlyCollection<AudioFolderTransformationSelection> selections,

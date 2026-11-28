@@ -1,12 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
-using Cadenza.Application.Services;
-using Cadenza.Domain.Enums;
+using Cadenza.Domain.Entities;
+using System.Data;
 using System.Runtime.CompilerServices;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Reads lean Music index inputs and retained tier evidence without building the complete catalog graph.
 public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -16,69 +18,13 @@ public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
         this.dbContextFactory = dbContextFactory;
     }
 
-    public async Task<IReadOnlyCollection<CatalogTrackRow>> GetPreviewTrackRowsAsync(
-        LibraryPreviewRowShape rowShape,
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter,
-        int itemCount,
-        CancellationToken cancellationToken = default)
-    {
-        if (itemCount <= 0)
-        {
-            return Array.Empty<CatalogTrackRow>();
-        }
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        return rowShape switch
-        {
-            LibraryPreviewRowShape.ModernDiscRows => await GetModernPreviewTrackRowsAsync(
-                    dbContext,
-                    viewMode,
-                    genreFilter,
-                    itemCount,
-                    cancellationToken)
-                .ConfigureAwait(false),
-            LibraryPreviewRowShape.IndexDiscTrackRows => await GetIndexPreviewTrackRowsAsync(
-                    dbContext,
-                    genreFilter,
-                    itemCount,
-                    cancellationToken)
-                .ConfigureAwait(false),
-            _ => await GetOrderedPreviewTrackRowsAsync(
-                    dbContext,
-                    viewMode,
-                    viewName,
-                    genreFilter,
-                    itemCount,
-                    cancellationToken)
-                .ConfigureAwait(false)
-        };
-    }
-
+    // Streams detached track projections for the unfiltered index's baseline read path.
     public async IAsyncEnumerable<CatalogTrackRow> StreamIndexTrackRowsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var query =
-            from track in dbContext.Tracks.AsNoTracking()
-            join disc in dbContext.Discs.AsNoTracking() on track.DiscId equals disc.Id
-            orderby disc.DiscIndex, track.TrackIndex, track.Id
-            select new CatalogTrackRow(
-                disc.Id,
-                track.Id,
-                track.TrackIndex,
-                disc.DiscIndex,
-                disc.Title,
-                track.Composer,
-                track.Opus,
-                track.Title,
-                track.Conductor,
-                track.Orchestra,
-                track.PerformedBy,
-                track.Genre);
+        var query = SelectIndexTrackRows(dbContext.Tracks.AsNoTracking());
 
         await foreach (var row in query
             .AsAsyncEnumerable()
@@ -89,216 +35,103 @@ public sealed class EfCoreLibraryViewRowSource : ILibraryViewRowSource
         }
     }
 
-    private static async Task<IReadOnlyCollection<CatalogTrackRow>> GetIndexPreviewTrackRowsAsync(
+    // Chooses a coherent scoped or complete-catalog read and includes saved-order evidence when requested.
+    public async Task<ScopedIndexInputs?> LoadScopedIndexInputsAsync(
+        LibraryDataScope scope,
+        byte[]? orderVersion = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (LibraryDataScopeClassifier.GetSelectedRootRole(scope) is not { } role)
+        {
+            return orderVersion is null ? null : await DbContextRetryExecutor.ExecuteAsync(dbContextFactory,
+                context => ReadAllIndexInputsAsync(context, orderVersion, cancellationToken), cancellationToken);
+        }
+
+        return await DbContextRetryExecutor.ExecuteAsync(dbContextFactory,
+            context => ReadScopedIndexInputsAsync(context, scope, role, orderVersion, cancellationToken), cancellationToken);
+    }
+
+    private static async Task<ScopedIndexInputs> ReadAllIndexInputsAsync(
         CadenzaDbContext dbContext,
-        string? genreFilter,
-        int discCount,
+        byte[] orderVersion,
         CancellationToken cancellationToken)
     {
-        var parsedGenre = TryParseGenreFilter(genreFilter);
-        var discQuery = dbContext.Discs.AsNoTracking();
-
-        if (parsedGenre is not null)
-        {
-            discQuery = discQuery.Where(disc => disc.Tracks.Any(track => track.Genre == parsedGenre));
-        }
-
-        var discIds = await discQuery
-            .OrderBy(disc => disc.DiscIndex)
-            .ThenBy(disc => disc.Id)
-            .Take(discCount)
-            .Select(disc => disc.Id)
-            .ToArrayAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        if (discIds.Length == 0)
-        {
-            return Array.Empty<CatalogTrackRow>();
-        }
-
-        var rows =
-            from track in dbContext.Tracks.AsNoTracking()
-            join disc in dbContext.Discs.AsNoTracking() on track.DiscId equals disc.Id
-            where discIds.Contains(disc.Id)
-            select new { Track = track, Disc = disc };
-
-        if (parsedGenre is not null)
-        {
-            rows = rows.Where(row => row.Track.Genre == parsedGenre);
-        }
-
-        return await rows
-            .OrderBy(row => row.Disc.DiscIndex)
-            .ThenBy(row => row.Track.TrackIndex)
-            .ThenBy(row => row.Track.Id)
-            .Select(row => new CatalogTrackRow(
-                row.Disc.Id,
-                row.Track.Id,
-                row.Track.TrackIndex,
-                row.Disc.DiscIndex,
-                row.Disc.Title,
-                row.Track.Composer,
-                row.Track.Opus,
-                row.Track.Title,
-                row.Track.Conductor,
-                row.Track.Orchestra,
-                row.Track.PerformedBy,
-                row.Track.Genre))
-            .ToArrayAsync(cancellationToken)
-            .ConfigureAwait(false);
+        // A full-catalog read must see the tracks and their positions from one catalog state.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var rows = await MusicIndexPositionedTrackQuery.ReadAsync(
+            dbContext, LibraryDataScope.All, null, orderVersion, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new ScopedIndexInputs(rows, []);
     }
 
-    private static async Task<IReadOnlyCollection<CatalogTrackRow>> GetModernPreviewTrackRowsAsync(
+    // Reads eligible tracks and competing-tier file candidates under a single SQL view for Application matching.
+    private static async Task<ScopedIndexInputs> ReadScopedIndexInputsAsync(
         CadenzaDbContext dbContext,
-        LibraryViewMode viewMode,
-        string? genreFilter,
-        int itemCount,
+        LibraryDataScope scope,
+        AudioStorageRootRole role,
+        byte[]? orderVersion,
         CancellationToken cancellationToken)
     {
-        var parsedGenre = TryParseGenreFilter(genreFilter);
+        // Keep the track rows and their filename evidence consistent through a scan or rebinding.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        await AudioLocationSqlLock.AcquireAsync(dbContext, "Shared", cancellationToken);
 
-        if (parsedGenre is null)
-        {
-            return Array.Empty<CatalogTrackRow>();
-        }
+        var activeFolders = dbContext.DiscFolderLocations.AsNoTracking().Where(folder =>
+            folder.DiscId.HasValue && folder.Status == AudioLocationStatus.Known && folder.AudioStorageRoot.IsEnabled);
+        var selectedDiscIds = activeFolders.Where(folder => folder.AudioStorageRoot.Role == role)
+            .Select(folder => folder.DiscId!.Value);
+        var tracks = orderVersion is not null
+            ? await MusicIndexPositionedTrackQuery.ReadAsync(dbContext, scope, role, orderVersion, cancellationToken)
+            : await ReadScopedTracksAsync(dbContext, scope, activeFolders, selectedDiscIds, cancellationToken);
 
-        var rows = await (
-                from track in dbContext.Tracks.AsNoTracking()
-                join disc in dbContext.Discs.AsNoTracking() on track.DiscId equals disc.Id
-                where track.Genre == parsedGenre
-                orderby disc.DiscIndex, track.TrackIndex, track.Id
-                select new CatalogTrackRow(
-                    disc.Id,
-                    track.Id,
-                    track.TrackIndex,
-                    disc.DiscIndex,
-                    disc.Title,
-                    track.Composer,
-                    track.Opus,
-                    track.Title,
-                    track.Conductor,
-                    track.Orchestra,
-                    track.PerformedBy,
-                    track.Genre))
-            .ToArrayAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var activeFiles =
+            from file in dbContext.AudioFileLocations.AsNoTracking()
+            join folder in activeFolders on file.DiscFolderLocationId equals folder.Id
+            where file.Status == AudioLocationStatus.Known
+            select new { DiscId = folder.DiscId!.Value, folder.AudioStorageRoot.Role, file.RelativeFilePath, file.PhysicalTrackIndex };
+        var competingDiscIds = activeFiles.Where(file => file.Role != role).Select(file => file.DiscId);
+        // A file can affect membership only on a selected disc with evidence in another tier.
+        var files = await activeFiles
+            .Where(file => selectedDiscIds.Contains(file.DiscId) && competingDiscIds.Contains(file.DiscId))
+            .Select(file => new CatalogTierFileCandidate(file.DiscId, file.Role, file.RelativeFilePath, file.PhysicalTrackIndex))
+            .ToArrayAsync(cancellationToken);
 
-        var representativeRows = rows
-            .GroupBy(row => row.DiscId)
-            .Select(group => group.First());
-
-        representativeRows = viewMode == LibraryViewMode.ByPerformer
-            ? representativeRows
-                .OrderBy(row => row.PerformedBy)
-                .ThenBy(row => row.DiscIndex)
-            : representativeRows
-                .OrderBy(row => row.DiscIndex);
-
-        return representativeRows
-            .Take(itemCount)
-            .ToArray();
+        await transaction.CommitAsync(cancellationToken);
+        return new ScopedIndexInputs(tracks, files);
     }
 
-    private static async Task<IReadOnlyCollection<CatalogTrackRow>> GetOrderedPreviewTrackRowsAsync(
+    private static async Task<IReadOnlyList<CatalogTrackRow>> ReadScopedTracksAsync(
         CadenzaDbContext dbContext,
-        LibraryViewMode viewMode,
-        string viewName,
-        string? genreFilter,
-        int itemCount,
+        LibraryDataScope scope,
+        IQueryable<DiscFolderLocationEntity> activeFolders,
+        IQueryable<int> selectedDiscIds,
         CancellationToken cancellationToken)
     {
-        var parsedGenre = TryParseGenreFilter(genreFilter);
-        var rows =
-            from track in dbContext.Tracks.AsNoTracking()
-            join disc in dbContext.Discs.AsNoTracking() on track.DiscId equals disc.Id
-            select new { Track = track, Disc = disc };
-
-        if (parsedGenre is not null)
-        {
-            rows = rows.Where(row => row.Track.Genre == parsedGenre);
-        }
-
-        rows = viewMode switch
-        {
-            LibraryViewMode.ByPerformer => rows.Where(row => row.Track.PerformedBy != null && row.Track.PerformedBy != ""),
-            LibraryViewMode.ByConductor => rows.Where(row => row.Track.Conductor != null && row.Track.Conductor != ""),
-            LibraryViewMode.ByOrchestra => rows.Where(row => row.Track.Orchestra != null && row.Track.Orchestra != ""),
-            LibraryViewMode.ByComposer or LibraryViewMode.ByComposerTitle => rows.Where(row => row.Track.Composer != ""),
-            LibraryViewMode.ByInstrument => rows.Where(row => row.Track.PerformedBy != null && row.Track.PerformedBy != ""),
-            _ => rows
-        };
-
-        var orderedRows = viewMode switch
-        {
-            LibraryViewMode.ByPerformer => rows
-                .OrderBy(row => row.Track.PerformedBy)
-                .ThenBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByConductor => rows
-                .OrderBy(row => row.Track.Conductor)
-                .ThenBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByOrchestra => rows
-                .OrderBy(row => row.Track.Orchestra)
-                .ThenBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByComposerTitle => rows
-                .OrderBy(row => row.Track.Composer)
-                .ThenBy(row => row.Track.Title)
-                .ThenBy(row => row.Track.Opus)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByComposer when viewName == "composer - opus" => rows
-                .OrderBy(row => row.Track.Composer)
-                .ThenBy(row => row.Track.Opus)
-                .ThenBy(row => row.Track.Title)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByComposer when viewName == "composer - disc title" => rows
-                .OrderBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.Title)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByComposer => rows
-                .OrderBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.DiscIndex),
-            LibraryViewMode.ByDiscTitle => rows
-                .OrderBy(row => row.Disc.Title)
-                .ThenBy(row => row.Disc.Id),
-            LibraryViewMode.ByMusicTitle => rows
-                .OrderBy(row => row.Track.Title)
-                .ThenBy(row => row.Disc.Title),
-            LibraryViewMode.ByInstrument => rows
-                .OrderBy(row => row.Track.PerformedBy)
-                .ThenBy(row => row.Track.Composer)
-                .ThenBy(row => row.Disc.DiscIndex),
-            _ => rows
-                .OrderBy(row => row.Disc.DiscIndex)
-                .ThenBy(row => row.Track.TrackIndex)
-                .ThenBy(row => row.Track.Id)
-        };
-
-        return await orderedRows
-            .Take(itemCount)
-            .Select(row => new CatalogTrackRow(
-                row.Disc.Id,
-                row.Track.Id,
-                row.Track.TrackIndex,
-                row.Disc.DiscIndex,
-                row.Disc.Title,
-                row.Track.Composer,
-                row.Track.Opus,
-                row.Track.Title,
-                row.Track.Conductor,
-                row.Track.Orchestra,
-                row.Track.PerformedBy,
-                row.Track.Genre))
-            .ToArrayAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var allTracks = dbContext.Tracks.AsNoTracking();
+        var activeDiscIds = activeFolders.Select(folder => folder.DiscId!.Value);
+        var selectedTracks = scope == LibraryDataScope.New
+            ? allTracks.Where(track => selectedDiscIds.Contains(track.DiscId) || !activeDiscIds.Contains(track.DiscId))
+            : allTracks.Where(track => selectedDiscIds.Contains(track.DiscId));
+        return await SelectIndexTrackRows(selectedTracks).ToArrayAsync(cancellationToken);
     }
 
-    private static TrackGenre? TryParseGenreFilter(string? genreFilter)
-    {
-        return !string.IsNullOrWhiteSpace(genreFilter)
-            && EnumDisplay.TryParseTrackGenre(genreFilter, out var parsedGenre)
-                ? parsedGenre
-                : null;
-    }
+    private static IQueryable<CatalogTrackRow> SelectIndexTrackRows(IQueryable<Track> tracks) => tracks
+        .OrderBy(track => track.Disc.DiscIndex)
+        .ThenBy(track => track.TrackIndex)
+        .ThenBy(track => track.Id)
+        .Select(track => new CatalogTrackRow(
+            track.DiscId,
+            track.Id,
+            track.TrackIndex,
+            track.Disc.DiscIndex,
+            track.Disc.Title,
+            track.Composer,
+            track.Opus,
+            track.Title,
+            track.Conductor,
+            track.Orchestra,
+            track.PerformedBy,
+            track.Genre));
 }

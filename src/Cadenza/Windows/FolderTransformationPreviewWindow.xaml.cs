@@ -6,10 +6,12 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Presents the prepared rename plan in WPF and opens a separate window for a reverse preview.
 public partial class FolderTransformationPreviewWindow : Window
 {
     private readonly AudioFolderTransformationPreviewViewModel viewModel;
 
+    // Binds the review and subscribes to reverse preview requests for the lifetime of the window.
     public FolderTransformationPreviewWindow(AudioFolderTransformationPreviewViewModel viewModel)
     {
         WindowResizeHitTarget.Attach(this);

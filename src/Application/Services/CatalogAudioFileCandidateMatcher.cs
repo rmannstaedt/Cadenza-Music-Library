@@ -7,14 +7,17 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Application.Services;
 
+// Keeps physical path and track-prefix evidence for comparison with a catalog track.
 public sealed record CatalogAudioFileCandidate(
     string RelativeFilePath,
     int? PhysicalTrackIndex);
 
+// Returns the position and confidence score within the caller's candidate order.
 public sealed record CatalogAudioFileCandidateMatch(
     int CandidateIndex,
     int Score);
 
+// Compares catalog text and filename evidence for playback, editor navigation, and tier confidence.
 public static class CatalogAudioFileCandidateMatcher
 {
     private const double ApproximateTokenThreshold = 0.68;
@@ -59,6 +62,7 @@ public static class CatalogAudioFileCandidateMatcher
         "de", "del", "der", "di", "la", "le", "of", "van", "von"
     };
 
+    // Finds the strongest credible file for one track and retains the caller's ordering on equal scores.
     public static CatalogAudioFileCandidateMatch? FindBestMatch(
         AudioCatalogTrack catalogTrack,
         IReadOnlyList<CatalogAudioFileCandidate> candidates)
@@ -74,6 +78,27 @@ public static class CatalogAudioFileCandidateMatcher
         return FindBestMatch(catalogTrack, PrepareCandidates(candidates));
     }
 
+    // A tie leaves the clicked file's catalog track unresolved.
+    public static AudioCatalogTrack? FindUniqueBestTrack(
+        IReadOnlyCollection<AudioCatalogTrack> catalogTracks,
+        CatalogAudioFileCandidate file)
+    {
+        var evidence = PreparedCatalogAudioFileCandidate.Create(file).Evidence;
+        var matches = catalogTracks.Where(track => !string.IsNullOrWhiteSpace(track.Title))
+            .Select(track => (Track: track, Score: ScoreCandidate(CatalogEvidence.Create(track), evidence)))
+            .Where(match => match.Score.HasValue)
+            .OrderByDescending(match => match.Score)
+            .Take(2)
+            .ToArray();
+        return matches.Length switch
+        {
+            1 => matches[0].Track,
+            2 when matches[0].Score > matches[1].Score => matches[0].Track,
+            _ => null
+        };
+    }
+
+    // Normalizes candidate filenames once so bulk tier matching can reuse their parsed evidence.
     internal static PreparedCatalogAudioFileCandidate[] PrepareCandidates(
         IReadOnlyList<CatalogAudioFileCandidate> candidates)
     {
@@ -87,6 +112,7 @@ public static class CatalogAudioFileCandidateMatcher
         return prepared;
     }
 
+    // Scores prepared candidates and keeps the earliest highest-scoring eligible file.
     internal static CatalogAudioFileCandidateMatch? FindBestMatch(
         AudioCatalogTrack catalogTrack,
         IReadOnlyList<PreparedCatalogAudioFileCandidate> candidates)
@@ -117,6 +143,7 @@ public static class CatalogAudioFileCandidateMatcher
         return best;
     }
 
+    // Vetoes incompatible work numbers, opus, and keys, then scores text only after the evidence is credible.
     private static int? ScoreCandidate(CatalogEvidence catalog, CandidateEvidence candidate)
     {
         var candidateWorkNumber = FindWorkNumber(
@@ -195,6 +222,7 @@ public static class CatalogAudioFileCandidateMatcher
         return score;
     }
 
+    // Recognizes a near-matching title suffix inside a longer compound word for use with corroborating evidence.
     private static bool HasApproximateCompoundSuffixMatch(
         IReadOnlyCollection<string> catalogTokens,
         IReadOnlyList<string> candidateTokens) =>
@@ -206,6 +234,7 @@ public static class CatalogAudioFileCandidateMatcher
                     catalogToken,
                     candidateToken[^catalogToken.Length..]) >= ApproximateTokenThreshold));
 
+    // Checks joined adjacent title words so a filename compound can support a structured key match.
     private static bool HasContextualCompoundMatch(
         IReadOnlyList<string> catalogTokens,
         IReadOnlyList<string> candidateTokens)
@@ -275,6 +304,7 @@ public static class CatalogAudioFileCandidateMatcher
                 && CalculateBigramDice(catalogSurname, candidateToken) >= 0.8);
     }
 
+    // Treats an explicit incompatible opus as a conflict while keeping missing opus evidence neutral.
     private static StructuredComparison CompareOpus(
         OpusIdentity? catalogOpus,
         CandidateEvidence candidate)
@@ -324,6 +354,7 @@ public static class CatalogAudioFileCandidateMatcher
             : StructuredComparison.Conflict;
     }
 
+    // Checks whether an explicit opus subnumber or labeled range contains the requested subnumber.
     private static bool CandidateSecondaryContains(
         OpusIdentity candidateOpus,
         string catalogSecondary)
@@ -361,6 +392,7 @@ public static class CatalogAudioFileCandidateMatcher
         string catalogScheme) =>
         candidate.FindOpus(catalogScheme);
 
+    // Searches for the catalog's specific opus scheme before considering an allowed default-scheme shorthand.
     private static OpusIdentity? FindStructuredCandidateOpus(
         string value,
         string catalogScheme)
@@ -444,6 +476,7 @@ public static class CatalogAudioFileCandidateMatcher
             + value[numericLength..].ToLowerInvariant();
     }
 
+    // Reads explicit work numbers and permits a bare number only beside an evidenced work-type anchor.
     private static string? FindWorkNumber(
         IReadOnlyList<string> tokens,
         string? bareNumberAnchor = null)
@@ -512,6 +545,7 @@ public static class CatalogAudioFileCandidateMatcher
         return workNumbers;
     }
 
+    // Normalizes numeric and letter-first work numbers while keeping nearby key letters out of the suffix.
     private static bool TryReadWorkNumber(
         IReadOnlyList<string> tokens,
         int index,
@@ -567,6 +601,7 @@ public static class CatalogAudioFileCandidateMatcher
         return null;
     }
 
+    // Recognizes supported key spellings and maps German letter conventions to the same identity as English ones.
     private static MusicalKey? FindKey(IReadOnlyList<string> tokens)
     {
         for (var index = 0; index < tokens.Count; index++)
@@ -631,6 +666,7 @@ public static class CatalogAudioFileCandidateMatcher
             : StructuredComparison.Conflict;
     }
 
+    // Measures overlapping bigrams with multiplicity so near-matches in long tokens can be compared consistently.
     private static double CalculateBigramDice(string left, string right)
     {
         if (string.Equals(left, right, StringComparison.Ordinal))
@@ -713,6 +749,7 @@ public static class CatalogAudioFileCandidateMatcher
         return tokens.LastOrDefault();
     }
 
+    // Captures the structured and textual evidence computed once for the track being scored.
     private sealed record CatalogEvidence(
         NormalizedText Title,
         IReadOnlyCollection<string> MeaningfulTitleTokens,
@@ -722,6 +759,7 @@ public static class CatalogAudioFileCandidateMatcher
         OpusIdentity? Opus,
         MusicalKey? Key)
     {
+        // Separates meaningful title terms from generic words before extracting work, key, and composer evidence.
         public static CatalogEvidence Create(AudioCatalogTrack track)
         {
             var title = NormalizedText.Create(track.Title);
@@ -739,6 +777,7 @@ public static class CatalogAudioFileCandidateMatcher
         }
     }
 
+    // Wraps normalized file evidence so repeated track comparisons can reuse one preparation.
     internal sealed class PreparedCatalogAudioFileCandidate
     {
         private PreparedCatalogAudioFileCandidate(CandidateEvidence evidence)
@@ -753,6 +792,7 @@ public static class CatalogAudioFileCandidateMatcher
             new(CandidateEvidence.Create(candidate));
     }
 
+    // Keeps both tokenized and source text because structured opus parsing depends on original punctuation.
     internal sealed class CandidateEvidence
     {
         private readonly ConcurrentDictionary<string, OpusLookupResult> opusByScheme =
@@ -782,6 +822,7 @@ public static class CatalogAudioFileCandidateMatcher
 
         internal IReadOnlyDictionary<string, string> WorkNumbersByAnchor { get; }
 
+        // Separates the physical prefix from musical text before deriving normalized title and work evidence.
         public static CandidateEvidence Create(CatalogAudioFileCandidate candidate)
         {
             var stem = Path.GetFileNameWithoutExtension(candidate.RelativeFilePath);
@@ -795,12 +836,14 @@ public static class CatalogAudioFileCandidateMatcher
                 FindWorkNumbersByAnchor(text.Tokens));
         }
 
+        // Caches both matches and misses per opus scheme for repeated comparisons against the same file.
         internal OpusIdentity? FindOpus(string catalogScheme) =>
             opusByScheme.GetOrAdd(
                 catalogScheme,
                 scheme => new OpusLookupResult(
                     FindStructuredCandidateOpus(SourceText, scheme))).Value;
 
+        // Consumes separators after the observed physical number while preserving digits that belong to a title.
         private static string StripLeadingPhysicalTrackNumber(string value, int? physicalTrackIndex)
         {
             var index = 0;
@@ -830,14 +873,17 @@ public static class CatalogAudioFileCandidateMatcher
             return index < value.Length ? value[index..] : value;
         }
 
+        // Represents a cached opus lookup, including a lookup that found no structured evidence.
         private sealed record OpusLookupResult(OpusIdentity? Value);
     }
 
+    // Stores token, membership, and compact forms used by the matcher's different text checks.
     internal sealed record NormalizedText(
         IReadOnlyList<string> Tokens,
         HashSet<string> TokenSet,
         string Compact)
     {
+        // Folds case and accents, then builds tokenized and compact forms for exact and approximate matching.
         public static NormalizedText Create(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -922,14 +968,17 @@ public static class CatalogAudioFileCandidateMatcher
         }
     }
 
+    // Represents the scheme, primary value, and optional subnumber or range of a structured opus.
     internal sealed record OpusIdentity(
         string Scheme,
         string Primary,
         string? Secondary,
         string? SecondaryEnd);
 
+    // Makes equivalent key spellings comparable as a letter, accidental, and mode.
     internal sealed record MusicalKey(string Letter, string Accidental, string Mode);
 
+    // Distinguishes missing structured evidence from an explicit match or conflict.
     private enum StructuredComparison
     {
         Missing,
@@ -937,6 +986,7 @@ public static class CatalogAudioFileCandidateMatcher
         Conflict
     }
 
+    // Tracks letter and digit runs so adjacent catalog-number components form the intended tokens.
     private enum CharacterKind
     {
         None,

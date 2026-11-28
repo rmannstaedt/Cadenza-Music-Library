@@ -3,6 +3,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies whether a browser viewport follows an editor session or yields to deliberate navigation.
 public sealed class EditorViewportFollowSessionTests
 {
     [Fact]

@@ -2,10 +2,12 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Wraps a track draft and translates between stored performer credits and editable lines.
 public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
 {
     private string? performedByText;
 
+    // Formats persisted performer credits for the multiline editor control.
     public TrackEditViewModel(TrackEditorModel model)
         : base(model)
     {
@@ -64,6 +66,7 @@ public sealed class TrackEditViewModel : ModelBackedViewModel<TrackEditorModel>
         set => SetModelProperty(Model.NotesMarkdown, value, newValue => Model.NotesMarkdown = newValue);
     }
 
+    // Builds the save payload and converts performer lines back to the catalog representation.
     public TrackEditorModel ToModel()
     {
         return new TrackEditorModel

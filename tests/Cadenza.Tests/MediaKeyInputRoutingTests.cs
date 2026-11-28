@@ -3,6 +3,7 @@ using System.Windows.Input;
 
 namespace Cadenza.Tests;
 
+// Verifies that only the intended WPF and native play/pause inputs reach contextual playback.
 public sealed class MediaKeyInputRoutingTests
 {
     [Fact]

@@ -7,6 +7,7 @@ using System.Windows.Threading;
 
 namespace Cadenza;
 
+// Coordinates measured, generation-aware DataGrid positioning across WPF layout and container events.
 internal sealed class DataGridPositioningCoordinator<TRow>
     where TRow : class
 {
@@ -18,6 +19,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
     private bool allowBringIntoView;
     private int generation;
 
+    // Subscribes to the grid's lifecycle, layout, and user input so pending placement can advance or cancel.
     public DataGridPositioningCoordinator(DataGrid rowsGrid)
     {
         this.rowsGrid = rowsGrid;
@@ -34,6 +36,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
             handledEventsToo: true);
     }
 
+    // Starts a new placement generation and completes it only after its target condition is stable.
     public Task<bool> Start(
         TRow target,
         Action prepare,
@@ -91,6 +94,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         return completion.Task;
     }
 
+    // Cancels the active request and releases the late framework scrolling guard.
     public void CancelCurrent()
     {
         if (activeOperation is { } operation)
@@ -103,6 +107,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         guardedTarget = null;
     }
 
+    // Advances only as selection, realization, or viewport evidence changes enough to retry the target position.
     private void Advance(PositionOperation operation)
     {
         if (!ReferenceEquals(activeOperation, operation))
@@ -184,6 +189,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         }
     }
 
+    // Confirms the measured placement on an idle dispatcher turn before reporting success.
     private void ScheduleConfirmation(PositionOperation operation)
     {
         if (!ReferenceEquals(activeOperation, operation)
@@ -325,6 +331,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         CancelCurrent();
     }
 
+    // Suppresses late framework scrolling for the exact positioned row while its guard remains current.
     private void OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
     {
         if (allowBringIntoView
@@ -347,6 +354,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         AutomationProperties.SetItemStatus(rowsGrid, status);
     }
 
+    // Captures the realized row and viewport geometry used to detect new or stable layout evidence.
     private PositioningState CaptureState(TRow target)
     {
         var scrollViewer = FindDescendant<ScrollViewer>(rowsGrid);
@@ -416,6 +424,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         return null;
     }
 
+    // Holds the exact target, generation, and layout evidence for one visual positioning attempt.
     private sealed class PositionOperation(
         int generation,
         TRow target,
@@ -442,6 +451,7 @@ internal sealed class DataGridPositioningCoordinator<TRow>
         public bool ConfirmationScheduled { get; set; }
     }
 
+    // Records the selection, realization, and measured geometry used to confirm positioning.
     private sealed record PositioningState(
         System.Windows.Controls.Primitives.GeneratorStatus GeneratorStatus,
         bool IsTargetRealized,

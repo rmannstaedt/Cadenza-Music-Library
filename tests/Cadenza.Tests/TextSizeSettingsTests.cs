@@ -4,6 +4,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Verifies the text-size offset range, command availability, and persistence.
 public sealed class TextSizeSettingsTests
 {
     [Fact]
@@ -59,6 +60,7 @@ public sealed class TextSizeSettingsTests
         store.State!.TextSizeOffset.Should().Be(TextSizeSettingsViewModel.MinimumOffset);
     }
 
+    // Holds text-size settings for command tests independently of the current profile.
     private sealed class MemoryUserSettingsStore : IUserSettingsStore
     {
         public StoredUiState? State { get; set; }

@@ -2,15 +2,133 @@ using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using FluentAssertions;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Domain.Entities;
+using Cadenza.Domain.Enums;
 using Cadenza.Presentation.Services;
 using Cadenza.Presentation.ViewModels;
 using static Cadenza.Presentation.ViewModels.LibraryGridLayout;
 
 namespace Cadenza.Tests;
 
+// Checks navigation identity, per-view selection, grouping, and stored column layout through browser transitions.
 public sealed class Phase1CNavigationSettingsColumnTests
 {
+    [Fact]
+    public async Task Genre_reordering_preserves_the_selected_folder_tree_rows_and_expansion()
+    {
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "folder tree", "Baroque")
+            }
+        };
+        var browser = CreateBrowser(new FakeQueryService(), settings);
+        var initial = GenreCatalogSnapshot.Default;
+        var initialRows = browser.LibraryRows;
+        var before = browser.SelectedView;
+        browser.NavigationItems.Single(item => item.DisplayName == "Folk").IsExpanded = true;
+        var spacer = GenreNavigationEntry.ForSpacer(Guid.NewGuid());
+        var layout = initial.NavigationLayout.Reverse().Prepend(spacer).ToArray();
+
+        await browser.ApplyGenreCatalogAsync(initial.WithNavigation(layout));
+
+        browser.NavigationItems[0].DisplayName.Should().Be("Music");
+        browser.NavigationItems[1].IsSeparator.Should().BeTrue();
+        browser.NavigationItems[1].Children.Should().BeEmpty();
+        browser.NavigationItems[1].DisplayName.Should().Be("*");
+        browser.NavigationItems.Count(item => item.IsSeparator).Should().Be(2);
+        browser.NavigationItems.Single(item => item.DisplayName == "Folk").IsExpanded.Should().BeTrue();
+        browser.SelectedNavigationItem!.ViewOption.Should().BeSameAs(before);
+        browser.SelectedView.Should().BeSameAs(before);
+        browser.LibraryRows.Should().BeSameAs(initialRows);
+    }
+
+    [Fact]
+    public async Task Genre_rename_retains_the_view_key_and_type_changes_choose_the_genre_index()
+    {
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Baroque", "composer - track title", "Baroque")
+            }
+        };
+        var browser = CreateBrowser(new FakeQueryService(), settings);
+        var custom = new GenreDefinition(new TrackGenre("custom-music-test"), "Test Blues",
+            GenreType.Disc, GenreCreditPolicy.AllowBlank);
+        var renamed = new GenreCatalogSnapshot(BuiltInGenres.Definitions.Select(genre =>
+            genre.Key == TrackGenre.Baroque ? genre with { Name = "Early music" } : genre).Append(custom));
+        await browser.ApplyGenreCatalogAsync(renamed);
+        browser.SelectedView.Name.Should().Be("composer - track title");
+        browser.SelectedView.DisplayName.Should().Be("composer - work title");
+        browser.SelectedView.CategoryName.Should().Be("Music: Baroque");
+        browser.SelectedView.CategoryDisplayName.Should().Be("Early music");
+        browser.SelectedNavigationItem!.DisplayName.Should().Be("composer - work title");
+        browser.NavigationItems.Single(item => item.DisplayName == custom.Name).Children
+            .Select(item => item.DisplayName).Should().Equal("index", "folder tree", "performed by");
+
+        var switched = new GenreCatalogSnapshot(renamed.Definitions.Select(genre =>
+            genre.Key == TrackGenre.Baroque ? genre with { Type = GenreType.Disc } : genre));
+        await browser.ApplyGenreCatalogAsync(switched);
+        browser.SelectedView.CategoryName.Should().Be("Music: Baroque");
+        browser.SelectedView.Name.Should().Be("index");
+        browser.NavigationItems.Single(item => item.DisplayName == "Early music").Children
+            .Select(item => item.DisplayName).Should().Equal("index", "folder tree", "performed by");
+    }
+
+    [Fact]
+    public async Task Tier_navigation_uses_assigned_sources_and_restores_a_visible_music_view()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var layout = new[]
+        {
+            GenreNavigationEntry.ForGenre(TrackGenre.Folk),
+            GenreNavigationEntry.ForSpacer(Guid.NewGuid()),
+            GenreNavigationEntry.ForGenre(TrackGenre.Baroque)
+        };
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Heavy Metal", "folder tree", "HeavyMetal")
+            }
+        };
+        AudioStorageRoot[] roots =
+        [
+            new AudioStorageRoot("BaroqueMusic", "PRIME", @"D:\Music\Baroque", AudioStorageRootRole.Curated, 0)
+                { LastFailedScanUtc = DateTime.UtcNow },
+            new AudioStorageRoot("folk-1", "PRIME", @"F:\Folk", AudioStorageRootRole.Curated, 0)
+                { GenreKey = TrackGenre.Folk },
+            new AudioStorageRoot("folk-2", "PRIME", @"G:\Folk", AudioStorageRootRole.Curated, 0)
+                { GenreKey = TrackGenre.Folk },
+            new AudioStorageRoot("metal-dump", "DUMP", @"D:\Dump\Heavy Metal", AudioStorageRootRole.Secondary, 1)
+                { GenreKey = TrackGenre.HeavyMetal },
+            new("intake", "NEW", @"D:\Intake", AudioStorageRootRole.Staging, 2)
+        ];
+        var browser = CreateBrowser(new FakeQueryService(), settings, dataScope: LibraryDataScope.Prime,
+            catalog: catalog.WithNavigation(layout), enabledRoots: roots);
+
+        browser.NavigationItems.Where(item => !item.IsSeparator).Select(item => item.DisplayName)
+            .Should().Equal("Music", "Folk", "Baroque");
+        browser.SelectedView.Should().Match<LibraryViewOption>(view => view.CategoryName == "Music" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.SecondSort);
+        browser.NavigationItems.Where(item => !item.IsSeparator).Select(item => item.DisplayName)
+            .Should().Equal("Music", "Heavy Metal");
+        browser.SelectedView = browser.ViewOptions.Single(view => view.GenreFilter == "HeavyMetal" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.New);
+        browser.NavigationItems.Should().ContainSingle().Which.DisplayName.Should().Be("Music");
+        browser.SelectedView.Should().Match<LibraryViewOption>(view => view.CategoryName == "Music" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.All);
+        browser.NavigationItems.Should().Contain(item => item.DisplayName == "Heavy Metal")
+            .And.Contain(item => item.DisplayName == "Techno");
+    }
+
     [Fact]
     public void Browser_restores_saved_view_or_defaults_to_music_index()
     {
@@ -145,14 +263,14 @@ public sealed class Phase1CNavigationSettingsColumnTests
     {
         var browser = CreateBrowser(new FakeQueryService(), canRunCommand: () => false);
 
-        browser.NavigationItems.Select(item => item.Name).Take(8).Should().Equal(
+        browser.NavigationItems.Select(item => item.IsSeparator ? item.DisplayName : item.Name).Take(8).Should().Equal(
             "Music",
             "Music: Baroque",
             "Music: Classical",
             "Music: Classical Compilations",
             "Music: Gregorian",
             "Music: Neoclassical",
-            string.Empty,
+            "*",
             "Music: Christmas");
 
         var separator = browser.NavigationItems.Single(item => item.IsSeparator);
@@ -546,7 +664,10 @@ public sealed class Phase1CNavigationSettingsColumnTests
     private static LibraryBrowserViewModel CreateBrowser(
         ICadenzaQueryService queryService,
         FakeUserSettingsStore? settingsStore = null,
-        Func<bool>? canRunCommand = null)
+        Func<bool>? canRunCommand = null,
+        LibraryDataScope dataScope = LibraryDataScope.All,
+        GenreCatalogSnapshot? catalog = null,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         var rowsLoader = new LibraryRowsLoader(queryService, ImmediateUiRenderScheduler.Instance);
 
@@ -556,7 +677,10 @@ public sealed class Phase1CNavigationSettingsColumnTests
             async action => await action(),
             canRunCommand ?? (() => true),
             _ => { },
-            _ => { });
+            _ => { },
+            dataScope,
+            catalog,
+            enabledRoots);
     }
 
     private static LibraryViewOption FindView(string categoryName, string name, string? genreFilter)
@@ -589,6 +713,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
             "baroque");
     }
 
+    // Supplies rows for each test view to exercise navigation and row restoration.
     private sealed class FakeQueryService : ICadenzaQueryService
     {
         private readonly Dictionary<(string ViewName, string? GenreFilter), IReadOnlyCollection<LibraryViewRow>> rowsByView = new();
@@ -616,16 +741,6 @@ public sealed class Phase1CNavigationSettingsColumnTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(GetRows(viewName, genreFilter));
-        }
-
-        public Task<IReadOnlyCollection<LibraryViewRow>> SearchPreviewRowsAsync(
-            LibraryViewMode viewMode,
-            string viewName,
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<LibraryViewRow>>(Array.Empty<LibraryViewRow>());
         }
 
         public async IAsyncEnumerable<LibraryViewRow> StreamRowsAsync(
@@ -661,6 +776,7 @@ public sealed class Phase1CNavigationSettingsColumnTests
         }
     }
 
+    // Retains saved UI state and independent width dictionaries for comparing layout changes.
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         public Dictionary<string, Dictionary<string, DataGridLength>> ColumnWidthsToLoad { get; } = new();

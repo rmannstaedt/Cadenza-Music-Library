@@ -3,8 +3,10 @@ using System.Text;
 
 namespace Cadenza.Application.Filesystem;
 
+// Builds reproducible evidence for checking whether a previewed folder inventory changed.
 public static class AudioFolderInventoryFingerprint
 {
+    // Hashes a canonical list of paths and file metadata so execution can compare its inspection with the preview.
     public static string Create(IReadOnlyCollection<AudioFolderInventoryEntry> inventory)
     {
         var text = string.Join(

@@ -6,6 +6,7 @@ using System.Windows.Media;
 
 namespace Cadenza;
 
+// Shares current-cell selection, viewport measurement, and boundary positioning between catalog and physical grids.
 internal abstract class DataGridRowsViewManagerBase<TRow>
     where TRow : class
 {
@@ -72,6 +73,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         return Math.Max(1, (int)Math.Floor(scrollViewer.ViewportHeight / Math.Max(1, rowHeight)));
     }
 
+    // Submits a grid-specific positioning predicate through the common layout coordinator.
     protected Task<bool> StartPositionOperation(
         TRow row,
         Action prepare,
@@ -98,6 +100,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
     {
     }
 
+    // Selects a boundary row and verifies its measured placement after WPF has realized it.
     protected void SelectAndPositionBoundaryRow(
         TRow row,
         DataGridRowViewportBoundary boundary,
@@ -115,6 +118,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
                 targetHorizontalOffset));
     }
 
+    // Sets full-row selection and the current cell before final scrolling can be confirmed.
     protected void CompleteSingleRowSelection(TRow row, bool focusGrid)
     {
         if (focusGrid)
@@ -205,6 +209,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         return topmostIndex >= 0 ? topmostIndex : 0;
     }
 
+    // Advances to the edge and uses the realized boundary row to finish exact positioning.
     private bool TryPositionBoundaryRow(
         TRow row,
         DataGridRowViewportBoundary boundary,
@@ -256,6 +261,7 @@ internal abstract class DataGridRowsViewManagerBase<TRow>
         scrollViewer.ScrollToVerticalOffset(Math.Max(0, targetOffset));
     }
 
+    // Checks the requested edge geometry and horizontal position before reporting a stable boundary.
     private bool IsBoundaryPositionStable(
         ScrollViewer scrollViewer,
         TRow row,

@@ -2,13 +2,16 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Creates independent catalog graphs for retry attempts that require fresh EF tracking.
 internal static class CatalogEntityCloner
 {
+    // Copies a disc with its fields and tracks so another attempt can stage the same catalog input.
     public static Disc CloneDisc(Disc source)
     {
         var clone = new Disc
         {
             Id = source.Id,
+            PortableId = source.PortableId,
             DiscIndex = source.DiscIndex,
             Media = source.Media,
             Title = source.Title,
@@ -32,11 +35,13 @@ internal static class CatalogEntityCloner
         return clone;
     }
 
+    // Copies the track's portable identity, revision, and fields independently of EF navigation state.
     public static Track CloneTrack(Track source)
     {
         return new Track
         {
             Id = source.Id,
+            PortableId = source.PortableId,
             TrackIndex = source.TrackIndex,
             DiscId = source.DiscId,
             Genre = source.Genre,

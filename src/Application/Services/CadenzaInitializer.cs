@@ -1,64 +1,144 @@
 using Microsoft.Extensions.Options;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Options;
 
 namespace Cadenza.Application.Services;
 
+// Prepares the catalog, recovers pending folder work, and adopts older audio sources before optional startup import.
 public sealed class CadenzaInitializer : ICadenzaInitializer
 {
     private readonly IMusicDatabaseMigrator databaseMigrator;
-    private readonly IDiscRepository discRepository;
-    private readonly ICadenzaBackupService backupService;
+    private readonly IDiscReader discReader;
+    private readonly CadenzaBackupOperations backupOperations;
     private readonly IStartupImportFilePathProvider startupImportFilePathProvider;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
     private readonly IAudioFolderTransformationExecutionService? transformationExecutionService;
     private readonly IAudioStorageRootSynchronizer? audioStorageRootSynchronizer;
-    private readonly AudioStorageOptions? audioStorageOptions;
-    private readonly IAudioLocationSnapshotPublisher? snapshotPublisher;
+    private readonly IAudioSourceAdoption? sourceAdoption;
+    private readonly string? legacyStagingBasePath;
     private readonly CadenzaImportOptions importOptions;
+    private readonly GenreCatalog? genreCatalog;
 
+    // Connects startup orchestration to migration, replacement, recovery, and configured roots.
     public CadenzaInitializer(
         IMusicDatabaseMigrator databaseMigrator,
-        IDiscRepository discRepository,
-        ICadenzaBackupService backupService,
+        IDiscReader discReader,
+        CadenzaBackupOperations backupOperations,
         IStartupImportFilePathProvider startupImportFilePathProvider,
         IOptions<CadenzaImportOptions> importOptions,
+        IAudioLocationOperationAdmission operationAdmission,
         IAudioFolderTransformationExecutionService? transformationExecutionService = null,
         IAudioStorageRootSynchronizer? audioStorageRootSynchronizer = null,
         IOptions<AudioStorageOptions>? audioStorageOptions = null,
-        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
+        GenreCatalog? genreCatalog = null,
+        IAudioSourceAdoption? sourceAdoption = null)
     {
         this.databaseMigrator = databaseMigrator;
-        this.discRepository = discRepository;
-        this.backupService = backupService;
+        this.discReader = discReader;
+        this.backupOperations = backupOperations;
         this.startupImportFilePathProvider = startupImportFilePathProvider;
         this.importOptions = importOptions.Value;
+        this.operationAdmission = operationAdmission;
         this.transformationExecutionService = transformationExecutionService;
         this.audioStorageRootSynchronizer = audioStorageRootSynchronizer;
-        this.audioStorageOptions = audioStorageOptions?.Value;
-        this.snapshotPublisher = snapshotPublisher;
+        this.sourceAdoption = sourceAdoption;
+        legacyStagingBasePath = audioStorageOptions?.Value.StagingBasePath;
+        this.genreCatalog = genreCatalog;
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    // Migrates the schema, accounts for interrupted operations, and returns the effective storage and import outcomes.
+    public async Task<CadenzaInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
     {
         await databaseMigrator.MigrateAsync(cancellationToken);
-
-        if (audioStorageRootSynchronizer is not null && audioStorageOptions is not null)
+        if (genreCatalog is not null)
         {
-            await audioStorageRootSynchronizer.SynchronizeAsync(
-                AudioGenreStorageCatalog.CreateConfiguredRoots(audioStorageOptions),
-                cancellationToken);
+            await genreCatalog.LoadAsync(cancellationToken);
         }
 
-        if (transformationExecutionService is not null)
+        // A started rename must be recovered against the original binding before source adoption.
+        var recoveryProblem = await FindRecoveryProblemAsync(cancellationToken);
+        if (recoveryProblem is not null)
         {
-            await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
+            var storage = await ReadStorageOutcomeAsync(recoveryProblem, review: null, cancellationToken);
+            return new CadenzaInitializationResult(storage, null);
         }
 
-        await InitializeCatalogAsync(cancellationToken);
+        AudioSourceStartupState? storageOutcome = null;
+        if (sourceAdoption is not null)
+        {
+            try
+            {
+                await using var lease = await operationAdmission.AcquireAsync(cancellationToken, waitForAvailability: true);
+                var adopted = await sourceAdoption.AdoptAsync(legacyStagingBasePath, cancellationToken);
+                storageOutcome = new AudioSourceStartupState(adopted.Bindings, Review: adopted.Review);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                storageOutcome = await ReadStorageOutcomeAsync(
+                    $"Cadenza could not adopt the former audio sources. {exception.Message}", review: null, cancellationToken);
+            }
+        }
+
+        var replacement = await InitializeCatalogAsync(cancellationToken);
+        if (replacement is not null && storageOutcome is not null)
+        {
+            storageOutcome = await ReadStorageOutcomeAsync(storageOutcome.FailureMessage, storageOutcome.Review, cancellationToken);
+        }
+        return new CadenzaInitializationResult(storageOutcome, replacement);
     }
 
-    private async Task InitializeCatalogAsync(CancellationToken cancellationToken)
+    // Finds unresolved recovery evidence before touching source or catalog configuration.
+    private async Task<string?> FindRecoveryProblemAsync(CancellationToken cancellationToken)
+    {
+        if (transformationExecutionService is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var recovery = await transformationExecutionService.RecoverIncompleteAsync(cancellationToken);
+            return recovery.Any(result => result.State == AudioFolderOperationState.Interrupted)
+                ? "Recover the interrupted folder operation before updating audio sources."
+                : null;
+        }
+        catch (Exception exception) when (audioStorageRootSynchronizer is not null && exception is not OperationCanceledException)
+        {
+            return $"Cadenza could not finish audio folder recovery. {exception.Message}";
+        }
+    }
+
+    // Reads back SQL bindings so the startup result reflects the actual storage available to the workspace.
+    private async Task<AudioSourceStartupState?> ReadStorageOutcomeAsync(
+        string? problem,
+        AudioSourceReview? review,
+        CancellationToken cancellationToken)
+    {
+        if (audioStorageRootSynchronizer is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<AudioStorageBinding> committed;
+        try
+        {
+            committed = await audioStorageRootSynchronizer.ReadCommittedBindingsAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Recheck the catalog itself so connectivity failures still go through Database Setup.
+            await discReader.HasAnyAsync(cancellationToken);
+            var verificationProblem = $"Cadenza could not verify the current SQL audio storage folders. {exception.Message}";
+            return new AudioSourceStartupState(null,
+                problem is null ? verificationProblem : $"{problem} {verificationProblem}", review);
+        }
+        return new AudioSourceStartupState(committed, problem, review);
+    }
+
+    // Applies configured startup import only when its source and the current catalog state allow it.
+    private async Task<CadenzaReplacementResult?> InitializeCatalogAsync(CancellationToken cancellationToken)
     {
 
         if (importOptions.ReplaceDatabaseFromCsvOnStartup)
@@ -67,35 +147,30 @@ public sealed class CadenzaInitializer : ICadenzaInitializer
 
             if (string.IsNullOrWhiteSpace(replacementFilePath))
             {
-                return;
+                return null;
             }
 
-            await backupService.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
-            await PublishSnapshotAsync(cancellationToken);
-            return;
+            return await backupOperations.ReplaceFromImportFileAsync(replacementFilePath, cancellationToken);
         }
 
         if (!importOptions.ImportOnStartupWhenDatabaseIsEmpty)
         {
-            return;
+            return null;
         }
 
-        if (await discRepository.HasAnyAsync(cancellationToken))
+        if (await discReader.HasAnyAsync(cancellationToken))
         {
-            return;
+            return null;
         }
 
         var importFilePath = await startupImportFilePathProvider.SelectImportFilePathAsync(cancellationToken);
 
         if (string.IsNullOrWhiteSpace(importFilePath))
         {
-            return;
+            return null;
         }
 
-        await backupService.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
-        await PublishSnapshotAsync(cancellationToken);
+        return await backupOperations.ReplaceFromImportFileAsync(importFilePath, cancellationToken);
     }
 
-    private Task PublishSnapshotAsync(CancellationToken cancellationToken) =>
-        snapshotPublisher?.PublishAsync(cancellationToken) ?? Task.CompletedTask;
 }

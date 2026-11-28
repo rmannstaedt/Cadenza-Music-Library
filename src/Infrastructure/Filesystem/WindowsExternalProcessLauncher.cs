@@ -4,6 +4,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Translates approved handoff requests into Windows shell or direct process starts.
 public sealed class WindowsExternalProcessLauncher : IExternalProcessLauncher
 {
     private readonly Func<ProcessStartInfo, Process?> startProcess;
@@ -18,6 +19,7 @@ public sealed class WindowsExternalProcessLauncher : IExternalProcessLauncher
         this.startProcess = startProcess;
     }
 
+    // Applies the selected launch mode and keeps direct arguments structured for the platform API.
     public Task<ExternalProcessLaunchResult> LaunchAsync(
         ExternalProcessRequest request,
         CancellationToken cancellationToken = default)

@@ -2,14 +2,17 @@ using Cadenza.Application.Models;
 
 namespace Cadenza;
 
+// Carries the anchor and selected row for a viewport that should show as much of one disc as possible.
 internal sealed record LibraryDiscViewportWindow(
     LibraryViewRow AnchorRow,
     LibraryViewRow TargetRow,
     int StartIndex,
     int VisibleItemCapacity);
 
+// Chooses the visible catalog interval for following the current editor disc.
 internal static class LibraryDiscViewportWindowSelector
 {
+    // Chooses the window with the most rows from the saved disc and prefers the later start on a tie.
     public static LibraryDiscViewportWindow? Select(
         IReadOnlyList<LibraryViewRow> displayedRows,
         LibraryViewRow targetRow,

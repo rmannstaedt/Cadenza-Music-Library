@@ -1,10 +1,22 @@
 using System.Xml.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
+using Cadenza.Application.Services;
+using Cadenza.Presentation.ViewModels;
 using FluentAssertions;
 
 namespace Cadenza.Tests;
 
+// Guards source-level WPF layout and input contracts shared by browse, editor, and settings surfaces.
 public sealed class WpfViewPaneMechanicsTests
 {
     private const int NoViewportBoundary = (int)DataGridRowViewportBoundary.None;
@@ -14,19 +26,15 @@ public sealed class WpfViewPaneMechanicsTests
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
-    public void Database_setup_defaults_to_encrypted_trusted_connections()
+    public void Database_setup_offers_an_explicit_choice_to_trust_a_self_signed_certificate()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "DatabaseSetupWindow.xaml")));
         var encryptCheckBox = ElementForName(document, "EncryptCheckBox");
         var trustCheckBox = ElementForName(document, "TrustServerCertificateCheckBox");
-        var codeBehind = File.ReadAllText(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "DatabaseSetupWindow.xaml.cs")));
 
         encryptCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
-        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("True");
-        codeBehind.Should().Contain("ReadBoolean(builder, \"Encrypt\", true)");
-        codeBehind.Should().Contain("ReadBoolean(builder, \"TrustServerCertificate\", true)");
-        codeBehind.Should().Contain("SqlConnectionTimeoutSeconds = 15");
-        codeBehind.Should().Contain("ConnectTimeout = SqlConnectionTimeoutSeconds");
+        trustCheckBox.Attribute("IsChecked")?.Value.Should().Be("False");
+        trustCheckBox.Attribute("ToolTip")?.Value.Should().Contain("skips certificate validation");
     }
 
     [Fact]
@@ -236,11 +244,8 @@ public sealed class WpfViewPaneMechanicsTests
     public void Library_data_selector_is_an_accessible_optional_single_choice_group()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
-        var selector = document
-            .Descendants(PresentationNamespace + "UniformGrid")
-            .Single(element =>
-                element.Attribute(XamlNamespace + "Name")?.Value == "LibraryDataScopeSelector");
-        selector.Attribute("Columns")?.Value.Should().Be("{Binding VisibleDataScopeCount}");
+        var selector = ElementForName(document, "LibraryDataScopeSelector");
+        selector.Name.LocalName.Should().Be(nameof(TierSelectorPanel));
         selector.Attributes().Should().Contain(attribute =>
             attribute.Name.LocalName == "AutomationProperties.Name"
             && attribute.Value == "Library data selector");
@@ -249,7 +254,7 @@ public sealed class WpfViewPaneMechanicsTests
             .ToArray();
 
         buttons.Select(button => button.Attribute("Content")?.Value)
-            .Should().Equal("ALL", "PRIME", "NEW", "2nd SORT");
+            .Should().Equal("ALL", "{Binding TierLabels.Curated}", "{Binding TierLabels.Staging}", "{Binding TierLabels.Secondary}");
         foreach (var button in buttons)
         {
             button.Attribute("GroupName")?.Value.Should().Be("LibraryDataScope");
@@ -271,24 +276,243 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Audio_storage_settings_uses_tier_labels_and_explains_blank_paths()
+    public void Tier_selector_gives_a_renamed_button_more_room_and_recovers_equal_widths_when_possible()
     {
-        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "AudioStorageSettingsWindow.xaml")));
-        var labels = document.Descendants(PresentationNamespace + "TextBlock")
-            .Select(element => element.Attribute("Text")?.Value)
-            .Where(value => value is not null)
-            .ToArray();
-        labels.Should().Contain(["PRIME", "2nd SORT", "NEW"]);
-        labels.Should().NotContain(["MUSIC", "LESS GOOD", "INCOMING"]);
-
-        var pathTooltips = document.Descendants(PresentationNamespace + "TextBox")
-            .Select(element => element.Attribute("ToolTip")?.Value)
-            .ToArray();
-        pathTooltips.Should().HaveCount(3);
-        foreach (var tooltip in pathTooltips)
+        WpfTestThread.Run(() =>
         {
-            tooltip.Should().ContainEquivalentOf("blank").And.ContainEquivalentOf("omit");
+            const double width = 247; // The minimum sidebar width minus its border and selector margins.
+            var (selector, buttons) = CreateTierSelector();
+            var secondary = buttons[^1];
+            secondary.IsChecked = true;
+            ArrangeTierSelector(selector, width);
+            buttons.Should().OnlyContain(button => button.ActualWidth == width / 4);
+            var singleLineHeight = selector.ActualHeight;
+
+            secondary.Content = "SECONDARY";
+            ArrangeTierSelector(selector, width);
+
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            buttons.Take(3).Should().OnlyContain(button => button.ActualWidth < width / 4);
+            buttons.Sum(button => button.ActualWidth).Should().BeApproximately(width, 0.001);
+            selector.ActualHeight.Should().Be(singleLineHeight);
+            secondary.IsChecked.Should().BeTrue();
+
+            TypographyResources.Apply(selector.Resources, 4);
+            ArrangeTierSelector(selector, width);
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            selector.ActualHeight.Should().Be(singleLineHeight);
+
+            ArrangeTierSelector(selector, 380);
+            buttons.Should().OnlyContain(button => button.ActualWidth == 95);
+
+            buttons[2].Visibility = Visibility.Collapsed;
+            ArrangeTierSelector(selector, 380);
+            buttons.Where(button => button.Visibility == Visibility.Visible)
+                .Should().OnlyContain(button => Math.Abs(button.ActualWidth - 380d / 3) < 0.001);
+        });
+    }
+
+    [Fact]
+    public void Tier_selector_wraps_a_long_label_without_widening_the_row_or_wrapping_short_labels()
+    {
+        WpfTestThread.Run(() =>
+        {
+            const double width = 247;
+            var (selector, buttons) = CreateTierSelector();
+            ArrangeTierSelector(selector, width);
+            var singleLineHeight = selector.ActualHeight;
+            var shortLabelHeight = Caption(buttons[0]).ActualHeight;
+            var secondary = buttons[^1];
+            var longLabel = new string('W', 64);
+
+            secondary.Content = longLabel;
+            ArrangeTierSelector(selector, width);
+
+            selector.ActualWidth.Should().Be(width);
+            selector.ActualHeight.Should().BeGreaterThan(singleLineHeight);
+            secondary.ActualWidth.Should().BeGreaterThan(width / 4);
+            Caption(secondary).Text.Should().Be(longLabel);
+            Caption(secondary).TextTrimming.Should().Be(TextTrimming.None);
+            Caption(buttons[0]).ActualHeight.Should().Be(shortLabelHeight);
+            buttons.Sum(button => button.ActualWidth).Should().BeApproximately(width, 0.001);
+        });
+
+        static TextBlock Caption(RadioButton button) =>
+            (TextBlock)((Border)button.Template.FindName("ScopeButtonBorder", button)).Child;
+    }
+
+    [Fact]
+    public void Persistent_application_errors_wrap_scroll_and_support_read_only_copy_beside_settings()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var text = ElementForAutomationId(document, "PersistentStorageErrors");
+        var border = text.Parent!;
+        var gear = ElementForAutomationId(document, "SettingsButton");
+
+        border.Parent.Should().BeSameAs(gear.Parent);
+        var sidebar = border.Ancestors(PresentationNamespace + "Border").Single();
+        sidebar.Attribute("Grid.Column")!.Value.Should().Be("0");
+        sidebar.Attribute("Visibility").Should().BeNull();
+        gear.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
+        border.Attribute("VerticalAlignment")!.Value.Should().Be("Bottom");
+        border.Attribute("Visibility")!.Value.Should().Contain("HasPersistentErrors");
+        border.Attribute("MaxHeight")!.Value.Should().Be("135");
+        border.Attribute("MaxWidth")!.Value.Should().Be("240");
+        text.Attribute("VerticalScrollBarVisibility")!.Value.Should().Be("Auto");
+        text.Attribute("Focusable")!.Value.Should().Be("True");
+        text.Attribute("AutomationProperties.Name")!.Value.Should().Be("Application errors");
+        text.Attribute("IsReadOnly")!.Value.Should().Be("True");
+        text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
+        text.Attribute("Foreground")!.Value.Should().Be("DarkRed");
+        text.Attribute("Text")!.Value.Should().Be("{Binding PersistentErrors, Mode=OneWay}");
+
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var message = "Folder unavailable." + Environment.NewLine + "File needs repair.";
+            var textBox = (TextBox)XamlReader.Parse(text.ToString());
+            textBox.DataContext = new { PersistentErrors = message };
+            textBox.Measure(new Size(240, 135));
+            textBox.Arrange(new Rect(0, 0, 240, 135));
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+
+            textBox.Text.Should().Be(message);
+            textBox.Select(7, 11);
+
+            textBox.SelectedText.Should().Be("unavailable");
+            ApplicationCommands.Copy.CanExecute(null, textBox).Should().BeTrue();
+        });
+    }
+
+    [Fact]
+    public void Folder_tree_error_reason_is_readable_without_hovering()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Controls", "FolderTreePane.xaml")));
+        var text = ElementForAutomationId(document, "FolderTreeSelectedRepairReason");
+        text.Attribute("Text")!.Value.Should().Contain("SelectedRepairReason");
+        text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
+        text.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
+    }
+
+    [Fact]
+    public void Source_editor_uses_accessible_full_path_and_tier_fields()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "ManageGenresWindow.xaml")));
+        var path = ElementForAutomationId(document, "GenreSourcePathInput");
+        path.Attribute("AutomationProperties.Name")!.Value.Should().Be("Full source folder path");
+        path.Attribute("VerticalContentAlignment")!.Value.Should().Be("Center");
+        var tier = ElementForAutomationId(document, "GenreSourceTierPicker");
+        tier.Attribute("AutomationProperties.Name")!.Value.Should().Be("Source tier");
+        tier.Attribute("VerticalContentAlignment")!.Value.Should().Be("Center");
+        tier.Attribute("ItemsSource")!.Value.Should().Contain("TierOptions");
+        tier.Attribute("SelectedValuePath")!.Value.Should().Be("Role");
+        tier.Attribute("DisplayMemberPath")!.Value.Should().Be("Label");
+    }
+
+    [Fact]
+    public void Source_row_centers_the_path_and_tier_text_at_the_button_height()
+    {
+        WpfTestThread.Run(() =>
+        {
+            var markup = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "ManageGenresWindow.xaml")));
+            var path = (TextBox)XamlReader.Parse(ElementForAutomationId(markup, "GenreSourcePathInput").ToString());
+            var tier = (ComboBox)XamlReader.Parse(ElementForAutomationId(markup, "GenreSourceTierPicker").ToString());
+            const string tierLabel = "NEW";
+            path.Width = 300;
+            path.Text = @"F:\CD-RIP\-incoming-";
+            tier.Width = 90;
+            tier.ItemsSource = new[]
+            {
+                new Presentation.ViewModels.GenreTierOption(Application.Filesystem.AudioStorageRootRole.Staging, tierLabel)
+            };
+            tier.SelectedIndex = 0;
+            var browse = new Button { Content = "Browse...", MinHeight = 28 };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, 12d);
+            row.Children.Add(path);
+            row.Children.Add(tier);
+            row.Children.Add(browse);
+            row.Measure(new Size(500, 28));
+            row.Arrange(new Rect(0, 0, 500, 28));
+            row.UpdateLayout();
+
+            var pathLine = path.GetRectFromCharacterIndex(0);
+            pathLine.IsEmpty.Should().BeFalse();
+            var pathCenter = path.TranslatePoint(new Point(0, pathLine.Top + pathLine.Height / 2), row).Y;
+            var buttonCenter = CaptionCenter(browse, "Browse...", row);
+            pathCenter.Should().BeApproximately(buttonCenter, 1.5);
+            CaptionCenter(tier, tierLabel, row).Should().BeApproximately(buttonCenter, 1.5);
+        });
+
+        static double CaptionCenter(Control owner, string text, FrameworkElement row)
+        {
+            var caption = VisualDescendants(owner).OfType<TextBlock>().Single(block => block.Text == text);
+            return caption.TranslatePoint(new Point(0, caption.ActualHeight / 2), row).Y;
         }
+
+        static IEnumerable<DependencyObject> VisualDescendants(DependencyObject parent)
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, index);
+                yield return child;
+                foreach (var descendant in VisualDescendants(child))
+                {
+                    yield return descendant;
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Csv_mapping_keeps_each_tier_picker_empty_and_independent_until_explicitly_chosen()
+    {
+        WpfTestThread.Run(() =>
+        {
+            var markup = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows",
+                "GenreImportTierMappingWindow.xaml")));
+            markup.Root!.Attribute(XamlNamespace + "Class")!.Remove();
+            var window = (Window)XamlReader.Parse(markup.Root.ToString());
+            try
+            {
+                var catalog = GenreCatalogSnapshot.Default.WithTierLabels(new("MAIN", "INBOX", "ARCHIVE"));
+                var draft = new GenreConfigurationImportDraft("genres.csv", new([], "fingerprint"),
+                    catalog, ["BACKUP", ""]);
+                var editor = new GenreImportTierMappingViewModel(draft);
+                window.DataContext = editor;
+                var content = (Grid)window.Content;
+                content.Measure(new Size(520, 300));
+                content.Arrange(new Rect(0, 0, 520, 300));
+                content.UpdateLayout();
+
+                var rows = (ItemsControl)content.Children.OfType<ScrollViewer>().Single().Content;
+                var first = FindPicker(0);
+                var second = FindPicker(1);
+                var proceed = content.Children.OfType<StackPanel>().Single().Children.OfType<Button>().First();
+                first.Items.Cast<GenreTierOption>().Select(option => option.Label).Should().Equal("MAIN", "INBOX", "ARCHIVE");
+                first.SelectedItem.Should().BeNull();
+                second.SelectedItem.Should().BeNull();
+                proceed.IsEnabled.Should().BeFalse();
+
+                first.SelectedIndex = 2;
+                second.SelectedItem.Should().BeNull();
+                proceed.IsEnabled.Should().BeFalse();
+                second.SelectedIndex = 1;
+                proceed.IsEnabled.Should().BeTrue();
+                proceed.Command.Execute(null);
+                editor.Mappings!["BACKUP"].Should().Be(AudioStorageRootRole.Secondary);
+                editor.Mappings[""].Should().Be(AudioStorageRootRole.Staging);
+
+                ComboBox FindPicker(int index)
+                {
+                    var row = rows.ItemContainerGenerator.ContainerFromIndex(index);
+                    return ((Grid)VisualTreeHelper.GetChild(row, 0)).Children.OfType<ComboBox>().Single();
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 
     [Fact]
@@ -759,29 +983,111 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Audio_storage_settings_are_workstation_specific_and_accessibly_labeled()
+    public void Manage_genres_is_the_audio_source_settings_entry_point()
     {
         var mainWindow = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
-        var dialog = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "AudioStorageSettingsWindow.xaml")));
-        var menuItem = ElementForAutomationId(mainWindow, "AudioStorageFoldersMenuItem");
-        var pathFields = dialog
-            .Descendants(PresentationNamespace + "TextBox")
-            .Where(element => GetAutomationId(element) is
-                "CuratedAudioStoragePath" or
-                "SecondaryAudioStoragePath" or
-                "StagingAudioStoragePath")
-            .ToArray();
-
-        menuItem.Attribute("Command")?.Value.Should().Contain("ConfigureAudioStorageFoldersCommand");
-        pathFields.Should().HaveCount(3);
-        pathFields.Should().OnlyContain(element => element.Attributes().Any(attribute =>
-            (attribute.Name.LocalName == "Name"
-                || attribute.Name.LocalName == "AutomationProperties.Name")
-            && attribute.Value.EndsWith("base folder", StringComparison.Ordinal)));
-        dialog.ToString().Should().Contain("this workstation's optional tier folders");
-        dialog.ToString().Should().Contain("restart Cadenza to apply changes");
+        var dialog = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "ManageGenresWindow.xaml")));
+        ElementForAutomationId(mainWindow, "ManageGenresMenuItem").Attribute("Command")?.Value.Should().Contain("ManageGenresCommand");
+        ElementForAutomationId(dialog, "ManageFoldersWithoutGenreTab").Attribute("Header")?.Value.Should().Be("Folders without genre");
         mainWindow.Descendants(PresentationNamespace + "MenuItem")
-            .Should().NotContain(element => HasAutomationId(element, "CheckForUpdatesMenuItem"));
+            .Should().NotContain(element => HasAutomationId(element, "AudioStorageFoldersMenuItem")
+                || HasAutomationId(element, "CheckForUpdatesMenuItem"));
+    }
+
+    [Fact]
+    public void Manage_genres_tabs_bind_directly_to_the_selected_section_and_reopen_saved_source_rows_after_apply()
+    {
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var catalog = GenreCatalogSnapshot.Default;
+            var saved = new AudioStorageRoot("intake", "NEW", @"F:\CD-RIP\-incoming-", AudioStorageRootRole.Staging, 2);
+            const string proposed = @"F:\CD-RIP\intake";
+            var writes = 0;
+            GenreConfigurationInventory ReadInventory() => new(catalog, [new(saved, true)]);
+            var manager = new ManageGenresViewModel(ReadInventory(),
+                draft => Task.FromResult(GenreChangePlanner.Prepare(Guid.NewGuid(), draft, new(catalog, [], [saved], []))),
+                review =>
+                {
+                    writes++;
+                    saved = saved with { RootPath = review.AddedSources.Single().Path };
+                    return Task.FromResult(catalog);
+                },
+                () => Task.FromResult(ReadInventory()), (_, _) => throw new NotSupportedException(), (_, _) => throw new NotSupportedException());
+            var fileDialogs = new WpfGenreConfigurationActions(_ => throw new NotSupportedException(), _ => throw new NotSupportedException(),
+                (_, _) => throw new NotSupportedException(), (_, _) => throw new NotSupportedException(),
+                _ => throw new NotSupportedException(), _ => throw new NotSupportedException());
+            var owner = new Window();
+            new WindowInteropHelper(owner).EnsureHandle();
+            var window = new ManageGenresWindow(manager, new UiTestUserSettingsStore(), owner, fileDialogs);
+            try
+            {
+                var content = (Grid)window.Content;
+                await ArrangeAsync();
+                var tabs = ById<TabControl>("ManageGenresTabs");
+                var sections = tabs.Items.OfType<TabItem>().ToArray();
+                sections.Select(tab => tab.Header).Should().Equal("Tiers", "Genres", "Folders without genre");
+                tabs.SelectedItem.Should().Be(sections[1]);
+                ById<ListBox>("ManageGenresList").AllowDrop.Should().BeTrue();
+
+                tabs.SelectedItem = sections[0];
+                await ArrangeAsync();
+                ById<TextBox>("SecondaryTierNameInput").Text.Should().Be("2nd SORT");
+
+                tabs.SelectedItem = sections[2];
+                await ArrangeAsync();
+                manager.SelectedTab.Should().Be(GenreManagementTab.FoldersWithoutGenre);
+                ById<TextBox>("GenreSourcePathInput").Text.Should().Be(saved.RootPath);
+                ById<ComboBox>("GenreSourceTierPicker").SelectedValue.Should().Be(AudioStorageRootRole.Staging);
+                manager.HasDraft.Should().BeFalse();
+                writes.Should().Be(0);
+
+                ById<TextBox>("GenreSourcePathInput").SetCurrentValue(TextBox.TextProperty, proposed);
+                await ArrangeAsync();
+                sections[1].IsEnabled.Should().BeFalse();
+                ById<Button>("ReviewGenreChangeButton").Command.Execute(null);
+                await ArrangeAsync();
+                ById<ListBox>("GenreChangeReview").Items.Cast<string>().Should().Contain(line => line.Contains(proposed));
+                writes.Should().Be(0);
+
+                ById<Button>("ApplyGenreChangeButton").Command.Execute(null);
+                await ArrangeAsync();
+                tabs.SelectedItem.Should().Be(sections[2]);
+                ById<TextBox>("GenreSourcePathInput").Text.Should().Be(proposed);
+                ById<ComboBox>("GenreSourceTierPicker").SelectedValue.Should().Be(AudioStorageRootRole.Staging);
+                sections[1].IsEnabled.Should().BeTrue();
+                writes.Should().Be(1);
+
+                async Task ArrangeAsync()
+                {
+                    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                    content.Measure(new Size(710, 420));
+                    content.Arrange(new Rect(0, 0, 710, 420));
+                    content.UpdateLayout();
+                    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                }
+
+                T ById<T>(string id) where T : FrameworkElement => Visuals(content).OfType<T>()
+                    .Single(element => AutomationProperties.GetAutomationId(element) == id);
+            }
+            finally
+            {
+                window.Close();
+                owner.Close();
+            }
+        });
+
+        static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            {
+                var child = VisualTreeHelper.GetChild(root, index);
+                yield return child;
+                foreach (var descendant in Visuals(child))
+                {
+                    yield return descendant;
+                }
+            }
+        }
     }
 
     [Fact]
@@ -821,9 +1127,9 @@ public sealed class WpfViewPaneMechanicsTests
             "ResetTextSizeMenuItem",
             "IncreaseTextSizeMenuItem");
 
-        mainWindow.Descendants(PresentationNamespace + "TextBlock")
-            .Single(element => element.Attribute("Text")?.Value == "◆")
-            .Attribute("FontSize")?.Value.Should().Be("9");
+        var spacer = ElementForName(mainWindow, "NavigationSectionDividerIcon");
+        spacer.Attribute("FontSize")?.Value.Should().Be("9");
+        spacer.Attribute("Text")?.Value.Should().Be("{Binding DisplayName}");
         editor.Descendants(PresentationNamespace + "Button")
             .Single(element => GetAutomationId(element) == "RefreshFilepathsButton")
             .Attribute("FontSize")?.Value.Should().Be("13");
@@ -969,6 +1275,33 @@ public sealed class WpfViewPaneMechanicsTests
         source.Should().Contain("RowsViewportResetRequested += OnBrowserRowsViewportResetRequested;");
         source.Should().Contain("RowsViewportResetRequested -= OnBrowserRowsViewportResetRequested;");
         source.Should().Contain("libraryRowsGridViewManager.ScheduleViewportReset();");
+    }
+
+    private static (TierSelectorPanel Selector, RadioButton[] Buttons) CreateTierSelector()
+    {
+        var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var markup = new XElement(document.Descendants(PresentationNamespace + "Style")
+            .Single(style => (string?)style.Attribute(XamlNamespace + "Key") == "DataScopeSelectorButton"));
+        markup.Attribute(XamlNamespace + "Key")!.Remove();
+        var style = (Style)XamlReader.Parse(markup.ToString());
+        var selector = new TierSelectorPanel();
+        TypographyResources.Apply(selector.Resources, 0);
+        var buttons = new[] { "ALL", "PRIME", "NEW", "2nd SORT" }
+            .Select(label => new RadioButton { Content = label, Style = style, GroupName = "LibraryDataScope" })
+            .ToArray();
+        foreach (var button in buttons)
+        {
+            selector.Children.Add(button);
+        }
+        return (selector, buttons);
+    }
+
+    private static void ArrangeTierSelector(TierSelectorPanel selector, double width)
+    {
+        selector.UpdateLayout();
+        selector.Measure(new Size(width, double.PositiveInfinity));
+        selector.Arrange(new Rect(0, 0, width, selector.DesiredSize.Height));
+        selector.UpdateLayout();
     }
 
     private static XElement LoadLibraryRowsGrid()

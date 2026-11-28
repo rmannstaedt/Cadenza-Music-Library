@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Moves early editable metadata into normalized genre, label, and note fields for the catalog editor.
     /// <inheritdoc />
     public partial class AddInteractiveEditingFields : Migration
     {

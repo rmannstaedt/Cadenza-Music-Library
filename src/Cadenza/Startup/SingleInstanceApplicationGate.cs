@@ -2,10 +2,12 @@ using System.Threading;
 
 namespace Cadenza;
 
+// Holds the session mutexes that admit one interactive Cadenza process per Windows session.
 internal sealed class SingleInstanceApplicationGate : IDisposable
 {
     private Mutex[]? ownedMutexes;
 
+    // Tries the supplied mutex identities before any catalog or filesystem work begins.
     public SingleInstanceApplicationGate(params string[] mutexNames)
     {
         ArgumentNullException.ThrowIfNull(mutexNames);
@@ -43,6 +45,7 @@ internal sealed class SingleInstanceApplicationGate : IDisposable
 
     public bool IsPrimaryInstance { get; }
 
+    // Releases the owned session guard when WPF exits.
     public void Dispose()
     {
         var mutexes = Interlocked.Exchange(ref ownedMutexes, null);

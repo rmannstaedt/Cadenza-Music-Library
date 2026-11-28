@@ -1,9 +1,12 @@
 using FluentAssertions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Options;
+using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks legacy path interpretation and verifies browse tiers and warnings use committed sources.
 public sealed class AudioStorageConfigurationTests
 {
     [Fact]
@@ -37,7 +40,44 @@ public sealed class AudioStorageConfigurationTests
         var duplicateAct = () => AudioGenreStorageCatalog.CreateConfiguredRoots(duplicate);
 
         relativeAct.Should().Throw<InvalidOperationException>();
-        duplicateAct.Should().Throw<InvalidOperationException>();
+        duplicateAct.Should().Throw<InvalidOperationException>()
+            .WithMessage("*C:\\Audio\\MUSIC*PRIME*2nd SORT*");
+    }
+
+    [Fact]
+    public void Intake_review_clears_as_soon_as_the_expected_path_is_committed_to_new()
+    {
+        const string path = @"D:\Audio\-incoming-";
+        var primeSource = new AudioStorageRoot("source-prime", "PRIME", path, AudioStorageRootRole.Curated, 0);
+        var state = new AudioSourceStartupState([new AudioStorageBinding(primeSource, true)],
+            Review: new AudioSourceReview("Review the former NEW intake.", path));
+        AudioStorageMessages.BuildPersistentErrors(state, null).Should().Be("Review the former NEW intake.");
+        var reviewed = primeSource with { Key = "source-new", Role = AudioStorageRootRole.Staging };
+        var snapshot = AudioLocationSnapshotState.Empty with { Roots = [reviewed] };
+        AudioStorageMessages.BuildPersistentErrors(state, snapshot).Should().BeNull();
+    }
+
+    [Fact]
+    public void Unavailable_source_with_an_unmatched_audio_file_warns_while_an_empty_folder_stays_quiet()
+    {
+        var now = DateTime.UtcNow;
+        var used = new AudioStorageRoot("unmatched", "DUMP", @"D:\Archive\Loose", AudioStorageRootRole.Secondary, 1,
+            LastFailedScanUtc: now);
+        var empty = new AudioStorageRoot("empty", "DUMP", @"D:\Archive\Empty", AudioStorageRootRole.Secondary, 1,
+            LastFailedScanUtc: now);
+        var snapshot = new AudioLocationSnapshotState(now, [empty, used], [], [], [])
+        {
+            UnmatchedLocations =
+            [
+                new UnmatchedAudioLocation("UNMATCHED", "Saved.flac", null, IsFolder: false, now),
+                new UnmatchedAudioLocation(empty.Key, "1234 Empty folder", 1234, IsFolder: true, now)
+            ]
+        };
+        var labels = AudioTierLabels.Default with { Secondary = "DUMP" };
+
+        AudioStorageMessages.BuildPersistentErrors(null, snapshot, labels)
+            .Should().Be($"DUMP audio folder unavailable at '{used.RootPath}'.");
+        AudioStorageMessages.BuildPersistentErrors(null, snapshot with { UnmatchedLocations = [] }, labels).Should().BeNull();
     }
 
     [Fact]
@@ -47,7 +87,7 @@ public sealed class AudioStorageConfigurationTests
         options.SecondaryBasePath = "  ";
 
         var roots = AudioGenreStorageCatalog.CreateConfiguredRoots(options);
-        var enabledScopes = AudioGenreStorageCatalog.GetEnabledDataScopes(options);
+        var enabledScopes = AudioGenreStorageCatalog.GetEnabledDataScopes(roots);
 
         roots.Should().NotContain(root => root.Role == AudioStorageRootRole.Secondary);
         roots.Should().Contain(root => root.Role == AudioStorageRootRole.Curated);
@@ -62,7 +102,7 @@ public sealed class AudioStorageConfigurationTests
         var options = new AudioStorageOptions();
 
         AudioGenreStorageCatalog.CreateConfiguredRoots(options).Should().BeEmpty();
-        AudioGenreStorageCatalog.GetEnabledDataScopes(options)
+        AudioGenreStorageCatalog.GetEnabledDataScopes(Array.Empty<AudioStorageRoot>())
             .Should().Equal(LibraryDataScope.All);
     }
 

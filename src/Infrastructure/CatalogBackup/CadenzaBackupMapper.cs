@@ -5,8 +5,10 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Translates between native backup records and domain aggregates, including historical metadata conventions.
 internal static class CadenzaBackupMapper
 {
+    // Exports the disc fields and their ordered tracks using portable catalog identities.
     public static CadenzaBackupDisc ToBackupDisc(
         Disc disc,
         IReadOnlyDictionary<int, Track[]> tracksByDiscId)
@@ -29,22 +31,27 @@ internal static class CadenzaBackupMapper
             NormalizeUtc(disc.LastModified),
             (tracks ?? [])
                 .Select(ToBackupTrack)
-                .ToArray());
+                .ToArray(),
+            disc.PortableId);
     }
 
+    // Rebuilds complete disc graphs, preserving portable IDs when the backup format provides them.
     public static IReadOnlyCollection<Disc> ToImportedDiscs(CadenzaBackupDocument document)
     {
         return document.Discs
-            .Select(ToImportedDisc)
+            .Select(disc => ToImportedDisc(disc, preservePortableIds: document.FormatVersion >= 7))
             .ToArray();
     }
 
+    // Creates the disc portion of an import before tracks are linked to their saved parent.
     public static Disc ToImportedDiscWithoutTracks(
         CadenzaBackupDisc source,
-        DateTime lastModifiedUtc)
+        DateTime lastModifiedUtc,
+        Guid? portableId = null)
     {
         var disc = new Disc
         {
+            PortableId = portableId ?? Guid.NewGuid(),
             DiscIndex = source.DiscIndex,
             Title = source.Title.Trim(),
             Label = source.Label.Trim(),
@@ -63,12 +70,15 @@ internal static class CadenzaBackupMapper
         return disc;
     }
 
+    // Normalizes legacy fields and gives the imported track its approved portable identity and revision.
     public static Track ToImportedTrack(
         CadenzaBackupTrack source,
-        DateTime lastModifiedUtc)
+        DateTime lastModifiedUtc,
+        Guid? portableId = null)
     {
         return new Track
         {
+            PortableId = portableId ?? Guid.NewGuid(),
             TrackIndex = source.TrackIndex,
             Genre = ParseTrackGenre(source),
             Composer = source.Composer.Trim(),
@@ -82,6 +92,7 @@ internal static class CadenzaBackupMapper
         };
     }
 
+    // Applies changes to the existing disc entity while preserving its persisted identity.
     public static void ApplyDiscFields(
         Disc target,
         CadenzaBackupDisc source,
@@ -103,6 +114,7 @@ internal static class CadenzaBackupMapper
         NormalizeAudioFormatMetadata(target);
     }
 
+    // Applies the approved backup revision to the tracked catalog row.
     public static void ApplyTrackFields(
         Track target,
         CadenzaBackupTrack source,
@@ -120,6 +132,7 @@ internal static class CadenzaBackupMapper
         target.LastModified = lastModifiedUtc;
     }
 
+    // Marks SQL and backup revisions as UTC while preserving their stored clock values.
     public static DateTime NormalizeUtc(DateTime value)
     {
         if (value == default)
@@ -132,7 +145,8 @@ internal static class CadenzaBackupMapper
             : DateTime.SpecifyKind(value, DateTimeKind.Utc);
     }
 
-    private static CadenzaBackupTrack ToBackupTrack(Track track)
+    // Serializes track metadata and identity under the native format's field conventions.
+    public static CadenzaBackupTrack ToBackupTrack(Track track)
     {
         return new CadenzaBackupTrack(
             track.TrackIndex,
@@ -145,57 +159,24 @@ internal static class CadenzaBackupMapper
             null,
             track.PerformedBy,
             track.NotesMarkdown,
-            NormalizeUtc(track.LastModified));
+            NormalizeUtc(track.LastModified),
+            track.PortableId);
     }
 
-    private static Disc ToImportedDisc(CadenzaBackupDisc source)
+    private static Disc ToImportedDisc(CadenzaBackupDisc source, bool preservePortableIds)
     {
-        var disc = new Disc
+        var disc = ToImportedDiscWithoutTracks(
+            source, NormalizeUtc(source.LastModifiedUtc.GetValueOrDefault()),
+            preservePortableIds ? source.PortableId : null);
+        foreach (var track in source.Tracks)
         {
-            DiscIndex = source.DiscIndex,
-            Title = source.Title.Trim(),
-            Label = source.Label.Trim(),
-            FiledUnder = ResolveDiscFiledUnder(source),
-            Media = ResolveDiscMedia(source),
-            FileFormat = ResolveDiscFileFormat(source),
-            FileSampleRate = NormalizeOptional(source.FileSampleRate),
-            FileBitDepth = NormalizeOptional(source.FileBitDepth),
-            FileCodec = NormalizeOptional(source.FileCodec),
-            FileBitRate = NormalizeOptional(source.FileBitRate),
-            Quality = ParseEnum<DiscQuality>(source.Quality),
-            NotesMarkdown = source.NotesMarkdown,
-            LastModified = source.LastModifiedUtc.HasValue
-                ? NormalizeUtc(source.LastModifiedUtc.Value)
-                : default
-        };
-
-        foreach (var track in source.Tracks.Select(ToImportedTrack))
-        {
-            disc.Tracks.Add(track);
+            disc.Tracks.Add(ToImportedTrack(
+                track, NormalizeUtc(track.LastModifiedUtc.GetValueOrDefault()),
+                preservePortableIds ? track.PortableId : null));
         }
 
-        NormalizeAudioFormatMetadata(disc);
         AssignMissingTrackIndexes(disc);
         return disc;
-    }
-
-    private static Track ToImportedTrack(CadenzaBackupTrack source)
-    {
-        return new Track
-        {
-            TrackIndex = source.TrackIndex,
-            Genre = ParseTrackGenre(source),
-            Composer = source.Composer.Trim(),
-            Opus = NormalizeOptional(source.Opus),
-            Title = source.Title.Trim(),
-            Conductor = NormalizeOptional(source.Conductor),
-            Orchestra = NormalizeOptional(source.Orchestra),
-            PerformedBy = NormalizeOptional(source.PerformedBy),
-            NotesMarkdown = source.NotesMarkdown,
-            LastModified = source.LastModifiedUtc.HasValue
-                ? NormalizeUtc(source.LastModifiedUtc.Value)
-                : default
-        };
     }
 
     private static TEnum ParseEnum<TEnum>(string value)

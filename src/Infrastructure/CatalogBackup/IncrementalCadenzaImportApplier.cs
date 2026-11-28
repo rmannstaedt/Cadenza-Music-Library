@@ -1,10 +1,13 @@
 using Cadenza.Domain.Entities;
+using Cadenza.Application.Services;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Converts an approved incremental plan into tracked EF mutations for the caller's transaction.
 internal static class IncrementalCadenzaImportApplier
 {
+    // Stages disc changes before track changes so a new track can reference its imported or existing parent.
     public static void Apply(
         CadenzaDbContext dbContext,
         IncrementalImportPlan plan)
@@ -15,7 +18,8 @@ internal static class IncrementalCadenzaImportApplier
         {
             var disc = CadenzaBackupMapper.ToImportedDiscWithoutTracks(
                 addedDisc.Source,
-                addedDisc.LastModifiedUtc);
+                addedDisc.LastModifiedUtc,
+                addedDisc.Source.PortableId);
             dbContext.Discs.Add(disc);
             addedDiscsByDiscIndex[addedDisc.Source.DiscIndex] = disc;
         }
@@ -32,7 +36,8 @@ internal static class IncrementalCadenzaImportApplier
         {
             var track = CadenzaBackupMapper.ToImportedTrack(
                 addedTrack.SourceTrack,
-                addedTrack.LastModifiedUtc);
+                addedTrack.LastModifiedUtc,
+                addedTrack.SourceTrack.PortableId);
 
             if (addedDiscsByDiscIndex.TryGetValue(addedTrack.SourceDisc.DiscIndex, out var newDisc))
             {

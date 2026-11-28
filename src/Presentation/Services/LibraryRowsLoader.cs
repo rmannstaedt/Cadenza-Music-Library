@@ -6,6 +6,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Presentation.Services;
 
+// Loads and caches complete catalog views, verifies scoped membership, and controls when results become visible.
 public sealed class LibraryRowsLoader
 {
     private readonly ICadenzaQueryService queryService;
@@ -25,6 +26,7 @@ public sealed class LibraryRowsLoader
     private CancellationTokenSource preloadCancellationTokenSource = new();
     private int cacheGeneration;
 
+    // Uses the catalog query and render scheduler, with optional retained filepath evidence for tiered views.
     public LibraryRowsLoader(
         ICadenzaQueryService queryService,
         IUiRenderScheduler uiRenderScheduler,
@@ -36,9 +38,30 @@ public sealed class LibraryRowsLoader
             ?? (() => AudioLocationSnapshotState.Empty);
     }
 
+    // Tracks the snapshot used by a request and keeps newer scope checks aware of work still in flight.
     public async Task<LibraryRowsLoadResult> LoadRowsAsync(
         LibraryRowsLoadRequest request,
         Action<LibraryRowsLoadUpdate> applyUpdate)
+    {
+        var snapshot = request.DataScope == LibraryDataScope.All
+            ? null
+            : getAudioLocationSnapshot();
+        var activeScopeLoad = RegisterActiveScopeLoad(request.DataScope, snapshot);
+        try
+        {
+            return await LoadRowsCoreAsync(request, applyUpdate, snapshot);
+        }
+        finally
+        {
+            UnregisterActiveScopeLoad(activeScopeLoad);
+        }
+    }
+
+    // Chooses a compatible cached result, scoped index read, or normal projection for the current request.
+    private async Task<LibraryRowsLoadResult> LoadRowsCoreAsync(
+        LibraryRowsLoadRequest request,
+        Action<LibraryRowsLoadUpdate> applyUpdate,
+        AudioLocationSnapshotState? snapshot)
     {
         request.CancellationToken.ThrowIfCancellationRequested();
         var generation = Volatile.Read(ref cacheGeneration);
@@ -48,26 +71,23 @@ public sealed class LibraryRowsLoader
             request.DataScope);
         var projectionResolution = await ResolveProjectionAsync(
             request.DataScope,
-            request.CancellationToken);
-        if (!projectionResolution.IsAvailable)
-        {
-            if (!request.PreserveExistingRows)
-            {
-                applyUpdate(LibraryRowsLoadUpdate.ClearRows());
-            }
-
-            applyUpdate(LibraryRowsLoadUpdate.Status(
-                "Loading filepath data in the background…"));
-            return LibraryRowsLoadResult.Completed;
-        }
-
-        var projection = projectionResolution.Projection;
+            request.CancellationToken,
+            snapshot);
         if (!request.IsCurrentRequest())
         {
             return LibraryRowsLoadResult.Superseded;
         }
 
-        if (TryGetCachedRows(cacheKey, out var cachedEntry))
+        if (!projectionResolution.IsAvailable)
+        {
+            return await LoadBeforeSnapshotAsync(request, applyUpdate, generation);
+        }
+
+        var projection = projectionResolution.Projection;
+        if (TryGetCachedRows(cacheKey, out var cachedEntry)
+            && (projection is null
+                || await MatchesScopeAsync(cachedEntry.Membership, projection, request.CancellationToken))
+            && generation == Volatile.Read(ref cacheGeneration))
         {
             request.CancellationToken.ThrowIfCancellationRequested();
 
@@ -77,7 +97,7 @@ public sealed class LibraryRowsLoader
             }
 
             RememberRequestedScopeMembership(request.DataScope, cachedEntry.Membership);
-            applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(cachedEntry.Rows));
+            applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(cachedEntry.Rows, cachedEntry.OrderVersion));
             applyUpdate(LibraryRowsLoadUpdate.Status($"{cachedEntry.Rows.Count} rows loaded"));
             return LibraryRowsLoadResult.Completed;
         }
@@ -87,6 +107,19 @@ public sealed class LibraryRowsLoader
             applyUpdate(LibraryRowsLoadUpdate.ClearRows());
         }
 
+        if (request.MusicIndexOrderCulture is not null)
+        {
+            // The shared snapshot still supplies scope filtering when it is already available.
+            var index = await ReadMusicIndexAsync(request, LibraryDataScope.All);
+            if (index is not null)
+            {
+                var entry = projection is null
+                    ? new LibraryRowsCacheEntry(index.Rows, Membership: null, index.OrderVersion)
+                    : await Task.Run(() => CreateCacheEntry(index.Rows, projection, index.OrderVersion), request.CancellationToken);
+                return await PublishCompleteRowsAsync(request, applyUpdate, entry, generation);
+            }
+        }
+
         var rows = queryService.StreamRowsAsync(
             request.SearchText,
             request.View.Mode,
@@ -94,28 +127,64 @@ public sealed class LibraryRowsLoader
             request.View.GenreFilter,
             request.CancellationToken);
 
-        var activeScopeLoad = RegisterActiveScopeLoad(request.DataScope, projection);
-        try
-        {
-            return await LoadCompleteRowsAsync(
-                rows,
-                request,
-                projection,
-                applyUpdate,
-                generation);
-        }
-        finally
-        {
-            UnregisterActiveScopeLoad(activeScopeLoad);
-        }
+        return await LoadCompleteRowsAsync(
+            rows,
+            request,
+            projection,
+            applyUpdate,
+            generation);
     }
 
+    // Uses an early Music index read when possible and retains membership evidence for later comparison.
+    private async Task<LibraryRowsLoadResult> LoadBeforeSnapshotAsync(
+        LibraryRowsLoadRequest request,
+        Action<LibraryRowsLoadUpdate> applyUpdate,
+        int generation)
+    {
+        lock (scopeMembershipLock)
+        {
+            // A newly selected view may need the full snapshot even if the previous view was already available.
+            requestedScopeMemberships.Remove(request.DataScope);
+        }
+
+        if (!request.PreserveExistingRows)
+        {
+            applyUpdate(LibraryRowsLoadUpdate.ClearRows());
+        }
+
+        applyUpdate(LibraryRowsLoadUpdate.Status("Loading filepath data in the background…"));
+        var index = await ReadMusicIndexAsync(request, request.DataScope);
+        request.CancellationToken.ThrowIfCancellationRequested();
+        if (index is null)
+        {
+            return request.IsCurrentRequest() ? LibraryRowsLoadResult.Completed : LibraryRowsLoadResult.Superseded;
+        }
+
+        // Music/index covers the whole catalog, including discs that SQL excluded from this result.
+        var membership = new ScopeProjectionMembership(Candidates: null, index.Rows.Select(ScopeRowIdentity.From).ToHashSet());
+        return await PublishCompleteRowsAsync(request, applyUpdate,
+            new LibraryRowsCacheEntry(index.Rows, membership, index.OrderVersion), generation);
+    }
+
+    private Task<MusicIndexRows?> ReadMusicIndexAsync(LibraryRowsLoadRequest request, LibraryDataScope scope) =>
+        Task.Run(() => queryService.TryLoadMusicIndexAsync(
+            request.SearchText, request.View.Mode, request.View.Name, request.View.GenreFilter,
+            scope, request.MusicIndexOrderCulture, request.CancellationToken), request.CancellationToken);
+
+    // Invalidates both the projected rows and the query service's shared catalog after a catalog mutation.
     public void Invalidate()
     {
         InvalidateScopeMembership();
         queryService.InvalidateCatalog();
     }
 
+    private static Task<bool> MatchesScopeAsync(
+        ScopeProjectionMembership? membership, ResolvedScopeProjection projection, CancellationToken cancellationToken) =>
+        membership is not null
+            ? Task.Run(() => membership.IncludesSameRows(projection, cancellationToken), cancellationToken)
+            : Task.FromResult(false);
+
+    // Clears projection caches and cancels preload when the underlying scope membership may have changed.
     public void InvalidateScopeMembership()
     {
         CancelCurrentPreload();
@@ -123,6 +192,25 @@ public sealed class LibraryRowsLoader
         ClearCache();
     }
 
+    // Invalidates affected views when genre moves change their projections.
+    internal void InvalidateGenreProjections(CatalogGenreProjectionChangedEventArgs change)
+    {
+        CancelCurrentPreload();
+        Interlocked.Increment(ref cacheGeneration);
+        lock (rowsCacheLock)
+        {
+            foreach (var key in rowsCache.Keys.Where(key => change.Includes(key.GenreFilter)).ToArray())
+            {
+                rowsCache.Remove(key);
+            }
+        }
+        if (change.SavedGenresChanged)
+        {
+            queryService.InvalidateCatalog();
+        }
+    }
+
+    // Waits for older scope work and tests whether the latest snapshot changes visible row membership.
     public async Task<bool> HasScopeMembershipChangedAsync(
         LibraryDataScope dataScope,
         CancellationToken cancellationToken = default)
@@ -159,11 +247,11 @@ public sealed class LibraryRowsLoader
                 }
             }
 
-            var current = projection.CreateMembership(requested.Candidates);
-            return !requested.Matches(current);
+            return !await MatchesScopeAsync(requested, projection, cancellationToken);
         }
     }
 
+    // Warms the catalog and per-view caches without publishing rows into the current workspace.
     public Task StartPreload(
         IEnumerable<LibraryViewOption> views,
         Action<string> setErrorMessage,
@@ -200,6 +288,7 @@ public sealed class LibraryRowsLoader
         });
     }
 
+    // Collects the complete filtered result and records membership before any visible publication.
     private async Task<LibraryRowsLoadResult> LoadCompleteRowsAsync(
         IAsyncEnumerable<LibraryViewRow> rows,
         LibraryRowsLoadRequest request,
@@ -235,6 +324,19 @@ public sealed class LibraryRowsLoader
             loadedRows.Add(row);
         }
 
+        var membership = projection is null
+            ? null
+            : new ScopeProjectionMembership(candidates!, visible!);
+        return await PublishCompleteRowsAsync(request, applyUpdate, new LibraryRowsCacheEntry(loadedRows, membership), generation);
+    }
+
+    // Yields to queued UI work and publishes the complete result only if the request is still current.
+    private async Task<LibraryRowsLoadResult> PublishCompleteRowsAsync(
+        LibraryRowsLoadRequest request,
+        Action<LibraryRowsLoadUpdate> applyUpdate,
+        LibraryRowsCacheEntry entry,
+        int generation)
+    {
         if (!request.IsCurrentRequest())
         {
             return LibraryRowsLoadResult.Superseded;
@@ -242,25 +344,22 @@ public sealed class LibraryRowsLoader
 
         await uiRenderScheduler.YieldForBackgroundAsync();
         request.CancellationToken.ThrowIfCancellationRequested();
-
         if (!request.IsCurrentRequest())
         {
             return LibraryRowsLoadResult.Superseded;
         }
 
-        var membership = projection is null
-            ? null
-            : new ScopeProjectionMembership(candidates!, visible!);
-        RememberRequestedScopeMembership(request.DataScope, membership);
-        applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(loadedRows));
-        applyUpdate(LibraryRowsLoadUpdate.Status($"{loadedRows.Count} rows loaded"));
+        RememberRequestedScopeMembership(request.DataScope, entry.Membership);
+        applyUpdate(LibraryRowsLoadUpdate.ReplaceRows(entry.Rows, entry.OrderVersion));
+        applyUpdate(LibraryRowsLoadUpdate.Status($"{entry.Rows.Count} rows loaded"));
         CacheRows(
             LibraryRowsCacheKey.From(request.View, request.SearchText, request.DataScope),
-            new LibraryRowsCacheEntry(loadedRows, membership),
+            entry,
             generation);
         return LibraryRowsLoadResult.Completed;
     }
 
+    // Populates a cache entry for later browsing without altering the active selection or grid.
     private async Task PreloadRowsCacheAsync(
         LibraryViewOption view,
         string search,
@@ -295,14 +394,17 @@ public sealed class LibraryRowsLoader
 
     private Task<ScopeProjectionResolution> ResolveProjectionAsync(
         LibraryDataScope dataScope,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        AudioLocationSnapshotState? snapshot = null) =>
         dataScope == LibraryDataScope.All
             ? Task.FromResult(ScopeProjectionResolution.Available(projection: null))
-            : Task.Run(() => ResolveProjection(dataScope, cancellationToken), cancellationToken);
+            : Task.Run(() => ResolveProjection(dataScope, cancellationToken, snapshot), cancellationToken);
 
+    // Builds a reusable membership and confidence projection from the current immutable snapshot.
     private ScopeProjectionResolution ResolveProjection(
         LibraryDataScope dataScope,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AudioLocationSnapshotState? snapshot = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -311,7 +413,7 @@ public sealed class LibraryRowsLoader
             return ScopeProjectionResolution.Available(projection: null);
         }
 
-        var snapshot = getAudioLocationSnapshot();
+        snapshot ??= getAudioLocationSnapshot();
         if (snapshot.LoadedAtUtc == DateTime.MinValue)
         {
             return ScopeProjectionResolution.Unavailable;
@@ -360,24 +462,20 @@ public sealed class LibraryRowsLoader
 
         lock (scopeMembershipLock)
         {
-            if (!requestedScopeMemberships.TryGetValue(dataScope, out var requested)
-                || !requested.Matches(membership))
-            {
-                requestedScopeMemberships[dataScope] = membership;
-            }
+            requestedScopeMemberships[dataScope] = membership;
         }
     }
 
     private ActiveScopeLoad? RegisterActiveScopeLoad(
         LibraryDataScope dataScope,
-        ResolvedScopeProjection? projection)
+        AudioLocationSnapshotState? snapshot)
     {
-        if (projection is null)
+        if (snapshot is null)
         {
             return null;
         }
 
-        var activeLoad = new ActiveScopeLoad(dataScope, projection.Snapshot);
+        var activeLoad = new ActiveScopeLoad(dataScope, snapshot);
         lock (activeScopeLoadsLock)
         {
             activeScopeLoads.Add(activeLoad);
@@ -431,13 +529,15 @@ public sealed class LibraryRowsLoader
         }
     }
 
+    // Keeps candidate evidence with visible rows so later snapshot checks can detect newly included tracks.
     private static LibraryRowsCacheEntry CreateCacheEntry(
         IReadOnlyCollection<LibraryViewRow> rows,
-        ResolvedScopeProjection? projection)
+        ResolvedScopeProjection? projection,
+        byte[]? orderVersion = null)
     {
         if (projection is null)
         {
-            return new LibraryRowsCacheEntry(rows.ToArray(), Membership: null);
+            return new LibraryRowsCacheEntry(rows.ToArray(), Membership: null, orderVersion);
         }
 
         var scopedRows = new List<LibraryViewRow>(rows.Count);
@@ -458,7 +558,8 @@ public sealed class LibraryRowsLoader
 
         return new LibraryRowsCacheEntry(
             scopedRows,
-            new ScopeProjectionMembership(candidates, visible));
+            new ScopeProjectionMembership(candidates, visible),
+            orderVersion);
     }
 
     private bool TryGetCachedRows(LibraryRowsCacheKey cacheKey, out LibraryRowsCacheEntry entry)
@@ -514,6 +615,7 @@ public sealed class LibraryRowsLoader
         }
     }
 
+    // Identifies a cached projection by tier, view, genre, and search text.
     private sealed record LibraryRowsCacheKey(
         LibraryDataScope DataScope,
         string CategoryName,
@@ -521,6 +623,7 @@ public sealed class LibraryRowsLoader
         string? GenreFilter,
         string SearchText)
     {
+        // Uses stable view keys and normalized search text for repeatable cache lookups.
         public static LibraryRowsCacheKey From(
             LibraryViewOption view,
             string? searchText,
@@ -535,24 +638,19 @@ public sealed class LibraryRowsLoader
         }
     }
 
+    // Combines disc membership and track confidence derived from one snapshot version.
     private sealed record ResolvedScopeProjection(
         AudioLocationSnapshotState Snapshot,
         LibraryDataScopeMembership DiscMembership,
         CatalogTrackTierConfidenceIndex ConfidenceIndex)
     {
+        // Requires both the disc and its track to belong in the selected tier.
         public bool Includes(ScopeRowIdentity identity) =>
             DiscMembership.IncludesCatalogDisc(identity.DiscId)
             && ConfidenceIndex.IncludesTrack(identity.TrackId, DiscMembership.Scope);
-
-        public ScopeProjectionMembership CreateMembership(
-            IEnumerable<ScopeRowIdentity> candidates)
-        {
-            var candidateSet = candidates.ToHashSet();
-            var visible = candidateSet.Where(Includes).ToHashSet();
-            return new ScopeProjectionMembership(candidateSet, visible);
-        }
     }
 
+    // Distinguishes a usable complete-catalog result from a limited scope still waiting for evidence.
     private readonly record struct ScopeProjectionResolution(
         bool IsAvailable,
         ResolvedScopeProjection? Projection)
@@ -563,10 +661,13 @@ public sealed class LibraryRowsLoader
             new(true, projection);
     }
 
+    // Keeps the complete rows with scope evidence and the saved-order version used to publish them.
     private sealed record LibraryRowsCacheEntry(
         IReadOnlyList<LibraryViewRow> Rows,
-        ScopeProjectionMembership? Membership);
+        ScopeProjectionMembership? Membership,
+        byte[]? OrderVersion = null);
 
+    // Represents a running scoped request so a newer snapshot can wait for its membership evidence.
     private sealed class ActiveScopeLoad
     {
         private readonly TaskCompletionSource completion = new(
@@ -586,35 +687,38 @@ public sealed class LibraryRowsLoader
 
         public Task Completion => completion.Task;
 
+        // Signals that a waiting membership comparison can reevaluate its snapshot and cache state.
         public void Complete() => completion.TrySetResult();
     }
 
+    // Separates work using the current snapshot from older requests the comparison may need to await.
     private readonly record struct ActiveScopeLoadState(
         bool HasCurrentSnapshot,
         IReadOnlyList<Task> OlderSnapshotCompletions);
 
+    // Keeps the saved row identity used to compare membership without comparing display values.
     private readonly record struct ScopeRowIdentity(int DiscId, int? TrackId)
     {
         public static ScopeRowIdentity From(LibraryViewRow row) =>
             new(row.DiscId, row.TrackId);
     }
 
-    private sealed class ScopeProjectionMembership
+    // SQL can omit candidates for Music/index because a later snapshot contains the whole index's track identities.
+    private sealed record ScopeProjectionMembership(
+        HashSet<ScopeRowIdentity>? Candidates,
+        HashSet<ScopeRowIdentity> Visible)
     {
-        public ScopeProjectionMembership(
-            HashSet<ScopeRowIdentity> candidates,
-            HashSet<ScopeRowIdentity> visible)
+        // Compares visible identities against the new projection, including candidates that were previously filtered out.
+        public bool IncludesSameRows(ResolvedScopeProjection projection, CancellationToken cancellationToken)
         {
-            Candidates = candidates;
-            Visible = visible;
+            IEnumerable<ScopeRowIdentity> candidates = Candidates is not null
+                ? Candidates
+                : projection.Snapshot.CatalogTracks.Select(track => new ScopeRowIdentity(track.DiscId, track.TrackId));
+            return Visible.SetEquals(candidates.Where(candidate =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return projection.Includes(candidate);
+            }));
         }
-
-        public HashSet<ScopeRowIdentity> Candidates { get; }
-
-        public HashSet<ScopeRowIdentity> Visible { get; }
-
-        public bool Matches(ScopeProjectionMembership other) =>
-            Candidates.SetEquals(other.Candidates)
-            && Visible.SetEquals(other.Visible);
     }
 }

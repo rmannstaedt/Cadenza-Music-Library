@@ -2,6 +2,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Persists a physical audio file under its observed disc folder with an identity independent of a catalog track.
 public sealed class AudioFileLocationEntity
 {
     public long Id { get; set; }

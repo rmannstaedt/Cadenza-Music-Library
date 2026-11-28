@@ -1,18 +1,22 @@
 using System.Data;
 using System.Data.Common;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 using Cadenza.Infrastructure.Backup;
+using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Infrastructure.Import;
 using Cadenza.Infrastructure.Persistence;
 
 namespace Cadenza.Tests;
 
+// Exercises native export, replacement, and incremental import across current and legacy backup formats.
 public sealed class CadenzaBackupServiceTests
 {
     [Theory]
@@ -150,6 +154,79 @@ public sealed class CadenzaBackupServiceTests
             exportedTrack.FiledUnder.Should().BeNull();
             exportedTrack.PerformedBy.Should().Be("Example Performer");
             exportedTrack.NotesMarkdown.Should().Be("Track notes");
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Native_backup_round_trips_observations_when_disabled_history_shares_an_active_path()
+    {
+        var databaseName = $"Cadenza_BackupTierHistory_{Guid.NewGuid():N}";
+        var options = CreateOptions(
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False");
+        var token = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+        var factory = new TestDbContextFactory(options);
+        var service = new CadenzaBackupService(factory);
+        try
+        {
+            await using (var setup = new CadenzaDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync(token);
+                var history = await setup.AudioStorageRoots.SingleAsync(root => root.Key == "BaroqueMusic", token);
+                history.IsEnabled = false;
+                await setup.SaveChangesAsync(token);
+
+                var active = await setup.AudioStorageRoots.SingleAsync(root => root.Key == "BaroqueMusicLessGood", token);
+                active.RootPath = history.RootPath;
+                var disc = new Disc { DiscIndex = 71, Title = "Backup Disc", Media = DiscMedia.CD, Quality = DiscQuality.Good };
+                disc.Tracks.Add(new Track { TrackIndex = 1, Genre = TrackGenre.Baroque, Composer = "Composer", Title = "Track" });
+                var folder = new DiscFolderLocationEntity
+                {
+                    Disc = disc, AudioStorageRoot = history, ObservedDiscIndex = disc.DiscIndex,
+                    RelativeFolderPath = "0071 Album", RelativeFolderPathKey = AudioPathKey.Create("0071 Album"),
+                    NamingFormat = AudioFolderNamingFormat.Leading, Status = AudioLocationStatus.Known
+                };
+                setup.DiscFolderLocations.Add(folder);
+                setup.AudioFileLocations.Add(new AudioFileLocationEntity
+                {
+                    DiscFolderLocation = folder, PhysicalTrackIndex = 1, RelativeFilePath = "01 Track.flac",
+                    RelativeFilePathKey = AudioPathKey.Create("01 Track.flac"), Status = AudioLocationStatus.Known
+                });
+                await setup.SaveChangesAsync(token);
+            }
+
+            await service.ExportAsync(backupPath, token);
+            var data = await File.ReadAllTextAsync(backupPath, token);
+            var document = JsonSerializer.Deserialize<CadenzaBackupDocument>(
+                data, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var historyPayload = document.AudioStorageRoots!.Single(root => root.Key == "BaroqueMusic");
+            historyPayload.IsEnabled.Should().BeFalse();
+            document.AudioStorageRoots!.Should().Contain(root => root.Key == "BaroqueMusicLessGood"
+                && root.IsEnabled && root.RootPath == historyPayload.RootPath);
+
+            await service.ReplaceFromImportFileAsync(backupPath, token);
+            await using var verification = new CadenzaDbContext(options);
+            var restored = await verification.AudioFileLocations.AsNoTracking()
+                .Include(file => file.DiscFolderLocation).ThenInclude(folder => folder.AudioStorageRoot)
+                .SingleAsync(token);
+            restored.RelativeFilePath.Should().Be("01 Track.flac");
+            restored.DiscFolderLocation.AudioStorageRoot.Key.Should().Be("BaroqueMusic");
+            restored.DiscFolderLocation.AudioStorageRoot.IsEnabled.Should().BeFalse();
+
+            var invalid = document with
+            {
+                AudioStorageRoots = document.AudioStorageRoots!.Select(
+                    root => root.Key == historyPayload.Key ? root with { IsEnabled = true } : root).ToArray()
+            };
+            await WriteBackupAsync(backupPath, invalid, token);
+            var replace = () => service.ReplaceFromImportFileAsync(backupPath, token);
+            await replace.Should().ThrowAsync<InvalidDataException>().WithMessage("*audio storage root*");
+            (await verification.AudioFileLocations.CountAsync(token)).Should().Be(1);
         }
         finally
         {
@@ -1015,7 +1092,13 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            var preview = await service.PreviewNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var legacyPreview = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            legacyPreview.Summary.AppliedCount.Should().Be(0);
+            var match = legacyPreview.Changes.Single(change => change.LegacyMatch is not null);
+            match.TrackIndex.Should().Be(1);
+            var approval = (await service.ReviewLegacyImportMatchesAsync(
+                legacyPreview, [match.LegacyMatch!], Guid.NewGuid(), cancellationToken))!;
+            var preview = approval.Summary;
 
             preview.UpdatedTrackCount.Should().Be(1);
             preview.UpdatedDiscCount.Should().Be(0);
@@ -1029,7 +1112,9 @@ public sealed class CadenzaBackupServiceTests
                 previewTrack.LastModified.Should().Be(existingModified);
             }
 
-            var result = await service.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var outcome = await service.ApplyIncrementalImportAsync(approval, cancellationToken);
+            outcome.Status.Should().Be(CadenzaIncrementalImportStatus.Committed);
+            var result = outcome.Result!;
 
             result.UpdatedTrackCount.Should().Be(1);
             result.UpdatedDiscCount.Should().Be(0);
@@ -1127,7 +1212,10 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            var result = await service.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken);
+            var approval = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            var outcome = await service.ApplyIncrementalImportAsync(approval, cancellationToken);
+            outcome.Status.Should().Be(CadenzaIncrementalImportStatus.Committed);
+            var result = outcome.Result!;
 
             result.AddedDiscCount.Should().Be(1);
             result.AddedTrackCount.Should().Be(1);
@@ -1204,35 +1292,48 @@ public sealed class CadenzaBackupServiceTests
     }
 
     [Fact]
-    public async Task Csv_import_accepts_headerless_v1_sql_export_shape()
+    public async Task Replace_from_import_file_accepts_headerless_windows_1252_export()
     {
+        var name = $"Cadenza_BackupHeaderlessCsv_{Guid.NewGuid():N}";
+        var options = CreateOptions(
+            $@"Server=(localdb)\MSSQLLocalDB;Database={name};Trusted_Connection=True;Encrypt=False");
         var cancellationToken = TestContext.Current.CancellationToken;
         var csvPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.csv");
 
         try
         {
+            await using (var setup = new CadenzaDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync(cancellationToken);
+            }
+
             await File.WriteAllTextAsync(
                 csvPath,
-                "2;Peter I. Tchaikovsky;37a;The Seasons;NULL;NULL;Classic;;Peter I. Tchaikovsky;Michael Ponti, piano;2026-05-22 22:57:10.1042434"
+                "2;Peter I. Tchaikovsky;37a;Les Saisons – août;NULL;NULL;Classic;;Peter I. Tchaikovsky;Michael Ponti, piano;2026-05-22 22:57:10.1042434"
                 + Environment.NewLine
                 + "2;Peter I. Tchaikovsky;59;Doumka 'Russian Country Scene';NULL;NULL;Classical;;Peter I. Tchaikovsky;Peter Schmalfuss, piano;2026-05-22 22:57:10.1042434",
+                CodePagesEncodingProvider.Instance.GetEncoding(1252)!,
                 cancellationToken);
 
-            var discs = await new CsvMusicImportService().ImportAsync(csvPath, cancellationToken);
+            var service = new CadenzaBackupService(new TestDbContextFactory(options), new CsvMusicImportService());
+            await service.ReplaceFromImportFileAsync(csvPath, cancellationToken);
 
-            var disc = discs.Should().ContainSingle().Subject;
+            await using var verification = new CadenzaDbContext(options);
+            var disc = await verification.Discs.Include(candidate => candidate.Tracks).SingleAsync(cancellationToken);
             disc.DiscIndex.Should().Be(2);
-            disc.Title.Should().Be("The Seasons");
+            disc.Title.Should().Be("Les Saisons – août");
             disc.FiledUnder.Should().Be("Peter I. Tchaikovsky");
             disc.Tracks.Should().HaveCount(2);
             disc.Tracks.Select(track => track.Genre).Should().OnlyContain(genre => genre == TrackGenre.Classical);
-            disc.Tracks.First().Conductor.Should().BeNull();
-            disc.Tracks.First().Orchestra.Should().BeNull();
-            disc.Tracks.First().PerformedBy.Should().Be("Michael Ponti, piano");
+            var firstTrack = disc.Tracks.Single(track => track.TrackIndex == 1);
+            firstTrack.Conductor.Should().BeNull();
+            firstTrack.Orchestra.Should().BeNull();
+            firstTrack.PerformedBy.Should().Be("Michael Ponti, piano");
         }
         finally
         {
             DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
         }
     }
 
@@ -1280,17 +1381,17 @@ public sealed class CadenzaBackupServiceTests
     }
 
     [Theory]
-    [InlineData("Classic", TrackGenre.Classical)]
-    [InlineData("Classical", TrackGenre.Classical)]
-    [InlineData("HeavyMetal", TrackGenre.HeavyMetal)]
-    [InlineData("JazzNeo", TrackGenre.JazzNeo)]
-    [InlineData("MusicalPlays", TrackGenre.MusicalPlays)]
-    [InlineData("NewAge", TrackGenre.NewAge)]
-    [InlineData("SingerSongwriter", TrackGenre.SingerSongwriter)]
-    [InlineData("ClassicCompilations", TrackGenre.ClassicCompilations)]
+    [InlineData("Classic", nameof(TrackGenre.Classical))]
+    [InlineData("Classical", nameof(TrackGenre.Classical))]
+    [InlineData("HeavyMetal", nameof(TrackGenre.HeavyMetal))]
+    [InlineData("JazzNeo", nameof(TrackGenre.JazzNeo))]
+    [InlineData("MusicalPlays", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("NewAge", nameof(TrackGenre.NewAge))]
+    [InlineData("SingerSongwriter", nameof(TrackGenre.SingerSongwriter))]
+    [InlineData("ClassicCompilations", nameof(TrackGenre.ClassicCompilations))]
     public async Task Replace_from_import_file_accepts_compact_enum_style_csv_genres(
         string csvGenre,
-        TrackGenre expectedGenre)
+        string expectedGenre)
     {
         var databaseName = $"Cadenza_BackupCsvCompactGenre_{Guid.NewGuid():N}";
         var connectionString =
@@ -1321,7 +1422,7 @@ public sealed class CadenzaBackupServiceTests
 
             await using var verifyContext = new CadenzaDbContext(options);
             var track = await verifyContext.Tracks.SingleAsync(cancellationToken);
-            track.Genre.Should().Be(expectedGenre);
+            track.Genre.Key.Should().Be(expectedGenre);
         }
         finally
         {
@@ -1491,6 +1592,127 @@ public sealed class CadenzaBackupServiceTests
     }
 
     [Fact]
+    public async Task A_valid_empty_native_backup_can_still_replace_a_catalog()
+    {
+        var name = $"Cadenza_EmptyNativeBackup_{Guid.NewGuid():N}";
+        var options = CreateOptions(
+            $@"Server=(localdb)\MSSQLLocalDB;Database={name};Trusted_Connection=True;Encrypt=False");
+        var token = TestContext.Current.CancellationToken;
+        var backupPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+
+        try
+        {
+            await using (var setup = new CadenzaDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync(token);
+                var disc = new Disc { DiscIndex = 35, Title = "Previous catalog" };
+                disc.Tracks.Add(new Track
+                {
+                    TrackIndex = 1, Genre = TrackGenre.Baroque, Composer = "Composer", Title = "Track"
+                });
+                setup.Discs.Add(disc);
+                await setup.SaveChangesAsync(token);
+            }
+
+            var document = new CadenzaBackupDocument(CadenzaBackupService.CurrentFormatVersion, DateTime.UtcNow,
+                "Cadenza", null, NextDiscIndex: 8, Discs: [],
+                AudioStorageRoots: [], DiscFileLocations: [], AudioFileLocations: []);
+            await WriteBackupAsync(backupPath, document, token);
+            await new CadenzaBackupService(new TestDbContextFactory(options))
+                .ReplaceFromImportFileAsync(backupPath, token);
+
+            await using var verification = new CadenzaDbContext(options);
+            (await verification.Discs.CountAsync(token)).Should().Be(0);
+            (await verification.Tracks.CountAsync(token)).Should().Be(0);
+            (await verification.CatalogStates.SingleAsync(token)).NextDiscIndex.Should().Be(8);
+        }
+        finally
+        {
+            DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \r\n\r\n")]
+    [InlineData("genre;CDkey;CDtitle;composer;title\r\n")]
+    public async Task Empty_csv_replacement_preserves_the_catalog_and_file_observations(string contents)
+    {
+        var name = $"Cadenza_EmptyCsv_{Guid.NewGuid():N}";
+        var options = CreateOptions(
+            $@"Server=(localdb)\MSSQLLocalDB;Database={name};Trusted_Connection=True;Encrypt=False");
+        var token = TestContext.Current.CancellationToken;
+        var csvPath = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.csv");
+        const string folderPath = "Existing disc #0011";
+        const string filePath = "01 Existing track.flac";
+
+        try
+        {
+            int discId;
+            int trackId;
+            long folderId;
+            long fileId;
+            await using (var setup = new CadenzaDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync(token);
+                var disc = new Disc { DiscIndex = 11, Title = "Existing disc" };
+                var track = new Track
+                {
+                    TrackIndex = 1, Genre = TrackGenre.Baroque, Composer = "Composer", Title = "Existing track"
+                };
+                disc.Tracks.Add(track);
+                var root = await setup.AudioStorageRoots.SingleAsync(item => item.Key == "BaroqueMusic", token);
+                var folder = new DiscFolderLocationEntity
+                {
+                    Disc = disc,
+                    AudioStorageRoot = root,
+                    ObservedDiscIndex = disc.DiscIndex,
+                    RelativeFolderPath = folderPath,
+                    RelativeFolderPathKey = AudioPathKey.Create(folderPath),
+                    NamingFormat = AudioFolderNamingFormat.TrailingHash,
+                    Status = AudioLocationStatus.Known
+                };
+                var file = new AudioFileLocationEntity
+                {
+                    RelativeFilePath = filePath,
+                    RelativeFilePathKey = AudioPathKey.Create(filePath),
+                    Status = AudioLocationStatus.Known
+                };
+                folder.AudioFiles.Add(file);
+                setup.DiscFolderLocations.Add(folder);
+                setup.CatalogStates.Add(new CatalogState { Id = 1, NextDiscIndex = 200 });
+                await setup.SaveChangesAsync(token);
+                (discId, trackId, folderId, fileId) = (disc.Id, track.Id, folder.Id, file.Id);
+            }
+
+            await File.WriteAllTextAsync(csvPath, contents, token);
+            var service = new CadenzaBackupService(new TestDbContextFactory(options), new CsvMusicImportService());
+            await service.Invoking(candidate => candidate.ReplaceFromImportFileAsync(csvPath, token))
+                .Should().ThrowAsync<InvalidDataException>()
+                .WithMessage("The selected CSV does not contain any catalog records.");
+
+            await using var verification = new CadenzaDbContext(options);
+            (await verification.Discs.SingleAsync(token)).Id.Should().Be(discId);
+            (await verification.Tracks.SingleAsync(token)).Id.Should().Be(trackId);
+            var indexedFolder = await verification.DiscFolderLocations.SingleAsync(token);
+            indexedFolder.Id.Should().Be(folderId);
+            indexedFolder.DiscId.Should().Be(discId);
+            indexedFolder.Status.Should().Be(AudioLocationStatus.Known);
+            var indexedFile = await verification.AudioFileLocations.SingleAsync(token);
+            indexedFile.Id.Should().Be(fileId);
+            indexedFile.DiscFolderLocationId.Should().Be(folderId);
+            indexedFile.Status.Should().Be(AudioLocationStatus.Known);
+            (await verification.CatalogStates.SingleAsync(token)).NextDiscIndex.Should().Be(200);
+        }
+        finally
+        {
+            DeleteFileIfExists(csvPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
     public async Task Replace_from_import_file_rejects_csv_rows_with_unsupported_genre()
     {
         var databaseName = $"Cadenza_BackupCsvUnsupportedGenre_{Guid.NewGuid():N}";
@@ -1533,8 +1755,13 @@ public sealed class CadenzaBackupServiceTests
         }
     }
 
-    [Fact]
-    public async Task Replace_from_backup_rejects_rows_that_do_not_pass_save_validation()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public async Task Native_restore_accepts_missing_genre_credits_after_read_only_preflight(int formatVersion)
     {
         var databaseName = $"Cadenza_BackupImportSaveValidation_{Guid.NewGuid():N}";
         var connectionString =
@@ -1571,7 +1798,7 @@ public sealed class CadenzaBackupServiceTests
             }
 
             var invalidDocument = new CadenzaBackupDocument(
-                5,
+                formatVersion,
                 DateTime.UtcNow,
                 "Cadenza",
                 "1.0",
@@ -1605,28 +1832,146 @@ public sealed class CadenzaBackupServiceTests
                                 null,
                                 null,
                                 string.Empty,
-                                DateTime.UtcNow)
-                        })
-                });
+                                DateTime.UtcNow,
+                                PortableId: Guid.NewGuid())
+                        },
+                        PortableId: Guid.NewGuid())
+                }, AudioStorageRoots: [], DiscFileLocations: [], AudioFileLocations: []);
             await WriteBackupAsync(backupPath, invalidDocument, cancellationToken);
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            await service.Invoking(candidate => candidate.ReplaceFromBackupAsync(backupPath, cancellationToken))
-                .Should().ThrowAsync<InvalidDataException>()
-                .WithMessage("*composer or performed by*");
+            var preview = await service.PrepareReplacementAsync(backupPath, cancellationToken);
+            preview.DiscCount.Should().Be(1);
+            preview.TrackCount.Should().Be(1);
+            preview.Issues.Should().ContainSingle().Which.Reason.Should().Contain("composer or performer");
 
             await using var verifyContext = new CadenzaDbContext(options);
-            var existingDisc = await verifyContext.Discs
+            (await verifyContext.Discs.AsNoTracking().SingleAsync(cancellationToken)).DiscIndex.Should().Be(11);
+            var applied = await service.ApplyReplacementAsync(preview, cancellationToken);
+            applied.Issues.Should().BeEquivalentTo(preview.Issues);
+            var importedDisc = await verifyContext.Discs
                 .Include(disc => disc.Tracks)
                 .SingleAsync(cancellationToken);
-            existingDisc.DiscIndex.Should().Be(11);
-            existingDisc.Title.Should().Be("Existing Disc");
-            existingDisc.Tracks.Single().Title.Should().Be("Existing Track");
+            importedDisc.DiscIndex.Should().Be(1);
+            importedDisc.Tracks.Single().Composer.Should().BeEmpty();
+            importedDisc.Tracks.Single().Genre.Should().Be(TrackGenre.Modern);
+            var snapshot = await new AudioFileLocationRepository(new TestDbContextFactory(options))
+                .LoadSnapshotAsync(cancellationToken);
+            snapshot.RepairIssues.Should().ContainSingle().Which.DiscId.Should().Be(importedDisc.Id);
         }
         finally
         {
             DeleteFileIfExists(backupPath);
+            await DeleteDatabaseAsync(options);
+        }
+    }
+
+    [Fact]
+    public async Task Native_restore_preserves_original_metadata_and_isolates_unsafe_paths_in_version_7()
+    {
+        var databaseName = $"Cadenza_RestoreEvidence_{Guid.NewGuid():N}";
+        var options = CreateOptions(
+            $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;Encrypt=False");
+        var token = TestContext.Current.CancellationToken;
+        var input = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+        var export = Path.Combine(Path.GetTempPath(), $"Cadenza-{Guid.NewGuid():N}.cadenza.json");
+        var factory = new TestDbContextFactory(options);
+        var service = new CadenzaBackupService(factory);
+        try
+        {
+            await using var verification = new CadenzaDbContext(options);
+            await verification.Database.EnsureCreatedAsync(token);
+            var oldDisc = new Disc { DiscIndex = 82, Title = "Old catalog" };
+            oldDisc.Tracks.Add(new Track { TrackIndex = 1, Title = "Old work", Genre = TrackGenre.Baroque, Composer = "Composer" });
+            verification.Discs.Add(oldDisc);
+            await verification.SaveChangesAsync(token);
+            verification.ChangeTracker.Clear();
+            await File.WriteAllTextAsync(input, "{unreadable", token);
+            var prepareUnreadable = () => service.PrepareReplacementAsync(input, token);
+            await prepareUnreadable.Should().ThrowAsync<InvalidDataException>().WithMessage("*could not read*");
+            (await verification.Discs.AsNoTracking().SingleAsync(token)).DiscIndex.Should().Be(82);
+
+            var timestamp = new DateTime(2026, 7, 3, 12, 30, 0, DateTimeKind.Utc);
+            const string unsupportedGenre = "Original unrecognized genre";
+            const string unsupportedMedia = "Original unknown media";
+            const string rootKey = "BaroqueMusic";
+            const string unsafePath = @"..\external.flac";
+            var originalTitle = new string('x', 263);
+            var originalTrack = CreateMinimalBackupDisc(73, "Ignored").Tracks.Single() with
+            {
+                Genre = unsupportedGenre, PortableId = Guid.NewGuid(), LastModifiedUtc = timestamp
+            };
+            var originalDisc = CreateMinimalBackupDisc(73, originalTitle) with
+            {
+                Media = unsupportedMedia, Tracks = [originalTrack], PortableId = Guid.NewGuid(), LastModifiedUtc = timestamp
+            };
+            var root = new CadenzaBackupStorageRoot(rootKey, "MUSIC", @"X:\Portable\BAROQUE", "Curated", 0, true);
+            var unboundRoot = root with { Key = "ForeignRoot", RootPath = @"C:\Other\BAROQUE" };
+            var folder = new CadenzaBackupDiscLocation(73, 73, rootKey, "0073 Album", null,
+                nameof(AudioFolderNamingFormat.Leading), nameof(AudioLocationStatus.Known), timestamp, timestamp);
+            var originalFile = new CadenzaBackupAudioFileLocation(
+                1, rootKey, folder.RelativeFolderPath, unsafePath, nameof(AudioLocationStatus.Known), timestamp, timestamp);
+            var document = new CadenzaBackupDocument(7, timestamp, "Cadenza", "2.5", 82, [originalDisc],
+                [root, unboundRoot], [folder], [originalFile]);
+            await WriteBackupAsync(input, document, token);
+            var preview = await service.PrepareReplacementAsync(input, token);
+            preview.Issues.Should().Contain(issue => issue.RelativePath == unsafePath);
+            (await verification.Discs.AsNoTracking().SingleAsync(token)).DiscIndex.Should().Be(82);
+
+            await WriteBackupAsync(input, document with { NextDiscIndex = 83 }, token);
+            var applyStaleFile = () => service.ApplyReplacementAsync(preview, token);
+            await applyStaleFile.Should().ThrowAsync<CadenzaReplacementExpiredException>();
+            (await verification.Discs.AsNoTracking().SingleAsync(token)).DiscIndex.Should().Be(82);
+
+            await WriteBackupAsync(input, document, token);
+            preview = await service.PrepareReplacementAsync(input, token);
+            var localRoot = await verification.AudioStorageRoots.SingleAsync(candidate => candidate.Key == rootKey, token);
+            localRoot.RootPath = @"C:\Other\BAROQUE";
+            await verification.SaveChangesAsync(token);
+            var applyStaleBinding = () => service.ApplyReplacementAsync(preview, token);
+            await applyStaleBinding.Should().ThrowAsync<CadenzaReplacementExpiredException>();
+            (await verification.Discs.AsNoTracking().SingleAsync(token)).DiscIndex.Should().Be(82);
+
+            preview = await service.PrepareReplacementAsync(input, token);
+            var result = await service.ApplyReplacementAsync(preview, token);
+            result.Issues.Should().BeEquivalentTo(preview.Issues);
+            var restored = await verification.Discs.AsNoTracking().Include(disc => disc.Tracks).SingleAsync(token);
+            restored.PortableId.Should().Be(originalDisc.PortableId!.Value);
+            restored.Media.Should().Be(DiscMedia.Unknown);
+            restored.LastModified.Should().Be(timestamp);
+            restored.Tracks.Single().PortableId.Should().Be(originalTrack.PortableId!.Value);
+            restored.Tracks.Single().Genre.Should().Be(TrackGenre.Unknown);
+            restored.Tracks.Single().LastModified.Should().Be(timestamp);
+            (await verification.AudioFileLocations.AnyAsync(token)).Should().BeFalse();
+
+            var locations = new AudioFileLocationRepository(factory);
+            var restoredTrackId = restored.Tracks.Single().Id;
+            var snapshot = await locations.LoadSnapshotAsync(token);
+            snapshot.RepairIssues.Should().Contain(issue => issue.TrackId == restoredTrackId
+                && issue.Reason == "Choose a genre for this track.");
+            snapshot.RepairIssues.Should().Contain(issue => issue.RelativePath == unsafePath && issue.DiscId == restored.Id);
+            await service.ExportAsync(export, token);
+            var roundTrip = JsonSerializer.Deserialize<CadenzaBackupDocument>(await File.ReadAllTextAsync(export, token),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            roundTrip.FormatVersion.Should().Be(CadenzaBackupService.CurrentFormatVersion);
+            roundTrip.Discs.Single().Title.Should().Be(originalTitle);
+            roundTrip.Discs.Single().Media.Should().Be(unsupportedMedia);
+            roundTrip.Discs.Single().Tracks.Single().Genre.Should().Be(unsupportedGenre);
+            roundTrip.AudioStorageRoots.Should().Contain(unboundRoot);
+            roundTrip.AudioFileLocations.Should().ContainSingle().Which.Should().Be(originalFile);
+            (await service.PrepareReplacementAsync(export, token)).Issues.Should().HaveCount(preview.Issues.Count);
+
+            await verification.Tracks.Where(track => track.Id == restoredTrackId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(track => track.Genre, TrackGenre.Baroque), token);
+            var repaired = await locations.LoadSnapshotAsync(token);
+            repaired.RepairIssues.Should().NotContain(issue => issue.TrackId == restoredTrackId);
+            repaired.RepairIssues.Should().Contain(issue => issue.RelativePath == unsafePath && issue.DiscId == restored.Id);
+        }
+        finally
+        {
+            DeleteFileIfExists(input);
+            DeleteFileIfExists(export);
             await DeleteDatabaseAsync(options);
         }
     }
@@ -1717,7 +2062,10 @@ public sealed class CadenzaBackupServiceTests
 
             var service = new CadenzaBackupService(new TestDbContextFactory(options));
 
-            await service.Invoking(candidate => candidate.ImportNewOrModifiedFromBackupAsync(backupPath, cancellationToken))
+            var preview = await service.PrepareIncrementalImportAsync(backupPath, Guid.NewGuid(), cancellationToken);
+            var match = preview.Changes.Single(change => change.LegacyMatch is not null).LegacyMatch!;
+            await service.Invoking(candidate => candidate.ReviewLegacyImportMatchesAsync(
+                    preview, [match], Guid.NewGuid(), cancellationToken))
                 .Should().ThrowAsync<InvalidDataException>()
                 .WithMessage("*composer or performed by*");
 
@@ -1846,6 +2194,7 @@ public sealed class CadenzaBackupServiceTests
         await cleanupContext.Database.EnsureDeletedAsync(CancellationToken.None);
     }
 
+    // Creates contexts for independent import, export, and verification attempts in the same temporary catalog.
     private sealed class TestDbContextFactory : IDbContextFactory<CadenzaDbContext>
     {
         private readonly DbContextOptions<CadenzaDbContext> options;
@@ -1861,6 +2210,7 @@ public sealed class CadenzaBackupServiceTests
         }
     }
 
+    // Records the isolation level of every export reader to verify one serializable snapshot.
     private sealed class ExportTransactionInterceptor : DbCommandInterceptor
     {
         public List<IsolationLevel?> ReaderIsolationLevels { get; } = [];
@@ -1870,6 +2220,7 @@ public sealed class CadenzaBackupServiceTests
             ReaderIsolationLevels.Clear();
         }
 
+        // Captures the read's enclosing transaction level without changing the SQL result.
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
             CommandEventData eventData,

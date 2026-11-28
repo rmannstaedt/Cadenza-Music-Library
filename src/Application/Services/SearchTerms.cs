@@ -1,7 +1,9 @@
 namespace Cadenza.Application.Services;
 
+// Shares catalog search tokenization and the all-terms matching rule across query paths.
 public static class SearchTerms
 {
+    // Extracts runs of letters and digits so punctuation can separate search terms.
     public static IReadOnlyCollection<string> Parse(string? searchText)
     {
         if (string.IsNullOrWhiteSpace(searchText))
@@ -32,6 +34,7 @@ public static class SearchTerms
         return terms;
     }
 
+    // Requires each term to match at least one searchable field, allowing different fields to satisfy different terms.
     public static bool MatchesAllTerms(
         IEnumerable<string?> searchableValues,
         IReadOnlyCollection<string> terms)

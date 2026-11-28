@@ -1,32 +1,37 @@
-using System.Diagnostics;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Services;
 
 namespace Cadenza;
 
+// Lets the parent scan service run a worker and receive its compact progress and terminal result.
 internal interface IStartupAudioScanWorkerLauncher
 {
+    // Runs the child scan with a progress callback and cancellation owned by the parent.
     Task<AudioLocationStartupScanState> RunAsync(
         Action<AudioLocationStartupScanState> publishProgress,
         CancellationToken cancellationToken);
 }
 
+// Keeps the interactive scan lifecycle and shared snapshot publication in the parent WPF process.
 internal sealed class OutOfProcessAudioLocationStartupScanService
     : IAudioLocationStartupScanService
 {
     private readonly object stateLock = new();
-    private readonly IAudioLocationSnapshot snapshot;
+    private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
     private readonly IStartupAudioScanWorkerLauncher workerLauncher;
     private AudioLocationStartupScanState current = AudioLocationStartupScanState.NotStarted;
     private Task completion = Task.CompletedTask;
     private bool hasStarted;
 
+    // Pairs the worker launcher with the parent-side snapshot publisher used at completion.
     public OutOfProcessAudioLocationStartupScanService(
         IAudioLocationSnapshot snapshot,
-        IStartupAudioScanWorkerLauncher? workerLauncher = null)
+        IStartupAudioScanWorkerLauncher workerLauncher,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null)
     {
-        this.snapshot = snapshot;
-        this.workerLauncher = workerLauncher ?? new StartupAudioScanWorkerLauncher();
+        this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
+        this.workerLauncher = workerLauncher;
     }
 
     public AudioLocationStartupScanState Current
@@ -53,6 +58,7 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
 
     public event EventHandler? StateChanged;
 
+    // Starts at most one worker run for the session and publishes observable progress to the workspace.
     public void Start(CancellationToken cancellationToken = default)
     {
         lock (stateLock)
@@ -64,17 +70,19 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
 
             hasStarted = true;
             current = AudioLocationStartupScanState.Running(0);
-            completion = RunContainedAsync(cancellationToken);
+            completion = Task.Run(() => RunContainedAsync(cancellationToken), CancellationToken.None);
         }
 
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Publishes the terminal result and refreshes persisted evidence after the worker has completed.
     private async Task RunContainedAsync(CancellationToken cancellationToken)
     {
+        AudioLocationStartupScanState terminalState;
         try
         {
-            var terminalState = await workerLauncher.RunAsync(
+            terminalState = await workerLauncher.RunAsync(
                 state =>
                 {
                     if (state.IsRunning)
@@ -83,30 +91,44 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
                     }
                 },
                 cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // The worker owns filesystem enumeration and SQL reconciliation. Only the
-            // final immutable display snapshot is materialized in the WPF process.
-            await snapshot.RefreshAsync(cancellationToken);
-            Publish(terminalState);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Publish(Current with
+            terminalState = Current with
             {
                 Phase = AudioLocationStartupScanPhase.Cancelled,
                 CurrentRootKey = null
-            });
+            };
         }
         catch (Exception exception)
         {
-            Publish(Current with
+            terminalState = Current with
             {
                 Phase = AudioLocationStartupScanPhase.Failed,
                 CurrentRootKey = null,
                 FailureMessage = exception.Message
-            });
+            };
         }
+
+        // SQL reconciliation occurs in the worker. Publish committed observations in the
+        // desktop once, including a partial batch confirmed by worker progress.
+        string? warning = null;
+        if (terminalState.TotalRootCount > 0
+            || terminalState.Phase is AudioLocationStartupScanPhase.Completed
+                or AudioLocationStartupScanPhase.CompletedWithIssues)
+        {
+            using var shutdownPublication = new CancellationTokenSource();
+            var token = cancellationToken;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                shutdownPublication.CancelAfter(TimeSpan.FromSeconds(2));
+                token = shutdownPublication.Token;
+            }
+
+            warning = (await snapshotPublisher.PublishAsync(token)).WarningMessage;
+        }
+
+        Publish(terminalState with { SnapshotWarning = warning });
     }
 
     private void Publish(AudioLocationStartupScanState state)
@@ -117,107 +139,5 @@ internal sealed class OutOfProcessAudioLocationStartupScanService
         }
 
         StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-}
-
-internal sealed class StartupAudioScanWorkerLauncher : IStartupAudioScanWorkerLauncher
-{
-    public async Task<AudioLocationStartupScanState> RunAsync(
-        Action<AudioLocationStartupScanState> publishProgress,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(publishProgress);
-
-        var executablePath = Environment.ProcessPath
-            ?? throw new InvalidOperationException("Cadenza's executable path is unavailable.");
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = executablePath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                WorkingDirectory = AppContext.BaseDirectory
-            },
-            EnableRaisingEvents = true
-        };
-        process.StartInfo.ArgumentList.Add(StartupAudioScanWorkerProtocol.Argument);
-
-        if (!process.Start())
-        {
-            throw new InvalidOperationException("The isolated startup scan worker could not be started.");
-        }
-
-        TrySetBackgroundPriority(process);
-        using var cancellationRegistration = cancellationToken.Register(
-            static state => TryTerminate((Process)state!),
-            process);
-        var errorReadTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-        AudioLocationStartupScanState? terminalState = null;
-        while (await process.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
-        {
-            if (!StartupAudioScanWorkerProtocol.TryDeserialize(line, out var state)
-                || state is null)
-            {
-                continue;
-            }
-
-            if (state.IsRunning)
-            {
-                publishProgress(state);
-            }
-            else
-            {
-                terminalState = state;
-            }
-        }
-
-        await process.WaitForExitAsync(cancellationToken);
-        var error = await errorReadTask;
-        if (terminalState is not null)
-        {
-            return terminalState;
-        }
-
-        throw new InvalidOperationException(
-            string.IsNullOrWhiteSpace(error)
-                ? $"The isolated startup scan worker exited with code {process.ExitCode} without reporting completion."
-                : $"The isolated startup scan worker failed: {error.Trim()}");
-    }
-
-    private static void TrySetBackgroundPriority(Process process)
-    {
-        try
-        {
-            process.PriorityClass = ProcessPriorityClass.Idle;
-        }
-        catch (Exception exception) when (
-            exception is InvalidOperationException
-                or NotSupportedException
-                or System.ComponentModel.Win32Exception)
-        {
-            // Process isolation is the hard boundary. Priority lowering is an additional
-            // responsiveness safeguard and may be unavailable under a restrictive host.
-        }
-    }
-
-    private static void TryTerminate(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (Exception exception) when (
-            exception is InvalidOperationException
-                or NotSupportedException
-                or System.ComponentModel.Win32Exception)
-        {
-        }
     }
 }

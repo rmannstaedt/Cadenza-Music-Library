@@ -2,8 +2,10 @@ using Cadenza.Application.Abstractions;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Performs the one Windows directory move approved by the journaled rename workflow.
 public sealed class WindowsAudioFolderMutationAdapter : IAudioFolderMutationAdapter
 {
+    // Verifies that both paths share a parent and then submits the physical rename.
     public Task RenameAsync(
         string sourcePath,
         string targetPath,

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Replaces track-owned file associations with disc-owned physical inventory that can be rescanned.
     /// <inheritdoc />
     public partial class ReplaceTrackLocationsWithDiscAudioFiles : Migration
     {

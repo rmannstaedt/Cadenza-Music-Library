@@ -5,6 +5,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Tests;
 
+// Verifies which disc audio-format fields are retained or cleared for each medium and encoding.
 public sealed class DiscMediaMetadataRulesTests
 {
     [Fact]

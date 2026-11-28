@@ -3,6 +3,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Tests;
 
+// Checks that editor-follow positioning keeps the saved track visible and maximizes context from its disc.
 public sealed class LibraryDiscViewportWindowSelectorTests
 {
     [Fact]

@@ -7,6 +7,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Owns the physical-file grid's WPF input, selection positioning, and state restoration for any pane host.
 public partial class FolderTreePane : UserControl
 {
     private readonly FolderTreeRowsGridViewManager rowsGridViewManager;
@@ -15,6 +16,7 @@ public partial class FolderTreePane : UserControl
     private FolderTreePaneViewModel? subscribedViewModel;
     private string discIdJumpText = string.Empty;
 
+    // Installs the shared grid mechanics and the event handlers needed for live pane reuse.
     public FolderTreePane()
     {
         InitializeComponent();
@@ -40,6 +42,7 @@ public partial class FolderTreePane : UserControl
         ActivateViewModel(viewModel);
     }
 
+    // Moves view-state ownership and subscriptions when a loaded reusable control receives a new pane.
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         ClearDiscIdJumpText();
@@ -129,6 +132,7 @@ public partial class FolderTreePane : UserControl
         }
     }
 
+    // Replays a pending selection if its pane is active and no newer visual attempt has taken over.
     private void ApplyPendingSelection(FolderTreePaneViewModel viewModel)
     {
         if (!IsLoaded
@@ -148,6 +152,7 @@ public partial class FolderTreePane : UserControl
             selectionPositioningCancellation);
     }
 
+    // Confirms file positioning only after WPF reports that the exact current request reached its viewport target.
     private async Task ApplyPendingSelectionAsync(
         FolderTreePaneViewModel viewModel,
         FolderTreeRowViewModel row,
@@ -182,12 +187,32 @@ public partial class FolderTreePane : UserControl
 
     private void OnPanePreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (TryHandleNavigationKey(e) || TryHandleDiscIdJumpKey(e))
+        if (TryHandleEditKey(e) || TryHandleNavigationKey(e) || TryHandleDiscIdJumpKey(e))
         {
             e.Handled = true;
         }
     }
 
+    private bool TryHandleEditKey(KeyEventArgs e)
+    {
+        var source = e.OriginalSource as DependencyObject;
+        if (e.Key != Key.Enter || Keyboard.Modifiers is not ModifierKeys.None
+            || (!ReferenceEquals(source, RowsGrid) && source is not DataGridRow
+                && FindAncestor<DataGridCell>(source) is null))
+        {
+            return false;
+        }
+
+        if (ViewModel?.EditCatalogEntryCommand is { } command && command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        // Keep Enter from advancing the grid when the selected file has no editor target.
+        return true;
+    }
+
+    // Routes supported vertical browsing keys to the physical grid while text controls keep their input.
     public bool TryHandleNavigationKey(KeyEventArgs e)
     {
         if (FindAncestor<TextBoxBase>(e.OriginalSource as DependencyObject) is not null
@@ -199,6 +224,7 @@ public partial class FolderTreePane : UserControl
         return rowsGridViewManager.HandleNavigationKey(e);
     }
 
+    // Buffers an unmodified digit sequence for the pane's catalog-number prefix jump.
     public bool TryHandleDiscIdJumpKey(KeyEventArgs e)
     {
         if (Keyboard.Modifiers is not ModifierKeys.None
@@ -295,16 +321,17 @@ public partial class FolderTreePane : UserControl
     {
         if (e.ChangedButton != MouseButton.Left
             || FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject)?.Item
-                is not FolderTreeRowViewModel { Location: not null } row
+                is not FolderTreeRowViewModel row
+            || (row.Location is null && !row.IsRepairRow)
             || ViewModel is not { } viewModel)
         {
             return;
         }
 
         SelectSingleRow(row, viewModel);
-        if (viewModel.PlayInMusicPlayerCommand.CanExecute(null))
+        if (viewModel.EditCatalogEntryCommand.CanExecute(null))
         {
-            viewModel.PlayInMusicPlayerCommand.Execute(null);
+            viewModel.EditCatalogEntryCommand.Execute(null);
             e.Handled = true;
         }
     }
@@ -321,6 +348,7 @@ public partial class FolderTreePane : UserControl
         viewModel.SetSelectedRows([row]);
     }
 
+    // Persists a physical column width after the drag gesture finishes.
     private void OnColumnResizeCompleted(object sender, DragCompletedEventArgs e)
     {
         if (ViewModel is not { } viewModel)

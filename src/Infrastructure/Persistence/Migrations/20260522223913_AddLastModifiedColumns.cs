@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Adds row revision timestamps used to plan edits and compare catalog imports.
     /// <inheritdoc />
     public partial class AddLastModifiedColumns : Migration
     {

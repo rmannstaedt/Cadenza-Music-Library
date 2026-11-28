@@ -1,7 +1,9 @@
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Carries the catalog and physical context, status, and optional repair evidence shown by a Folder Tree row.
 public sealed record FolderTreeRowViewModel(
     int? DiscId,
     int DiscIndex,
@@ -21,8 +23,20 @@ public sealed record FolderTreeRowViewModel(
 {
     public string DiscIndexText => DiscIndex > 0 ? DiscIndex.ToString("D4") : string.Empty;
 
-    public string? StatusExplanation => LocationStatus switch
+    public PathRevealTarget? UnmatchedTarget { get; init; }
+
+    public CatalogRepairIssue? RepairIssue { get; init; }
+
+    public bool HasRepairIssue => RepairIssue is not null;
+
+    public bool IsRepairRow => RepairIssue is not null && Location is null && DiscLocation is null;
+
+    public string? StatusExplanation => RepairIssue?.Reason ?? LocationStatus switch
     {
+        AudioLocationStatus.Unknown when UnmatchedTarget is not null =>
+            "The last successful scan found this path without a matching catalog disc.",
+        AudioLocationStatus.UnavailableRoot when UnmatchedTarget is not null =>
+            "The source is unavailable. This path was retained from its last successful scan.",
         AudioLocationStatus.Unknown =>
             "Unknown: Cadenza has no usable classification for this filepath observation.",
         AudioLocationStatus.Unverified =>
@@ -39,6 +53,8 @@ public sealed record FolderTreeRowViewModel(
             "Ambiguous: The folder name did not provide one unambiguous Disc ID, so the scanner did not add it as active inventory.",
         AudioLocationStatus.Excluded =>
             "Excluded: This path is intentionally outside the scanned inventory and was not examined.",
+        AudioLocationStatus.UnavailableRoot when Location is not null =>
+            "This file was found in an earlier scan. Refresh to check it again when the storage root is available.",
         AudioLocationStatus.UnavailableRoot =>
             "Unavailable root: The configured storage root could not be reached or enumerated. Existing database observations were retained; this scan does not prove that their folders or files are missing.",
         _ => null

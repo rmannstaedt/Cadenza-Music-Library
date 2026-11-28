@@ -4,6 +4,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Checks that typed jump uses the configured group or flat label and returns the first visible match.
 public sealed class TypedJumpRuleTests
 {
     [Fact]

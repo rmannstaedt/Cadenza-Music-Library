@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Converts the legacy display key to a unique integer catalog number while preserving SQL disc identity.
     /// <inheritdoc />
     public partial class ConvertDiscIndexToInteger : Migration
     {

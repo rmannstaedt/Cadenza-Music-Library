@@ -3,9 +3,11 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Application.Services;
 
+// Converts between detached editor drafts and domain entities at the editor use-case boundary.
 internal static class DiscEditorMapper
 {
-    public static DiscEditorModel ToEditorModel(Disc disc)
+    // Builds a new draft with catalog labels and track fields for the editor.
+    public static DiscEditorModel ToEditorModel(Disc disc, GenreCatalogSnapshot catalog)
     {
         var model = new DiscEditorModel
         {
@@ -26,29 +28,19 @@ internal static class DiscEditorMapper
 
         foreach (var track in disc.Tracks.OrderBy(track => track.Id))
         {
-            model.Tracks.Add(new TrackEditorModel
-            {
-                Id = track.Id,
-                DiscId = track.DiscId,
-                Genre = EnumDisplay.FromTrackGenre(track.Genre),
-                Composer = track.Composer,
-                Opus = track.Opus,
-                Title = track.Title,
-                Conductor = track.Conductor,
-                Orchestra = track.Orchestra,
-                PerformedBy = track.PerformedBy,
-                NotesMarkdown = track.NotesMarkdown
-            });
+            model.Tracks.Add(ToEditorTrack(track, catalog));
         }
 
         return model;
     }
 
-    public static Disc ToDomain(DiscEditorModel model)
+    // Maps the disc draft and its tracks to a persistence input while retaining pending portable identities.
+    public static Disc ToDomain(DiscEditorModel model, GenreCatalogSnapshot catalog)
     {
         var disc = new Disc
         {
             Id = model.Id,
+            PortableId = model.InsertPortableId ?? Guid.NewGuid(),
             DiscIndex = model.DiscIndex,
             Media = EnumDisplay.ToDiscMedia(model.Media),
             Title = model.Title,
@@ -67,31 +59,36 @@ internal static class DiscEditorMapper
 
         foreach (var trackModel in model.Tracks)
         {
-            disc.Tracks.Add(new Track
-            {
-                Id = trackModel.Id,
-                DiscId = trackModel.DiscId,
-                Genre = EnumDisplay.ToTrackGenre(trackModel.Genre),
-                Composer = trackModel.Composer,
-                Opus = trackModel.Opus,
-                Title = trackModel.Title,
-                Conductor = trackModel.Conductor,
-                Orchestra = trackModel.Orchestra,
-                PerformedBy = trackModel.PerformedBy,
-                NotesMarkdown = trackModel.NotesMarkdown
-            });
+            disc.Tracks.Add(ToDomainTrack(trackModel, catalog));
         }
 
         return disc;
     }
 
-    public static Track ToDomainTrack(TrackEditorModel model)
+    // Uses the current display label for a saved genre when making an editor draft.
+    public static TrackEditorModel ToEditorTrack(Track track, GenreCatalogSnapshot catalog) => new()
+    {
+        Id = track.Id,
+        DiscId = track.DiscId,
+        Genre = catalog.Display(track.Genre),
+        Composer = track.Composer,
+        Opus = track.Opus,
+        Title = track.Title,
+        Conductor = track.Conductor,
+        Orchestra = track.Orchestra,
+        PerformedBy = track.PerformedBy,
+        NotesMarkdown = track.NotesMarkdown
+    };
+
+    // Maps one draft to a catalog track and supplies its stable identity for insert reconciliation.
+    public static Track ToDomainTrack(TrackEditorModel model, GenreCatalogSnapshot catalog)
     {
         return new Track
         {
             Id = model.Id,
             DiscId = model.DiscId,
-            Genre = EnumDisplay.ToTrackGenre(model.Genre),
+            PortableId = model.InsertPortableId ?? Guid.NewGuid(),
+            Genre = catalog.Resolve(model.Genre),
             Composer = model.Composer,
             Opus = model.Opus,
             Title = model.Title,

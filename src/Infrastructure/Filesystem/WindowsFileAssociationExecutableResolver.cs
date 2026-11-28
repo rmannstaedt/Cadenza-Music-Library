@@ -4,6 +4,7 @@ using Cadenza.Application.Abstractions;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Queries the Windows association for the executable that can handle a selected file extension.
 public sealed class WindowsFileAssociationExecutableResolver
     : IFileAssociationExecutableResolver
 {
@@ -21,6 +22,7 @@ public sealed class WindowsFileAssociationExecutableResolver
         this.associationQuery = associationQuery;
     }
 
+    // Uses the shell's two-call buffer sizing contract to read the current registered executable.
     public string? ResolveExecutable(string fileExtension)
     {
         if (string.IsNullOrWhiteSpace(fileExtension))

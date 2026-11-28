@@ -12,6 +12,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza.Tests;
 
+// Exercises editor drafts, lookups, filepaths, selection edits, and the save and deletion lifecycle.
 public sealed class Phase1DEditorViewModelTests
 {
     [Fact]
@@ -30,6 +31,28 @@ public sealed class Phase1DEditorViewModelTests
         workspace.HasUnsavedChanges.Should().BeFalse();
         workspace.RefreshFilepathsCommand.CanExecute(null).Should().BeTrue();
         audio.ScanService.ScanCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_published_catalog_genre_rebases_an_open_editor_without_overwriting_user_input(bool editedGenre)
+    {
+        var editingService = new FakeEditingService();
+        editingService.Discs[10] = CreateDisc(id: 10, discIndex: 100, trackId: 1000, title: "Selected Disc");
+        var audio = CreateAudioLocationFixture();
+        var workspace = CreateWorkspace(editingService, audioLocations: audio.Service);
+        workspace.SelectRow(Row(10, 100, "Selected Disc", trackId: 1000));
+        await workspace.OpenEditTrackForCurrentSelectionAsync();
+        if (editedGenre)
+        {
+            workspace.SelectedTrack!.Genre = "Modern";
+        }
+
+        await audio.Snapshot.PublishGenreAsync("Classical");
+
+        workspace.SelectedTrack!.Genre.Should().Be(editedGenre ? "Modern" : "Classical");
+        workspace.HasUnsavedChanges.Should().Be(editedGenre);
     }
 
     [Fact]
@@ -646,7 +669,7 @@ public sealed class Phase1DEditorViewModelTests
     public async Task Editor_save_validation_rejects_field_limit_and_required_field_violations()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateDisc();
         disc.Title = "";
         disc.Label = new string('L', 257);
@@ -1176,7 +1199,8 @@ public sealed class Phase1DEditorViewModelTests
                 snapshot,
                 scanService,
                 startupScanService: startupScanService),
-            scanService);
+            scanService,
+            snapshot);
     }
 
     private static LibraryViewRow Row(int discId, int discIndex, string discTitle, int? trackId = null)
@@ -1230,6 +1254,7 @@ public sealed class Phase1DEditorViewModelTests
     private static Task WaitUntilAsync(Func<bool> condition) =>
         TestWait.UntilAsync(condition, timeout: TimeSpan.FromSeconds(2));
 
+    // Records editor loads and writes and lets tests control asynchronous responses and validation failure.
     private sealed class FakeEditingService : ICadenzaEditingService
     {
         public Dictionary<int, DiscEditorModel> Discs { get; } = new();
@@ -1488,6 +1513,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Records the current delete plan and returns the chosen confirmation response.
     private sealed class RecordingDeleteConfirmationPrompt : IDeleteConfirmationPrompt
     {
         public bool Result { get; init; }
@@ -1501,10 +1527,13 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Groups the editor's shared filepath service with the scan and snapshot state the tests control.
     private sealed record AudioLocationFixture(
         AudioLocationPresentationService Service,
-        FakeAudioScanService ScanService);
+        FakeAudioScanService ScanService,
+        FakeAudioSnapshot Snapshot);
 
+    // Changes startup progress on demand to verify when the editor's filepath refresh becomes available.
     private sealed class MutableStartupScanService(AudioLocationStartupScanState current)
         : IAudioLocationStartupScanService
     {
@@ -1525,6 +1554,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Publishes an updated snapshot so tests can observe how an open draft rebases its catalog metadata.
     private sealed class FakeAudioSnapshot : IAudioLocationSnapshot
     {
         public FakeAudioSnapshot(AudioLocationSnapshotState current)
@@ -1532,10 +1562,25 @@ public sealed class Phase1DEditorViewModelTests
             Current = current;
         }
 
-        public AudioLocationSnapshotState Current { get; }
-        public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public AudioLocationSnapshotState Current { get; private set; }
+        public event EventHandler<AudioLocationSnapshotPublishedEventArgs>? Published;
+
+        // Changes the fixture genre and publishes it to the editor without replacing user-entered draft fields.
+        public Task PublishGenreAsync(string genre)
+        {
+            Current = Current with { CatalogTracks = Current.CatalogTracks.Select(track => track with { Genre = genre }).ToArray() };
+            return RefreshAsync();
+        }
+
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            Current = Current with { Version = Current.Version + 1 };
+            Published?.Invoke(this, new AudioLocationSnapshotPublishedEventArgs(Current));
+            return Task.CompletedTask;
+        }
     }
 
+    // Counts editor-initiated scans and returns a fixture result without traversing directories.
     private sealed class FakeAudioScanService : IAudioLocationScanService
     {
         public int ScanCount { get; private set; }
@@ -1545,7 +1590,8 @@ public sealed class Phase1DEditorViewModelTests
             CancellationToken cancellationToken = default,
             IProgress<AudioLocationScanProgress>? progress = null,
             AudioLocationSnapshotRefreshMode snapshotRefreshMode =
-                AudioLocationSnapshotRefreshMode.AfterScan)
+                AudioLocationSnapshotRefreshMode.AfterScan,
+            bool waitForAvailability = false)
         {
             ScanCount++;
             var now = DateTime.UtcNow;
@@ -1554,6 +1600,7 @@ public sealed class Phase1DEditorViewModelTests
         }
     }
 
+    // Captures the domain disc update produced by a real editor service in a view-model scenario.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public Disc? UpdatedDisc { get; private set; }
@@ -1575,14 +1622,6 @@ public sealed class Phase1DEditorViewModelTests
 
         public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
             string? genreFilter,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
-        }
-
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-            string? genreFilter,
-            int discCount,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
@@ -1630,14 +1669,19 @@ public sealed class Phase1DEditorViewModelTests
         public Task<Track> UpdateDiscAndAddTrackAsync(
             Disc disc,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             UpdatedDisc = disc;
             track.DiscId = disc.Id;
             return Task.FromResult(track);
         }
 
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        public Task<Track> UpdateTrackAsync(
+            int discId,
+            Track track,
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             track.DiscId = discId;
             return Task.FromResult(track);
@@ -1645,7 +1689,9 @@ public sealed class Phase1DEditorViewModelTests
 
         public Task UpdateDiscAsync(
             Disc disc,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             UpdatedDisc = disc;
             return Task.CompletedTask;
@@ -1655,7 +1701,9 @@ public sealed class Phase1DEditorViewModelTests
             IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             return Task.FromResult<IReadOnlyCollection<SavedTrackIdentity>>(
                 tracks.Select(track => new SavedTrackIdentity(

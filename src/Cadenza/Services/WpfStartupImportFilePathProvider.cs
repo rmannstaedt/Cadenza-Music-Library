@@ -3,8 +3,10 @@ using Cadenza.Application.Abstractions;
 
 namespace Cadenza;
 
+// Supplies the startup workflow with the native or CSV source explicitly chosen in WPF.
 public sealed class WpfStartupImportFilePathProvider : IStartupImportFilePathProvider
 {
+    // Prompts for an import file when initialization requests one and returns the selection or cancellation.
     public Task<string?> SelectImportFilePathAsync(CancellationToken cancellationToken = default)
     {
         var dialog = new OpenFileDialog

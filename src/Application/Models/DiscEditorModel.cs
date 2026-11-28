@@ -1,8 +1,11 @@
 namespace Cadenza.Application.Models;
 
+// Holds an editable disc draft and its tracks apart from the persisted aggregate.
 public sealed class DiscEditorModel
 {
     public int Id { get; init; }
+
+    public Guid? InsertPortableId { get; set; }
 
     public int DiscIndex { get; set; }
 

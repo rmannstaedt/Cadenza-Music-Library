@@ -2,14 +2,18 @@ using System.IO;
 using System.Windows.Threading;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Domain.Enums;
 
 namespace Cadenza.Presentation.Services;
 
+// Pairs a retained disc path with the evidence status the editor displays.
 public sealed record AudioDiscLocationDisplayItem(
     string Path,
     AudioLocationStatus Status);
 
+// Carries the editor's path summary and detailed retained locations for the selected disc or discs.
 public sealed record AudioDiscLocationDisplay(
     string DiscFilePaths,
     string Status,
@@ -19,13 +23,31 @@ public sealed record AudioDiscLocationDisplay(
         new("unknown", status, []);
 }
 
+// Reports a manual scan's committed results, interruptions, and subsequent snapshot publication outcome.
 public sealed record AudioLocationRefreshOutcome(
     int RootsScanned,
     int DiscLocationsFound,
     int AudioFilesFound,
     int IssueCount,
-    IReadOnlyCollection<AudioLocationScanResult> Results);
+    IReadOnlyCollection<AudioLocationScanResult> Results,
+    string? PublicationWarning = null,
+    string? Interruption = null,
+    int UpdatedGenreDiscCount = 0,
+    int RepairGenreDiscCount = 0);
 
+// Describes which catalog projections should refresh after verified genre changes or repairs.
+internal sealed class CatalogGenreProjectionChangedEventArgs(
+    IReadOnlySet<TrackGenre>? affectedGenres, bool savedGenresChanged) : EventArgs
+{
+    public bool SavedGenresChanged { get; } = savedGenresChanged;
+
+    // Checks whether a view's genre is affected, treating a changed saved genre as relevant to complete-catalog reads.
+    public bool Includes(string? genreFilter) => affectedGenres is null || (string.IsNullOrWhiteSpace(genreFilter)
+        ? SavedGenresChanged
+        : affectedGenres.Contains(EnumDisplay.ToTrackGenre(genreFilter)));
+}
+
+// Coordinates filepath snapshot state, startup and manual refresh, and location diagnostics for view models.
 public sealed class AudioLocationPresentationService
 {
     private readonly IAudioLocationSnapshot snapshot;
@@ -33,23 +55,53 @@ public sealed class AudioLocationPresentationService
     private readonly IAudioLocationMaintenanceService? maintenanceService;
     private readonly IAudioLocationScanBatchGate batchGate;
     private readonly IAudioLocationStartupScanService? startupScanService;
+    private readonly IAudioFolderTransformationExecutionService? transformationService;
+    private readonly IAudioLocationSnapshotPublisher snapshotPublisher;
+    private readonly AudioDiscGenreSynchronizer? genreSynchronizer;
+    private readonly bool storageBindingsVerified;
+    private readonly AudioLocationSnapshotState? snapshotBeforeSourceAdoption;
+    private readonly AudioLocationSnapshotState? initialEffectiveSnapshot;
     private readonly SynchronizationContext? synchronizationContext;
     private readonly Dispatcher? dispatcher;
     private int startupScanNotificationPending;
-    private long changeVersion;
+    private long deliveredVersion;
+    private AudioLocationSnapshotState? lastDeliveredSnapshot;
+    private int startupComparedSnapshots;
+    private int deliveredInitialStartupInvalidation;
 
+    // Subscribes to snapshot and worker progress on the creating UI context and uses the effective storage bindings.
     public AudioLocationPresentationService(
         IAudioLocationSnapshot snapshot,
         IAudioLocationScanService scanService,
         IAudioLocationMaintenanceService? maintenanceService = null,
         IAudioLocationScanBatchGate? batchGate = null,
-        IAudioLocationStartupScanService? startupScanService = null)
+        IAudioLocationStartupScanService? startupScanService = null,
+        IAudioFolderTransformationExecutionService? transformationService = null,
+        IAudioLocationSnapshotPublisher? snapshotPublisher = null,
+        AudioDiscGenreSynchronizer? genreSynchronizer = null,
+        AudioSourceStartupState? storage = null)
     {
         this.snapshot = snapshot;
         this.scanService = scanService;
         this.maintenanceService = maintenanceService;
         this.batchGate = batchGate ?? new AudioLocationScanBatchGate();
         this.startupScanService = startupScanService;
+        this.transformationService = transformationService;
+        this.snapshotPublisher = snapshotPublisher ?? new AudioLocationSnapshotPublisher(snapshot);
+        this.genreSynchronizer = genreSynchronizer;
+        storageBindingsVerified = storage is null || storage.CommittedBindings is not null;
+        var startupSnapshot = snapshot.Current;
+        if (storage is not null && storageBindingsVerified
+            && !AudioStorageRootBinding.HaveSameBindings(storage.EffectiveRoots, startupSnapshot.Roots))
+        {
+            // Journal recovery may have published a snapshot before the legacy source was adopted.
+            snapshotBeforeSourceAdoption = startupSnapshot;
+            initialEffectiveSnapshot = AudioLocationSnapshotState.Empty with { Roots = storage.EffectiveRoots };
+        }
+        if (Current.LoadedAtUtc != DateTime.MinValue)
+        {
+            lastDeliveredSnapshot = Current;
+        }
         synchronizationContext = SynchronizationContext.Current;
         dispatcher = synchronizationContext is DispatcherSynchronizationContext
             ? Dispatcher.CurrentDispatcher
@@ -58,22 +110,67 @@ public sealed class AudioLocationPresentationService
         {
             startupScanService.StateChanged += HandleStartupScanStateChanged;
         }
+
+        snapshot.Published += HandleSnapshotPublished;
     }
 
-    public AudioLocationSnapshotState Current => snapshot.Current;
-    public long ChangeVersion => Interlocked.Read(ref changeVersion);
+    public AudioLocationSnapshotState Current
+    {
+        get
+        {
+            if (!storageBindingsVerified)
+            {
+                return AudioLocationSnapshotState.Empty;
+            }
+
+            var state = snapshot.Current;
+            return ReferenceEquals(state, snapshotBeforeSourceAdoption) ? initialEffectiveSnapshot! : state;
+        }
+    }
+    public IReadOnlyCollection<AudioFolderRecoveryIssue> PendingFolderRecovery { get; private set; } = [];
+    public long ChangeVersion => Current.Version;
     public AudioLocationStartupScanState StartupScanState =>
         startupScanService?.Current ?? AudioLocationStartupScanState.NotStarted;
 
     public event EventHandler? LocationsChanged;
+    public event EventHandler? CatalogGenresChanged;
     public event EventHandler? StartupScanStateChanged;
 
+    // Loads the committed snapshot after recording any unresolved journal issues under the verified bindings.
     public async Task LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {
+        if (!storageBindingsVerified)
+        {
+            return;
+        }
+
+        await RefreshRecoveryIssuesAsync(cancellationToken);
         await snapshot.RefreshAsync(cancellationToken);
-        RaiseLocationsChanged();
     }
 
+    // Updates the pending rename evidence displayed while recovery is unresolved.
+    public async Task RefreshRecoveryIssuesAsync(CancellationToken cancellationToken = default)
+    {
+        if (transformationService is not null)
+        {
+            PendingFolderRecovery = await transformationService.ReadRecoveryIssuesAsync(cancellationToken);
+        }
+    }
+
+    // Retries journal recovery and returns any publication warning for the workspace to surface.
+    public async Task<string?> RetryFolderRecoveryAsync(CancellationToken cancellationToken = default)
+    {
+        if (transformationService is null)
+        {
+            throw new InvalidOperationException("Folder recovery is unavailable.");
+        }
+
+        var results = await transformationService.RecoverIncompleteAsync(cancellationToken);
+        await RefreshRecoveryIssuesAsync(cancellationToken);
+        return results.Select(result => result.SnapshotWarning).FirstOrDefault(warning => warning is not null);
+    }
+
+    // Builds the read-only editor path display from retained observations for the selected saved discs.
     public AudioDiscLocationDisplay ResolveDiscLocations(IReadOnlyCollection<int> discIds)
     {
         var distinctDiscIds = discIds.Distinct().ToArray();
@@ -87,11 +184,12 @@ public sealed class AudioLocationPresentationService
             return new AudioDiscLocationDisplay("multiple", "multiple", []);
         }
 
-        var discLocations = snapshot.Current.DiscLocations
+        var state = Current;
+        var discLocations = state.DiscLocations
             .Where(location => location.CatalogDiscId == distinctDiscIds[0])
             .Select(location =>
             {
-                var root = snapshot.Current.Roots.Single(candidate => string.Equals(
+                var root = state.Roots.Single(candidate => string.Equals(
                     candidate.Key,
                     location.RootKey,
                     StringComparison.OrdinalIgnoreCase));
@@ -120,6 +218,7 @@ public sealed class AudioLocationPresentationService
                 .ToArray());
     }
 
+    // Runs the requested scan batch, verifies affected genres, and republishes the shared snapshot once.
     public async Task<AudioLocationRefreshOutcome> RefreshAsync(
         IReadOnlyCollection<AudioCatalogDiscIdentity> discs,
         IReadOnlyCollection<string>? rootKeys,
@@ -136,46 +235,99 @@ public sealed class AudioLocationPresentationService
         var selectedDiscs = discs
             .DistinctBy(disc => disc.DiscId)
             .ToArray();
-        var requestedRootKeys = rootKeys is null
-            ? snapshot.Current.Roots.Select(root => root.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
-            : rootKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var requestedRootKeys = rootKeys?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var results = await batchGate.RunAsync(
             async token =>
             {
+                var beforeRefresh = Current;
                 var batchResults = new List<AudioLocationScanResult>();
-                foreach (var root in snapshot.Current.Roots.Where(root => requestedRootKeys.Contains(root.Key)))
+                string? interruption = null;
+                var genreOutcome = AudioDiscGenreApplyResult.NoChanges;
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    batchResults.Add(await scanService.ScanAsync(
-                        new AudioLocationScanRequest(root.Key, scope, selectedDiscs),
-                        token,
-                        progress));
+                    foreach (var root in beforeRefresh.Roots.Where(
+                                 root => requestedRootKeys is null || requestedRootKeys.Contains(root.Key)))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        batchResults.Add(await scanService.ScanAsync(
+                            new AudioLocationScanRequest(root.Key, scope, selectedDiscs),
+                            token, progress, AudioLocationSnapshotRefreshMode.Deferred));
+                    }
+
+                    genreOutcome = await VerifyDiscGenresAsync(
+                        beforeRefresh, scope == AudioLocationScanScope.Selected ? selectedDiscs : null,
+                        batchResults, progress, token);
+                    interruption = genreOutcome.WarningMessage;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested && batchResults.Count > 0)
+                {
+                    interruption = "The refresh was cancelled after some roots were reconciled.";
+                }
+                catch (Exception exception) when (batchResults.Count > 0)
+                {
+                    interruption = $"The refresh stopped after some roots were reconciled. {exception.Message}";
                 }
 
-                return batchResults;
+                var publication = batchResults.Count > 0
+                    ? await snapshotPublisher.PublishAsync(CancellationToken.None)
+                    : AudioLocationPublicationResult.Success;
+                return new AudioLocationRefreshOutcome(
+                    batchResults.Count,
+                    batchResults.Sum(result => result.DiscLocations.Count),
+                    batchResults.Sum(result => result.AudioFileLocations.Count + result.LooseAudioFilePaths.Count),
+                    batchResults.Sum(result => result.Issues.Count),
+                    batchResults,
+                    publication.WarningMessage,
+                    interruption,
+                    genreOutcome.UpdatedDiscCount,
+                    genreOutcome.RepairDiscCount);
             },
             cancellationToken);
 
-        var outcome = new AudioLocationRefreshOutcome(
-            results.Count,
-            results.Sum(result => result.DiscLocations.Count),
-            results.Sum(result => result.AudioFileLocations.Count),
-            results.Sum(result => result.Issues.Count),
-            results);
-        RaiseLocationsChanged();
-        return outcome;
+        return results;
+    }
+
+    // Completes the root evidence needed to verify a scoped scan's possible disc moves.
+    private async Task<AudioDiscGenreApplyResult> VerifyDiscGenresAsync(
+        AudioLocationSnapshotState beforeRefresh,
+        IReadOnlyCollection<AudioCatalogDiscIdentity>? selection,
+        List<AudioLocationScanResult> results,
+        IProgress<AudioLocationScanProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (genreSynchronizer is null)
+        {
+            return AudioDiscGenreApplyResult.NoChanges;
+        }
+
+        if (results.Count < beforeRefresh.Roots.Count)
+        {
+            selection = AudioDiscGenreSynchronizer.FindDiscsToVerify(beforeRefresh, results, selection);
+            if (selection.Count == 0)
+            {
+                return AudioDiscGenreApplyResult.NoChanges;
+            }
+
+            // Reuse the pane's observations. Checking only these discs keeps other roots' inventory scoped.
+            var checkedRootKeys = results.Select(result => result.RootKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in beforeRefresh.Roots.Where(root => !checkedRootKeys.Contains(root.Key)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                results.Add(await scanService.ScanAsync(
+                    new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Selected, selection),
+                    cancellationToken, progress, AudioLocationSnapshotRefreshMode.Deferred));
+            }
+        }
+
+        return await genreSynchronizer.SynchronizeAsync(results, selection, cancellationToken);
     }
 
     private void HandleStartupScanStateChanged(object? sender, EventArgs e)
     {
-        var state = StartupScanState;
         RaiseStartupScanStateChanged();
-        if (!state.IsRunning)
-        {
-            RaiseLocationsChanged();
-        }
     }
 
+    // Runs explicit observation maintenance and exposes the result to all workspace consumers.
     public async Task<AudioLocationForgetOperationResult> ForgetAsync(
         IReadOnlyCollection<AudioLocationForgetTarget> targets,
         CancellationToken cancellationToken = default)
@@ -185,23 +337,47 @@ public sealed class AudioLocationPresentationService
             throw new InvalidOperationException("Audio-location maintenance is unavailable.");
         }
 
-        var result = await maintenanceService.ForgetAsync(targets, cancellationToken);
-        if (result.SnapshotPublished)
-        {
-            RaiseLocationsChanged();
-        }
-
-        return result;
+        return await maintenanceService.ForgetAsync(targets, cancellationToken);
     }
 
-    private void RaiseLocationsChanged()
+    private void HandleSnapshotPublished(object? sender, AudioLocationSnapshotPublishedEventArgs args)
     {
-        Interlocked.Increment(ref changeVersion);
+        void Deliver()
+        {
+            var version = args.State.Version;
+            long delivered;
+            do
+            {
+                delivered = Interlocked.Read(ref deliveredVersion);
+                if (version != ChangeVersion || version <= delivered)
+                {
+                    return;
+                }
+            }
+            while (Interlocked.CompareExchange(ref deliveredVersion, version, delivered) != delivered);
+
+            if (version != ChangeVersion)
+            {
+                return;
+            }
+
+            var previous = Interlocked.Exchange(ref lastDeliveredSnapshot, args.State);
+            if (previous is not null && StartupScanState.Phase != AudioLocationStartupScanPhase.NotStarted)
+            {
+                Interlocked.Exchange(ref startupComparedSnapshots, 1);
+            }
+            NotifyLocationObservers(LocationsChanged);
+            if (previous is not null && GetGenreChanges(previous, args.State) is { } change)
+            {
+                NotifyLocationObservers(CatalogGenresChanged, change);
+            }
+        }
+
         if (dispatcher is not null && !dispatcher.CheckAccess())
         {
             dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
-                new Action(() => LocationsChanged?.Invoke(this, EventArgs.Empty)));
+                new Action(Deliver));
             return;
         }
 
@@ -209,12 +385,12 @@ public sealed class AudioLocationPresentationService
             && SynchronizationContext.Current != synchronizationContext)
         {
             synchronizationContext.Post(
-                _ => LocationsChanged?.Invoke(this, EventArgs.Empty),
+                _ => Deliver(),
                 null);
             return;
         }
 
-        LocationsChanged?.Invoke(this, EventArgs.Empty);
+        Deliver();
     }
 
     private void RaiseStartupScanStateChanged()
@@ -228,7 +404,7 @@ public sealed class AudioLocationPresentationService
                     new Action(() =>
                     {
                         Interlocked.Exchange(ref startupScanNotificationPending, 0);
-                        StartupScanStateChanged?.Invoke(this, EventArgs.Empty);
+                        DeliverStartupScanStateChanged();
                     }));
             }
 
@@ -239,12 +415,70 @@ public sealed class AudioLocationPresentationService
             && SynchronizationContext.Current != synchronizationContext)
         {
             synchronizationContext.Post(
-                _ => StartupScanStateChanged?.Invoke(this, EventArgs.Empty),
+                _ => DeliverStartupScanStateChanged(),
                 null);
             return;
         }
 
+        DeliverStartupScanStateChanged();
+    }
+
+    private void DeliverStartupScanStateChanged()
+    {
+        var startup = StartupScanState;
+        if (!startup.IsRunning && startup.TotalRootCount > 0 && Current.Version > 0
+            && Volatile.Read(ref startupComparedSnapshots) == 0
+            && Interlocked.Exchange(ref deliveredInitialStartupInvalidation, 1) == 0)
+        {
+            NotifyLocationObservers(CatalogGenresChanged, new CatalogGenreProjectionChangedEventArgs(null, true));
+        }
+
         StartupScanStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static CatalogGenreProjectionChangedEventArgs? GetGenreChanges(
+        AudioLocationSnapshotState before, AudioLocationSnapshotState after)
+    {
+        var previous = before.CatalogTracks.ToDictionary(track => track.TrackId,
+            track => track.GenreKey ?? before.Genres.Resolve(track.Genre));
+        var affected = new HashSet<TrackGenre>();
+        var savedGenresChanged = false;
+        foreach (var track in after.CatalogTracks)
+        {
+            var newGenre = track.GenreKey ?? after.Genres.Resolve(track.Genre);
+            if (!previous.TryGetValue(track.TrackId, out var oldGenre) || oldGenre == newGenre)
+            {
+                continue;
+            }
+
+            savedGenresChanged = true;
+            affected.Add(oldGenre);
+            affected.Add(newGenre);
+        }
+
+        var changedPlacements = ActivePlacements(before).ToHashSet();
+        changedPlacements.SymmetricExceptWith(ActivePlacements(after));
+        affected.UnionWith(changedPlacements.Select(move => move.DestinationGenre));
+        return affected.Count > 0 || savedGenresChanged
+            ? new CatalogGenreProjectionChangedEventArgs(affected, savedGenresChanged) : null;
+    }
+
+    private static IEnumerable<(int DiscId, TrackGenre DestinationGenre)> ActivePlacements(AudioLocationSnapshotState state) =>
+        state.GenreMoves.Where(move => move.DestinationStillBound).Select(move => (move.DiscId, move.DestinationGenre));
+
+    private void NotifyLocationObservers(EventHandler? handlers, EventArgs? args = null)
+    {
+        foreach (EventHandler handler in handlers?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                handler(this, args ?? EventArgs.Empty);
+            }
+            catch (Exception)
+            {
+                // A view observer cannot suppress delivery to other views.
+            }
+        }
     }
 
     private static string CommonValue(IEnumerable<string> values)

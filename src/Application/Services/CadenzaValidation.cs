@@ -3,9 +3,11 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Services;
 
+// Checks editor drafts against catalog identity, field, and genre rules before they reach persistence.
 internal static class CadenzaValidation
 {
-    public static void Validate(DiscEditorModel disc)
+    // Collects all the draft's actionable validation problems so the editor can report them together.
+    public static void Validate(DiscEditorModel disc, GenreCatalogSnapshot catalog)
     {
         var errors = new List<string>();
 
@@ -42,12 +44,12 @@ internal static class CadenzaValidation
             MaxLength(track.Conductor, CadenzaFieldRules.TrackConductorMaxLength, $"{trackName} conductor", errors);
             MaxLength(track.Orchestra, CadenzaFieldRules.TrackOrchestraMaxLength, $"{trackName} orchestra", errors);
             MaxLength(track.PerformedBy, CadenzaFieldRules.TrackPerformedByMaxLength, $"{trackName} performed by", errors);
-            var hasValidGenre = EnumDisplay.TryParseTrackGenre(track.Genre, out var parsedGenre)
-                && CadenzaFieldRules.IsUserSelectableTrackGenre(parsedGenre);
+            var parsedGenre = catalog.Resolve(track.Genre);
+            var hasValidGenre = CadenzaFieldRules.IsUserSelectableTrackGenre(parsedGenre, catalog);
 
             if (string.IsNullOrWhiteSpace(track.Composer)
                 && string.IsNullOrWhiteSpace(track.PerformedBy)
-                && !CadenzaFieldRules.CanOmitComposerOrPerformer(parsedGenre))
+                && !CadenzaFieldRules.CanOmitComposerOrPerformer(parsedGenre, catalog))
             {
                 errors.Add($"{trackName} composer or performed by is required.");
             }

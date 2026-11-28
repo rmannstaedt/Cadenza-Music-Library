@@ -17,6 +17,11 @@
             <Setter Property="ToolTip" Value="{Binding StatusExplanation}" />
             <Setter Property="AutomationProperties.HelpText" Value="{Binding StatusExplanation}" />
             <Setter Property="ToolTipService.ShowDuration" Value="30000" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasRepairIssue}" Value="True">
+                    <Setter Property="Foreground" Value="DarkRed" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
     <DockPanel Background="White">
@@ -27,6 +32,7 @@
                 BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -58,11 +64,11 @@
                                 ToolTip="Preview managed notes for the selected disc folders before writing them." />
                         <Button Style="{StaticResource PaneButton}"
                                 AutomationProperties.AutomationId="FolderTreeForgetSelectedLocationsButton"
-                                AutomationProperties.Name="Forget selected stale or missing database observations"
+                                AutomationProperties.Name="Forget selected missing database observations"
                                 Command="{Binding ForgetSelectedLocationsCommand}"
                                 Content="Forget selected..."
-                                ToolTip="Remove only the selected stale or missing filepath observations from the Cadenza database. Folders, files, catalog discs, and catalog tracks are not changed."
-                                Visibility="{Binding IsUnknown, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                ToolTip="Remove the selected missing filepath observations from the Cadenza database."
+                                Visibility="{Binding IsMissing, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1"
                                Margin="8,0"
@@ -153,9 +159,39 @@
                            Text="{Binding ScopeText}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding ScopeText}" />
+                <DockPanel Grid.Row="3"
+                           Margin="0,6,0,0"
+                           Visibility="{Binding RequiresRecovery, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource PaneButton}"
+                            VerticalAlignment="Top"
+                            AutomationProperties.AutomationId="FolderTreeRetryRecoveryButton"
+                            Command="{Binding RetryRecoveryCommand}"
+                            Content="Retry folder recovery"
+                            ToolTip="Check the journaled paths and reconcile verified database observations. This action never moves folders." />
+                    <ScrollViewer MaxHeight="120"
+                                  Margin="0,0,8,0"
+                                  VerticalScrollBarVisibility="Auto">
+                        <TextBlock AutomationProperties.AutomationId="FolderTreeRecoveryMessage"
+                                   Text="{Binding RecoveryMessage}"
+                                   TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </DockPanel>
             </Grid>
         </Border>
 
+        <Border DockPanel.Dock="Bottom"
+                Background="#FFF7F7"
+                BorderBrush="#E5CACA"
+                BorderThickness="0,1,0,0"
+                Padding="8,4"
+                Visibility="{Binding HasSelectedRepairReason, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding SelectedRepairReason}"
+                       TextWrapping="Wrap"
+                       Foreground="DarkRed"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="FolderTreeSelectedRepairReason" />
+        </Border>
         <DataGrid x:Name="RowsGrid"
                   Margin="8"
                   AutomationProperties.AutomationId="FolderTreeRowsGrid"

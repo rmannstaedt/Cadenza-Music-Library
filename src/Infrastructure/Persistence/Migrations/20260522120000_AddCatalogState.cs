@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Seeds the persisted next disc number so later deletes cannot cause a number to be reused.
     /// <inheritdoc />
     public partial class AddCatalogState : Migration
     {

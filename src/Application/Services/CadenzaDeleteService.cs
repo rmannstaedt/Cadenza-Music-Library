@@ -4,15 +4,21 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Application.Services;
 
+// Plans and executes catalog removal, including discs whose last track is selected for deletion.
 internal sealed class CadenzaDeleteService
 {
     private readonly IDiscRepository discRepository;
+    private readonly IAudioLocationOperationAdmission operationAdmission;
 
-    public CadenzaDeleteService(IDiscRepository discRepository)
+    public CadenzaDeleteService(
+        IDiscRepository discRepository,
+        IAudioLocationOperationAdmission operationAdmission)
     {
         this.discRepository = discRepository;
+        this.operationAdmission = operationAdmission;
     }
 
+    // Builds the confirmation from current selected tracks and the discs the selection would empty.
     public async Task<DeletePlanModel> PreviewDeleteTracksAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
@@ -20,6 +26,7 @@ internal sealed class CadenzaDeleteService
         return await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
     }
 
+    // Loads the disc and its affected tracks for the delete confirmation.
     public async Task<DeletePlanModel> PreviewDeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
@@ -27,11 +34,20 @@ internal sealed class CadenzaDeleteService
         return await CreateDiscDeletePlanAsync(discId, cancellationToken);
     }
 
+    // Rechecks a plan under location admission if it may remove a disc and its filepath associations.
     public async Task<DeleteResultModel> DeleteTracksAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken = default)
     {
         var plan = await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
+        await using var lease = plan.DiscCount > 0
+            ? await operationAdmission.AcquireAsync(cancellationToken)
+            : null;
+        if (lease is not null)
+        {
+            plan = await CreateTrackDeletePlanAsync(trackIds, cancellationToken);
+        }
+
         var discIdsToDelete = plan.Discs
             .Select(disc => disc.DiscId)
             .ToArray();
@@ -45,10 +61,12 @@ internal sealed class CadenzaDeleteService
         return new DeleteResultModel(plan.TrackCount, plan.DiscCount);
     }
 
+    // Holds location admission while removing a whole disc and its tracks.
     public async Task<DeleteResultModel> DeleteDiscAsync(
         int discId,
         CancellationToken cancellationToken = default)
     {
+        await using var lease = await operationAdmission.AcquireAsync(cancellationToken);
         var plan = await CreateDiscDeletePlanAsync(discId, cancellationToken);
 
         await discRepository.DeleteTracksAndDiscsAsync(
@@ -58,6 +76,7 @@ internal sealed class CadenzaDeleteService
         return new DeleteResultModel(plan.TrackCount, plan.DiscCount);
     }
 
+    // Groups the selection by disc to distinguish track-only removal from complete disc deletion.
     private async Task<DeletePlanModel> CreateTrackDeletePlanAsync(
         IReadOnlyCollection<int> trackIds,
         CancellationToken cancellationToken)
@@ -137,5 +156,6 @@ internal sealed class CadenzaDeleteService
         return new DeleteDiscModel(disc.Id, disc.DiscIndex, disc.Title, disc.Tracks.Count);
     }
 
+    // Keeps a selected track with its containing disc so the delete plan can account for its siblings.
     private sealed record SelectedTrack(Disc Disc, Track Track);
 }

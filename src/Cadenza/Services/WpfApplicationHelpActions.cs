@@ -4,10 +4,12 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Opens the WPF help and About surfaces requested by the workspace.
 public sealed class WpfApplicationHelpActions : IApplicationHelpActions
 {
     private QuickReferenceWindow? quickReferenceWindow;
 
+    // Keeps one modeless Quick Reference window and returns focus to it when reopened.
     public Task ShowQuickReferenceAsync()
     {
         if (quickReferenceWindow is not null)
@@ -32,6 +34,7 @@ public sealed class WpfApplicationHelpActions : IApplicationHelpActions
         return Task.CompletedTask;
     }
 
+    // Shows the running assembly's version and application information in About.
     public Task ShowAboutAsync()
     {
         var assembly = Assembly.GetEntryAssembly() ?? typeof(App).Assembly;

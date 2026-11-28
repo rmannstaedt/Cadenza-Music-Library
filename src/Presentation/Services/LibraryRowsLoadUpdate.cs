@@ -2,19 +2,22 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.Services;
 
+// Carries a row or status update from the loader to the browser with optional saved-order evidence.
 public sealed record LibraryRowsLoadUpdate(
     LibraryRowsLoadUpdateKind Kind,
     IReadOnlyCollection<LibraryViewRow> Rows,
-    string? Message)
+    string? Message,
+    byte[]? MusicIndexOrderVersion = null)
 {
     public static LibraryRowsLoadUpdate ClearRows()
     {
         return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ClearRows, Array.Empty<LibraryViewRow>(), null);
     }
 
-    public static LibraryRowsLoadUpdate ReplaceRows(IEnumerable<LibraryViewRow> rows)
+    // Publishes a complete row snapshot while retaining the verified order version used for default grouping.
+    public static LibraryRowsLoadUpdate ReplaceRows(IEnumerable<LibraryViewRow> rows, byte[]? musicIndexOrderVersion = null)
     {
-        return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ReplaceRows, rows.ToArray(), null);
+        return new LibraryRowsLoadUpdate(LibraryRowsLoadUpdateKind.ReplaceRows, rows.ToArray(), null, musicIndexOrderVersion);
     }
 
     public static LibraryRowsLoadUpdate AddRows(IEnumerable<LibraryViewRow> rows)

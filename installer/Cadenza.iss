@@ -1,7 +1,7 @@
 #define MyAppName "Cadenza"
 #define MyAppExeName "Cadenza.exe"
 #define MyAppPublisher "visualtech.dk"
-#define MyAppVersion "2.4.7"
+#define MyAppVersion "2.6.1"
 #ifndef PublishDir
 #define PublishDir "..\artifacts\publish\win-x64"
 #endif

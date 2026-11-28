@@ -2,13 +2,13 @@ using System.Text;
 using FluentAssertions;
 using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
-using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Verifies deterministic managed notes, approval evidence, and safe publication over temporary folders.
 public sealed class ManagedNotesTests
 {
     [Fact]
@@ -55,12 +55,12 @@ public sealed class ManagedNotesTests
     public async Task Planner_deduplicates_occurrences_and_distinguishes_create_replace_and_unmanaged_collision()
     {
         var disc = CreateDisc();
-        var repository = new StubDiscRepository(disc);
+        var reader = new StubDiscReader(disc);
         var store = new PlanningFileStore();
         store.Inspections[@"C:\Music\Create"] = Inspection(@"C:\Music\Create", exists: false, managed: false);
         store.Inspections[@"C:\Music\Replace"] = Inspection(@"C:\Music\Replace", exists: true, managed: true, hash: "ABC");
         store.Inspections[@"C:\Music\Blocked"] = Inspection(@"C:\Music\Blocked", exists: true, managed: false, hash: "DEF");
-        var service = new ManagedNotesService(repository, store, new ManagedNotesDocumentRenderer());
+        var service = new ManagedNotesService(reader, store, new ManagedNotesDocumentRenderer());
 
         var plan = await service.CreatePlanAsync(
             [
@@ -146,7 +146,7 @@ public sealed class ManagedNotesTests
     {
         var disc = CreateDisc();
         var service = new ManagedNotesService(
-            new StubDiscRepository(disc),
+            new StubDiscReader(disc),
             new PlanningFileStore(),
             new ManagedNotesDocumentRenderer());
         var plan = await service.CreatePlanAsync(
@@ -203,7 +203,7 @@ public sealed class ManagedNotesTests
                 new(false, "second failed")
             ])
         };
-        var service = new ManagedNotesService(new StubDiscRepository(disc), store, new ManagedNotesDocumentRenderer());
+        var service = new ManagedNotesService(new StubDiscReader(disc), store, new ManagedNotesDocumentRenderer());
         var entries = Enumerable.Range(1, 3)
             .Select(index => new ManagedNotesPlanEntry(
                 index.ToString(), disc.Id, disc.DiscIndex, disc.Title, $"folder{index}", $"target{index}",
@@ -265,6 +265,7 @@ public sealed class ManagedNotesTests
         bool folderExists = true) =>
         new(folder, Path.Combine(folder, ManagedNotesContract.FileName), folderExists, exists, managed, hash);
 
+    // Supplies read-only target evidence and records the notes writes approved by the planner.
     private sealed class PlanningFileStore : IManagedNotesFileStore
     {
         public Dictionary<string, ManagedNotesFileInspection> Inspections { get; } =
@@ -279,6 +280,7 @@ public sealed class ManagedNotesTests
                 ? inspection
                 : Inspection(folderPath, false, false, folderExists: false));
 
+        // Captures the exact staged content and evidence the service would submit for publication.
         public Task<ManagedNotesFileWriteResult> WriteAsync(
             ManagedNotesWriteRequest request,
             CancellationToken cancellationToken = default)
@@ -290,26 +292,21 @@ public sealed class ManagedNotesTests
         }
     }
 
-    private sealed class StubDiscRepository(Disc disc) : IDiscRepository
+    // Supplies one saved disc for notes planning so tests can inspect rendered catalog metadata.
+    private sealed class StubDiscReader(Disc disc) : IDiscReader
     {
+        public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(
+            string? genreFilter, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyCollection<Disc>>([disc]);
+
         public Task<Disc?> GetDiscWithTracksByIdAsync(int discId, CancellationToken cancellationToken = default) =>
             Task.FromResult<Disc?>(discId == disc.Id ? disc : null);
-        public Task<bool> HasAnyAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task AddRangeAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task ReplaceAllAsync(IEnumerable<Disc> discs, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<Disc>> GetDiscsWithTracksAsync(string? genreFilter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(string? genreFilter, int discCount, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> DiscIndexExistsAsync(int discIndex, int? excludingDiscId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> AllocateNextDiscIndexAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteTracksAndDiscsAsync(IReadOnlyCollection<int> trackIds, IReadOnlyCollection<int> discIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Disc> AddDiscAsync(Disc value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Track> AddTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Track> UpdateDiscAndAddTrackAsync(Disc value, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task UpdateDiscAsync(Disc value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyCollection<SavedTrackIdentity>> UpdateDiscsAndTracksAsync(IReadOnlyCollection<Disc> discsToUpdate, IReadOnlyCollection<Track> tracks, Disc? discToCreate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
+    // Owns the temporary physical folders and files used by managed-notes publication tests.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

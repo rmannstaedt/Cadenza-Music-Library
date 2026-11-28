@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Verifies that a preview identifies unsafe, stale, conflicting, or nested folders before any mutation.
 public sealed class AudioFolderTransformationPlannerTests
 {
     private static readonly DateTime InventoryTime = new(2026, 7, 14, 12, 0, 0, DateTimeKind.Utc);
@@ -235,6 +236,7 @@ public sealed class AudioFolderTransformationPlannerTests
             ? AudioFolderNamingFormat.Leading
             : AudioFolderNamingFormat.TrailingHash;
 
+    // Groups the root, saved location, user selection, and inspected directory for one planner scenario.
     private sealed record Fixture(
         AudioStorageRoot Root,
         AudioLocationSnapshotState State,

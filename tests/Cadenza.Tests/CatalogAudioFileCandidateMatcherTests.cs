@@ -4,8 +4,29 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Verifies the filename matcher's confidence, tie handling, and recognition of real classical naming variants.
 public sealed class CatalogAudioFileCandidateMatcherTests
 {
+    [Fact]
+    public void Clicked_file_matches_its_catalog_work_independently_of_the_physical_track_number()
+    {
+        var first = Track("Haydn", "Symphony no. 91 in E flat major");
+        var second = Track("Haydn", "Symphony no. 104 in D major") with { TrackId = 11, TrackIndex = 2 };
+        var file = new CatalogAudioFileCandidate("01 - Haydn Symphony no. 104 in D major - Allegro.flac", 1);
+
+        CatalogAudioFileCandidateMatcher.FindUniqueBestTrack([first, second], file).Should().Be(second);
+    }
+
+    [Fact]
+    public void Clicked_file_with_equally_credible_works_leaves_the_catalog_track_unresolved()
+    {
+        var first = Track("Haydn", "Symphony no. 104 in D major");
+        var sameWork = first with { TrackId = 11, TrackIndex = 2 };
+        var file = new CatalogAudioFileCandidate("02 - Haydn Symphony no. 104 in D major - Allegro.flac", 2);
+
+        CatalogAudioFileCandidateMatcher.FindUniqueBestTrack([first, sameWork], file).Should().BeNull();
+    }
+
     [Fact]
     public void Handel_examples_select_the_expected_work_starts()
     {

@@ -2,6 +2,7 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
+// Tracks whether the catalog viewport should still follow the disc being edited.
 internal sealed class EditorViewportFollowSession
 {
     private int generation;
@@ -15,6 +16,7 @@ internal sealed class EditorViewportFollowSession
 
     public bool IsActive => followedDiscId is not null;
 
+    // Starts a follow generation only when the editor's source disc is visible in the catalog.
     public void Start(
         int? sourceDiscId,
         bool sourceDiscIsVisible,
@@ -28,6 +30,7 @@ internal sealed class EditorViewportFollowSession
             : null;
     }
 
+    // Ends the follow generation so late editor-save callbacks cannot move the viewport.
     public void End()
     {
         generation++;
@@ -35,6 +38,7 @@ internal sealed class EditorViewportFollowSession
         isUserViewChangePending = false;
     }
 
+    // Defers decisions while a deliberate browser view change is still loading.
     public void MarkUserViewChange()
     {
         if (IsActive)
@@ -43,6 +47,7 @@ internal sealed class EditorViewportFollowSession
         }
     }
 
+    // Stops following when the user's new view no longer displays the followed disc.
     public void SettleUserViewChange(bool followedDiscIsVisible)
     {
         if (!isUserViewChangePending)
@@ -58,6 +63,7 @@ internal sealed class EditorViewportFollowSession
         }
     }
 
+    // Accepts a saved row only for the active editor session and current browser visibility.
     public bool TryAcceptSavedRow(
         EditorBrowserReloadRequest request,
         bool targetRowIsAvailable)

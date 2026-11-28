@@ -3,15 +3,31 @@ using Cadenza.Application.Filesystem;
 using Cadenza.Application.Services;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
+using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Backup;
 
+// Checks native backup structure and compatible catalog values before planning or applying an import.
 internal static class CadenzaBackupValidator
 {
+    // Runs the structural and location checks that apply to the selected native import mode.
     public static void ValidateDocument(
         CadenzaBackupDocument document,
         int currentFormatVersion,
         bool validateReplacementRows)
+    {
+        ValidateStructure(document, currentFormatVersion, validateLegacyIdentities: validateReplacementRows);
+        ValidateAudioLocations(document);
+
+        if (validateReplacementRows)
+        {
+            ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
+        }
+    }
+
+    // Rejects unsupported versions and inconsistent identities before the catalog payload is mapped.
+    public static void ValidateStructure(
+        CadenzaBackupDocument document, int currentFormatVersion, bool validateLegacyIdentities = true)
     {
         if (document.FormatVersion < 3 || document.FormatVersion > currentFormatVersion)
         {
@@ -29,11 +45,50 @@ internal static class CadenzaBackupValidator
             throw new InvalidDataException("The backup does not contain a disc collection.");
         }
 
-        ValidateAudioLocations(document);
-
-        if (validateReplacementRows)
+        if (document.FormatVersion >= 7 || validateLegacyIdentities)
         {
-            ValidateReplacementRows(document.Discs, allowLegacySoundsOtherBackupRows: true);
+            ValidateIdentities(document);
+        }
+        if (document.FormatVersion >= 6 && (document.AudioStorageRoots is null
+            || document.DiscFileLocations is null || document.AudioFileLocations is null))
+        {
+            throw new InvalidDataException(
+                "The backup format requires audio storage roots and filepath collections.");
+        }
+    }
+
+    private static void ValidateIdentities(CadenzaBackupDocument document)
+    {
+        var requirePortable = document.FormatVersion >= 7;
+        var discNumbers = new HashSet<int>();
+        var discIds = new HashSet<Guid>();
+        var trackIds = new HashSet<Guid>();
+        foreach (var disc in document.Discs)
+        {
+            if (disc is null || disc.DiscIndex is < 1 or int.MaxValue || !discNumbers.Add(disc.DiscIndex)
+                || (requirePortable && (disc.PortableId is not Guid discId || discId == Guid.Empty || !discIds.Add(discId)))
+                || disc.Tracks is null || disc.Tracks.Count == 0)
+            {
+                throw new InvalidDataException("The backup contains a disc with a missing or duplicate identity or no tracks.");
+            }
+
+            var trackNumbers = new HashSet<int>();
+            foreach (var track in disc.Tracks)
+            {
+                if (track is null || (track.TrackIndex > 0 && !trackNumbers.Add(track.TrackIndex))
+                    || (requirePortable && (track.TrackIndex < 1 || track.PortableId is not Guid trackId
+                        || trackId == Guid.Empty || !trackIds.Add(trackId))))
+                {
+                    throw new InvalidDataException(
+                        $"The backup contains a track with a missing or duplicate identity on Disc ID {disc.DiscIndex}.");
+                }
+            }
+
+            if (!requirePortable && (long)trackNumbers.DefaultIfEmpty(0).Max()
+                + disc.Tracks.Count - trackNumbers.Count > int.MaxValue)
+            {
+                throw new InvalidDataException($"Cadenza cannot assign track numbers on Disc ID {disc.DiscIndex}.");
+            }
         }
     }
 
@@ -54,16 +109,16 @@ internal static class CadenzaBackupValidator
 
         var rootsByKey = new Dictionary<string, CadenzaBackupStorageRoot>(
             StringComparer.OrdinalIgnoreCase);
-        var rootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var enabledRootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var root in document.AudioStorageRoots)
         {
             if (string.IsNullOrWhiteSpace(root.Key)
                 || string.IsNullOrWhiteSpace(root.DisplayName)
                 || string.IsNullOrWhiteSpace(root.RootPath)
-                || !Path.IsPathRooted(root.RootPath)
+                || !AudioStorageRootBinding.TryNormalizeAbsolutePath(root.RootPath, out var normalized)
                 || !rootsByKey.TryAdd(root.Key, root)
-                || !rootPaths.Add(Path.GetFullPath(root.RootPath)))
+                || (root.IsEnabled && !enabledRootPaths.Add(normalized)))
             {
                 throw new InvalidDataException("The backup contains an invalid or duplicate audio storage root.");
             }
@@ -127,8 +182,9 @@ internal static class CadenzaBackupValidator
         }
     }
 
-    private static string LocationKey(string first, string second) => $"{first}\0{second}";
+    private static string LocationKey(string first, string second) => $"{first}\0{AudioPathKey.Create(second)}";
 
+    // Checks imported domain graphs against native replacement field and identity constraints.
     public static void ValidateImportedDiscs(IReadOnlyCollection<Disc> discs)
     {
         var validationRows = discs
@@ -168,6 +224,7 @@ internal static class CadenzaBackupValidator
         ValidateReplacementRows(validationRows, allowLegacySoundsOtherBackupRows: false);
     }
 
+    // Checks the proposed mutation set for duplicates and invalid data before it can be presented or applied.
     public static void ValidateIncrementalImportPlan(IncrementalImportPlan plan)
     {
         var discIndexes = new HashSet<int>();
@@ -192,7 +249,8 @@ internal static class CadenzaBackupValidator
                 track.SourceDisc.DiscIndex,
                 trackIndexes,
                 requireTrackIndex: true,
-                allowLegacySoundsOtherBackupRows: true);
+                allowLegacySoundsOtherBackupRows: true,
+                acceptsManagedGenres: plan.Document.FormatVersion >= 8);
         }
     }
 
@@ -268,7 +326,8 @@ internal static class CadenzaBackupValidator
         int discIndex,
         HashSet<int> trackIndexes,
         bool requireTrackIndex,
-        bool allowLegacySoundsOtherBackupRows)
+        bool allowLegacySoundsOtherBackupRows,
+        bool acceptsManagedGenres = false)
     {
         if (requireTrackIndex && track.TrackIndex < 1)
         {
@@ -282,24 +341,40 @@ internal static class CadenzaBackupValidator
                 $"The backup contains duplicate track index {track.TrackIndex} on disc {discIndex}.");
         }
 
-        ValidateTrackFields(track, discIndex, allowLegacySoundsOtherBackupRows);
+        ValidateTrackFields(track, discIndex, allowLegacySoundsOtherBackupRows, acceptsManagedGenres);
     }
 
     private static void ValidateTrackFields(
         CadenzaBackupTrack track,
         int discIndex,
-        bool allowLegacySoundsOtherBackupRows)
+        bool allowLegacySoundsOtherBackupRows,
+        bool acceptsManagedGenres)
     {
-        var genre = ValidateTrackGenre(track.Genre, $"genre for disc {discIndex}");
-
-        if (genre == TrackGenre.Unknown)
+        if (acceptsManagedGenres)
         {
-            throw new InvalidDataException($"The backup contains an empty genre for disc {discIndex}.");
+            ValidateStringLength(track.Genre, $"genre for disc {discIndex}", 64);
         }
-
-        if (genre == TrackGenre.Other && !CanReadLegacySoundsOtherBackupRow(track, allowLegacySoundsOtherBackupRows))
+        else
         {
-            throw new InvalidDataException($"The backup contains an invalid genre for disc {discIndex}.");
+            var genre = ValidateTrackGenre(track.Genre, $"genre for disc {discIndex}");
+            if (genre == TrackGenre.Unknown)
+            {
+                throw new InvalidDataException($"The backup contains an empty genre for disc {discIndex}.");
+            }
+
+            if (genre == TrackGenre.Other && !CanReadLegacySoundsOtherBackupRow(track, allowLegacySoundsOtherBackupRows))
+            {
+                throw new InvalidDataException($"The backup contains an invalid genre for disc {discIndex}.");
+            }
+
+            // Legacy files treated missing credits as invalid outside the original Sounds & Other exception.
+            if (genre != TrackGenre.SoundsOther
+                && !(allowLegacySoundsOtherBackupRows && CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, track))
+                && string.IsNullOrWhiteSpace(track.Composer) && string.IsNullOrWhiteSpace(track.PerformedBy))
+            {
+                throw new InvalidDataException(
+                    $"The backup contains a track on disc {discIndex} without composer or performed by.");
+            }
         }
 
         ValidatePresentString(track.Composer, $"composer for disc {discIndex}", CadenzaFieldRules.TrackComposerMaxLength);
@@ -309,14 +384,6 @@ internal static class CadenzaBackupValidator
         ValidateStringLength(track.Orchestra, $"orchestra for disc {discIndex}", CadenzaFieldRules.TrackOrchestraMaxLength);
         ValidateStringLength(track.FiledUnder, $"legacy track filed under for disc {discIndex}", CadenzaFieldRules.DiscFiledUnderMaxLength);
         ValidateStringLength(track.PerformedBy, $"performed by for disc {discIndex}", CadenzaFieldRules.TrackPerformedByMaxLength);
-
-        if (!CanOmitComposerOrPerformer(genre, track, allowLegacySoundsOtherBackupRows)
-            && string.IsNullOrWhiteSpace(track.Composer)
-            && string.IsNullOrWhiteSpace(track.PerformedBy))
-        {
-            throw new InvalidDataException(
-                $"The backup contains a track on disc {discIndex} without composer or performed by.");
-        }
 
         if (track.NotesMarkdown is null)
         {
@@ -382,8 +449,7 @@ internal static class CadenzaBackupValidator
     private static TrackGenre ValidateTrackGenre(string? value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value)
-            || !EnumDisplay.TryParseTrackGenre(value, out var parsedValue)
-            || !Enum.IsDefined(parsedValue))
+            || !EnumDisplay.TryParseTrackGenre(value, out var parsedValue))
         {
             throw new InvalidDataException($"The backup contains an invalid {fieldName} value.");
         }
@@ -485,16 +551,6 @@ internal static class CadenzaBackupValidator
         {
             throw new InvalidDataException("The backup contains invalid lossy disc file metadata.");
         }
-    }
-
-    private static bool CanOmitComposerOrPerformer(
-        TrackGenre genre,
-        CadenzaBackupTrack track,
-        bool allowLegacySoundsOtherBackupRows)
-    {
-        return CadenzaFieldRules.CanOmitComposerOrPerformer(genre)
-            || (allowLegacySoundsOtherBackupRows
-                && CadenzaBackupGenreRules.IsLegacySoundsOtherBackupRow(genre, track));
     }
 
     private static bool CanReadLegacySoundsOtherBackupRow(

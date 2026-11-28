@@ -1,93 +1,134 @@
+using Cadenza.Infrastructure.Configuration;
 using Microsoft.Data.SqlClient;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace Cadenza;
 
+// Collects a database endpoint and credentials and shows probe results before accepting setup changes.
 public partial class DatabaseSetupWindow : Window
 {
-    private const int SqlConnectionTimeoutSeconds = 15;
+    private static readonly DependencyPropertyDescriptor ServerText =
+        DependencyPropertyDescriptor.FromProperty(ComboBox.TextProperty, typeof(ComboBox));
 
     private static readonly string[] DefaultServerSuggestions =
     [
-        "(localdb)\\MSSQLLocalDB",
-        ".\\SQLEXPRESS",
+        @"(localdb)\MSSQLLocalDB",
+        @".\SQLEXPRESS",
         "localhost",
         Environment.MachineName
     ];
 
-    private bool isBusy;
+    private readonly SqlConnectionStringBuilder savedOptions;
+    private readonly Func<string, CancellationToken, Task> testConnection;
+    private readonly Func<string, CancellationToken, Task<IReadOnlyList<string>>> readDatabaseNames;
+    private readonly Action acceptDialog;
+    private string displayedServer;
+    private CancellationTokenSource? activeProbe;
+    private bool closing;
 
-    public DatabaseSetupWindow(string? currentConnectionString, string? initialErrorMessage)
+    // Uses the real SQL server probes when the host opens Database Setup.
+    public DatabaseSetupWindow(SqlConnectionStringBuilder connection, string? initialErrorMessage)
+        : this(connection, initialErrorMessage, SqlServerSetupProbe.TestAsync, SqlServerSetupProbe.ReadDatabaseNamesAsync)
     {
+    }
+
+    internal DatabaseSetupWindow(
+        SqlConnectionStringBuilder connection, string? initialErrorMessage,
+        Func<string, CancellationToken, Task> testConnection,
+        Func<string, CancellationToken, Task<IReadOnlyList<string>>> readDatabaseNames,
+        Action? acceptDialog = null)
+    {
+        this.testConnection = testConnection;
+        this.readDatabaseNames = readDatabaseNames;
+        this.acceptDialog = acceptDialog ?? (() => DialogResult = true);
         WindowResizeHitTarget.Attach(this);
         InitializeComponent();
-        LoadServerSuggestions();
-        LoadCurrentConnectionString(currentConnectionString);
+        foreach (var suggestion in DefaultServerSuggestions.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            ServerComboBox.Items.Add(suggestion);
+        }
+
+        ServerComboBox.Text = string.IsNullOrWhiteSpace(connection.DataSource)
+            ? DefaultServerSuggestions[0]
+            : connection.DataSource;
+        DatabaseComboBox.Text = string.IsNullOrWhiteSpace(connection.InitialCatalog) ? "Cadenza" : connection.InitialCatalog;
+        AuthenticationComboBox.SelectedIndex = connection.IntegratedSecurity ? 0 : 1;
+        UserNameTextBox.Text = connection.UserID;
+        PasswordBox.Password = connection.IntegratedSecurity ? string.Empty : connection.Password;
+
+        savedOptions = new SqlConnectionStringBuilder(connection.ConnectionString);
+        savedOptions.Remove("Password");
+        displayedServer = ServerComboBox.Text.Trim();
+        ApplyEndpointOptions(displayedServer);
+        ServerText.AddValueChanged(ServerComboBox, OnServerChanged);
+        UserNameTextBox.TextChanged += (_, _) => PasswordBox.Clear();
+        Closed += (_, _) => ServerText.RemoveValueChanged(ServerComboBox, OnServerChanged);
         UpdateAuthenticationFields();
 
         if (string.IsNullOrWhiteSpace(initialErrorMessage))
         {
-            SetNeutralStatus("Enter the SQL Server connection details, then test and save.");
+            SetStatus("Enter the SQL Server connection details, then test and save.", Brushes.Black);
         }
         else
         {
-            SetFailureStatus(initialErrorMessage);
+            SetStatus(initialErrorMessage, Brushes.DarkRed);
         }
     }
 
     public string? ConnectionString { get; private set; }
 
-    private void LoadServerSuggestions()
+    protected override void OnClosing(CancelEventArgs e)
     {
-        foreach (var suggestion in DefaultServerSuggestions.Distinct(StringComparer.OrdinalIgnoreCase))
+        base.OnClosing(e);
+        if (!e.Cancel)
         {
-            ServerComboBox.Items.Add(suggestion);
+            closing = true;
+            activeProbe?.Cancel();
         }
     }
 
-    private void LoadCurrentConnectionString(string? connectionString)
+    private void OnServerChanged(object? sender, EventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(connectionString))
+        var server = ServerComboBox.Text.Trim();
+        if (server.Equals(displayedServer, StringComparison.OrdinalIgnoreCase))
         {
-            ServerComboBox.Text = "(localdb)\\MSSQLLocalDB";
-            DatabaseComboBox.Text = "Cadenza";
             return;
         }
 
-        try
-        {
-            var builder = new SqlConnectionStringBuilder(connectionString);
-
-            ServerComboBox.Text = string.IsNullOrWhiteSpace(builder.DataSource)
-                ? "(localdb)\\MSSQLLocalDB"
-                : builder.DataSource;
-
-            DatabaseComboBox.Text = string.IsNullOrWhiteSpace(builder.InitialCatalog)
-                ? "Cadenza"
-                : builder.InitialCatalog;
-
-            AuthenticationComboBox.SelectedIndex = builder.IntegratedSecurity ? 0 : 1;
-            UserNameTextBox.Text = builder.UserID;
-            PasswordBox.Password = builder.Password;
-            EncryptCheckBox.IsChecked = ReadBoolean(builder, "Encrypt", true);
-            TrustServerCertificateCheckBox.IsChecked = ReadBoolean(builder, "TrustServerCertificate", true);
-        }
-        catch (ArgumentException)
-        {
-            ServerComboBox.Text = "(localdb)\\MSSQLLocalDB";
-            DatabaseComboBox.Text = "Cadenza";
-        }
+        displayedServer = server;
+        PasswordBox.Clear();
+        ApplyEndpointOptions(server);
     }
 
-    private void AuthenticationComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void ApplyEndpointOptions(string server)
+    {
+        var savedEndpoint = IsSavedEndpoint(server);
+        var options = savedEndpoint ? savedOptions : DatabaseConnectionDefaults.ForServer(server);
+        EncryptCheckBox.IsChecked = options.Encrypt != SqlConnectionEncryptOption.Optional;
+        EncryptCheckBox.IsEnabled = savedEndpoint || DatabaseConnectionDefaults.IsLocalDb(server);
+        TrustServerCertificateCheckBox.IsChecked = options.TrustServerCertificate;
+        TrustServerCertificateCheckBox.IsEnabled = options.Encrypt != SqlConnectionEncryptOption.Strict;
+    }
+
+    private bool IsSavedEndpoint(string server) =>
+        server.Equals(savedOptions.DataSource.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private void AuthenticationComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateAuthenticationFields();
     }
 
     private async void TestConnectionButton_Click(object sender, RoutedEventArgs e)
     {
-        await TestConnectionAsync(showSuccess: true);
+        await TestConnectionAsync(saving: false);
+    }
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        await TestConnectionAsync(saving: true);
     }
 
     private async void LoadDatabasesButton_Click(object sender, RoutedEventArgs e)
@@ -95,17 +136,22 @@ public partial class DatabaseSetupWindow : Window
         await LoadDatabasesAsync();
     }
 
-    private async void SaveButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!await TestConnectionAsync(showSuccess: false))
+    internal Task LoadDatabasesAsync() => RunProbeAsync(
+        "Loading databases...",
+        token => readDatabaseNames(BuildConnectionString(requireDatabase: false), token),
+        names =>
         {
-            return;
-        }
+            var currentText = DatabaseComboBox.Text;
+            DatabaseComboBox.Items.Clear();
+            foreach (var name in names)
+            {
+                DatabaseComboBox.Items.Add(name);
+            }
 
-        ConnectionString = BuildConnectionString();
-        DialogResult = true;
-        Close();
-    }
+            DatabaseComboBox.Text = string.IsNullOrWhiteSpace(currentText) ? "Cadenza" : currentText;
+            DatabaseComboBox.IsDropDownOpen = names.Count > 0;
+            SetStatus("Database list loaded.", Brushes.DarkGreen);
+        });
 
     private void UpdateAuthenticationFields()
     {
@@ -114,183 +160,136 @@ public partial class DatabaseSetupWindow : Window
             return;
         }
 
-        var usesSqlAuthentication = UsesSqlAuthentication();
+        var usesSqlAuthentication = AuthenticationComboBox.SelectedIndex == 1;
         UserNameTextBox.IsEnabled = usesSqlAuthentication;
         PasswordBox.IsEnabled = usesSqlAuthentication;
     }
 
-    private async Task<bool> TestConnectionAsync(bool showSuccess)
-    {
-        if (isBusy)
+    internal Task TestConnectionAsync(bool saving) => RunProbeAsync(
+        "Testing connection...",
+        async token =>
         {
-            return false;
-        }
-
-        try
+            var connectionString = BuildConnectionString(requireDatabase: saving);
+            await testConnection(connectionString, token);
+            return connectionString;
+        },
+        verified =>
         {
-            SetBusy(true);
-            SetNeutralStatus("Testing connection...");
-
-            var connectionString = BuildConnectionString(initialCatalog: "master", requireDatabase: false);
-            await using var connection = new SqlConnection(connectionString);
-            await connection.OpenAsync();
-
-            if (showSuccess)
+            if (saving)
             {
-                SetSuccessStatus("Connection succeeded. Cadenza will create or migrate the selected database at startup if the login has permission.");
+                ConnectionString = verified;
+                acceptDialog();
             }
+            else
+            {
+                SetStatus("Connection succeeded. Cadenza will create or migrate the selected database at startup if the login has permission.", Brushes.DarkGreen);
+            }
+        });
 
-            return true;
-        }
-        catch (Exception exception) when (IsExpectedSetupException(exception))
-        {
-            SetFailureStatus(exception.Message);
-            return false;
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-    }
-
-    private async Task LoadDatabasesAsync()
+    private async Task RunProbeAsync<T>(
+        string pendingStatus, Func<CancellationToken, Task<T>> probe, Action<T> onSuccess)
     {
-        if (isBusy)
+        if (closing || activeProbe is not null)
         {
             return;
         }
 
+        using var cancellation = new CancellationTokenSource();
+        activeProbe = cancellation;
         try
         {
             SetBusy(true);
-            SetNeutralStatus("Loading databases...");
-
-            var currentText = DatabaseComboBox.Text;
-            var connectionString = BuildConnectionString(initialCatalog: "master", requireDatabase: false);
-            var databaseNames = new List<string>();
-
-            await using var connection = new SqlConnection(connectionString);
-            await connection.OpenAsync();
-
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT [name] FROM sys.databases WHERE [state] = 0 ORDER BY [name]";
-
-            await using var reader = await command.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
+            SetStatus(pendingStatus, Brushes.Black);
+            var result = await probe(cancellation.Token);
+            if (!closing && !cancellation.IsCancellationRequested)
             {
-                databaseNames.Add(reader.GetString(0));
+                onSuccess(result);
             }
-
-            DatabaseComboBox.Items.Clear();
-            foreach (var databaseName in databaseNames)
-            {
-                DatabaseComboBox.Items.Add(databaseName);
-            }
-
-            DatabaseComboBox.Text = string.IsNullOrWhiteSpace(currentText) ? "Cadenza" : currentText;
-            DatabaseComboBox.IsDropDownOpen = databaseNames.Count > 0;
-            SetSuccessStatus("Database list loaded.");
         }
-        catch (Exception exception) when (IsExpectedSetupException(exception))
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            SetFailureStatus(exception.Message);
+        }
+        catch (Exception exception) when (closing || IsExpectedSetupException(exception))
+        {
+            if (!closing)
+            {
+                SetStatus(WpfDatabaseSetup.DescribeFailure(exception), Brushes.DarkRed);
+            }
         }
         finally
         {
-            SetBusy(false);
+            activeProbe = null;
+            if (!closing)
+            {
+                SetBusy(false);
+            }
         }
     }
 
-    private string BuildConnectionString(string? initialCatalog = null, bool requireDatabase = true)
+    private string BuildConnectionString(bool requireDatabase)
     {
         var server = ServerComboBox.Text.Trim();
         var database = DatabaseComboBox.Text.Trim();
-
         if (string.IsNullOrWhiteSpace(server))
         {
-            throw new InvalidOperationException("SQL Server is required.");
+            throw new SqlConnectionSettingsException("SQL Server is required.");
         }
 
         if (requireDatabase && string.IsNullOrWhiteSpace(database))
         {
-            throw new InvalidOperationException("Database is required.");
+            throw new SqlConnectionSettingsException("Database is required.");
         }
 
-        var builder = new SqlConnectionStringBuilder
+        var savedEndpoint = IsSavedEndpoint(server);
+        var builder = savedEndpoint
+            ? new SqlConnectionStringBuilder(savedOptions.ConnectionString)
+            : DatabaseConnectionDefaults.ForServer(server);
+        var requireEncryption = !savedEndpoint && !DatabaseConnectionDefaults.IsLocalDb(server);
+        if (builder.Encrypt != SqlConnectionEncryptOption.Strict || EncryptCheckBox.IsChecked != true)
         {
-            DataSource = server,
-            InitialCatalog = initialCatalog ?? database,
-            TrustServerCertificate = TrustServerCertificateCheckBox.IsChecked == true,
-            ConnectTimeout = SqlConnectionTimeoutSeconds
-        };
+            builder.Encrypt = requireEncryption || EncryptCheckBox.IsChecked == true
+                ? SqlConnectionEncryptOption.Mandatory
+                : SqlConnectionEncryptOption.Optional;
+        }
 
-        builder["Encrypt"] = EncryptCheckBox.IsChecked == true;
-
-        if (UsesSqlAuthentication())
+        builder.InitialCatalog = database;
+        builder.TrustServerCertificate = TrustServerCertificateCheckBox.IsChecked == true;
+        builder.PersistSecurityInfo = false;
+        builder.IntegratedSecurity = AuthenticationComboBox.SelectedIndex == 0;
+        if (builder.IntegratedSecurity)
+        {
+            builder.Remove("User ID");
+            builder.Remove("Authentication");
+        }
+        else
         {
             var userName = UserNameTextBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(userName))
             {
-                throw new InvalidOperationException("User name is required for SQL Server Authentication.");
+                throw new SqlConnectionSettingsException("User name is required for SQL Server Authentication.");
             }
 
             builder.UserID = userName;
             builder.Password = PasswordBox.Password;
         }
-        else
-        {
-            builder.IntegratedSecurity = true;
-        }
 
         return builder.ConnectionString;
     }
 
-    private bool UsesSqlAuthentication()
-    {
-        return AuthenticationComboBox.SelectedIndex == 1;
-    }
-
-    private static bool ReadBoolean(
-        SqlConnectionStringBuilder builder,
-        string key,
-        bool defaultValue)
-    {
-        return builder.ContainsKey(key)
-            && bool.TryParse(builder[key]?.ToString(), out var value)
-            ? value
-            : defaultValue;
-    }
-
     private void SetBusy(bool value)
     {
-        isBusy = value;
+        ConnectionFields.IsEnabled = !value;
         TestConnectionButton.IsEnabled = !value;
-        LoadDatabasesButton.IsEnabled = !value;
         SaveButton.IsEnabled = !value;
     }
 
-    private void SetNeutralStatus(string message)
+    private void SetStatus(string message, Brush color)
     {
-        StatusTextBlock.Foreground = Brushes.Black;
+        StatusTextBlock.Foreground = color;
         StatusTextBlock.Text = message;
     }
 
-    private void SetSuccessStatus(string message)
-    {
-        StatusTextBlock.Foreground = Brushes.DarkGreen;
-        StatusTextBlock.Text = message;
-    }
-
-    private void SetFailureStatus(string message)
-    {
-        StatusTextBlock.Foreground = Brushes.DarkRed;
-        StatusTextBlock.Text = message;
-    }
-
-    private static bool IsExpectedSetupException(Exception exception)
-    {
-        return exception is InvalidOperationException
-            or SqlException
-            or TimeoutException;
-    }
+    private static bool IsExpectedSetupException(Exception exception) =>
+        exception is ArgumentException or InvalidOperationException or OperationCanceledException
+        || WpfDatabaseSetup.IsConnectionFailure(exception);
 }

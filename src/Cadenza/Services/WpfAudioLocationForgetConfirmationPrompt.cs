@@ -5,8 +5,10 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza;
 
+// Uses WPF to present the exact retained observations selected for a reset.
 public sealed class WpfAudioLocationForgetConfirmationPrompt : IAudioLocationForgetConfirmationPrompt
 {
+    // Returns approval only after the user confirms the displayed folder and file evidence.
     public Task<bool> ConfirmAsync(AudioLocationForgetConfirmationPlan plan)
     {
         var result = MessageBox.Show(

@@ -4,8 +4,22 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Verifies that saved windows fit the current virtual screen and keep separate editor placement.
 public sealed class WindowBoundsPlacementTests
 {
+    [Fact]
+    public void Manage_genres_size_fits_the_current_work_area_and_rejects_invalid_state()
+    {
+        var workArea = new Size(840, 620);
+
+        WindowBoundsPlacement.FitSizeToWorkArea(new StoredWindowSize(1050, 550), workArea, 710, 420)
+            .Should().Be(new StoredWindowSize(840, 550));
+        WindowBoundsPlacement.FitSizeToWorkArea(new StoredWindowSize(690, 500), workArea, 710, 420)
+            .Should().BeNull();
+        WindowBoundsPlacement.FitSizeToWorkArea(new StoredWindowSize(810, double.PositiveInfinity), workArea, 710, 420)
+            .Should().BeNull();
+    }
+
     [Fact]
     public void Closing_window_captures_size_position_and_maximized_state_for_persistence()
     {

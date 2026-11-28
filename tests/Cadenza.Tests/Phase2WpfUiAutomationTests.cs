@@ -7,9 +7,14 @@ using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
 using FluentAssertions;
 using Cadenza.Application.Filesystem;
+using Cadenza.Application.Models;
+using Cadenza.Application.Options;
+using Cadenza.Domain.Enums;
+using Cadenza.Infrastructure.Import;
 
 namespace Cadenza.Tests;
 
+// Drives the assembled WPF desktop with FlaUI to verify keyboard, focus, selection, and window behavior.
 [Collection("WPF UI automation")]
 public sealed class Phase2WpfUiAutomationTests
 {
@@ -78,9 +83,234 @@ public sealed class Phase2WpfUiAutomationTests
     }
 
     [Fact]
-    public void Modern_folder_tree_new_scope_shows_incoming_and_genre_specific_unknown_projection()
+    public void Manage_genres_updates_navigation_after_review_and_discards_a_later_draft()
     {
         using var app = LaunchApplication();
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+        var navigation = FindByAutomationId(window, "NavigationTree");
+        const string genre = "Acoustic Blues";
+        const string discarded = "Rhythm and Blues";
+        const string intake = @"C:\CadenzaUiTest\Intake";
+
+        var dialog = OpenManageGenres(window, desktop);
+        var bounds = dialog.BoundingRectangle;
+        var resized = dialog.Patterns.Transform.Pattern;
+        resized.Resize(bounds.Width - 30, bounds.Height - 24);
+        WaitUntil(() => dialog.BoundingRectangle.Size != bounds.Size);
+        var rememberedSize = dialog.BoundingRectangle.Size;
+        WaitForAutomationId(dialog, "AddGenreButton").AsButton().Invoke();
+        var name = WaitForAutomationId(dialog, "GenreNameInput").AsTextBox();
+        WaitUntil(() => name.Properties.HasKeyboardFocus.Value);
+        Keyboard.Type(genre);
+        Keyboard.Press(VirtualKeyShort.RETURN);
+        var review = WaitForAutomationId(dialog, "GenreChangeReview");
+        WaitForText(review, $"Add '{genre}' as a Disc genre.");
+        WaitForAutomationId(dialog, "ApplyGenreChangeButton").AsButton().Invoke();
+        WaitForText(dialog, $"'{genre}' saved.");
+        WaitForAutomationId(dialog, "ManageGenresSavedHeading").Name.Should().Be(genre);
+
+        WaitForAutomationId(dialog, "ManageFoldersWithoutGenreTab").AsTabItem().Select();
+        WaitForSourcePath(dialog, @"C:\CadenzaUiTest\CD-RIP\-incoming-");
+        WaitForAutomationId(dialog, "AddGenreSourceButton").AsButton().Invoke();
+        WaitForSourcePath(dialog, string.Empty).Text = intake;
+        dialog.FindAllDescendants(condition => condition.ByAutomationId("GenreSourceTierPicker")).Last().AsComboBox().Select("NEW");
+        WaitForAutomationId(dialog, "ReviewGenreChangeButton").AsButton().Invoke();
+        WaitForText(dialog, $"Add NEW folder '{intake}'.");
+        WaitForAutomationId(dialog, "ApplyGenreChangeButton").AsButton().Invoke();
+        WaitForText(dialog, "Folders without a genre saved.");
+        WaitForSourcePath(dialog, intake);
+
+        WaitForAutomationId(dialog, "ManageGenreListTab").AsTabItem().Select();
+        var genreList = WaitForAutomationId(dialog, "ManageGenresList").AsListBox();
+        genreList.Patterns.Scroll.Pattern.SetScrollPercent(-1, 100);
+        WaitUntil(() => genreList.Items.Any(item => item.Text == genre));
+        genreList.Select(genre);
+        WaitForAutomationId(dialog, "EditGenreButton").AsButton().Invoke();
+        name = WaitForAutomationId(dialog, "GenreNameInput").AsTextBox();
+        name.Text.Should().Be(genre);
+        name.Click();
+        name.Text = discarded;
+        Keyboard.Press(VirtualKeyShort.ESCAPE);
+        WaitUntil(() => !AutomationIdExists(desktop, "ManageGenresWindow"));
+        var addedGenre = FindTreeItemByText(navigation, genre);
+        addedGenre.Expand();
+        WaitForText(addedGenre, "index");
+        WaitForText(addedGenre, "folder tree");
+        WaitForText(addedGenre, "performed by");
+        navigation.FindFirstDescendant(condition => condition.ByName(discarded)).Should().BeNull();
+
+        dialog = OpenManageGenres(window, desktop);
+        dialog.BoundingRectangle.Size.Should().Be(rememberedSize);
+        genreList = WaitForAutomationId(dialog, "ManageGenresList").AsListBox();
+        genreList.Patterns.Scroll.Pattern.SetScrollPercent(-1, 100);
+        WaitUntil(() => genreList.Items.Any(item => item.Text == genre));
+        genreList.Items.Should().Contain(item => item.Text == genre);
+        genreList.Items.Should().NotContain(item => item.Text == discarded);
+        WaitForAutomationId(dialog, "ManageFoldersWithoutGenreTab").AsTabItem().Select();
+        WaitForSourcePath(dialog, intake);
+    }
+
+    [Fact]
+    public void Manage_genres_applies_global_names_and_dragged_order_while_retaining_a_folder_tree_selection()
+    {
+        using var app = LaunchApplication(unknownAcrossTiers: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+        OpenGenreFolderTree(window, "Baroque");
+
+        var manager = OpenManageGenres(window, desktop);
+        WaitForAutomationId(manager, "ManageTiersTab").AsTabItem().Select();
+        WaitForAutomationId(manager, "SecondaryTierNameInput").AsTextBox().Text = "SECONDARY";
+        WaitForAutomationId(manager, "ReviewTierNamesButton").AsButton().Invoke();
+        WaitForText(manager, "2nd SORT  →  SECONDARY");
+        WaitForAutomationId(manager, "ApplyTierNamesButton").AsButton().Invoke();
+        WaitForText(manager, "Tier names saved.");
+
+        WaitForAutomationId(manager, "ManageGenreListTab").AsTabItem().Select();
+        var list = WaitForAutomationId(manager, "ManageGenresList").AsListBox();
+        DragGenreRowAbove(list, list.Items.Single(item => item.Name == "Christmas"), list.Items[0]);
+        WaitUntil(() => list.Items[0].Name == "Christmas");
+
+        WaitForAutomationId(manager, "AddGenreSpacerButton").AsButton().Invoke();
+        WaitUntil(() => list.Items[1].Name == "Genre spacer");
+        DragGenreRowAbove(list, list.Items[1], list.Items[0]);
+        WaitUntil(() => list.Items[0].Name == "Genre spacer" && list.Items[1].Name == "Christmas");
+        list.Items[0].Click();
+        using (Keyboard.Pressing(VirtualKeyShort.ALT))
+        {
+            Wait.UntilInputIsProcessed();
+            Keyboard.Type(VirtualKeyShort.DOWN);
+            Wait.UntilInputIsProcessed();
+        }
+        WaitUntil(() => list.Items[0].Name == "Christmas" && list.Items[1].Name == "Genre spacer");
+        WaitForAutomationId(manager, "ApplyGenreOrderButton").AsButton().Invoke();
+        WaitForText(manager, "Genre order saved.");
+        WaitForAutomationId(manager, "CloseManageGenresButton").AsButton().Invoke();
+        WaitUntil(() => !AutomationIdExists(desktop, "ManageGenresWindow"));
+        WaitUntil(() => FindByAutomationId(window, "SecondSortDataScopeButton").Name == "SECONDARY library data");
+
+        var tree = FindByAutomationId(window, "NavigationTree");
+        var displayedChristmas = FindTreeItemByText(tree, "Christmas");
+        var displayedBaroque = FindTreeItemByText(tree, "Baroque");
+        displayedChristmas.BoundingRectangle.Top.Should().BeLessThan(displayedBaroque.BoundingRectangle.Top);
+        FindTreeItemByText(displayedBaroque, "folder tree").IsSelected.Should().BeTrue();
+        FindByAutomationId(window, "FolderTreeTabs").IsOffscreen.Should().BeFalse();
+        WaitForText(tree, "Genre spacer").IsEnabled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Source_folder_import_updates_the_active_tier_and_preserves_the_arranged_genre_order()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("Cadenza-UiGenreConfiguration-");
+        var path = Path.Combine(directory.FullName, "genres.csv");
+        try
+        {
+            var before = GenreCatalogSnapshot.Default;
+            var desired = before.WithTierLabels(before.TierLabels with { Secondary = "ARCHIVE" });
+            var sources = AudioGenreStorageCatalog.CreateConfiguredRoots(new AudioStorageOptions
+                {
+                    CuratedBasePath = UiTestCuratedBasePath,
+                    SecondaryBasePath = @"C:\CadenzaUiTest\LESS GOOD",
+                    StagingBasePath = @"C:\CadenzaUiTest\CD-RIP"
+                })
+                .Where(root => root.Key != "HeavyMetalMusic")
+                .Select(root =>
+                {
+                    AudioGenreStorageCatalog.TryGetByRootKey(root.Key, out var scope);
+                    return new AudioStorageBinding(root with { GenreKey = new TrackGenre(scope!.GenreFilter) }, true);
+                })
+                .Append(new AudioStorageBinding(new AudioStorageRoot("test-source-new", "NEW", @"C:\CadenzaUiTest\CD-RIP\-incoming-",
+                    AudioStorageRootRole.Staging, 2), true))
+                .Append(new AudioStorageBinding(new AudioStorageRoot("portable", "ARCHIVE", @"D:\Archive\Baroque", AudioStorageRootRole.Secondary, 1)
+                    { GenreKey = TrackGenre.Baroque }, true)).ToArray();
+            await new GenreConfigurationCsv().WriteAsync(path, new GenreConfigurationInventory(desired, sources), token);
+
+            using var app = LaunchApplication(unknownAcrossTiers: true);
+            using var automation = new UIA3Automation();
+            var window = GetMainWindow(app.Application, automation);
+            var desktop = automation.GetDesktop();
+            FindByAutomationId(window, "PrimeDataScopeButton").Click();
+            OpenGenreFolderTree(window, "Heavy Metal");
+            var manager = OpenManageGenres(window, desktop);
+            var order = WaitForAutomationId(manager, "ManageGenresList").AsListBox();
+            DragGenreRowAbove(order, order.Items.Single(item => item.Name == "Christmas"), order.Items[0]);
+            WaitUntil(() => order.Items[0].Name == "Christmas");
+            WaitForAutomationId(manager, "AddGenreSpacerButton").AsButton().Invoke();
+            WaitUntil(() => order.Items[1].Name == "Genre spacer");
+            WaitForAutomationId(manager, "ApplyGenreOrderButton").AsButton().Invoke();
+            WaitForText(manager, "Genre order saved.");
+
+            var match = OpenImportMapping();
+            WaitForAutomationId(match, "ContinueGenreImportButton").IsEnabled.Should().BeFalse();
+            WaitForAutomationId(match, "CancelGenreImportMappingButton").AsButton().Invoke();
+            WaitUntil(() => !AutomationIdExists(desktop, "GenreImportTierMappingWindow"));
+            AutomationIdExists(desktop, "GenreConfigurationReviewWindow").Should().BeFalse();
+
+            var review = OpenImportReview();
+            WaitForText(review, @"Deactivate PRIME folder 'C:\CadenzaUiTest\MUSIC\HEAVY METAL' (genre 'Heavy Metal'). Observation history is kept.");
+            WaitForText(review, @"Add 2nd SORT folder 'D:\Archive\Baroque' (genre 'Baroque').");
+            WaitForAutomationId(review, "CancelGenreConfigurationButton").AsButton().Invoke();
+            WaitUntil(() => !AutomationIdExists(desktop, "GenreConfigurationReviewWindow"));
+            WaitForText(FindByAutomationId(window, "NavigationTree"), "Heavy Metal");
+
+            review = OpenImportReview();
+            WaitForAutomationId(review, "ApplyGenreConfigurationButton").AsButton().Invoke();
+            WaitForText(manager, "Source folders imported.");
+            WaitForAutomationId(manager, "CloseManageGenresButton").AsButton().Invoke();
+            WaitUntil(() => !AutomationIdExists(desktop, "ManageGenresWindow"));
+            var tree = FindByAutomationId(window, "NavigationTree");
+            WaitUntil(() => tree.FindFirstDescendant(condition => condition.ByName("Heavy Metal")) is null);
+            FindTreeItemByText(FindTreeItemByText(tree, "Music"), "folder tree").IsSelected.Should().BeTrue();
+            WaitUntil(() => FindTreeItemByText(tree, "Christmas").BoundingRectangle.Top
+                < FindTreeItemByText(tree, "Baroque").BoundingRectangle.Top);
+            var christmasTop = FindTreeItemByText(tree, "Christmas").BoundingRectangle.Top;
+            var baroqueTop = FindTreeItemByText(tree, "Baroque").BoundingRectangle.Top;
+            tree.FindAllDescendants(condition => condition.ByName("Genre spacer")).Should()
+                .Contain(spacer => spacer.BoundingRectangle.Top > christmasTop && spacer.BoundingRectangle.Top < baroqueTop);
+            FindByAutomationId(window, "SecondSortDataScopeButton").Name.Should().Be("2nd SORT library data");
+            FindByAutomationId(window, "SecondSortDataScopeButton").Click();
+            WaitForText(tree, "Heavy Metal");
+
+            AutomationElement OpenImportReview()
+            {
+                var mapping = OpenImportMapping();
+                WaitForText(mapping, "Existing tier for ARCHIVE").AsComboBox().Select("2nd SORT");
+                WaitForAutomationId(mapping, "ContinueGenreImportButton").AsButton().Invoke();
+                return WaitForAutomationId(desktop, "GenreConfigurationReviewWindow");
+            }
+
+            AutomationElement OpenImportMapping()
+            {
+                var open = WaitForAutomationId(manager, "ImportGenreConfigurationButton").AsButton();
+                WaitUntil(() => open.IsEnabled);
+                open.Invoke();
+                var picker = WaitForText(desktop, "Import Source Folders");
+                var name = WaitUntilNotNull(() => picker.FindAllDescendants(condition => condition.ByControlType(ControlType.Edit))
+                    .Select(entry => (Entry: entry, Bounds: entry.Properties.BoundingRectangle.ValueOrDefault))
+                    .Where(entry => entry.Bounds.Width > 0 && entry.Bounds.Height > 0)
+                    .OrderByDescending(entry => entry.Bounds.Top)
+                    .Select(entry => entry.Entry)
+                    .FirstOrDefault()).AsTextBox();
+                name.Text = path;
+                name.Focus();
+                Keyboard.Type(VirtualKeyShort.RETURN);
+                return WaitForAutomationId(desktop, "GenreImportTierMappingWindow");
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Folder_tree_unknown_follows_the_selected_tier_and_hides_when_empty()
+    {
+        using var app = LaunchApplication(unknownAcrossTiers: true);
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
@@ -88,38 +318,139 @@ public sealed class Phase2WpfUiAutomationTests
         OpenGenreFolderTree(window, "Modern");
 
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
-        WaitForText(tabs, "INCOMING");
+        WaitForText(tabs, "FILES");
         WaitForText(tabs, "Unknown").Click();
         WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be("Category: MODERN    Catalog gaps and unresolved database observations");
-        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "30: Modern Test Disc");
+            .Should().Be("Audio without a matching catalog disc in NEW");
+        WaitForText(WaitForAutomationId(window, "FolderTreeRowsGrid"), "01 New recording.flac");
+        tabs.FindFirstDescendant(condition => condition.ByText("MISSING")).Should().BeNull();
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenGenreFolderTree(window, "Modern");
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "Unknown").Click();
+        var grid = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(grid, "Loose Baroque.flac");
+        grid.FindFirstDescendant(condition => condition.ByText("01 New recording.flac")).Should().BeNull();
+
+        FindByAutomationId(window, "SecondSortDataScopeButton").Click();
+        OpenGenreFolderTree(window, "Modern");
+        tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        WaitForText(tabs, "FILES");
+        tabs.FindFirstDescendant(condition => condition.ByText("Unknown")).Should().BeNull();
+
+        FindByAutomationId(window, "AllDataScopeButton").Click();
+        OpenGenreFolderTree(window, "Modern");
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "Unknown").Click();
+        grid = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(grid, "Loose Baroque.flac");
+        WaitForText(grid, "01 New recording.flac");
     }
 
     [Fact]
-    public void Neoclassical_folder_tree_double_click_plays_the_exact_physical_file_without_opening_an_editor()
+    public void Folder_tree_routes_missing_files_to_the_missing_tab()
     {
-        using var app = LaunchApplication();
+        using var app = LaunchApplication(missingFolderTree: true);
         using var automation = new UIA3Automation();
         var window = GetMainWindow(app.Application, automation);
 
         FindByAutomationId(window, "PrimeDataScopeButton").Click();
         OpenNeoclassicalFolderTree(window);
-
-        WaitForAutomationId(window, "FolderTreeScopeText").Name
-            .Should().Be($"Root: {UiTestCuratedBasePath}    Category: NEOCLASSICAL");
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var files = WaitForText(tabs, "FILES");
+        var missing = WaitForText(tabs, "MISSING");
+        files.Click();
         var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac");
+        rows.FindFirstDescendant(condition => condition.ByText("02 - Missing fixture.flac")).Should().BeNull();
+
+        missing.Click();
+        rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "02 - Missing fixture.flac");
+        rows.FindFirstDescendant(condition => condition.ByText("01 - Concerto for Orchestra.flac")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Folder_tree_lists_last_known_files_in_missing_when_the_root_is_unavailable()
+    {
+        using var app = LaunchApplication(unavailableFolderTree: true);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+
+        FindByAutomationId(window, "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+        var tabs = WaitForAutomationId(window, "FolderTreeTabs");
+        var rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "The configured audio storage root is unavailable.");
+        rows.FindFirstDescendant(condition => condition.ByText("01 - Concerto for Orchestra.flac")).Should().BeNull();
+
+        WaitForText(tabs, "MISSING").Click();
+        rows = WaitForAutomationId(window, "FolderTreeRowsGrid");
+        WaitForText(rows, "missing (root unavailable)");
+        WaitForText(rows, "01 - Concerto for Orchestra.flac").Click();
+        WaitUntil(() => FindByAutomationId(window, "FolderTreeRefreshSelectedButton").IsEnabled);
+        FindByAutomationId(window, "FolderTreeForgetSelectedLocationsButton").IsEnabled.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Folder_tree_enter_or_double_click_opens_edit_music_for_the_selected_file(bool detached, bool useEnter)
+    {
+        using var app = LaunchApplication(stagedFolderTree: detached);
+        using var automation = new UIA3Automation();
+        var window = GetMainWindow(app.Application, automation);
+        var desktop = automation.GetDesktop();
+
+        FindByAutomationId(window, detached ? "NewDataScopeButton" : "PrimeDataScopeButton").Click();
+        OpenNeoclassicalFolderTree(window);
+
+        AutomationElement paneWindow = window;
+        if (detached)
+        {
+            WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "FILES").RightClick();
+            WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem().Invoke();
+            paneWindow = WaitForAutomationId(desktop, "DetachedFolderTreeWindow");
+        }
+
+        var rows = WaitForAutomationId(paneWindow, "FolderTreeRowsGrid");
         var disc5 = WaitForText(rows, "5: Bela Bartok");
         var disc20 = WaitForText(rows, "20: Beethoven Symphonies");
         var disc21 = WaitForText(rows, "21: Beethoven Piano Sonatas");
         disc5.BoundingRectangle.Top.Should().BeLessThan(disc20.BoundingRectangle.Top);
         disc20.BoundingRectangle.Top.Should().BeLessThan(disc21.BoundingRectangle.Top);
         WaitForText(rows, "Bela Bartok #0005");
-        WaitForText(rows, "01 - Concerto for Orchestra.flac").DoubleClick();
+        const string fileName = "01 - Concerto for Orchestra.flac";
+        var file = WaitForText(rows, fileName);
+        if (useEnter)
+        {
+            file.Click();
+            var search = WaitForAutomationId(paneWindow, "FolderTreeSearchBox");
+            search.Click();
+            WaitUntil(() => search.Properties.HasKeyboardFocus.Value);
+            Keyboard.Press(VirtualKeyShort.RETURN);
+            Keyboard.Release(VirtualKeyShort.RETURN);
+            Wait.UntilInputIsProcessed();
+            AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse();
 
-        var desktop = automation.GetDesktop();
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
-        AutomationIdExists(desktop, "DiscTitleBox").Should().BeFalse(
-            "physical CD tracks are not catalog tracks and cannot open a catalog-track editor");
+            file.Click();
+            Keyboard.Press(VirtualKeyShort.RETURN);
+            Keyboard.Release(VirtualKeyShort.RETURN);
+        }
+        else
+        {
+            file.DoubleClick();
+        }
+
+        WaitForAutomationId(desktop, "DiscTitleBox").AsTextBox().Text.Should().Be("Bela Bartok");
+        WaitForAutomationId(desktop, "TrackTitleBox").AsTextBox().Text.Should().Be("Concerto for Orchestra");
+        WaitForWindowTitle(desktop, "Edit Music");
+        ElementTextIsSelected(rows, fileName).Should().BeTrue();
+        CloseEditor(automation);
+
+        WaitForAutomationId(paneWindow, "FolderTreePlayInMusicPlayerButton").AsButton().Invoke();
+        WaitForText(paneWindow, "UI test handed the physical file to the Windows default music player");
     }
 
     [Fact]
@@ -525,11 +856,17 @@ public sealed class Phase2WpfUiAutomationTests
         OpenEditorAndAssertDiscTitle(window, automation, "Bela Bartok");
 
         var desktop = automation.GetDesktop();
-        WaitForAutomationId(desktop, "DiscFileLocationPathBox").AsTextBox().Text
+        var editor = WaitForWindowTitle(desktop, "Edit Music");
+        var heading = WaitForAutomationId(editor, "DiscFilepathsHeading");
+        heading.Name.Should().Be("Disc filepaths");
+        var pathBox = WaitForAutomationId(editor, "DiscFileLocationPathBox").AsTextBox();
+        pathBox.Text
             .Should().Be($@"{UiTestCuratedBasePath}\NEOCLASSICAL\Bela Bartok #0005");
+        pathBox.BoundingRectangle.Left.Should().Be(heading.BoundingRectangle.Left);
         AutomationIdExists(desktop, "TrackFileSubpathBox").Should().BeFalse();
         FindByAutomationId(desktop, "RefreshFilepathsButton").AsButton().IsEnabled.Should().BeTrue();
         var reveal = FindByAutomationId(desktop, "RevealDiscLocationInFileManagerButton").AsButton();
+        (reveal.BoundingRectangle.Left - pathBox.BoundingRectangle.Right).Should().BeInRange(0, 18);
         reveal.IsEnabled.Should().BeTrue();
         reveal.Invoke();
         WaitForText(desktop, "UI test opened the disc folder in the file manager");
@@ -598,9 +935,9 @@ public sealed class Phase2WpfUiAutomationTests
         OpenNeoclassicalFolderTree(window);
         var tabs = WaitForAutomationId(window, "FolderTreeTabs");
         var desktop = automation.GetDesktop();
-        var incomingTab = WaitForText(tabs, "INCOMING");
-        incomingTab.Click();
-        incomingTab.RightClick();
+        var filesTab = WaitForText(tabs, "FILES");
+        filesTab.Click();
+        filesTab.RightClick();
         var detach = WaitForText(desktop, "Detach Folder Tree tab").AsMenuItem();
         detach.IsEnabled.Should().BeTrue();
         detach.Invoke();
@@ -614,14 +951,14 @@ public sealed class Phase2WpfUiAutomationTests
                 + $"[{element.Properties.AutomationId.ValueOrDefault}]")
             .ToArray();
         detached.Should().NotBeNull(
-            "the detach command should create its peer window. INCOMING tab still docked: {0}. Top-level windows: {1}",
-            tabs.FindAllDescendants().Any(element => element.Name == "INCOMING"),
+            "the detach command should create its peer window. FILES tab still docked: {0}. Top-level windows: {1}",
+            tabs.FindAllDescendants().Any(element => element.Name == "FILES"),
             string.Join(", ", topLevelWindows));
         WaitForAutomationId(detached!, "FolderTreeRowsGrid");
         FindByAutomationId(detached!, "ReattachFolderTreeTabButton").AsButton().Invoke();
 
         WaitUntil(() => !AutomationIdExists(desktop, "DetachedFolderTreeWindow"));
-        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "INCOMING");
+        WaitForText(WaitForAutomationId(window, "FolderTreeTabs"), "FILES");
         desktop.FindAllDescendants(condition => condition.ByAutomationId("DetachedFolderTreeWindow"))
             .Should().BeEmpty();
     }
@@ -666,7 +1003,7 @@ public sealed class Phase2WpfUiAutomationTests
         WaitUntil(() => FindByAutomationId(window, "PlayDiscButton").AsButton().IsEnabled);
         row.DoubleClick();
 
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+        WaitForCatalogPlaybackHandoff(window);
         AutomationIdExists(automation.GetDesktop(), "DiscTitleBox").Should().BeFalse(
             "Play disc is the compatibility default for existing settings");
     }
@@ -710,7 +1047,7 @@ public sealed class Phase2WpfUiAutomationTests
 
         messageResult.Should().Be(new IntPtr(1),
             "a handled WM_APPCOMMAND must return TRUE so Windows does not forward it to other media applications");
-        WaitForText(window, "UI test handed the physical file to the Windows default music player");
+        WaitForCatalogPlaybackHandoff(window);
     }
 
     [Fact]
@@ -1311,11 +1648,38 @@ public sealed class Phase2WpfUiAutomationTests
             .Text.Should().Be("Bela Bartok");
     }
 
+    private static AutomationElement OpenManageGenres(AutomationElement window, AutomationElement desktop)
+    {
+        WaitUntilNotNull(() => window.FindFirstDescendant(condition => condition.ByAutomationId("SettingsButton"))
+            is { IsEnabled: true } settings ? settings : null).AsButton().Invoke();
+        var menu = WaitUntilNotNull(() => desktop.FindFirstDescendant(condition => condition.ByAutomationId("ManageGenresMenuItem"))
+            is { IsEnabled: true } item ? item : null);
+        menu.AsMenuItem().Invoke();
+        return WaitForAutomationId(desktop, "ManageGenresWindow");
+    }
+
+    private static TextBox WaitForSourcePath(AutomationElement dialog, string value) => WaitUntilNotNull(() =>
+        dialog.FindAllDescendants(condition => condition.ByAutomationId("GenreSourcePathInput"))
+            .Select(element => element.AsTextBox()).FirstOrDefault(box => box.Text == value));
+
+    private static void DragGenreRowAbove(ListBox list, ListBoxItem source, ListBoxItem destination)
+    {
+        // Selecting a clipped row scrolls the WPF list before the drag begins.
+        WaitUntil(() => list.BoundingRectangle.Contains(source.BoundingRectangle)
+            && list.BoundingRectangle.Contains(destination.BoundingRectangle) && !source.IsOffscreen && !destination.IsOffscreen);
+        var target = destination.BoundingRectangle;
+        Mouse.Drag(source.GetClickablePoint(), new System.Drawing.Point(target.Left + 36, target.Top + 3), MouseButton.Left);
+    }
+
     private static UiTestApplication LaunchApplication(
         bool deepFolderTree = false,
         bool nonDefaultFolderTree = false,
         bool startInFolderTree = false,
-        bool slowFolderTreePreparation = false)
+        bool slowFolderTreePreparation = false,
+        bool missingFolderTree = false,
+        bool unavailableFolderTree = false,
+        bool stagedFolderTree = false,
+        bool unknownAcrossTiers = false)
     {
         var appPath = Path.Combine(AppContext.BaseDirectory, "Cadenza.exe");
         File.Exists(appPath).Should().BeTrue($"the WPF executable should be present at {appPath}");
@@ -1326,6 +1690,10 @@ public sealed class Phase2WpfUiAutomationTests
             UseShellExecute = false
         };
         startInfo.Environment["CADENZA_UI_TEST_MODE"] = "1";
+        if (stagedFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_STAGED_FOLDER_TREE"] = "1";
+        }
         if (deepFolderTree)
         {
             startInfo.Environment["CADENZA_UI_TEST_DEEP_FOLDER_TREE"] = "1";
@@ -1344,6 +1712,18 @@ public sealed class Phase2WpfUiAutomationTests
         if (slowFolderTreePreparation)
         {
             startInfo.Environment["CADENZA_UI_TEST_SLOW_FOLDER_TREE_PREPARATION"] = "1";
+        }
+        if (missingFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_MISSING_FOLDER_TREE"] = "1";
+        }
+        if (unavailableFolderTree)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_UNAVAILABLE_FOLDER_TREE"] = "1";
+        }
+        if (unknownAcrossTiers)
+        {
+            startInfo.Environment["CADENZA_UI_TEST_UNKNOWN_TIERS"] = "1";
         }
 
         return new UiTestApplication(FlaUI.Core.Application.Launch(startInfo));
@@ -1479,6 +1859,21 @@ public sealed class Phase2WpfUiAutomationTests
         return WaitUntilNotNull(() => root.FindFirstDescendant(condition => condition.ByText(text)));
     }
 
+    private static void WaitForCatalogPlaybackHandoff(Window window)
+    {
+        // Catalog playback may prepend its first-file fallback explanation to the handoff.
+        const string handoff = "UI test handed the physical file to the Windows default music player";
+        var status = WaitForAutomationId(window, "StatusMessage");
+        try
+        {
+            TestWait.Until(() => status.Name.EndsWith(handoff, StringComparison.Ordinal));
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException($"Catalog playback did not report its handoff. Last status was '{status.Name}'.", exception);
+        }
+    }
+
     private static AutomationElement WaitForGridText(AutomationElement window, string text)
     {
         return WaitUntilNotNull(() =>
@@ -1562,6 +1957,7 @@ public sealed class Phase2WpfUiAutomationTests
     private static void WaitUntil(Func<bool> condition) =>
         TestWait.Until(condition, "The expected UI state was not reached.");
 
+    // Owns the desktop application's automation process for the duration of one UI test.
     private sealed class UiTestApplication : IDisposable
     {
         private readonly int processId;
@@ -1611,5 +2007,6 @@ public sealed class Phase2WpfUiAutomationTests
     }
 }
 
+// Serializes tests that share the Windows desktop and can affect each other's input or focus.
 [CollectionDefinition("WPF UI automation", DisableParallelization = true)]
 public sealed class WpfUiAutomationCollection;

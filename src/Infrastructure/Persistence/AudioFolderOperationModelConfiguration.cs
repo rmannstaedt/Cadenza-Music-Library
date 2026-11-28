@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Maps the durable operation and entry journal so recovery can query their identity and state.
 internal static class AudioFolderOperationModelConfiguration
 {
+    // Configures operation identities, entry ordering relationships, and indexes used to read recovery state.
     public static void Configure(ModelBuilder modelBuilder)
     {
         var operation = modelBuilder.Entity<AudioFolderOperationEntity>();

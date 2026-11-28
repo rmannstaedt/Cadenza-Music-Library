@@ -2,6 +2,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns field-specific suggestions so typing in one editor control leaves other fields and saved values intact.
 public sealed class EditorLookupSuggestionsViewModel : ObservableObject
 {
     private readonly IReadOnlyCollection<string> discQualities;
@@ -25,6 +26,7 @@ public sealed class EditorLookupSuggestionsViewModel : ObservableObject
     private IReadOnlyCollection<string> conductorSuggestions = [];
     private IReadOnlyCollection<string> orchestraSuggestions = [];
 
+    // Captures the accepted fixed values used alongside the catalog-backed suggestions.
     public EditorLookupSuggestionsViewModel(
         IReadOnlyCollection<string> discQualities,
         IReadOnlyCollection<string> fileSampleRates,
@@ -57,6 +59,7 @@ public sealed class EditorLookupSuggestionsViewModel : ObservableObject
     public IReadOnlyCollection<string> ConductorSuggestions => conductorSuggestions;
     public IReadOnlyCollection<string> OrchestraSuggestions => orchestraSuggestions;
 
+    // Formats catalog lookup values and republishes the initial suggestions for the current draft.
     public void Load(EditorLookupModel lookups)
     {
         composerLookupValues = lookups.Composers
@@ -71,6 +74,7 @@ public sealed class EditorLookupSuggestionsViewModel : ObservableObject
         ResetLoadedSuggestions();
     }
 
+    // Clears suggestions sourced from a prior catalog or editor context.
     public void ClearLoadedValues()
     {
         composerLookupValues = [];
@@ -82,6 +86,7 @@ public sealed class EditorLookupSuggestionsViewModel : ObservableObject
         ResetLoadedSuggestions();
     }
 
+    // Filters only the selected field and returns its match count to the control.
     public int Update(EditorLookupField field, string typedText)
     {
         return field switch
@@ -110,6 +115,7 @@ public sealed class EditorLookupSuggestionsViewModel : ObservableObject
         };
     }
 
+    // Clears the selected field's typed filter and restores its unfiltered choices.
     public void Reset(EditorLookupField field) => Update(field, string.Empty);
 
     private int Set<T>(ref IReadOnlyCollection<T> target, IReadOnlyCollection<T> value, string propertyName)

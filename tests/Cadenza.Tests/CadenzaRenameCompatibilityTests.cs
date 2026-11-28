@@ -5,11 +5,13 @@ using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Options;
 using Cadenza.Infrastructure.Backup;
+using Cadenza.Infrastructure.Configuration;
 using Cadenza.Infrastructure.Filesystem;
 using Cadenza.Presentation.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that the current product profile can read historical settings, backups, and packaging identities.
 public sealed class CadenzaRenameCompatibilityTests
 {
     [Fact]
@@ -39,7 +41,8 @@ public sealed class CadenzaRenameCompatibilityTests
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(current, "appsettings.json"))
             .Build();
-        configuration.GetCadenzaConnectionString().Should().Be(connection);
+        new SqlConnectionSettings(new UserConfigurationFile(Path.Combine(current, "appsettings.json")))
+            .Resolve().Should().Contain("Data Source=existing-server");
         configuration["AudioStorage:CuratedBasePath"].Should().Be(@"D:\Existing\MUSIC");
         var loaded = new JsonUserSettingsStore(current).LoadUiState();
         loaded!.SelectedDataScope.Should().Be("New");
@@ -81,21 +84,6 @@ public sealed class CadenzaRenameCompatibilityTests
         UserSettingsDirectory.MigrateLegacySettings(temp.Path);
 
         Directory.Exists(UserSettingsDirectory.GetCurrentDirectoryPath(temp.Path)).Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData(null, "legacy")]
-    [InlineData("current", "current")]
-    public void Cadenza_connection_takes_precedence_with_legacy_fallback(string? current, string expected)
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:MusicLibrary"] = "legacy",
-                ["ConnectionStrings:Cadenza"] = current
-            }).Build();
-
-        configuration.GetCadenzaConnectionString().Should().Be(expected);
     }
 
     [Fact]
@@ -250,6 +238,7 @@ public sealed class CadenzaRenameCompatibilityTests
         ManagedNotesContract.IsManagedNotesInventoryPath(path).Should().BeTrue();
     }
 
+    // Owns a temporary profile base so legacy migration assertions use independent files.
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

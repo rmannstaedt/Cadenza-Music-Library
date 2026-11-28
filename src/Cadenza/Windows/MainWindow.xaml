@@ -60,15 +60,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="ScopeButtonBorder"
-                                Padding="{TemplateBinding Padding}"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                              RecognizesAccessKey="True" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="ScopeButtonBorder"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" TextAlignment="Center"
+                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <Border x:Name="ScopeButtonFocus" BorderBrush="Black" BorderThickness="2"
+                                    Visibility="Hidden" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="ScopeButtonBorder" Property="Background" Value="#DBEAFE" />
@@ -78,8 +82,7 @@
                                 <Setter Property="Foreground" Value="White" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ScopeButtonBorder" Property="BorderBrush" Value="Black" />
-                                <Setter TargetName="ScopeButtonBorder" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="ScopeButtonFocus" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.55" />
@@ -169,10 +172,8 @@
                     <TextBlock x:Name="NavigationSectionDividerIcon"
                                Grid.Column="1"
                                Margin="7,0"
-                               FontFamily="Segoe UI Symbol"
-                               FontSize="9"
                                Foreground="#64748B"
-                               Text="◆" />
+                               Text="{Binding DisplayName}" />
                     <Border Grid.Column="2"
                             Height="1"
                             VerticalAlignment="Center"
@@ -197,6 +198,7 @@
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                    <Setter Property="AutomationProperties.Name" Value="Genre spacer" />
                     <Setter Property="IsEnabled" Value="False" />
                     <Setter Property="Focusable" Value="False" />
                     <Setter Property="IsHitTestVisible" Value="False" />
@@ -217,11 +219,10 @@
                 BorderThickness="0,0,1,0"
                 Background="#F8FAFC">
             <DockPanel>
-                <UniformGrid x:Name="LibraryDataScopeSelector"
-                             DockPanel.Dock="Top"
-                             Columns="{Binding VisibleDataScopeCount}"
-                             Margin="6,5,6,3"
-                             AutomationProperties.Name="Library data selector">
+                <local:TierSelectorPanel x:Name="LibraryDataScopeSelector"
+                                         DockPanel.Dock="Top"
+                                         Margin="6,5,6,3"
+                                         AutomationProperties.Name="Library data selector">
                     <RadioButton x:Name="AllDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="AllDataScopeButton"
@@ -234,103 +235,142 @@
                     <RadioButton x:Name="PrimeDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="PrimeDataScopeButton"
-                                 AutomationProperties.Name="PRIME library data"
-                                 Content="PRIME"
-                                 ToolTip="Show discs assigned to the MUSIC storage folder."
+                                 AutomationProperties.Name="{Binding TierLabels.Curated, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Curated}"
                                  Visibility="{Binding IsPrimeDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsPrimeDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectPrimeDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Curated, StringFormat='Show discs assigned to {0}.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
                     <RadioButton x:Name="NewDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="NewDataScopeButton"
-                                 AutomationProperties.Name="NEW library data"
-                                 Content="NEW"
-                                 ToolTip="Show discs assigned to INCOMING, plus discs without an active location."
+                                 AutomationProperties.Name="{Binding TierLabels.Staging, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Staging}"
                                  Visibility="{Binding IsNewDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsNewDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectNewDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Staging, StringFormat='Show discs assigned to {0}, plus discs without an active location.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
                     <RadioButton x:Name="SecondSortDataScopeButton"
                                  GroupName="LibraryDataScope"
                                  AutomationProperties.AutomationId="SecondSortDataScopeButton"
-                                 AutomationProperties.Name="2nd SORT library data"
-                                 Content="2nd SORT"
-                                 ToolTip="Show discs assigned to the LESS GOOD storage folder."
+                                 AutomationProperties.Name="{Binding TierLabels.Secondary, StringFormat={}{0} library data}"
+                                 Content="{Binding TierLabels.Secondary}"
                                  Visibility="{Binding IsSecondSortDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  IsChecked="{Binding IsSecondSortDataScopeSelected, Mode=OneWay}"
                                  Command="{Binding SelectSecondSortDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
-                </UniformGrid>
+                                 Style="{StaticResource DataScopeSelectorButton}">
+                        <RadioButton.ToolTip>
+                            <TextBlock Text="{Binding TierLabels.Secondary, StringFormat='Show discs assigned to {0}.'}" />
+                        </RadioButton.ToolTip>
+                    </RadioButton>
+                </local:TierSelectorPanel>
 
-                <Button x:Name="SettingsButton"
-                        DockPanel.Dock="Bottom"
-                        AutomationProperties.AutomationId="SettingsButton"
-                        Style="{StaticResource SettingsButton}"
-                        Content="&#xE713;"
-                        ToolTip="Open the settings menu."
-                        Click="OnSettingsButtonClick">
-                    <Button.ContextMenu>
-                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                            <MenuItem Header="Export library backup..."
-                                      AutomationProperties.AutomationId="ExportLibraryBackupMenuItem"
-                                      Command="{Binding ExportLibraryBackupCommand}" />
-                            <MenuItem Header="Replace library from file..."
-                                      AutomationProperties.AutomationId="ReplaceLibraryFromBackupMenuItem"
-                                      Command="{Binding ReplaceLibraryFromBackupCommand}" />
-                            <MenuItem Header="Import new or modified library data..."
-                                      AutomationProperties.AutomationId="ImportNewOrModifiedLibraryBackupMenuItem"
-                                      Command="{Binding ImportNewOrModifiedLibraryBackupCommand}" />
-                            <Separator />
-                            <MenuItem Header="Select SQL server..."
-                                      AutomationProperties.AutomationId="SelectSqlServerMenuItem"
-                                      Command="{Binding SelectSqlServerCommand}" />
-                            <MenuItem Header="Audio storage folders..."
-                                      AutomationProperties.AutomationId="AudioStorageFoldersMenuItem"
-                                      Command="{Binding ConfigureAudioStorageFoldersCommand}" />
-                            <Separator />
-                            <MenuItem Header="Quick Reference..."
-                                      AutomationProperties.AutomationId="QuickReferenceMenuItem"
-                                      Command="{Binding ShowQuickReferenceCommand}" />
-                            <Separator />
-                            <MenuItem Header="{Binding TextSize.MenuHeader}"
-                                      AutomationProperties.AutomationId="TextSizeMenuItem">
-                                <MenuItem Header="Decrease"
-                                          AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
-                                          Command="{Binding TextSize.DecreaseCommand}" />
-                                <MenuItem Header="Reset"
-                                          AutomationProperties.AutomationId="ResetTextSizeMenuItem"
-                                          Command="{Binding TextSize.ResetCommand}" />
-                                <MenuItem Header="Increase"
-                                          AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
-                                          Command="{Binding TextSize.IncreaseCommand}" />
-                            </MenuItem>
-                            <MenuItem Header="Double-click action"
-                                      AutomationProperties.AutomationId="DoubleClickActionMenuItem">
-                                <MenuItem Header="Open in editor"
-                                          AutomationProperties.AutomationId="DoubleClickOpenInEditorMenuItem"
+                <DockPanel DockPanel.Dock="Bottom">
+                    <Button x:Name="SettingsButton"
+                            DockPanel.Dock="Left"
+                            AutomationProperties.AutomationId="SettingsButton"
+                            Style="{StaticResource SettingsButton}"
+                            VerticalAlignment="Bottom"
+                            Content="&#xE713;"
+                            ToolTip="Open the settings menu."
+                            Click="OnSettingsButtonClick">
+                        <Button.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="Export library backup..."
+                                          AutomationProperties.AutomationId="ExportLibraryBackupMenuItem"
+                                          Command="{Binding ExportLibraryBackupCommand}" />
+                                <MenuItem Header="Replace library from file..."
+                                          AutomationProperties.AutomationId="ReplaceLibraryFromBackupMenuItem"
+                                          Command="{Binding ReplaceLibraryFromBackupCommand}" />
+                                <MenuItem Header="Import new or modified library data..."
+                                          AutomationProperties.AutomationId="ImportNewOrModifiedLibraryBackupMenuItem"
+                                          Command="{Binding ImportNewOrModifiedLibraryBackupCommand}" />
+                                <Separator />
+                                <MenuItem Header="Select SQL server..."
+                                          AutomationProperties.AutomationId="SelectSqlServerMenuItem"
+                                          Command="{Binding SelectSqlServerCommand}" />
+                                <MenuItem Header="_Manage Genres..."
+                                          AutomationProperties.AutomationId="ManageGenresMenuItem"
+                                          Command="{Binding ManageGenresCommand}" />
+                                <Separator />
+                                <MenuItem Header="Quick Reference..."
+                                          AutomationProperties.AutomationId="QuickReferenceMenuItem"
+                                          Command="{Binding ShowQuickReferenceCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding TextSize.MenuHeader}"
+                                          AutomationProperties.AutomationId="TextSizeMenuItem">
+                                    <MenuItem Header="Decrease"
+                                              AutomationProperties.AutomationId="DecreaseTextSizeMenuItem"
+                                              Command="{Binding TextSize.DecreaseCommand}" />
+                                    <MenuItem Header="Reset"
+                                              AutomationProperties.AutomationId="ResetTextSizeMenuItem"
+                                              Command="{Binding TextSize.ResetCommand}" />
+                                    <MenuItem Header="Increase"
+                                              AutomationProperties.AutomationId="IncreaseTextSizeMenuItem"
+                                              Command="{Binding TextSize.IncreaseCommand}" />
+                                </MenuItem>
+                                <MenuItem Header="Double-click action"
+                                          AutomationProperties.AutomationId="DoubleClickActionMenuItem">
+                                    <MenuItem Header="Open in editor"
+                                              AutomationProperties.AutomationId="DoubleClickOpenInEditorMenuItem"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding InteractionSettings.IsOpenInEditorSelected, Mode=OneWay}"
+                                              Command="{Binding InteractionSettings.SelectOpenInEditorCommand}" />
+                                    <MenuItem Header="Play disc"
+                                              AutomationProperties.AutomationId="DoubleClickPlayDiscMenuItem"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding InteractionSettings.IsPlayDiscSelected, Mode=OneWay}"
+                                              Command="{Binding InteractionSettings.SelectPlayDiscCommand}" />
+                                </MenuItem>
+                                <MenuItem Header="Alternate media key handling"
+                                          AutomationProperties.AutomationId="AlternateMediaKeyHandlingMenuItem"
+                                          AutomationProperties.Name="Alternate media key handling"
                                           IsCheckable="True"
-                                          IsChecked="{Binding InteractionSettings.IsOpenInEditorSelected, Mode=OneWay}"
-                                          Command="{Binding InteractionSettings.SelectOpenInEditorCommand}" />
-                                <MenuItem Header="Play disc"
-                                          AutomationProperties.AutomationId="DoubleClickPlayDiscMenuItem"
-                                          IsCheckable="True"
-                                          IsChecked="{Binding InteractionSettings.IsPlayDiscSelected, Mode=OneWay}"
-                                          Command="{Binding InteractionSettings.SelectPlayDiscCommand}" />
-                            </MenuItem>
-                            <MenuItem Header="Alternate media key handling"
-                                      AutomationProperties.AutomationId="AlternateMediaKeyHandlingMenuItem"
-                                      AutomationProperties.Name="Alternate media key handling"
-                                      IsCheckable="True"
-                                      IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
-                                      Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
-                                      ToolTip="Use this if the media key is not reliably captured on your setup." />
-                            <MenuItem Header="About Cadenza"
-                                      AutomationProperties.AutomationId="AboutCadenzaMenuItem"
-                                      Command="{Binding ShowAboutCommand}" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+                                          IsChecked="{Binding InteractionSettings.UseAlternateMediaKeyHandling, Mode=OneWay}"
+                                          Command="{Binding InteractionSettings.ToggleAlternateMediaKeyHandlingCommand}"
+                                          ToolTip="Use this if the media key is not reliably captured on your setup." />
+                                <MenuItem Header="About Cadenza"
+                                          AutomationProperties.AutomationId="AboutCadenzaMenuItem"
+                                          Command="{Binding ShowAboutCommand}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Border Margin="0,6,8,8"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            MaxWidth="240"
+                            MaxHeight="135"
+                            BorderBrush="#B91C1C"
+                            BorderThickness="1"
+                            Background="#FFF7F7"
+                            Visibility="{Binding HasPersistentErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBox x:Name="PersistentErrorTextBox"
+                                 Padding="5,3"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 Foreground="DarkRed"
+                                 FontSize="{DynamicResource TextSize.Body}"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 Focusable="True"
+                                 IsReadOnly="True"
+                                 IsReadOnlyCaretVisible="True"
+                                 AcceptsReturn="True"
+                                 AutomationProperties.AutomationId="PersistentStorageErrors"
+                                 AutomationProperties.Name="Application errors"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 Text="{Binding PersistentErrors, Mode=OneWay}" />
+                    </Border>
+                </DockPanel>
 
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"
@@ -604,21 +644,11 @@
                 <TabControl x:Name="FolderTreeTabs"
                             Margin="8,6,8,4"
                             AutomationProperties.AutomationId="FolderTreeTabs"
-                            AutomationProperties.Name="Folder Tree roots"
+                            AutomationProperties.Name="Folder Tree tabs"
                             ItemsSource="{Binding FolderTree.DockedPanes}"
                             SelectedItem="{Binding FolderTree.SelectedPane}"
                             PreviewKeyDown="OnFolderTreeTabsPreviewKeyDown"
                             PreviewMouseDoubleClick="OnFolderTreeTabPreviewMouseDoubleClick">
-                    <TabControl.Style>
-                        <Style TargetType="TabControl">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding FolderTree.ShowsPaneTabs}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TabControl.Style>
                     <TabControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Padding="8,2"
@@ -640,26 +670,6 @@
                         </DataTemplate>
                     </TabControl.ContentTemplate>
                 </TabControl>
-                <ContentControl Margin="8,6,8,4"
-                                AutomationProperties.AutomationId="FolderTreeDirectPane"
-                                AutomationProperties.Name="Folder Tree"
-                                Content="{Binding FolderTree.SelectedPane}">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Setter Property="Visibility" Value="Visible" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding FolderTree.ShowsPaneTabs}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                    <ContentControl.ContentTemplate>
-                        <DataTemplate>
-                            <local:FolderTreePane />
-                        </DataTemplate>
-                    </ContentControl.ContentTemplate>
-                </ContentControl>
                 <Border Margin="8,6,8,4"
                         Background="#F8FAFC"
                         BorderBrush="#CBD5E1"

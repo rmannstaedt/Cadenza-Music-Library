@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Moves filing metadata onto the disc and preserves a representative value from older tracks.
     /// <inheritdoc />
     public partial class MoveFiledUnderToDisc : Migration
     {

@@ -3,6 +3,7 @@ using Cadenza.Presentation.Commands;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Shows generated note content for review and reports the outcome of approved folder writes.
 public sealed class ManagedNotesPreviewViewModel : ObservableObject
 {
     private readonly Func<IReadOnlyCollection<string>, Task<ManagedNotesWriteBatchResult>> executeAsync;
@@ -11,6 +12,7 @@ public sealed class ManagedNotesPreviewViewModel : ObservableObject
     private bool isExecuting;
     private bool hasExecuted;
 
+    // Builds display rows from the reviewed plan and connects the explicit write action.
     public ManagedNotesPreviewViewModel(
         ManagedNotesPlan plan,
         Func<IReadOnlyCollection<string>, Task<ManagedNotesWriteBatchResult>> executeAsync)
@@ -103,6 +105,7 @@ public sealed class ManagedNotesPreviewViewModel : ObservableObject
     }
 }
 
+// Presents one planned note destination, its proposed content, and its verified write outcome.
 public sealed class ManagedNotesPreviewEntryViewModel : ObservableObject
 {
     private string executionStatus = "Not yet performed";
@@ -130,6 +133,7 @@ public sealed class ManagedNotesPreviewEntryViewModel : ObservableObject
         ? $"Ready to {Action.ToLowerInvariant()}. Existing managed content is revalidated immediately before atomic publication.\nExecution: {ExecutionStatus}"
         : $"Blocked because: {Entry.BlockedReason}";
 
+    // Updates the selected notes entry with its reported execution result.
     public void Apply(ManagedNotesWriteEntryResult result)
     {
         ExecutionStatus = $"{result.State}: {result.Message}";
@@ -137,6 +141,7 @@ public sealed class ManagedNotesPreviewEntryViewModel : ObservableObject
     }
 }
 
+// Carries a managed-notes preview to the WPF host that presents it for approval.
 public sealed class ManagedNotesPreviewRequestedEventArgs : EventArgs
 {
     public ManagedNotesPreviewRequestedEventArgs(ManagedNotesPreviewViewModel preview)

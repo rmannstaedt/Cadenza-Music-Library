@@ -1,5 +1,6 @@
 namespace Cadenza.Presentation.ViewModels;
 
+// Requests a browser reload at the final saved identity and carries the editor session that owns it.
 public sealed class EditorBrowserReloadRequest : EventArgs
 {
     public EditorBrowserReloadRequest(
@@ -23,6 +24,7 @@ public sealed class EditorBrowserReloadRequest : EventArgs
     public int EditorSessionVersion { get; }
 }
 
+// Reports whether the saved row became visible after the linked browser reload.
 public sealed class EditorBrowserReloadCompletedEventArgs : EventArgs
 {
     public EditorBrowserReloadCompletedEventArgs(

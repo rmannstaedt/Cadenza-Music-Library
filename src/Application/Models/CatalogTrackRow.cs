@@ -2,6 +2,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Models;
 
+// Supplies the saved track fields and optional verified position for projecting Music index rows.
 public sealed record CatalogTrackRow(
     int DiscId,
     int TrackId,
@@ -14,4 +15,5 @@ public sealed record CatalogTrackRow(
     string? Conductor,
     string? Orchestra,
     string? PerformedBy,
-    TrackGenre Genre);
+    TrackGenre Genre,
+    int? DisplayPosition = null);

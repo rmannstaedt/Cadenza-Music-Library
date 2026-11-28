@@ -7,14 +7,33 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Tests;
 
+// Checks editor validation, catalog identity, transactional edits, and post-commit snapshot publication.
 public sealed class CadenzaEditingServiceBusinessRuleTests
 {
+    [Fact]
+    public async Task Metadata_save_can_commit_while_a_disc_renumber_is_blocked_by_a_scan()
+    {
+        var repository = new FakeDiscRepository();
+        var disc = CreateValidDisc();
+        repository.Discs.Add(new Disc { Id = disc.Id, DiscIndex = disc.DiscIndex });
+        var service = new CadenzaEditingService(repository, new BusyLocationAdmission());
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await service.SaveDiscAsync(disc, cancellationToken);
+        repository.UpdateDiscCallCount.Should().Be(1);
+
+        disc.DiscIndex++;
+        var attempt = () => service.SaveDiscAsync(disc, cancellationToken);
+        await attempt.Should().ThrowAsync<InvalidOperationException>().WithMessage("*scan is in progress*");
+        repository.UpdateDiscCallCount.Should().Be(1);
+    }
+
     [Fact]
     public async Task Save_publishes_file_location_snapshot_only_after_repository_commit_returns()
     {
         var repository = new FakeDiscRepository();
         var publisher = new FakeSnapshotPublisher(() => repository.UpdatedDisc.Should().NotBeNull());
-        var service = new CadenzaEditingService(repository, publisher);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance, publisher);
 
         await service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
 
@@ -27,7 +46,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         var repository = new FakeDiscRepository();
         var publisher = new FakeSnapshotPublisher(
             result: AudioLocationPublicationResult.Warning("saved, display stale"));
-        var service = new CadenzaEditingService(repository, publisher);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance, publisher);
 
         await service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
 
@@ -40,7 +59,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     {
         var repository = new FakeDiscRepository { UpdateException = new IOException("database failed") };
         var publisher = new FakeSnapshotPublisher();
-        var service = new CadenzaEditingService(repository, publisher);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance, publisher);
 
         var action = () => service.SaveDiscAsync(CreateValidDisc(), TestContext.Current.CancellationToken);
 
@@ -52,7 +71,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_non_positive_disc_number()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.DiscIndex = 0;
 
@@ -70,7 +89,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         {
             DuplicateDiscIndexExists = true
         };
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
 
         var act = () => service.SaveDiscAsync(disc);
@@ -84,7 +103,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_blank_disc_title()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Title = " ";
 
@@ -99,7 +118,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_disc_without_tracks()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDiscWithoutTracks();
 
         var act = () => service.SaveDiscAsync(disc);
@@ -113,7 +132,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_track_without_title_or_valid_genre()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Title = "";
         disc.Tracks[0].Genre = "";
@@ -133,7 +152,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_internal_other_track_genre()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Genre = "Other";
 
@@ -173,8 +192,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             .Select(EnumDisplay.FromTrackGenre)
             .Should().Equal(canonicalGenreDisplays);
 
-        Enum.GetValues<TrackGenre>()
-            .Where(CadenzaFieldRules.IsUserSelectableTrackGenre)
+        BuiltInGenres.Definitions.Select(definition => definition.Key)
             .Should().BeEquivalentTo(EnumDisplay.UserSelectableTrackGenres);
     }
 
@@ -182,7 +200,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Save_rejects_track_without_composer_or_performed_by()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Composer = "";
         disc.Tracks[0].PerformedBy = "";
@@ -195,19 +213,19 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     }
 
     [Fact]
-    public async Task Save_accepts_sounds_other_track_without_composer_or_performed_by()
+    public async Task Save_applies_the_standard_credit_rule_to_sounds_other()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Genre = "Sounds & Other";
         disc.Tracks[0].Composer = "";
         disc.Tracks[0].PerformedBy = "";
 
-        await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
-
-        repository.UpdatedDisc.Should().NotBeNull();
-        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(TrackGenre.SoundsOther);
+        var save = () => service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
+        var error = await save.Should().ThrowAsync<CadenzaValidationException>();
+        error.Which.Errors.Should().Contain("Track 1 composer or performed by is required.");
+        repository.UpdatedDisc.Should().BeNull();
     }
 
     [Theory]
@@ -219,7 +237,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         string performedBy)
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Composer = composer;
         disc.Tracks[0].PerformedBy = performedBy;
@@ -236,7 +254,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         string media)
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Media = media;
         disc.FileFormat = string.Empty;
@@ -256,37 +274,37 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     }
 
     [Theory]
-    [InlineData("Classic", TrackGenre.Classical)]
-    [InlineData("Classical", TrackGenre.Classical)]
-    [InlineData("Heavy Metal", TrackGenre.HeavyMetal)]
-    [InlineData("Jazz & Neo", TrackGenre.JazzNeo)]
-    [InlineData("Musical", TrackGenre.MusicalPlays)]
-    [InlineData("Musical & Plays", TrackGenre.MusicalPlays)]
-    [InlineData("New Age", TrackGenre.NewAge)]
-    [InlineData("Singer-Songwriter", TrackGenre.SingerSongwriter)]
-    [InlineData("Classical Compilations", TrackGenre.ClassicCompilations)]
-    [InlineData("Classic Compilations", TrackGenre.ClassicCompilations)]
-    [InlineData("Modern Compilations", TrackGenre.Compilations)]
+    [InlineData("Classic", nameof(TrackGenre.Classical))]
+    [InlineData("Classical", nameof(TrackGenre.Classical))]
+    [InlineData("Heavy Metal", nameof(TrackGenre.HeavyMetal))]
+    [InlineData("Jazz & Neo", nameof(TrackGenre.JazzNeo))]
+    [InlineData("Musical", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("Musical & Plays", nameof(TrackGenre.MusicalPlays))]
+    [InlineData("New Age", nameof(TrackGenre.NewAge))]
+    [InlineData("Singer-Songwriter", nameof(TrackGenre.SingerSongwriter))]
+    [InlineData("Classical Compilations", nameof(TrackGenre.ClassicCompilations))]
+    [InlineData("Classic Compilations", nameof(TrackGenre.ClassicCompilations))]
+    [InlineData("Modern Compilations", nameof(TrackGenre.Compilations))]
     public async Task Save_accepts_display_track_genre_names(
         string genre,
-        TrackGenre expectedGenre)
+        string expectedGenre)
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Tracks[0].Genre = genre;
 
         await service.SaveDiscAsync(disc, TestContext.Current.CancellationToken);
 
         repository.UpdatedDisc.Should().NotBeNull();
-        repository.UpdatedDisc!.Tracks.Single().Genre.Should().Be(expectedGenre);
+        repository.UpdatedDisc!.Tracks.Single().Genre.Key.Should().Be(expectedGenre);
     }
 
     [Fact]
     public async Task Saving_disc_preserves_internal_identity_and_track_relationships()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc(id: 10, discIndex: 100, trackId: 1000);
         disc.DiscIndex = 101;
 
@@ -306,7 +324,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         {
             NextDiscIndex = 236
         };
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc(id: 0, discIndex: 0, trackId: 0);
 
         await service.CreateDiscWithTrackAsync(disc, TestContext.Current.CancellationToken);
@@ -325,7 +343,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         {
             NextDiscIndex = 236
         };
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc(id: 0, discIndex: 0, trackId: 0);
         disc.Title = "";
 
@@ -340,7 +358,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     public async Task Updating_disc_while_adding_track_uses_atomic_repository_operation()
     {
         var repository = new FakeDiscRepository();
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
         var disc = CreateValidDisc();
         disc.Title = "Updated disc title";
         var track = new TrackEditorModel
@@ -369,7 +387,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         var targetDisc = CreateDomainDisc(id: 2, discIndex: 200, trackId: 21);
         var repository = new FakeDiscRepository();
         repository.Discs.AddRange(new[] { sourceDisc, targetDisc });
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
@@ -402,7 +420,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
         var repository = new FakeDiscRepository();
         repository.Discs.Add(sourceDisc);
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
@@ -430,7 +448,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         var sourceDisc = CreateDomainDisc(id: 1, discIndex: 100, trackId: 11);
         var repository = new FakeDiscRepository();
         repository.Discs.Add(sourceDisc);
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         await service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
@@ -460,7 +478,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             CreateDomainDisc(id: 1, discIndex: 100, trackId: 11),
             CreateDomainDisc(id: 2, discIndex: 200, trackId: 21)
         });
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var act = () => service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
@@ -479,7 +497,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     {
         var repository = new FakeDiscRepository();
         repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var act = () => service.UpdateTrackSelectionAsync(new TrackSelectionEditModel
         {
@@ -498,7 +516,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     {
         var repository = new FakeDiscRepository();
         repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var plan = await service.PreviewDeleteTracksAsync(new[] { 11 }, TestContext.Current.CancellationToken);
 
@@ -525,7 +543,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             Composer = "Johann Sebastian Bach"
         });
         repository.Discs.Add(disc);
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.DeleteTracksAsync(new[] { 11 }, TestContext.Current.CancellationToken);
 
@@ -539,7 +557,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
     {
         var repository = new FakeDiscRepository();
         repository.Discs.Add(CreateDomainDisc(id: 1, discIndex: 100, trackId: 11));
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.DeleteTracksAsync(new[] { 11 }, TestContext.Current.CancellationToken);
 
@@ -563,7 +581,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             Composer = "Johann Sebastian Bach"
         });
         repository.Discs.Add(discWithRemainingTrack);
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.DeleteTracksAsync(new[] { 11, 21 }, TestContext.Current.CancellationToken);
 
@@ -586,7 +604,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             Composer = "Johann Sebastian Bach"
         });
         repository.Discs.Add(disc);
-        var service = new CadenzaEditingService(repository);
+        var service = new CadenzaEditingService(repository, TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.DeleteDiscAsync(1, TestContext.Current.CancellationToken);
 
@@ -646,6 +664,17 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         return disc;
     }
 
+    // Represents a held location lease while catalog-only writes remain available.
+    private sealed class BusyLocationAdmission : IAudioLocationOperationAdmission
+    {
+        public ValueTask<IAsyncDisposable> AcquireAsync(
+            CancellationToken cancellationToken = default,
+            bool waitForAvailability = false,
+            bool allowIncompleteJournal = false) =>
+            throw new InvalidOperationException("A filepath scan is in progress.");
+    }
+
+    // Captures editor mutations and injects persistence failures or allocated identities for business-rule assertions.
     private sealed class FakeDiscRepository : IDiscRepository
     {
         public bool DuplicateDiscIndexExists { get; init; }
@@ -698,14 +727,6 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             return Task.FromResult<IReadOnlyCollection<Disc>>(Discs);
         }
 
-        public Task<IReadOnlyCollection<Disc>> GetPreviewDiscsWithTracksAsync(
-            string? genreFilter,
-            int discCount,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyCollection<Disc>>(Array.Empty<Disc>());
-        }
-
         public Task<Disc?> GetDiscWithTracksByIdAsync(
             int discId,
             CancellationToken cancellationToken = default)
@@ -739,6 +760,11 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
 
         public Task<Disc> AddDiscAsync(Disc disc, CancellationToken cancellationToken = default)
         {
+            if (disc.DiscIndex == 0)
+            {
+                disc.DiscIndex = NextDiscIndex;
+            }
+
             disc.Id = disc.Id == 0 ? 11 : disc.Id;
             foreach (var track in disc.Tracks.Where(track => track.Id == 0))
             {
@@ -760,7 +786,8 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         public Task<Track> UpdateDiscAndAddTrackAsync(
             Disc disc,
             Track track,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false)
         {
             AtomicDiscAndTrackUpdateCallCount++;
             UpdatedDisc = disc;
@@ -769,7 +796,11 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             return Task.FromResult(track);
         }
 
-        public Task<Track> UpdateTrackAsync(int discId, Track track, CancellationToken cancellationToken = default)
+        public Task<Track> UpdateTrackAsync(
+            int discId,
+            Track track,
+            CancellationToken cancellationToken = default,
+            bool applyGenre = true)
         {
             track.DiscId = discId;
             return Task.FromResult(track);
@@ -777,7 +808,9 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
 
         public Task UpdateDiscAsync(
             Disc disc,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false,
+            IReadOnlyCollection<int>? genreTrackIds = null)
         {
             if (UpdateException is not null)
             {
@@ -793,7 +826,9 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
             IReadOnlyCollection<Disc> discsToUpdate,
             IReadOnlyCollection<Track> tracks,
             Disc? discToCreate,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool allowLocationChanges = false,
+            bool applyGenre = true)
         {
             BatchUpdateCallCount++;
             UpdatedDisc = discsToUpdate.LastOrDefault();
@@ -819,6 +854,7 @@ public sealed class CadenzaEditingServiceBusinessRuleTests
         }
     }
 
+    // Counts snapshot refresh requests and supplies a chosen warning after an editor mutation.
     private sealed class FakeSnapshotPublisher : IAudioLocationSnapshotPublisher
     {
         private readonly Action? beforePublish;

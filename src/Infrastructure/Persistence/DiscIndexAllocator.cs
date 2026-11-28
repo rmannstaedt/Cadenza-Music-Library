@@ -4,8 +4,10 @@ using Cadenza.Domain.Entities;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Maintains the persisted high-water mark used when assigning new catalog numbers.
 internal static class DiscIndexAllocator
 {
+    // Reserves a catalog number in its own serializable transaction.
     public static async Task<int> AllocateNextDiscIndexAsync(
         IDbContextFactory<CadenzaDbContext> dbContextFactory,
         CancellationToken cancellationToken)
@@ -18,9 +20,7 @@ internal static class DiscIndexAllocator
                     IsolationLevel.Serializable,
                     cancellationToken);
 
-                var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
-                var nextDiscIndex = catalogState.NextDiscIndex;
-                catalogState.NextDiscIndex++;
+                var nextDiscIndex = await StageNextDiscIndexAsync(dbContext, cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return nextDiscIndex;
@@ -28,6 +28,16 @@ internal static class DiscIndexAllocator
             cancellationToken);
     }
 
+    // Stages the next assignment inside the caller's transaction so a rolled-back insert leaves the allocator consistent.
+    public static async Task<int> StageNextDiscIndexAsync(
+        CadenzaDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var catalogState = await GetOrCreateCatalogStateAsync(dbContext, cancellationToken);
+        return catalogState.NextDiscIndex++;
+    }
+
+    // Computes the replacement catalog's next number from the imported disc set.
     public static int GetNextDiscIndexAfter(IReadOnlyCollection<Disc> discs)
     {
         return discs.Count == 0
@@ -35,6 +45,7 @@ internal static class DiscIndexAllocator
             : discs.Max(disc => disc.DiscIndex) + 1;
     }
 
+    // Sets the allocation floor after a full catalog replacement.
     public static async Task ResetNextDiscIndexAsync(
         CadenzaDbContext dbContext,
         int nextDiscIndex,
@@ -58,6 +69,7 @@ internal static class DiscIndexAllocator
         catalogState.NextDiscIndex = nextDiscIndex;
     }
 
+    // Raises the allocation floor for additive imports while preserving any previously reserved range.
     public static async Task EnsureNextDiscIndexAtLeastAsync(
         CadenzaDbContext dbContext,
         int minimumNextDiscIndex,

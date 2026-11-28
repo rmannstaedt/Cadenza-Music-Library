@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Checks tier membership for active, unavailable, and unresolved SQL location evidence.
 public sealed class LibraryDataScopeClassifierTests
 {
     [Fact]

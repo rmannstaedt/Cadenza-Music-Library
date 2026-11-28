@@ -2,8 +2,10 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Implements prefix-based browsing over the current catalog rows independently of WPF key handling.
 public static class LibraryRowTypedJump
 {
+    // Finds the first matching row using the group heading or first visible flat column.
     public static LibraryViewRow? FindFirstMatch(
         IEnumerable<LibraryViewRow> rows,
         string prefix,

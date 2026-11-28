@@ -5,6 +5,7 @@ using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Supplies the editor's shell callbacks for busy state, row reload, and status updates.
 public sealed record DiscEditorWorkspaceInteractions(
     Func<Func<Task>, Task> RunBusyAsync,
     Func<bool> CanRunCommand,
@@ -14,6 +15,7 @@ public sealed record DiscEditorWorkspaceInteractions(
     Func<DeletePlanModel, Task> ReloadRowsAfterDeleteAsync,
     Func<Task> GoToDiscAsync);
 
+// Composes the two workspace factories used by the main coordination view model.
 public sealed class MainWindowWorkspaceFactory
 {
     private readonly FolderTreeWorkspaceFactory folderTreeFactory;
@@ -27,13 +29,28 @@ public sealed class MainWindowWorkspaceFactory
         this.editorFactory = editorFactory;
     }
 
-    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces() =>
-        folderTreeFactory.CreateAll();
+    // Builds the available physical workspaces and routes their edit requests back to the shell.
+    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateFolderTreeWorkspaces(
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync, GenreCatalogSnapshot? catalog = null) =>
+        folderTreeFactory.CreateAll(editCatalogEntryAsync, catalog);
 
+    public void UpdateFolderTreeWorkspaces(
+        Dictionary<string, FolderTreeWorkspaceViewModel> existing, GenreCatalogSnapshot catalog,
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
+    {
+        folderTreeFactory.UpdateGenres(existing, catalog, editCatalogEntryAsync);
+        foreach (var workspace in existing.Values)
+        {
+            workspace.SetTierLabels(catalog.TierLabels);
+        }
+    }
+
+    // Connects a detached editor workspace to the owning shell's interactions.
     public DiscEditorWorkspaceViewModel CreateEditor(DiscEditorWorkspaceInteractions interactions) =>
         editorFactory.Create(interactions);
 }
 
+// Builds one Folder Tree workspace per available genre plus the combined Music workspace.
 public sealed class FolderTreeWorkspaceFactory
 {
     private readonly IUserSettingsStore userSettingsStore;
@@ -45,6 +62,7 @@ public sealed class FolderTreeWorkspaceFactory
     private readonly IManagedNotesService? managedNotesService;
     private readonly IAudioLocationForgetConfirmationPrompt? forgetConfirmationPrompt;
 
+    // Captures the shared filepath services that all genre workspaces will use.
     public FolderTreeWorkspaceFactory(
         IUserSettingsStore userSettingsStore,
         AudioLocationPresentationService? audioLocations = null,
@@ -65,26 +83,17 @@ public sealed class FolderTreeWorkspaceFactory
         this.forgetConfirmationPrompt = forgetConfirmationPrompt;
     }
 
-    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll()
+    // Creates the workspaces over shared filepath services when physical browsing is configured.
+    public Dictionary<string, FolderTreeWorkspaceViewModel> CreateAll(
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync, GenreCatalogSnapshot? catalog = null)
     {
         if (audioLocations is null)
         {
             return new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase);
         }
 
-        var workspaces = AudioGenreStorageCatalog.Scopes.ToDictionary(
-                scope => scope.GenreFilter,
-                scope => new FolderTreeWorkspaceViewModel(
-                    audioLocations,
-                    userSettingsStore,
-                    transformationPlanningService,
-                    transformationExecutionService,
-                    scope.GenreFilter,
-                    pathRevealService,
-                    externalAudioPlayerService,
-                    managedNotesService,
-                    forgetConfirmationPrompt),
-                StringComparer.OrdinalIgnoreCase);
+        var workspaces = new Dictionary<string, FolderTreeWorkspaceViewModel>(StringComparer.OrdinalIgnoreCase);
+        UpdateGenres(workspaces, catalog ?? GenreCatalogSnapshot.Default, editCatalogEntryAsync);
         workspaces.Add(
             FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey,
             new FolderTreeWorkspaceViewModel(
@@ -96,12 +105,50 @@ public sealed class FolderTreeWorkspaceFactory
                 externalAudioPlayerService: externalAudioPlayerService,
                 managedNotesService: managedNotesService,
                 forgetConfirmationPrompt: forgetConfirmationPrompt,
-                includeAllGenres: true));
+                includeAllGenres: true,
+                editCatalogEntryAsync: editCatalogEntryAsync));
+        foreach (var workspace in workspaces.Values)
+        {
+            workspace.SetTierLabels((catalog ?? GenreCatalogSnapshot.Default).TierLabels);
+        }
         return workspaces;
     }
 
+    // Keeps existing workspaces and detached panes attached to their genre identities across a rename.
+    public void UpdateGenres(
+        Dictionary<string, FolderTreeWorkspaceViewModel> workspaces, GenreCatalogSnapshot catalog,
+        Func<FolderTreeRowViewModel, Task> editCatalogEntryAsync)
+    {
+        if (audioLocations is null)
+        {
+            return;
+        }
+
+        var activeScopes = catalog.Active.Select(AudioGenreStorageCatalog.ForGenre)
+            .ToDictionary(scope => scope.GenreFilter, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in workspaces.Keys.Where(key => key != FolderTreeWorkspaceViewModel.AllMusicWorkspaceKey
+            && !activeScopes.ContainsKey(key)).ToArray())
+        {
+            workspaces[key].Dispose();
+            workspaces.Remove(key);
+        }
+        foreach (var scope in activeScopes.Values)
+        {
+            if (workspaces.TryGetValue(scope.GenreFilter, out var existing))
+            {
+                existing.UpdateGenreScope(scope);
+                continue;
+            }
+
+            workspaces.Add(scope.GenreFilter, new FolderTreeWorkspaceViewModel(
+                audioLocations, userSettingsStore, transformationPlanningService, transformationExecutionService,
+                scope.GenreFilter, pathRevealService, externalAudioPlayerService, managedNotesService,
+                forgetConfirmationPrompt, editCatalogEntryAsync: editCatalogEntryAsync, configuredScope: scope));
+        }
+    }
 }
 
+// Constructs the editor workspace with the editing, confirmation, and retained path services it needs.
 public sealed class DiscEditorWorkspaceFactory
 {
     private readonly ICadenzaEditingService editingService;
@@ -109,6 +156,7 @@ public sealed class DiscEditorWorkspaceFactory
     private readonly AudioLocationPresentationService? audioLocations;
     private readonly IPathRevealService? pathRevealService;
 
+    // Supplies editor persistence, confirmation, and physical location actions for new workspaces.
     public DiscEditorWorkspaceFactory(
         ICadenzaEditingService editingService,
         IDeleteConfirmationPrompt? deleteConfirmationPrompt = null,
@@ -121,6 +169,7 @@ public sealed class DiscEditorWorkspaceFactory
         this.pathRevealService = pathRevealService;
     }
 
+    // Combines the editor's services and current shell callbacks into a new workspace.
     public DiscEditorWorkspaceViewModel Create(DiscEditorWorkspaceInteractions interactions)
     {
         ArgumentNullException.ThrowIfNull(interactions);

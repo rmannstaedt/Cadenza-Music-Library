@@ -1,5 +1,6 @@
 namespace Cadenza.Application.Models;
 
+// Carries explicit field-change choices separately from their values so a batch can distinguish clearing from leaving a field.
 public sealed class TrackSelectionEditModel
 {
     public IReadOnlyCollection<int> TrackIds { get; init; } = Array.Empty<int>();

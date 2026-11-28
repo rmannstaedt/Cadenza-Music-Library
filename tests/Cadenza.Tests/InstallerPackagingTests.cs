@@ -5,6 +5,7 @@ using System.Xml.Linq;
 
 namespace Cadenza.Tests;
 
+// Guards the Windows setup version, payload layout, and upgrade identity relied on by installed copies.
 public sealed class InstallerPackagingTests
 {
     [Fact]

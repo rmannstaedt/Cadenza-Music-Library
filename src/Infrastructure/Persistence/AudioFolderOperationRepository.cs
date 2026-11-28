@@ -6,6 +6,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Infrastructure.Persistence;
 
+// Persists folder rename progress and atomically reconciles inventory for verified journal entries.
 public sealed class AudioFolderOperationRepository : IAudioFolderOperationRepository
 {
     private readonly IDbContextFactory<CadenzaDbContext> dbContextFactory;
@@ -15,6 +16,7 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
         this.dbContextFactory = dbContextFactory;
     }
 
+    // Writes the prepared operation and approved entries before the filesystem mutation may begin.
     public Task CreateAsync(
         AudioFolderOperationJournal operation,
         CancellationToken cancellationToken = default) =>
@@ -23,6 +25,7 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
             dbContext => CreateAttemptAsync(dbContext, operation, cancellationToken),
             cancellationToken);
 
+    // Reads a complete persisted operation for status, verification, or reverse planning.
     public async Task<AudioFolderOperationJournal?> LoadAsync(
         Guid operationId,
         CancellationToken cancellationToken = default)
@@ -35,21 +38,33 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
         return entity is null ? null : ToModel(entity);
     }
 
+    // Loads journal entries that can still require physical verification at startup.
     public async Task<IReadOnlyCollection<AudioFolderOperationJournal>> LoadIncompleteAsync(
         CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var entities = await dbContext.AudioFolderOperations
+        var entities = await IncompleteOperations(dbContext)
             .AsNoTracking()
             .Include(operation => operation.Entries)
-            .Where(operation => operation.State == AudioFolderOperationState.Prepared
-                || operation.State == AudioFolderOperationState.Running
-                || operation.State == AudioFolderOperationState.Interrupted)
             .OrderBy(operation => operation.CreatedAtUtc)
             .ToArrayAsync(cancellationToken);
         return entities.Select(ToModel).ToArray();
     }
 
+    // Answers the admission check without loading complete journal payloads.
+    public async Task<bool> HasIncompleteAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await IncompleteOperations(dbContext).AnyAsync(cancellationToken);
+    }
+
+    private static IQueryable<AudioFolderOperationEntity> IncompleteOperations(CadenzaDbContext dbContext) =>
+        dbContext.AudioFolderOperations.Where(operation =>
+            operation.State == AudioFolderOperationState.Prepared
+            || operation.State == AudioFolderOperationState.Running
+            || operation.State == AudioFolderOperationState.Interrupted);
+
+    // Records the batch transition and preserves its final error and timestamps.
     public Task SetOperationStateAsync(
         Guid operationId,
         AudioFolderOperationState state,
@@ -67,6 +82,7 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
                 cancellationToken),
             cancellationToken);
 
+    // Records the last durable step of a move so interrupted execution can be recovered.
     public Task SetEntryStateAsync(
         Guid operationId,
         string entryId,
@@ -86,6 +102,7 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
                 cancellationToken),
             cancellationToken);
 
+    // Marks the entry verified in the same SQL operation that moves its retained path evidence.
     public Task CompleteEntryAndReconcileAsync(
         Guid operationId,
         string entryId,
@@ -211,6 +228,7 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    // Updates the location inventory and verified journal state under the same transaction.
     private static async Task CompleteEntryAndReconcileAttemptAsync(
         CadenzaDbContext dbContext,
         Guid operationId,
@@ -224,9 +242,17 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
             candidate => candidate.AudioFolderOperationId == operationId
                 && candidate.EntryId == entryId,
             cancellationToken);
-        var root = await dbContext.AudioStorageRoots.SingleAsync(
+        var root = await dbContext.AudioStorageRoots.SingleOrDefaultAsync(
             candidate => candidate.Key == entry.RootKey,
             cancellationToken);
+        if (root is null || !root.IsEnabled
+            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.SourceRelativePath, entry.SourcePath)
+            || !AudioStorageRootBinding.MatchesJournaledPath(root.RootPath, entry.TargetRelativePath, entry.TargetPath))
+        {
+            throw new AudioFolderReconciliationConflictException(
+                "The journaled root binding changed. Restore access to the original root before recovering the rename.");
+        }
+
         var sourceKey = AudioPathKey.Create(entry.SourceRelativePath);
         var targetKey = AudioPathKey.Create(entry.TargetRelativePath);
         var locations = await dbContext.DiscFolderLocations
@@ -237,15 +263,18 @@ public sealed class AudioFolderOperationRepository : IAudioFolderOperationReposi
             .ToArrayAsync(cancellationToken);
         if (locations.Length > 1)
         {
-            throw new InvalidOperationException("Both source and target SQL folder observations exist.");
+            throw new AudioFolderReconciliationConflictException("Both source and target SQL folder observations exist.");
         }
 
         var location = locations.SingleOrDefault()
-            ?? throw new InvalidOperationException("The journaled SQL folder observation was not found.");
+            ?? throw new AudioFolderReconciliationConflictException("The journaled SQL folder observation was not found.");
         if (location.ObservedDiscIndex != entry.ObservedDiscIndex
-            || location.DiscId != entry.CatalogDiscId)
+            || location.DiscId != entry.CatalogDiscId
+            || (entry.CatalogDiscId is int discId && !await dbContext.Discs.AnyAsync(
+                disc => disc.Id == discId && disc.DiscIndex == entry.ObservedDiscIndex,
+                cancellationToken)))
         {
-            throw new InvalidOperationException("The SQL folder identity changed after preview.");
+            throw new AudioFolderReconciliationConflictException("The SQL folder identity changed after preview.");
         }
 
         location.RelativeFolderPath = entry.TargetRelativePath;

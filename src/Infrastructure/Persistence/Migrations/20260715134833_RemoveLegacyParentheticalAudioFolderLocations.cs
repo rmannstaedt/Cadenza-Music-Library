@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadenza.Infrastructure.Persistence.Migrations
 {
+    // Removes obsolete parenthetical-folder evidence so supported naming rules can rescan it.
     /// <inheritdoc />
     public partial class RemoveLegacyParentheticalAudioFolderLocations : Migration
     {

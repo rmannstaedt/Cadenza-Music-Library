@@ -3,6 +3,7 @@ using Cadenza.Application.Filesystem;
 
 namespace Cadenza.Infrastructure.Filesystem;
 
+// Validates an explicit reveal target and hands its containing directory to the Windows shell.
 public sealed class WindowsPathRevealService : IPathRevealService
 {
     private readonly IExternalProcessLauncher processLauncher;
@@ -12,6 +13,7 @@ public sealed class WindowsPathRevealService : IPathRevealService
         this.processLauncher = processLauncher;
     }
 
+    // Resolves the selected folder or file, rechecks existence, and returns the file-manager handoff outcome.
     public async Task<PathRevealResult> RevealAsync(
         PathRevealTarget target,
         CancellationToken cancellationToken = default)

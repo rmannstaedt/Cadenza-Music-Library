@@ -1,15 +1,21 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows.Data;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
+using Cadenza.Application.Services;
 using Cadenza.Presentation.Commands;
 using Cadenza.Presentation.Services;
 
 namespace Cadenza.Presentation.ViewModels;
 
+// Owns browse navigation, search and sorting, and the selected catalog row across view and tier changes.
 public sealed class LibraryBrowserViewModel : ObservableObject
 {
+    private AudioTierLabels tierLabels;
+    private GenreCatalogSnapshot currentGenreCatalog;
+    private IReadOnlyCollection<AudioStorageRoot>? enabledRoots;
     private readonly LibraryRowsLoader rowsLoader;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly Func<Func<Task>, Task> runBusyAsync;
@@ -30,6 +36,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private LibraryNavigationItem? selectedNavigationItem;
     private ObservableCollection<LibraryViewRow> libraryRows;
     private ICollectionView libraryRowsView;
+    private byte[]? musicIndexOrderVersion;
     private bool isLoadRowsRequested;
     private bool isLoadingRows;
     private bool shouldRestoreSelectionAfterViewLoad;
@@ -40,6 +47,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
     private int searchTextLoadRequestVersion;
     private CancellationTokenSource? rowsLoadCancellation;
 
+    // Restores the saved view and builds the navigation tree, commands, and initially empty result view.
     public LibraryBrowserViewModel(
         LibraryRowsLoader rowsLoader,
         IUserSettingsStore userSettingsStore,
@@ -47,7 +55,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         Func<bool> canRunCommand,
         Action<string> setStatusMessage,
         Action<string> setErrorMessage,
-        LibraryDataScope dataScope = LibraryDataScope.All)
+        LibraryDataScope dataScope = LibraryDataScope.All,
+        GenreCatalogSnapshot? catalog = null,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         this.rowsLoader = rowsLoader;
         this.userSettingsStore = userSettingsStore;
@@ -56,13 +66,15 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
         this.dataScope = dataScope;
+        this.enabledRoots = enabledRoots;
+        currentGenreCatalog = catalog ?? GenreCatalogSnapshot.Default;
+        tierLabels = currentGenreCatalog.TierLabels;
         uiSynchronizationContext = SynchronizationContext.Current;
 
-        ViewOptions = LibraryViewCatalog.BuildViewOptions();
-        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, OnNavigationItemPropertyChanged);
-        selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
-            option.CategoryName == "Music"
-            && option.Name == "index");
+        ViewOptions = LibraryViewCatalog.BuildViewOptions(currentGenreCatalog, dataScope, enabledRoots);
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, currentGenreCatalog.NavigationLayout,
+            OnNavigationItemPropertyChanged);
+        selectedView = LoadSavedView() ?? FindMusicView();
         activeSortColumnName = GetDefaultSortColumnName(selectedView);
         libraryRows = new ObservableCollection<LibraryViewRow>();
         libraryRowsView = CollectionViewSource.GetDefaultView(libraryRows);
@@ -83,9 +95,99 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     public event EventHandler? RowsLoaded;
 
-    public ObservableCollection<LibraryNavigationItem> NavigationItems { get; }
+    public ObservableCollection<LibraryNavigationItem> NavigationItems { get; private set; }
 
-    public ObservableCollection<LibraryViewOption> ViewOptions { get; }
+    public ObservableCollection<LibraryViewOption> ViewOptions { get; private set; }
+
+    internal void UpdateTierLabels(AudioTierLabels labels) => tierLabels = labels;
+
+    internal bool HasSameSourceBindings(IReadOnlyCollection<AudioStorageRoot> roots) =>
+        enabledRoots is { } previous && AudioStorageRootBinding.HaveSameBindings(previous, roots)
+        && previous.Select(root => (root.Key.ToUpperInvariant(), root.GenreKey)).ToHashSet()
+            .SetEquals(roots.Select(root => (root.Key.ToUpperInvariant(), root.GenreKey)));
+
+    // Reconciles view eligibility with committed source and genre changes, then refreshes the selected view.
+    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
+    {
+        var previousView = SelectedView;
+        var layoutChanged = !currentGenreCatalog.NavigationLayout.SequenceEqual(catalog.NavigationLayout);
+        var sourcesChanged = enabledRoots is not null && !HasSameSourceBindings(enabledRoots);
+        var presentationOnly = layoutChanged && !sourcesChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog);
+        currentGenreCatalog = catalog;
+        this.enabledRoots = enabledRoots ?? this.enabledRoots;
+        UpdateTierLabels(catalog.TierLabels);
+        RebuildNavigation(layoutChanged);
+        if (!presentationOnly)
+        {
+            if (catalogReplaced)
+            {
+                await ReloadRowsAfterCatalogReplacementAsync();
+            }
+            else
+            {
+                await ReloadRowsAsync(preserveExistingRows: previousView.CategoryName == SelectedView.CategoryName
+                    && previousView.Name == SelectedView.Name);
+            }
+        }
+    }
+
+    private void RebuildNavigation(bool layoutChanged = false)
+    {
+        var revisedOptions = LibraryViewCatalog.BuildViewOptions(currentGenreCatalog, dataScope, enabledRoots);
+        var viewsChanged = !revisedOptions.SequenceEqual(ViewOptions);
+        if (!viewsChanged && !layoutChanged)
+        {
+            return;
+        }
+
+        var before = SelectedView;
+        var sort = (activeSortColumnName, activeSortDirection);
+        var expansion = NavigationItems.ToDictionary(item => item.Name, item => item.IsExpanded, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
+        {
+            item.PropertyChanged -= OnNavigationItemPropertyChanged;
+        }
+        if (viewsChanged)
+        {
+            CancelActiveRowsLoad();
+            ViewOptions = revisedOptions;
+            OnPropertyChanged(nameof(ViewOptions));
+        }
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, currentGenreCatalog.NavigationLayout,
+            OnNavigationItemPropertyChanged);
+        suppressNavigationSelectionChanges = true;
+        try
+        {
+            var next = ViewOptions.FirstOrDefault(option => option == before)
+                ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == before.Name)
+                ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == "index")
+                ?? FindMusicView(before.Name);
+            if (SelectView(next, requestLoad: false) && next.CategoryName == before.CategoryName
+                && next.Name == before.Name && next.GenreType == before.GenreType)
+            {
+                (activeSortColumnName, activeSortDirection) = sort;
+                OnPropertyChanged(nameof(ActiveSortColumnName));
+                OnPropertyChanged(nameof(ActiveSortDirection));
+            }
+
+            SelectNavigationItemForView(next);
+            foreach (var item in NavigationItems)
+            {
+                item.IsExpanded = LibraryViewCatalog.ContainsView(item, next) || expansion.GetValueOrDefault(item.Name);
+            }
+            SelectedNavigationItem = LibraryViewCatalog.Flatten(NavigationItems).FirstOrDefault(item => item.ViewOption == next);
+            OnPropertyChanged(nameof(NavigationItems));
+        }
+        finally
+        {
+            suppressNavigationSelectionChanges = false;
+        }
+    }
+
+    private LibraryViewOption FindMusicView(string name = "index") =>
+        ViewOptions.FirstOrDefault(option => option.GenreFilter is null && option.Name == name)
+        ?? ViewOptions.Single(option => option.GenreFilter is null && option.Name == "index");
 
     public ObservableCollection<LibraryViewRow> LibraryRows
     {
@@ -155,6 +257,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Changes category expansion without disrupting the view selected in the navigation tree.
     public void ToggleNavigationCategoryExpansion(LibraryNavigationItem category)
     {
         if (category.IsView || category.Children.Count == 0)
@@ -183,13 +286,17 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Loads the restored view before warming catalog data for later navigation.
     public async Task InitializeAsync()
     {
         await LoadRowsAsync();
         StartCatalogPreload();
     }
 
+    // Requests a complete reload for the current view and search state.
     public Task LoadRowsAsync() => LoadRowsAsync(preserveExistingRows: false);
+
+    internal bool IsPublishingScopeRows { get; private set; }
 
     private async Task LoadRowsAsync(bool preserveExistingRows)
     {
@@ -220,8 +327,13 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                             && DataScope == scope,
                         cancellation.Token,
                         scope,
-                        preserveExistingRows),
-                    update => ApplyRowsLoadUpdate(update, view));
+                        preserveExistingRows,
+                        HasDefaultMusicIndexSort(view) && string.IsNullOrWhiteSpace(search)
+                            ? LibraryRowsView.Culture ?? CultureInfo.CurrentCulture
+                            : null),
+                    update => PublishRows(
+                        () => ApplyRowsLoadUpdate(update, view),
+                        preserveExistingRows && update.Kind == LibraryRowsLoadUpdateKind.ReplaceRows));
 
                 if (result == LibraryRowsLoadResult.Superseded)
                 {
@@ -229,7 +341,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                     return;
                 }
 
-                RestoreSelectedRowAfterRowsLoaded();
+                PublishRows(RestoreSelectedRowAfterRowsLoaded, preserveExistingRows);
                 RowsLoaded?.Invoke(this, EventArgs.Empty);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -248,24 +360,64 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Marks scope-driven publication while applying rows so the shell can ignore transient selection events.
+    private void PublishRows(Action publish, bool isScopeRefresh)
+    {
+        if (!isScopeRefresh)
+        {
+            publish();
+            return;
+        }
+
+        IsPublishingScopeRows = true;
+        try
+        {
+            publish();
+        }
+        finally
+        {
+            IsPublishingScopeRows = false;
+        }
+    }
+
+    // Reevaluates search controls when the shell's command eligibility changes.
     public void RefreshCommands()
     {
         SearchCommand.RaiseCanExecuteChanged();
         ClearSearchCommand.RaiseCanExecuteChanged();
     }
 
-    public async Task ReloadRowsAsync()
+    // Invalidates and reloads catalog rows after an operation changes saved data.
+    public Task ReloadRowsAsync() => ReloadRowsAsync(preserveExistingRows: false);
+
+    internal async Task ReloadRowsAsync(bool preserveExistingRows)
     {
         CancelActiveRowsLoad();
         rowsLoader.Invalidate();
-        await LoadRowsAsync();
+        await LoadRowsAsync(preserveExistingRows: preserveExistingRows);
         StartCatalogPreload();
+    }
+
+    // Refreshes the current view only if the verified genre projection change affects its contents.
+    internal async Task<bool> ApplyGenreProjectionChangeAsync(CatalogGenreProjectionChangedEventArgs change)
+    {
+        rowsLoader.InvalidateGenreProjections(change);
+        if (IsFolderTreeView || !change.Includes(SelectedView.GenreFilter))
+        {
+            return false;
+        }
+
+        CancelActiveRowsLoad();
+        await LoadRowsAsync(preserveExistingRows: true);
+        StartCatalogPreload();
+        return true;
     }
 
     public string ActiveSortColumnName => activeSortColumnName;
 
     public ListSortDirection ActiveSortDirection => activeSortDirection;
 
+    // Clears identities from the previous catalog before reloading the replaced data.
     public async Task ReloadRowsAfterCatalogReplacementAsync()
     {
         selectedRowsByView.Clear();
@@ -289,6 +441,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
+    // Reloads visible data and restores the exact saved disc and track when present.
     public async Task ReloadRowsAndSelectAsync(int discId, int trackId)
     {
         var rowToSelect = new LibraryRowIdentity(discId, trackId);
@@ -297,6 +450,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         TrySelectVisibleRow(rowToSelect, notifySelectionChanged: true);
     }
 
+    // Navigates to the Music index and selects the requested disc's first visible row.
     public async Task SelectFirstDiscRowInMusicIndexAsync(int discId)
     {
         var musicIndexView = ViewOptions.Single(option =>
@@ -321,6 +475,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Chooses a surviving selection using the delete plan before reading the committed result.
     public async Task ReloadRowsAfterDeleteAsync(DeletePlanModel plan)
     {
         var rowToSelect = FindSurvivingRowAfterDelete(plan);
@@ -338,12 +493,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         await ReloadRowsAsync();
     }
 
+    // Restores a selection accepted by the shell when a pending editor transition is canceled.
     public void RestoreSelectedRow(LibraryViewRow? row)
     {
         selectedRow = row;
         OnPropertyChanged(nameof(SelectedRow));
     }
 
+    // Applies a visible column's sort within the current grouping.
     public ListSortDirection SortRowsByColumn(string columnName)
     {
         if (!LibraryGridLayout.GetColumnOrder(SelectedView).Contains(columnName))
@@ -407,6 +564,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ShowFolderTreePlaceholder()
     {
+        musicIndexOrderVersion = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>();
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         setStatusMessage("Folder Tree shows last-known SQL paths; refresh explicitly to scan");
@@ -462,6 +620,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
     }
 
+    // Captures the outgoing row, updates view eligibility and restores the selection in the destination tier.
     public async Task SetDataScopeAsync(LibraryDataScope scope)
     {
         if (dataScope == scope)
@@ -469,11 +628,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return;
         }
 
+        var before = SelectedView;
         var scopeChangeAnchor = CaptureScopeChangeAnchor();
         CancelActiveRowsLoad();
         RememberSelectedRow(SelectedView, dataScope);
+        ClearSelectedRow();
         dataScope = scope;
         OnPropertyChanged(nameof(DataScope));
+        RebuildNavigation();
         PrepareSelectedRowRestoreForView(SelectedView);
         if (scopeChangeAnchor is not null)
         {
@@ -482,12 +644,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             isScopeChangeSelectionRestore = true;
         }
 
-        ClearSelectedRow();
         rowsLoader.InvalidateScopeMembership();
 
         if (IsFolderTreeView)
         {
-            ShowFolderTreePlaceholder();
+            if (SelectedView == before)
+            {
+                ShowFolderTreePlaceholder();
+            }
             return;
         }
 
@@ -495,25 +659,26 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         StartCatalogPreload();
     }
 
-    public async Task RefreshDataScopeMembershipAsync()
+    // Reloads only when the new filepath snapshot changes membership of the still-current tier.
+    public async Task<bool> RefreshDataScopeMembershipAsync()
     {
         var scope = DataScope;
         if (!await rowsLoader.HasScopeMembershipChangedAsync(scope)
             || DataScope != scope)
         {
-            return;
+            return false;
         }
 
         CancelActiveRowsLoad();
-        rowsLoader.InvalidateScopeMembership();
 
         if (IsFolderTreeView)
         {
-            return;
+            return false;
         }
 
         await LoadRowsAsync(preserveExistingRows: true);
         StartCatalogPreload();
+        return DataScope == scope && !IsFolderTreeView;
     }
 
     private CancellationTokenSource StartRowsLoad()
@@ -567,6 +732,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Reads the latest debounced search request only while its input version is current.
     private async Task LoadRowsAfterSearchTextInputAsync(int requestVersion)
     {
         await Task.Delay(150);
@@ -597,6 +763,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void ClearRowsForPendingLoad(LibraryViewOption view)
     {
+        musicIndexOrderVersion = null;
         LibraryRows = new ObservableCollection<LibraryViewRow>();
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
@@ -611,7 +778,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
                 ClearRowsForPendingLoad(view);
                 break;
             case LibraryRowsLoadUpdateKind.ReplaceRows:
-                ReplaceRows(update.Rows, view);
+                ReplaceRows(update.Rows, view, update.MusicIndexOrderVersion);
                 break;
             case LibraryRowsLoadUpdateKind.AddRows:
                 AddRowBatch(update.Rows);
@@ -622,17 +789,29 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Applies group keys and either verified saved ordering or the current view-model sort descriptions.
     private void ConfigureGrouping(LibraryViewOption view)
     {
+        var useSavedOrder = HasDefaultMusicIndexSort(view) && musicIndexOrderVersion is { } version
+            && version.AsSpan().SequenceEqual(MusicIndexDisplayOrder.CreateVersion(LibraryRowsView.Culture ?? CultureInfo.CurrentCulture));
         using (LibraryRowsView.DeferRefresh())
         {
             LibraryRowsView.GroupDescriptions.Clear();
             LibraryRowsView.SortDescriptions.Clear();
+            if (LibraryRowsView is ListCollectionView list)
+            {
+                list.IsDataInGroupOrder = useSavedOrder;
+            }
 
             if (LibraryGridLayout.IsCategorizedIndexView(view))
             {
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Category)));
                 LibraryRowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LibraryViewRow.Subcategory)));
+                if (useSavedOrder)
+                {
+                    return;
+                }
+
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.DiscIndex), ListSortDirection.Ascending));
                 LibraryRowsView.SortDescriptions.Add(new SortDescription(nameof(LibraryViewRow.Subcategory), ListSortDirection.Ascending));
                 AddRowSortDescriptions(view);
@@ -661,6 +840,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             }
         }
     }
+
+    private bool HasDefaultMusicIndexSort(LibraryViewOption view) =>
+        view.CategoryName == "Music" && view.Name == "index"
+        && activeSortColumnName == nameof(LibraryViewRow.Title) && activeSortDirection == ListSortDirection.Ascending;
 
     private void ResetSortForView(LibraryViewOption view)
     {
@@ -726,8 +909,10 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             : null;
     }
 
-    private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view)
+    // Replaces all visible rows with the complete result and its verified order metadata.
+    private void ReplaceRows(IReadOnlyCollection<LibraryViewRow> rows, LibraryViewOption view, byte[]? orderVersion)
     {
+        musicIndexOrderVersion = orderVersion;
         LibraryRows = new ObservableCollection<LibraryViewRow>(rows);
         LibraryRowsView = CollectionViewSource.GetDefaultView(LibraryRows);
         ConfigureGrouping(view);
@@ -735,6 +920,12 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     private void AddRowBatch(IEnumerable<LibraryViewRow> rows)
     {
+        if (musicIndexOrderVersion is not null)
+        {
+            musicIndexOrderVersion = null;
+            ConfigureGrouping(SelectedView);
+        }
+
         foreach (var row in rows)
         {
             LibraryRows.Add(row);
@@ -792,6 +983,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         SelectedRowChanged?.Invoke(this, null);
     }
 
+    // Prefers the exact row after navigation, then a surviving disc, and resets the viewport when neither exists.
     private void RestoreSelectedRowAfterRowsLoaded()
     {
         if (rowToSelectAfterReload is { } rowToSelect)
@@ -1005,7 +1197,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return ViewOptions.SingleOrDefault(option =>
                 option.CategoryName == categoryName
                 && option.Name == state.SelectedView.Name
-                && option.GenreFilter == genreFilter);
+                && option.GenreFilter == genreFilter)
+                ?? FindMusicView(state.SelectedView.Name);
         }
         catch (Exception)
         {
@@ -1071,14 +1264,9 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
-    private static string DataScopeDisplayName(LibraryDataScope scope) => scope switch
-    {
-        LibraryDataScope.Prime => "PRIME",
-        LibraryDataScope.New => "NEW",
-        LibraryDataScope.SecondSort => "2nd SORT",
-        _ => "ALL"
-    };
+    private string DataScopeDisplayName(LibraryDataScope scope) => tierLabels.For(scope);
 
+    // Keys remembered selection by both the stable view identity and the tier that contained the row.
     private sealed record LibraryViewSelectionKey(
         LibraryDataScope DataScope,
         string CategoryName,
@@ -1097,6 +1285,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         }
     }
 
+    // Carries persisted disc and optional track IDs for restoring a row independently of its labels.
     private readonly record struct LibraryRowIdentity(int DiscId, int? TrackId)
     {
         public static LibraryRowIdentity From(LibraryViewRow row)

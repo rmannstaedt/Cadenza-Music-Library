@@ -3,10 +3,10 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Services;
 
+// Turns a post-commit snapshot refresh failure into an independent warning for the caller and UI.
 public sealed class AudioLocationSnapshotPublisher : IAudioLocationSnapshotPublisher
 {
-    private const string WarningPrefix =
-        "The catalog change was saved, but the file-location display could not be refreshed.";
+    private const string WarningPrefix = "The file-location display could not be refreshed.";
 
     private readonly IAudioLocationSnapshot snapshot;
 
@@ -17,6 +17,7 @@ public sealed class AudioLocationSnapshotPublisher : IAudioLocationSnapshotPubli
 
     public event EventHandler<AudioLocationPublicationWarningEventArgs>? PublicationWarning;
 
+    // Reports refresh success or publishes a warning while preserving the operation's durable outcome.
     public async Task<AudioLocationPublicationResult> PublishAsync(
         CancellationToken cancellationToken = default)
     {
@@ -33,6 +34,7 @@ public sealed class AudioLocationSnapshotPublisher : IAudioLocationSnapshotPubli
         }
     }
 
+    // Notifies listeners independently so one alert subscriber cannot hide a warning from the others.
     private void NotifyPublicationWarning(string message)
     {
         var handlers = PublicationWarning;

@@ -6,6 +6,7 @@ using Cadenza.Application.Services;
 
 namespace Cadenza.Tests;
 
+// Checks that an explicit location reset persists before publication and reports a read-back failure separately.
 public sealed class AudioLocationMaintenanceServiceTests
 {
     [Fact]
@@ -15,7 +16,8 @@ public sealed class AudioLocationMaintenanceServiceTests
         var forgotten = new AudioLocationForgetResult(1, 3);
         var repository = new StubRepository(calls, forgotten);
         var publisher = new StubPublisher(calls, AudioLocationPublicationResult.Success);
-        var service = new AudioLocationMaintenanceService(repository, publisher);
+        var service = new AudioLocationMaintenanceService(
+            repository, publisher, TestAudioLocationOperationAdmission.Instance);
         var targets = new[]
         {
             new AudioLocationForgetTarget("Music", "Composer\\Disc #0100", 100)
@@ -36,7 +38,8 @@ public sealed class AudioLocationMaintenanceServiceTests
         var forgotten = new AudioLocationForgetResult(0, 1);
         var service = new AudioLocationMaintenanceService(
             new StubRepository(calls, forgotten),
-            new StubPublisher(calls, AudioLocationPublicationResult.Warning(warning)));
+            new StubPublisher(calls, AudioLocationPublicationResult.Warning(warning)),
+            TestAudioLocationOperationAdmission.Instance);
 
         var result = await service.ForgetAsync(
             [new AudioLocationForgetTarget("Music", "Composer\\Disc #0100", 100, "01.flac")],
@@ -48,6 +51,7 @@ public sealed class AudioLocationMaintenanceServiceTests
         result.WarningMessage.Should().Be(warning);
     }
 
+    // Records which targets the maintenance service clears and when that call completes.
     private sealed class StubRepository(
         List<string> calls,
         AudioLocationForgetResult result) : IAudioFileLocationRepository
@@ -61,6 +65,7 @@ public sealed class AudioLocationMaintenanceServiceTests
         public Task ReconcileScanAsync(
             AudioLocationScanRequest request,
             AudioLocationScanResult result,
+            string observedRootPath,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -74,6 +79,7 @@ public sealed class AudioLocationMaintenanceServiceTests
         }
     }
 
+    // Records the publication order and provides a selected success or warning outcome.
     private sealed class StubPublisher(
         List<string> calls,
         AudioLocationPublicationResult result) : IAudioLocationSnapshotPublisher

@@ -6,6 +6,7 @@ using Cadenza.Infrastructure.Filesystem;
 
 namespace Cadenza.Tests;
 
+// Checks that supported filename prefixes produce the physical index used by the scanner.
 public sealed class AudioTrackFileNameParserTests
 {
     private readonly AudioTrackFileNameParser parser = new();
@@ -30,6 +31,7 @@ public sealed class AudioTrackFileNameParserTests
     }
 }
 
+// Proves scan scope and file-to-folder ownership against real temporary Windows directories.
 public sealed class WindowsAudioFilesystemReaderTests
 {
     [Fact]
@@ -73,8 +75,10 @@ public sealed class WindowsAudioFilesystemReaderTests
         }
     }
 
-    [Fact]
-    public async Task Selected_scan_returns_every_audio_file_belonging_to_requested_disc()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Selected_scan_returns_files_for_requested_discs_through_nested_folders(bool includeNestedDisc)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var rootPath = CreateTemporaryDirectory();
@@ -86,17 +90,28 @@ public sealed class WindowsAudioFilesystemReaderTests
                 Path.Combine(disc.FullName, "01 - First.flac"), "1", cancellationToken);
             await File.WriteAllTextAsync(
                 Path.Combine(disc.FullName, "02 - Second.flac"), "2", cancellationToken);
+            var nested = Directory.CreateDirectory(Path.Combine(disc.FullName, "0043 Another disc"));
+            await File.WriteAllTextAsync(
+                Path.Combine(nested.FullName, "03 - Nested.flac"), "3", cancellationToken);
+
+            var selected = new List<AudioCatalogDiscIdentity> { new(7, 42) };
+            if (includeNestedDisc)
+            {
+                selected.Add(new AudioCatalogDiscIdentity(8, 43));
+            }
 
             var result = await CreateReader().ScanAsync(
                 CreateRoot(rootPath),
                 new AudioLocationScanRequest(
                     "test",
                     AudioLocationScanScope.Selected,
-                    [new AudioCatalogDiscIdentity(7, 42)]),
+                    selected),
                 cancellationToken);
 
-            result.AudioFileLocations.Select(location => location.PhysicalTrackIndex)
-                .Should().BeEquivalentTo([1, 2]);
+            result.AudioFileLocations.Select(location => (location.DiscLocation.ObservedDiscIndex, location.PhysicalTrackIndex))
+                .Should().BeEquivalentTo(includeNestedDisc
+                    ? new (int, int?)[] { (42, 1), (42, 2), (43, 3) }
+                    : [(42, 1), (42, 2)]);
         }
         finally
         {
@@ -164,6 +179,43 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 
     [Fact]
+    public async Task Source_named_incoming_uses_normal_discovery_and_respects_nested_ownership()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var storage = new DirectoryInfo(CreateTemporaryDirectory());
+        try
+        {
+            var incoming = storage.CreateSubdirectory("-incoming-");
+            var numbered = incoming.CreateSubdirectory("0012 Normal disc");
+            var ambiguous = numbered.CreateSubdirectory("0013 Ambiguous #0014");
+            var child = incoming.CreateSubdirectory("Owned separately");
+            await File.WriteAllTextAsync(Path.Combine(incoming.FullName, "Loose.FLAC"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(numbered.FullName, "Prelude.flac"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(ambiguous.FullName, "Ambiguous.flac"), "", token);
+            await File.WriteAllTextAsync(Path.Combine(child.FullName, "Other source.flac"), "", token);
+            var root = CreateRoot(incoming.FullName) with { NestedSourcePaths = [child.FullName] };
+
+            var reader = CreateReader();
+            var full = await reader.ScanAsync(root, new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Root, []), token);
+            full.RootEnumerationSucceeded.Should().BeTrue();
+            full.AudioFileLocations.Should().ContainSingle(file =>
+                file.DiscLocation.ObservedDiscIndex == 12 && file.RelativeFilePath == "Prelude.flac");
+            full.LooseAudioFilePaths.Should().BeEquivalentTo(
+                "Loose.FLAC", @"0012 Normal disc\0013 Ambiguous #0014\Ambiguous.flac");
+            full.Issues.Should().ContainSingle(issue => issue.Code == "ambiguous-folder-identity");
+
+            var selected = await reader.ScanAsync(root,
+                new AudioLocationScanRequest(root.Key, AudioLocationScanScope.Selected, [new AudioCatalogDiscIdentity(1, 12)]), token);
+            selected.AudioFileLocations.Should().ContainSingle(file => file.RelativeFilePath == "Prelude.flac");
+            selected.LooseAudioFilePaths.Should().BeEmpty();
+        }
+        finally
+        {
+            storage.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Missing_category_directory_under_available_storage_is_an_empty_success()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -173,7 +225,7 @@ public sealed class WindowsAudioFilesystemReaderTests
         try
         {
             var result = await CreateReader().ScanAsync(
-                CreateRoot(rootPath),
+                CreateRoot(rootPath) with { LegacyFolderName = "NEOCLASSICAL" },
                 new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []),
                 cancellationToken);
 
@@ -182,6 +234,11 @@ public sealed class WindowsAudioFilesystemReaderTests
             result.AudioFileLocations.Should().BeEmpty();
             result.Issues.Should().BeEmpty();
             Directory.Exists(rootPath).Should().BeFalse("scanning remains read-only");
+
+            var explicitSource = await CreateReader().ScanAsync(
+                CreateRoot(rootPath), new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []), cancellationToken);
+            explicitSource.RootEnumerationSucceeded.Should().BeFalse();
+            explicitSource.Issues.Should().ContainSingle(issue => issue.Status == AudioLocationStatus.UnavailableRoot);
         }
         finally
         {
@@ -223,6 +280,7 @@ public sealed class WindowsAudioFilesystemReaderTests
     }
 }
 
+// Checks that scans reconcile before publication and a failed read preserves the last committed snapshot.
 public sealed class AudioLocationSnapshotTests
 {
     [Fact]
@@ -237,10 +295,10 @@ public sealed class AudioLocationSnapshotTests
         snapshot.Current.Should().BeSameAs(AudioLocationSnapshotState.Empty);
 
         await snapshot.RefreshAsync(cancellationToken);
-        snapshot.Current.Should().BeSameAs(first);
+        snapshot.Current.Should().Be(first with { Version = 1 });
 
         await snapshot.RefreshAsync(cancellationToken);
-        snapshot.Current.Should().BeSameAs(second);
+        snapshot.Current.Should().Be(second with { Version = 2 });
         repository.LoadCount.Should().Be(2);
     }
 
@@ -262,14 +320,14 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
         var reader = new FakeAudioFilesystemReader(expected);
-        var service = new AudioLocationScanService(reader, repository, snapshot);
+        var service = new AudioLocationScanService(reader, repository, snapshot, TestAudioLocationOperationAdmission.Instance);
         var request = new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []);
 
         var actual = await service.ScanAsync(request, cancellationToken);
 
         actual.Should().BeSameAs(expected);
         repository.ReconciledRequest.Should().BeSameAs(request);
-        snapshot.Current.Should().BeSameAs(refreshed);
+        snapshot.Current.Should().Be(refreshed with { Version = 2 });
     }
 
     [Fact]
@@ -280,6 +338,7 @@ public sealed class AudioLocationSnapshotTests
         var repository = new FakeAudioFileLocationRepository(initial);
         var snapshot = new AudioLocationSnapshot(repository);
         await snapshot.RefreshAsync(cancellationToken);
+        var published = snapshot.Current;
         var expected = new AudioLocationScanResult(
             "test",
             DateTime.UtcNow,
@@ -289,7 +348,7 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
         var reader = new FakeAudioFilesystemReader(expected);
-        var service = new AudioLocationScanService(reader, repository, snapshot);
+        var service = new AudioLocationScanService(reader, repository, snapshot, TestAudioLocationOperationAdmission.Instance);
         var request = new AudioLocationScanRequest("test", AudioLocationScanScope.Root, []);
 
         var actual = await service.ScanAsync(
@@ -300,7 +359,7 @@ public sealed class AudioLocationSnapshotTests
         actual.Should().BeSameAs(expected);
         repository.ReconciledRequest.Should().BeSameAs(request);
         repository.LoadCount.Should().Be(1);
-        snapshot.Current.Should().BeSameAs(initial);
+        snapshot.Current.Should().BeSameAs(published);
     }
 
     [Fact]
@@ -311,12 +370,13 @@ public sealed class AudioLocationSnapshotTests
         var repository = new FakeAudioFileLocationRepository(committed);
         var snapshot = new AudioLocationSnapshot(repository);
         await snapshot.RefreshAsync(cancellationToken);
+        var published = snapshot.Current;
         repository.FailNextLoad = true;
 
         var action = () => snapshot.RefreshAsync(cancellationToken);
 
         await action.Should().ThrowAsync<InvalidOperationException>();
-        snapshot.Current.Should().BeSameAs(committed);
+        snapshot.Current.Should().BeSameAs(published);
     }
 
     private static AudioLocationSnapshotState CreateState(string key) =>
@@ -327,6 +387,7 @@ public sealed class AudioLocationSnapshotTests
             [],
             []);
 
+    // Captures reconciliation and controls repository reads so snapshot and publication ordering can be verified.
     private sealed class FakeAudioFileLocationRepository : IAudioFileLocationRepository
     {
         private readonly Queue<AudioLocationSnapshotState> states;
@@ -356,6 +417,7 @@ public sealed class AudioLocationSnapshotTests
         public Task ReconcileScanAsync(
             AudioLocationScanRequest request,
             AudioLocationScanResult result,
+            string observedRootPath,
             CancellationToken cancellationToken = default)
         {
             ReconciledRequest = request;
@@ -369,6 +431,7 @@ public sealed class AudioLocationSnapshotTests
 
     }
 
+    // Returns fixed physical observations so the tests can isolate scan coordination from filesystem I/O.
     private sealed class FakeAudioFilesystemReader : IAudioFilesystemReader
     {
         private readonly AudioLocationScanResult result;

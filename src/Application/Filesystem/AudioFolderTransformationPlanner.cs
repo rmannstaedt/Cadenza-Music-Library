@@ -3,6 +3,7 @@ using System.Text;
 
 namespace Cadenza.Application.Filesystem;
 
+// Combines known SQL locations with read-only inspection evidence to preview safe folder renames.
 public sealed class AudioFolderTransformationPlanner
 {
     private const int MaximumComponentLength = 255;
@@ -20,6 +21,7 @@ public sealed class AudioFolderTransformationPlanner
     private readonly AudioFolderNameParser parser;
     private readonly AudioFolderNameFormatter formatter;
 
+    // Shares the approved parser and formatter so planned folder names can round-trip through scanning.
     public AudioFolderTransformationPlanner(
         AudioFolderNameParser parser,
         AudioFolderNameFormatter formatter)
@@ -28,6 +30,7 @@ public sealed class AudioFolderTransformationPlanner
         this.formatter = formatter;
     }
 
+    // Normalizes the selection, checks overlap and current inspection evidence, then classifies every entry for review.
     public AudioFolderTransformationPlan CreatePlan(
         AudioLocationSnapshotState state,
         IReadOnlyCollection<AudioFolderTransformationSelection> selections,
@@ -61,6 +64,7 @@ public sealed class AudioFolderTransformationPlanner
         return new AudioFolderTransformationPlan(planId, createdAtUtc, target, entries);
     }
 
+    // Combines naming, binding, collision, and inventory checks into one preview entry.
     private AudioFolderTransformationPlanEntry CreateEntry(
         AudioLocationSnapshotState state,
         AudioFolderTransformationSelection selection,
@@ -141,6 +145,12 @@ public sealed class AudioFolderTransformationPlanner
         var targetPath = root is null
             ? targetRelativePath
             : Path.GetFullPath(Path.Combine(root.RootPath, targetRelativePath));
+
+        if (root is not null && roots.Values.Any(other => other.Key != root.Key
+                && AudioSourceTopology.IsInsideOrSame(other.RootPath, sourcePath)))
+        {
+            rejectionReasons.Add("This folder contains another configured audio source.");
+        }
 
         if (inspectionCandidates is { Length: > 1 })
         {
