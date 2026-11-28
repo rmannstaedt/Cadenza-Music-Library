@@ -171,21 +171,21 @@ public sealed class Phase2WpfUiAutomationTests
 
         WaitForAutomationId(manager, "ManageGenreListTab").AsTabItem().Select();
         var list = WaitForAutomationId(manager, "ManageGenresList").AsListBox();
-        var first = list.Items.Single(item => item.Name == "Baroque").BoundingRectangle;
-        var folk = list.Items.Single(item => item.Name == "Folk");
-        Mouse.Drag(folk.GetClickablePoint(), new System.Drawing.Point(first.Left + 36, first.Top + 3), MouseButton.Left);
-        WaitUntil(() => list.Items.First().Name == "Folk");
+        DragGenreRowAbove(list, list.Items.Single(item => item.Name == "Christmas"), list.Items[0]);
+        WaitUntil(() => list.Items[0].Name == "Christmas");
 
         WaitForAutomationId(manager, "AddGenreSpacerButton").AsButton().Invoke();
         WaitUntil(() => list.Items[1].Name == "Genre spacer");
-        list.Items[1].Click();
+        DragGenreRowAbove(list, list.Items[1], list.Items[0]);
+        WaitUntil(() => list.Items[0].Name == "Genre spacer" && list.Items[1].Name == "Christmas");
+        list.Items[0].Click();
         using (Keyboard.Pressing(VirtualKeyShort.ALT))
         {
             Wait.UntilInputIsProcessed();
-            Keyboard.Type(VirtualKeyShort.UP);
+            Keyboard.Type(VirtualKeyShort.DOWN);
             Wait.UntilInputIsProcessed();
         }
-        WaitUntil(() => list.Items[0].Name == "Genre spacer");
+        WaitUntil(() => list.Items[0].Name == "Christmas" && list.Items[1].Name == "Genre spacer");
         WaitForAutomationId(manager, "ApplyGenreOrderButton").AsButton().Invoke();
         WaitForText(manager, "Genre order saved.");
         WaitForAutomationId(manager, "CloseManageGenresButton").AsButton().Invoke();
@@ -193,9 +193,9 @@ public sealed class Phase2WpfUiAutomationTests
         WaitUntil(() => FindByAutomationId(window, "SecondSortDataScopeButton").Name == "SECONDARY library data");
 
         var tree = FindByAutomationId(window, "NavigationTree");
-        var displayedFolk = FindTreeItemByText(tree, "Folk");
+        var displayedChristmas = FindTreeItemByText(tree, "Christmas");
         var displayedBaroque = FindTreeItemByText(tree, "Baroque");
-        displayedFolk.BoundingRectangle.Top.Should().BeLessThan(displayedBaroque.BoundingRectangle.Top);
+        displayedChristmas.BoundingRectangle.Top.Should().BeLessThan(displayedBaroque.BoundingRectangle.Top);
         FindTreeItemByText(displayedBaroque, "folder tree").IsSelected.Should().BeTrue();
         FindByAutomationId(window, "FolderTreeTabs").IsOffscreen.Should().BeFalse();
         WaitForText(tree, "Genre spacer").IsEnabled.Should().BeFalse();
@@ -237,10 +237,8 @@ public sealed class Phase2WpfUiAutomationTests
             OpenGenreFolderTree(window, "Heavy Metal");
             var manager = OpenManageGenres(window, desktop);
             var order = WaitForAutomationId(manager, "ManageGenresList").AsListBox();
-            var baroqueBounds = order.Items.Single(item => item.Name == "Baroque").BoundingRectangle;
-            var folk = order.Items.Single(item => item.Name == "Folk");
-            Mouse.Drag(folk.GetClickablePoint(), new System.Drawing.Point(baroqueBounds.Left + 36, baroqueBounds.Top + 3), MouseButton.Left);
-            WaitUntil(() => order.Items.First().Name == "Folk");
+            DragGenreRowAbove(order, order.Items.Single(item => item.Name == "Christmas"), order.Items[0]);
+            WaitUntil(() => order.Items[0].Name == "Christmas");
             WaitForAutomationId(manager, "AddGenreSpacerButton").AsButton().Invoke();
             WaitUntil(() => order.Items[1].Name == "Genre spacer");
             WaitForAutomationId(manager, "ApplyGenreOrderButton").AsButton().Invoke();
@@ -267,12 +265,12 @@ public sealed class Phase2WpfUiAutomationTests
             var tree = FindByAutomationId(window, "NavigationTree");
             WaitUntil(() => tree.FindFirstDescendant(condition => condition.ByName("Heavy Metal")) is null);
             FindTreeItemByText(FindTreeItemByText(tree, "Music"), "folder tree").IsSelected.Should().BeTrue();
-            WaitUntil(() => FindTreeItemByText(tree, "Folk").BoundingRectangle.Top
+            WaitUntil(() => FindTreeItemByText(tree, "Christmas").BoundingRectangle.Top
                 < FindTreeItemByText(tree, "Baroque").BoundingRectangle.Top);
-            var folkTop = FindTreeItemByText(tree, "Folk").BoundingRectangle.Top;
+            var christmasTop = FindTreeItemByText(tree, "Christmas").BoundingRectangle.Top;
             var baroqueTop = FindTreeItemByText(tree, "Baroque").BoundingRectangle.Top;
             tree.FindAllDescendants(condition => condition.ByName("Genre spacer")).Should()
-                .Contain(spacer => spacer.BoundingRectangle.Top > folkTop && spacer.BoundingRectangle.Top < baroqueTop);
+                .Contain(spacer => spacer.BoundingRectangle.Top > christmasTop && spacer.BoundingRectangle.Top < baroqueTop);
             FindByAutomationId(window, "SecondSortDataScopeButton").Name.Should().Be("2nd SORT library data");
             FindByAutomationId(window, "SecondSortDataScopeButton").Click();
             WaitForText(tree, "Heavy Metal");
@@ -1652,7 +1650,8 @@ public sealed class Phase2WpfUiAutomationTests
 
     private static AutomationElement OpenManageGenres(AutomationElement window, AutomationElement desktop)
     {
-        FindByAutomationId(window, "SettingsButton").AsButton().Invoke();
+        WaitUntilNotNull(() => window.FindFirstDescendant(condition => condition.ByAutomationId("SettingsButton"))
+            is { IsEnabled: true } settings ? settings : null).AsButton().Invoke();
         var menu = WaitUntilNotNull(() => desktop.FindFirstDescendant(condition => condition.ByAutomationId("ManageGenresMenuItem"))
             is { IsEnabled: true } item ? item : null);
         menu.AsMenuItem().Invoke();
@@ -1662,6 +1661,15 @@ public sealed class Phase2WpfUiAutomationTests
     private static TextBox WaitForSourcePath(AutomationElement dialog, string value) => WaitUntilNotNull(() =>
         dialog.FindAllDescendants(condition => condition.ByAutomationId("GenreSourcePathInput"))
             .Select(element => element.AsTextBox()).FirstOrDefault(box => box.Text == value));
+
+    private static void DragGenreRowAbove(ListBox list, ListBoxItem source, ListBoxItem destination)
+    {
+        // Selecting a clipped row scrolls the WPF list before the drag begins.
+        WaitUntil(() => list.BoundingRectangle.Contains(source.BoundingRectangle)
+            && list.BoundingRectangle.Contains(destination.BoundingRectangle) && !source.IsOffscreen && !destination.IsOffscreen);
+        var target = destination.BoundingRectangle;
+        Mouse.Drag(source.GetClickablePoint(), new System.Drawing.Point(target.Left + 36, target.Top + 3), MouseButton.Left);
+    }
 
     private static UiTestApplication LaunchApplication(
         bool deepFolderTree = false,
