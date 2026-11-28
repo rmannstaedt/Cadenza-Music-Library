@@ -8,37 +8,37 @@ namespace Cadenza.Presentation.ViewModels;
 // Keeps one reorderable navigation draft and applies the order the owner can see in the list.
 public sealed class GenreLayoutViewModel : ObservableObject
 {
-    private readonly IReadOnlyList<GenreNavigationEntry> saved;
-    private readonly Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task<GenreCatalogSnapshot>> apply;
+    private GenreCatalogSnapshot catalog;
+    private readonly Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task> apply;
     private GenreLayoutRow? selectedItem;
     private string? error;
     private bool isBusy;
 
     public GenreLayoutViewModel(GenreCatalogSnapshot catalog,
-        Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task<GenreCatalogSnapshot>> apply)
+        Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task> apply)
     {
+        this.catalog = catalog;
         this.apply = apply;
-        saved = catalog.NavigationLayout;
-        Items = new ObservableCollection<GenreLayoutRow>(saved.Select(entry =>
-            new GenreLayoutRow(entry, entry.GenreKey is { } key ? catalog.Display(new TrackGenre(key)) : "*")));
+        Items = CreateRows(catalog);
         MoveUpCommand = new RelayCommand(() => MoveBy(-1), () => CanMove(-1));
         MoveDownCommand = new RelayCommand(() => MoveBy(1), () => CanMove(1));
         AddSpacerCommand = new RelayCommand(AddSpacer, () => CanEdit);
         RemoveSpacerCommand = new RelayCommand(RemoveSpacer, () => CanEdit && SelectedItem?.Entry.SpacerId is not null);
-        ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanEdit && !saved.SequenceEqual(Items.Select(item => item.Entry)));
+        ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanEdit && HasChanges);
+        DiscardCommand = new RelayCommand(() => LoadSaved(this.catalog, SelectedItem?.Entry), () => CanEdit && HasChanges);
         selectedItem = Items.FirstOrDefault();
     }
 
-    public ObservableCollection<GenreLayoutRow> Items { get; }
-    public GenreCatalogSnapshot? CommittedCatalog { get; private set; }
-    public event EventHandler? Committed;
+    public ObservableCollection<GenreLayoutRow> Items { get; private set; }
     public RelayCommand MoveUpCommand { get; }
     public RelayCommand MoveDownCommand { get; }
     public RelayCommand AddSpacerCommand { get; }
     public RelayCommand RemoveSpacerCommand { get; }
     public AsyncRelayCommand ApplyCommand { get; }
+    public RelayCommand DiscardCommand { get; }
     public string? Error { get => error; private set => SetProperty(ref error, value); }
     public bool CanEdit => !isBusy;
+    public bool HasChanges => !catalog.NavigationLayout.SequenceEqual(Items.Select(item => item.Entry));
 
     public GenreLayoutRow? SelectedItem
     {
@@ -51,6 +51,24 @@ public sealed class GenreLayoutViewModel : ObservableObject
             }
         }
     }
+
+    // Restores the committed rows and keeps the selected genre or spacer when it still exists.
+    internal void LoadSaved(GenreCatalogSnapshot saved, GenreNavigationEntry? selection)
+    {
+        catalog = saved;
+        Items = CreateRows(saved);
+        OnPropertyChanged(nameof(Items));
+        // Publish the actual new row even when it has the same value as the previous selection.
+        selectedItem = Items.FirstOrDefault(item => item.Entry == selection)
+            ?? Items.FirstOrDefault(item => item.Entry.GenreKey is not null);
+        OnPropertyChanged(nameof(SelectedItem));
+        Error = null;
+        NotifyDraft();
+    }
+
+    private static ObservableCollection<GenreLayoutRow> CreateRows(GenreCatalogSnapshot saved) => new(saved.NavigationLayout
+        .Select(entry => new GenreLayoutRow(entry,
+            entry.GenreKey is { } key ? saved.Display(new TrackGenre(key)) : entry.GetSpacerCharacter())));
 
     public void Move(GenreLayoutRow item, GenreLayoutRow destination, bool after)
     {
@@ -85,17 +103,17 @@ public sealed class GenreLayoutViewModel : ObservableObject
             var item = Items[from];
             Items.Move(from, to);
             SelectedItem = item;
-            RefreshCommands();
+            NotifyDraft();
         }
     }
 
     private void AddSpacer()
     {
-        var row = new GenreLayoutRow(GenreNavigationEntry.ForSpacer(Guid.NewGuid()), "*");
+        var row = new GenreLayoutRow(GenreNavigationEntry.ForSpacer(Guid.NewGuid()), GenreNavigationEntry.DefaultSpacerCharacter);
         var index = SelectedItem is null ? Items.Count : Items.IndexOf(SelectedItem) + 1;
         Items.Insert(index, row);
         SelectedItem = row;
-        RefreshCommands();
+        NotifyDraft();
     }
 
     private void RemoveSpacer()
@@ -103,7 +121,7 @@ public sealed class GenreLayoutViewModel : ObservableObject
         var index = Items.IndexOf(SelectedItem!);
         Items.RemoveAt(index);
         SelectedItem = index < Items.Count ? Items[index] : Items.LastOrDefault();
-        RefreshCommands();
+        NotifyDraft();
     }
 
     private async Task ApplyAsync()
@@ -113,7 +131,7 @@ public sealed class GenreLayoutViewModel : ObservableObject
         try
         {
             var desired = Items.Select(item => item.Entry).ToArray();
-            CommittedCatalog = await apply(saved, desired);
+            await apply(catalog.NavigationLayout, desired);
         }
         catch (Exception exception)
         {
@@ -122,10 +140,6 @@ public sealed class GenreLayoutViewModel : ObservableObject
         finally
         {
             SetBusy(false);
-        }
-        if (CommittedCatalog is not null)
-        {
-            Committed?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -136,6 +150,12 @@ public sealed class GenreLayoutViewModel : ObservableObject
         RefreshCommands();
     }
 
+    private void NotifyDraft()
+    {
+        OnPropertyChanged(nameof(HasChanges));
+        RefreshCommands();
+    }
+
     private void RefreshCommands()
     {
         MoveUpCommand.RaiseCanExecuteChanged();
@@ -143,6 +163,7 @@ public sealed class GenreLayoutViewModel : ObservableObject
         AddSpacerCommand.RaiseCanExecuteChanged();
         RemoveSpacerCommand.RaiseCanExecuteChanged();
         ApplyCommand.RaiseCanExecuteChanged();
+        DiscardCommand.RaiseCanExecuteChanged();
     }
 }
 

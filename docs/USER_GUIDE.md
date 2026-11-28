@@ -194,11 +194,13 @@ The buttons above the navigation tree always begin with `ALL`, followed by the e
 
 A disc stored in several enabled roles belongs to every applicable data set. A limiting catalog view omits tracks confidently found only in a different tier. Tracks confidently found in the selected tier stay visible even when another tier also matches. Ambiguous or unmatched tracks stay visible. `ALL` includes the complete catalog. Cadenza remembers the selected data set across restarts and falls back to `ALL` if the saved tier is disabled.
 
-Changing the data set uses the last-known SQL filepath snapshot and never scans the filesystem. Search, result counts, typed jump, catalog selection, and Folder Tree all follow the current selection. In an ordinary catalog view, the same view, search, and ordering remain active; Cadenza restores and visibly selects the exact selected track when it exists in the destination, including every switch into `ALL`. If confidence filtering removes that track but the disc still has another visible row, it selects the first visible entry for that disc. If the disc is absent, it clears the selection, shows the top of the destination view, and explains this in the bottom status line. Folder Tree retains its tier-shaped panes and tabs. On startup, a scoped catalog view may briefly show `Loading filepath data in the background…`; it then publishes the complete result directly rather than flashing preview or partially loaded rows. Startup scan completion can reload that catalog view after a genre update or a change to disc membership or visible tracks in the selected data set. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
+The view selector always includes **Music**. Each limiting tier also lists genres with an enabled source folder assigned there, including offline folders. **ALL** lists every active genre. If the selected genre has no view in the chosen tier, Cadenza opens the corresponding Music view or **Music → index**.
+
+Changing the data set uses the last-known SQL filepath snapshot. Search, result counts, typed jump, catalog selection, and Folder Tree follow the selected tier. A view that remains available keeps its search and ordering. Cadenza restores the selected track if the destination contains it, including every switch into `ALL`. If only the disc is present, Cadenza selects its first visible row. If the disc is absent, Cadenza clears the selection, shows the top of the view, and explains why in the status line. Folder Tree displays the panes and tabs for the selected tier. On startup, a scoped catalog view may briefly show `Loading filepath data in the background…` before publishing its complete rows. Startup scan completion can reload that view after a genre change or a change to the selected tier's visible tracks. Backup, import, settings, editing, editor lookup suggestions, and the editor's complete file-location list remain global.
 
 ## Folder Tree And Audio Filepaths
 
-The `folder tree` view follows `index` under general `Music` and every genre. **FILES** lists the known disc folders and FLACs in the selected tier and genre. General `Music` includes every enabled source in the selected tier. A disc found in a folder without a genre appears in the genre saved on its catalog tracks. `ALL` combines enabled tiers and uses the storage role in folder headings to distinguish equal paths. Groups are ordered by numeric Disc ID and then by folder path. Clicking **CD track**, **File path**, or **Status** sorts within the groups.
+The `folder tree` view follows `index` under general `Music` and each visible genre. **FILES** lists the known disc folders and FLACs in the selected tier and genre. General `Music` includes every enabled source in the selected tier, including folders without a genre. Tracks from those folders keep their saved catalog genre. `ALL` combines enabled tiers and uses the storage role in folder headings to distinguish equal paths. Groups are ordered by numeric Disc ID and then by folder path. Clicking **CD track**, **File path**, or **Status** sorts within the groups.
 
 **MISSING** lists confirmed missing files and last-known files from unavailable roots in the selected tier and genre. It closes when its last row is resolved, and the view returns to **FILES**. A restored `Unverified` path or a `Stale` path from a root remap becomes eligible for either tab once a local scan establishes its status.
 
@@ -220,13 +222,13 @@ Folder Tree, the startup scan, and **Refresh filepaths** in the editor check for
 
 If the placement is verified but a track lacks a required credit, Cadenza keeps the saved genre and the original genre views. The disc also appears in the destination **Index** and **FILES**, and **ERRORS** explains what to repair. A track without a composer still appears in Index and can appear in a conductor view when it has a conductor. Enter the missing credit and refresh the folders to apply the move and clear the issue.
 
-The red error panel beside Settings shows a line such as `File errors in PRIME Baroque.` for each affected tier and genre. It stays visible as you switch views, search, or browse another tier. Open the named tier and genre's Folder Tree **ERRORS** tab for details. Use **ALL** when the line names ALL and the general **Music** Folder Tree when it names Music. The line clears when Cadenza refreshes its catalog state and the last repair in that scope is resolved.
+The red error panel beside Settings shows a line such as `File errors in PRIME Baroque.` for each affected tier and genre. It stays visible as you switch views, search, or browse another tier. Open the named tier and genre's Folder Tree **ERRORS** tab for details. Select **ALL** when the line names ALL. Use the general **Music** Folder Tree if the line names Music or the genre has no view in that tier. The line clears when Cadenza refreshes its catalog state and the last repair in that scope is resolved.
 
 You can change the filenames during a move. Keep the Disc ID and each FLAC's physical track number, such as `01 -`, and refresh the affected roots. Cadenza compares the complete set of track numbers across the old and new folders, including split parts. If the old folders are confirmed missing and the numbers match one to one, the old paths clear from **MISSING**. This also works when you split or regroup the files as part of the move.
 
 When you reorganize files into different subfolders within the same disc folder, the track numbers can change. After refresh, the old paths clear from **MISSING** if every missing FLAC has a distinct current match by work and movement, with compatible performer credits. Recognized abbreviations such as `Gm` for `G minor` are accepted. Incomplete or ambiguous title matches stay available for review.
 
-An inherited genre folder with a reachable parent can be absent and count as an empty category. Explicit sources use their full configured paths. An unavailable source is reported in **FILES** and in the red error panel beside Settings. **MISSING** lists its previously recognized files as `missing (root unavailable)`. When the source is accessible again, choose **Refresh tab** to check it and clear the warning.
+An inherited genre folder with a reachable parent can be absent and count as an empty category. Explicit sources use their full configured paths. An unavailable source with saved audio-file paths is reported in **FILES** and in the red error panel beside Settings. Select any part of the panel text and press **Ctrl+C** to copy it. **MISSING** lists previously recognized files as `missing (root unavailable)`. When the source is accessible again, choose **Refresh tab** to check it and clear the warning.
 
 In **MISSING**, use **Forget selected...** to remove selected confirmed-missing observations from SQL. The confirmation lists the affected paths. A missing folder's observations are removed together with its children, while a missing file beneath an active folder can be removed by itself.
 
@@ -256,32 +258,36 @@ For a saved disc, the editor's **Disc filepaths** section lists every retained d
 
 ## Manage Genres
 
-Open **Settings → Manage Genres** to add, edit, or delete a genre. For each genre, choose its name, type, and whether a track requires a composer or performer.
+Open **Settings → Manage Genres**. The dialog opens on **Genres**. Use **Add**, **Edit**, or **Delete** to manage a genre. For each genre, choose its name, type, and whether a track requires a composer or performer.
 
 - **Composition** shows index, folder tree, composer, conductor, orchestra, performed by, instrument, composer - opus, composer - disc title, and composer - work title.
 - **Disc** shows index, folder tree, and performed by. **Sounds & Other** uses this type and the same validation options as other genres.
 
-Add any number of source folders using their full paths and a tier of **PRIME**, **NEW**, or **2nd SORT**. A genre can use multiple folders in the same tier. Review the changes before applying them. Moving a path to a different genre or tier deactivates the prior binding and shows it in **Inactive source history**. When folders are nested, each file belongs to the most specific configured source. A newly configured folder that is unavailable during review is also flagged beside Settings and in Folder Tree **FILES** after applying it.
+Add any number of source folders using their full paths and a tier. A genre can use multiple folders in the same tier. Review shows unavailable folders and other effects before you apply. Moving a path to a different genre or tier deactivates the prior binding. **Inactive source history** shows each saved tier and path combination once for the selected genre or for folders without a genre. When folders are nested, each file belongs to the most specific configured source.
 
-The saved overview lists the tier and full path in separate columns below the credit rule. Cadenza remembers the Manage Genres window size on this workstation.
+Select a genre to see its saved type, credit rule, tier assignments, and full paths. Apply or discard the current edit to switch tabs or start another change. Applying reloads the saved values in the same tab. The view selector refreshes when you close the manager. Cadenza remembers the window size on this workstation.
 
-Use **Folders without a genre** for a source that should keep the catalog genre of any disc it recognizes. On upgrade, Cadenza keeps existing SQL source paths and adopts the former intake, such as `F:\CD-RIP\-incoming-`, as a NEW source when its ownership is clear. The red error panel beside Settings reports any path that needs review. A fresh catalog starts with no enabled audio sources.
+Use **Folders without genre** to add, edit, or remove source paths and choose their tiers. Recognized discs keep their catalog genre. On upgrade, Cadenza keeps existing SQL source paths and adopts the former intake, such as `F:\CD-RIP\-incoming-`, as a NEW source when its ownership is clear. The red error panel beside Settings reports a path that needs adoption review. A fresh catalog starts with no enabled audio sources.
 
 Renaming keeps the existing catalog assignments and saved view settings. Changing type updates the menu. If the current view is unavailable for the new type, Cadenza opens that genre's Index.
 
 When deleting a genre, choose another genre for its tracks or **Leave tracks Unassigned**. The review shows affected track and disc counts and the source folders that will become inactive. Find Unassigned tracks in **Music → index** and **Music → folder tree → ERRORS**, then assign each track in Edit Music. Use **Discard draft** to return to the saved genre list before applying a change.
 
-Use **Tier names** to rename the storage tiers throughout this SQL catalog. Each name must be distinct. **ALL** remains the complete-catalog selector.
+Use **Tiers** to edit the three storage tier names throughout this catalog. Each name must be distinct. Choose **Review names** and then **Apply names**. **ALL** remains the complete-catalog selector.
 
-Use **Arrange genres** to drag a genre or spacer above or below another item. **Move up** and **Move down** also work with **Alt+Up** and **Alt+Down**. Add or remove `*` spacers, then choose **Apply order**. **Music** stays at the top.
+In **Genres**, drag a genre or spacer above or below another item in the list. **Move up** and **Move down** also work with **Alt+Up** and **Alt+Down**. Add or remove `*` spacers, then choose **Apply order**. **Music** stays at the top.
 
 ### Configuration CSV
 
-**Export CSV** saves the committed genre definitions, storage tiers, paths, and menu order, including inactive history. Open it as UTF-8 with a semicolon delimiter and keep the header, keys, and paths as text. You can sort the rows. The **Position** column controls menu order.
+Under the **Genres** list, **Export CSV** writes all active source folders with the columns **TierName**, **GenreName**, and **SourcePath**. Open the export as UTF-8 with a semicolon delimiter. Import accepts semicolon- or comma-delimited files.
 
-**Import CSV** treats the file as the complete active configuration. A missing active genre is retired and a missing active source is deactivated. The review lists every removal and asks for a surviving destination or **Unassigned** for each retiring genre that has tracks. Source rows can leave **GenreKey** blank for a folder without a genre. **GenreName** and **TierName** on a source row are for reading. Edit the corresponding **Genre** or **Tier** row to rename them. **History** rows show old definitions and bindings. Only **Active** rows take part in the replacement. A spacer uses a unique GUID in **ItemKey**.
+- Use one row per source folder. Enter an existing genre name or leave **GenreName** blank for a folder without a genre. Blank rows are ignored.
+- Sort the CSV rows as needed. Use the **Genres** list to set menu order and place spacers.
+- During import, Cadenza asks you to match unfamiliar tier names to existing tiers. Use **Tiers** to edit the catalog's tier names.
 
-**Reset to original configuration** reviews the original genre names, tier names, and menu order along with the folders under `F:\MUSIC`, `F:\MUSIC - LESS GOOD`, and `F:\CD-RIP`. The preset includes `F:\CD-RIP\-incoming-` in **NEW**. You can export the current configuration from the review before applying. Cadenza retains catalog records and displaced source history, and asks where to assign tracks in retiring genres.
+**Import CSV** treats the file as the complete source folder list. The review lists additions, reassignments, and deactivations for omitted paths. A file with just the header lists every active folder for deactivation. Apply after checking the review.
+
+**Reset to default** reviews the original genre names, tier names, and menu order along with the folders under `F:\MUSIC`, `F:\MUSIC - LESS GOOD`, and `F:\CD-RIP`. The preset includes `F:\CD-RIP\-incoming-` in **NEW**. You can export the current source folders from the review before applying. Cadenza retains catalog records and displaced source history, and asks where to assign tracks in retiring genres.
 
 ## Library Backups
 

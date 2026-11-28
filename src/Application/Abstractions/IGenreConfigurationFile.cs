@@ -2,7 +2,7 @@ using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Abstractions;
 
-// Exchanges genre configuration without using the catalog's disc and track importer.
+// Exchanges source folders by tier and genre name while SQL owns the receiving catalog.
 public interface IGenreConfigurationFile
 {
     Task<GenreConfigurationImport> ReadAsync(string path, CancellationToken cancellationToken);

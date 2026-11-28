@@ -1,4 +1,5 @@
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 
 namespace Cadenza.Application.Services;
@@ -26,16 +27,34 @@ public sealed class GenreConfigurationWorkflow(
         await file.WriteAsync(path, inventory, cancellationToken);
     }
 
-    public async Task<GenreConfigurationFileReview> ReviewImportAsync(string path, CancellationToken cancellationToken)
+    // Reads the file against one coherent catalog so the mapping prompt can show the current tier names.
+    public async Task<GenreConfigurationImportDraft> ReadImportAsync(string path, CancellationToken cancellationToken)
     {
         var imported = await file.ReadAsync(path, cancellationToken);
-        var review = await ReviewAsync(imported.Configuration, cancellationToken);
-        return new GenreConfigurationFileReview(review, path, imported.Fingerprint);
+        var inventory = await store.ReadInventoryAsync(cancellationToken);
+        return GenreConfigurationImportPlanner.Prepare(path, imported, inventory.Catalog);
     }
 
-    public async Task<GenreConfigurationReview> ReviewAsync(GenreConfiguration desired, CancellationToken cancellationToken)
+    public async Task<GenreConfigurationFileReview> ReviewImportAsync(GenreConfigurationImportDraft draft,
+        IReadOnlyDictionary<string, AudioStorageRootRole> mappings, CancellationToken cancellationToken)
     {
+        var desired = GenreConfigurationImportPlanner.Resolve(draft, mappings);
         var review = await store.ReviewAsync(desired, cancellationToken);
+        if (!GenreConfigurationImportPlanner.IsCurrent(draft, review.Saved.Catalog))
+        {
+            throw new InvalidOperationException("The saved genre configuration has changed. Import the file again.");
+        }
+
+        return new GenreConfigurationFileReview(await CheckAvailabilityAsync(review, cancellationToken),
+            draft.Path, draft.File.Fingerprint);
+    }
+
+    public async Task<GenreConfigurationReview> ReviewAsync(GenreConfiguration desired, CancellationToken cancellationToken) =>
+        await CheckAvailabilityAsync(await store.ReviewAsync(desired, cancellationToken), cancellationToken);
+
+    private async Task<GenreConfigurationReview> CheckAvailabilityAsync(GenreConfigurationReview review,
+        CancellationToken cancellationToken)
+    {
         var checkedAt = DateTime.UtcNow;
         var unavailable = await availability.FindUnavailableAsync(
             review.Desired.Sources.Select(source => source.Folder.Path).ToArray(), cancellationToken);

@@ -119,12 +119,23 @@ public sealed class GenreConfigurationStore(IDbContextFactory<CadenzaDbContext> 
                 track.Genre = approved.Reassignments[track.Genre];
             }
         }
-        var presentation = await GenrePresentationSettings.GetOrCreateAsync(context, cancellationToken);
-        presentation.SetTierLabels(current.Desired.TierLabels);
-        if (current.Desired.UseDefaultLayout || !current.Desired.Layout.SequenceEqual(
-            GenreNavigationLayout.CreateDefault(current.Desired.Genres)) || current.Saved.Catalog.CustomLayout is not null)
+        var saved = current.Saved.Catalog;
+        var desired = current.Desired;
+        var tierNamesChanged = saved.TierLabels != desired.TierLabels;
+        var layoutChanged = saved.CustomLayout is { } custom
+            ? desired.UseDefaultLayout || !custom.SequenceEqual(desired.Layout)
+            : !desired.Layout.SequenceEqual(GenreNavigationLayout.CreateDefault(desired.Genres));
+        if (tierNamesChanged || layoutChanged)
         {
-            presentation.SetNavigation(current.Desired.UseDefaultLayout ? null : current.Desired.Layout);
+            var presentation = await GenrePresentationSettings.GetOrCreateAsync(context, cancellationToken);
+            if (tierNamesChanged)
+            {
+                presentation.SetTierLabels(desired.TierLabels);
+            }
+            if (layoutChanged)
+            {
+                presentation.SetNavigation(desired.UseDefaultLayout ? null : desired.Layout);
+            }
         }
 
         context.GenreChangeReceipts.Add(new GenreChangeReceipt { OperationId = current.OperationId, Signature = approved.Signature });

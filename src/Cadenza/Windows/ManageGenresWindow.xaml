@@ -1,6 +1,8 @@
 <Window x:Class="Cadenza.ManageGenresWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Cadenza"
+        xmlns:viewModels="clr-namespace:Cadenza.Presentation.ViewModels;assembly=Cadenza.Presentation"
         xmlns:genres="clr-namespace:Cadenza.Domain.Enums;assembly=Cadenza.Domain"
         Title="Manage Genres"
         AutomationProperties.AutomationId="ManageGenresWindow"
@@ -16,228 +18,345 @@
             <Setter Property="Padding" Value="10,3" />
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
+        <ControlTemplate x:Key="SourceFolderEditor" TargetType="ContentControl">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                    <Button DockPanel.Dock="Right" Content="Add _folder" Style="{StaticResource DialogAction}"
+                            Command="{Binding AddSourceCommand}" AutomationProperties.AutomationId="AddGenreSourceButton"
+                            ToolTip="Add another full folder path and choose its tier." />
+                    <TextBlock Text="Source folders" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="No source folders." Margin="0,4">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SourceRows.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding SourceRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="122" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBox Text="{Binding Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="Full source folder path"
+                                                 AutomationProperties.AutomationId="GenreSourcePathInput" Margin="0,0,6,0" />
+                                        <ComboBox Grid.Column="1" Margin="0,0,6,0" VerticalContentAlignment="Center" AutomationProperties.Name="Source tier"
+                                                  AutomationProperties.AutomationId="GenreSourceTierPicker"
+                                                  ItemsSource="{Binding DataContext.TierOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                  DisplayMemberPath="Label" SelectedValue="{Binding Tier, Mode=TwoWay}" SelectedValuePath="Role"
+                                                  IsSynchronizedWithCurrentItem="False" />
+                                        <Button Grid.Column="2" Content="Browse..." Style="{StaticResource DialogAction}"
+                                                AutomationProperties.Name="Browse for this source folder" Click="OnBrowseSource"
+                                                ToolTip="Choose this source folder in Windows." />
+                                        <Button Grid.Column="3" Content="Remove" Style="{StaticResource DialogAction}"
+                                                AutomationProperties.Name="Remove this source from the draft" Command="{Binding RemoveCommand}"
+                                                ToolTip="Remove this source from the draft." />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,3,0,0" Foreground="DarkRed"
+                                                   Text="This folder was unavailable when last checked."
+                                                   Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </ControlTemplate>
+        <ControlTemplate x:Key="GenreChangeReviewPane" TargetType="ContentControl">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Review changes" FontWeight="SemiBold" Margin="0,0,0,10" />
+                <ListBox x:Name="ReviewList" ItemsSource="{Binding ReviewDetails}" BorderThickness="0"
+                         AutomationProperties.Name="Genre change details" AutomationProperties.AutomationId="GenreChangeReview"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </ControlTemplate>
     </Window.Resources>
     <Grid Margin="16">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
-            <ColumnDefinition Width="16" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel Grid.Row="0" IsEnabled="{Binding IsBrowsing}">
-            <Label DockPanel.Dock="Top" Content="_Genres" Target="{Binding ElementName=GenreList}" Padding="0,0,0,5" />
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" IsEnabled="{Binding CanInteract}">
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="_Add" Style="{StaticResource DialogAction}" Command="{Binding AddCommand}"
-                            AutomationProperties.AutomationId="AddGenreButton" ToolTip="Start a new genre draft." />
-                    <Button Content="_Edit" Style="{StaticResource DialogAction}" Command="{Binding EditCommand}"
-                            AutomationProperties.AutomationId="EditGenreButton" ToolTip="Edit the selected genre and its source folders." />
-                    <Button Content="_Delete" Style="{StaticResource DialogAction}" Command="{Binding DeleteCommand}"
-                            AutomationProperties.AutomationId="DeleteGenreButton" ToolTip="Choose a destination for tracks in the selected genre." />
-                </StackPanel>
-                <Button Content="_Folders without a genre…" Style="{StaticResource DialogAction}" Margin="0,8,0,0"
-                        Command="{Binding EditSourcesWithoutGenreCommand}"
-                        AutomationProperties.AutomationId="FoldersWithoutGenreButton"
-                        ToolTip="Edit folders assigned to a tier without selecting a genre." />
-                <Button Content="_Tier names…" Style="{StaticResource DialogAction}" Margin="0,8,0,0"
-                        AutomationProperties.AutomationId="EditTierNamesButton" Click="OnEditTierNames"
-                        ToolTip="Rename the three storage tiers throughout this catalog." />
-                <Button Content="Arrange _genres…" Style="{StaticResource DialogAction}" Margin="0,8,0,0"
-                        AutomationProperties.AutomationId="ArrangeGenresButton" Click="OnArrangeGenres"
-                        ToolTip="Move genres and insert spacers in the view selector." />
-                <UniformGrid Columns="2" Margin="0,8,0,0">
-                    <Button Content="_Export CSV…" Style="{StaticResource DialogAction}" Click="OnExportConfiguration"
-                            AutomationProperties.AutomationId="ExportGenreConfigurationButton"
-                            ToolTip="Save all committed genres, folders, tier names, and navigation positions." />
-                    <Button Content="_Import CSV…" Style="{StaticResource DialogAction}" Margin="0" Click="OnImportConfiguration"
-                            AutomationProperties.AutomationId="ImportGenreConfigurationButton"
-                            ToolTip="Open a complete configuration CSV and review all changes, including removals." />
-                </UniformGrid>
-                <Button Style="{StaticResource DialogAction}" Margin="0,8,0,0" Click="OnResetConfiguration"
-                        AutomationProperties.AutomationId="ResetGenreConfigurationButton"
-                        ToolTip="Review restoring the original tier names, navigation, and historical F: paths.">
-                    <AccessText Text="Reset to _original configuration…" TextWrapping="Wrap" />
-                </Button>
-            </StackPanel>
-            <ListBox x:Name="GenreList" ItemsSource="{Binding Genres}" DisplayMemberPath="Name"
-                     SelectedItem="{Binding SelectedGenre, Mode=TwoWay}" IsSynchronizedWithCurrentItem="False"
-                     AutomationProperties.AutomationId="ManageGenresList" />
-        </DockPanel>
-
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                      Visibility="{Binding IsBrowsing, Converter={StaticResource BooleanToVisibility}}">
-            <StackPanel Grid.IsSharedSizeScope="True">
-                <TextBlock Text="{Binding SavedDetails}" TextWrapping="Wrap" />
-                <StackPanel Margin="0,12,0,0"
-                            Visibility="{Binding HasSavedSources, Converter={StaticResource BooleanToVisibility}}">
-                    <Grid Margin="0,0,0,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="TierColumn" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Tier" FontWeight="SemiBold" Margin="0,0,16,0" />
-                        <TextBlock Grid.Column="1" Text="Source folder" FontWeight="SemiBold" />
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding SavedSourceRows}" AutomationProperties.Name="Active source folders"
-                                  AutomationProperties.AutomationId="ManageGenresSavedSources">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="TierColumn" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Tier}" Margin="0,0,16,0" MaxWidth="140" TextWrapping="Wrap" />
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="{Binding Folder}" TextWrapping="Wrap" />
-                                        <TextBlock Text="Folder unavailable" Foreground="DarkRed" TextWrapping="Wrap"
-                                                   Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-                <TextBlock Text="No active source folders." Margin="0,12,0,0"
-                           Visibility="{Binding ShowNoSavedSources, Converter={StaticResource BooleanToVisibility}}" />
-                <Expander Header="Inactive source history" Margin="0,14,0,0"
-                          Visibility="{Binding HasInactiveSourceHistory, Converter={StaticResource BooleanToVisibility}}">
-                    <TextBlock Text="{Binding InactiveSourceHistory}" TextWrapping="Wrap" Margin="12,5,0,0" />
-                </Expander>
-            </StackPanel>
-        </ScrollViewer>
-
-        <Grid Grid.Column="2" IsEnabled="{Binding CanInteract}"
-              Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <TextBlock Text="{Binding DraftTitle}" FontWeight="SemiBold" Margin="0,0,0,10" />
-            <Grid Grid.Row="1" Visibility="{Binding IsEditingGenre, Converter={StaticResource BooleanToVisibility}}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Label Content="_Name" Target="{Binding ElementName=GenreName}" />
-                <TextBox x:Name="GenreName" Grid.Column="1" Margin="0,0,0,6"
-                         AutomationProperties.AutomationId="GenreNameInput"
-                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <Label Grid.Row="1" Content="_Type" Target="{Binding ElementName=GenreTypePicker}" />
-                <ComboBox x:Name="GenreTypePicker" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                          AutomationProperties.AutomationId="GenreTypePicker" IsSynchronizedWithCurrentItem="False"
-                          SelectedValue="{Binding Type, Mode=TwoWay}" SelectedValuePath="Tag">
-                    <ComboBoxItem Content="Composition" Tag="{x:Static genres:GenreType.Composition}" />
-                    <ComboBoxItem Content="Disc" Tag="{x:Static genres:GenreType.Disc}" />
-                </ComboBox>
-                <Label Grid.Row="2" Content="_Validation" Target="{Binding ElementName=GenreCreditPicker}" />
-                <ComboBox x:Name="GenreCreditPicker" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"
-                          AutomationProperties.AutomationId="GenreValidationPicker" IsSynchronizedWithCurrentItem="False"
-                          SelectedValue="{Binding CreditPolicy, Mode=TwoWay}" SelectedValuePath="Tag">
-                    <ComboBoxItem Content="Require composer or performer" Tag="{x:Static genres:GenreCreditPolicy.RequireComposerOrPerformer}" />
-                    <ComboBoxItem Content="Composer and performer may both be blank" Tag="{x:Static genres:GenreCreditPolicy.AllowBlank}" />
-                </ComboBox>
-            </Grid>
-            <DockPanel Grid.Row="2" Margin="0,10,0,0">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
-                    <Button x:Name="AddSourceFolder" DockPanel.Dock="Right" Content="Add _folder" Style="{StaticResource DialogAction}"
-                            Command="{Binding AddSourceCommand}" AutomationProperties.AutomationId="AddGenreSourceButton"
-                            ToolTip="Add another full folder path and choose its tier." />
-                    <TextBlock Text="Source folders" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </DockPanel>
-                <Expander DockPanel.Dock="Bottom" Header="Inactive source history" Margin="0,8,0,0"
-                          Visibility="{Binding HasInactiveSourcesWithoutGenre, Converter={StaticResource BooleanToVisibility}}">
-                    <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto">
-                        <TextBlock Text="{Binding InactiveSourcesWithoutGenre}" TextWrapping="Wrap" Margin="12,5,0,0" />
-                    </ScrollViewer>
-                </Expander>
+        <TabControl SelectedValue="{Binding SelectedTab, Mode=TwoWay}" SelectedValuePath="Tag"
+                    IsEnabled="{Binding CanInteract}" AutomationProperties.AutomationId="ManageGenresTabs">
+            <TabControl.Style>
+                <Style TargetType="TabControl">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding NeedsRefresh}" Value="True">
+                            <Setter Property="Visibility" Value="Hidden" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TabControl.Style>
+            <TabItem Header="Tiers" Tag="{x:Static viewModels:GenreManagementTab.Tiers}"
+                     IsEnabled="{Binding CanOpenTiers}" AutomationProperties.AutomationId="ManageTiersTab">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding SourceRows}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="96" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBox Text="{Binding Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="Full source folder path"
-                                             AutomationProperties.AutomationId="GenreSourcePathInput" Margin="0,0,6,0" />
-                                    <ComboBox Grid.Column="1" Margin="0,0,6,0" AutomationProperties.Name="Source tier"
-                                              AutomationProperties.AutomationId="GenreSourceTierPicker"
-                                              ItemsSource="{Binding DataContext.TierOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                              DisplayMemberPath="Label" SelectedValue="{Binding Tier, Mode=TwoWay}" SelectedValuePath="Role"
-                                              IsSynchronizedWithCurrentItem="False" />
-                                    <Button Grid.Column="2" Content="Browse..." Style="{StaticResource DialogAction}"
-                                            AutomationProperties.Name="Browse for this source folder" Click="OnBrowseSource"
-                                            ToolTip="Choose this source folder in Windows." />
-                                    <Button Grid.Column="3" Content="Remove" Style="{StaticResource DialogAction}"
-                                            AutomationProperties.Name="Remove this source from the draft" Command="{Binding RemoveCommand}"
-                                            ToolTip="Remove this source from the draft." />
-                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,3,0,0" Foreground="DarkRed"
-                                               Text="This folder was unavailable when last checked."
-                                               Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel DataContext="{Binding TierNames}" Margin="12" Width="440" HorizontalAlignment="Left">
+                        <TextBlock Text="Tier names apply to every genre in this catalog." TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}">
+                            <Label Content="_Curated tier" Target="{Binding ElementName=CuratedName}" Padding="0" />
+                            <TextBox x:Name="CuratedName" Margin="0,3,0,8" MaxLength="64"
+                                     Text="{Binding Curated, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="CuratedTierNameInput" />
+                            <Label Content="_New arrivals tier" Target="{Binding ElementName=StagingName}" Padding="0" />
+                            <TextBox x:Name="StagingName" Margin="0,3,0,8" MaxLength="64"
+                                     Text="{Binding Staging, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="StagingTierNameInput" />
+                            <Label Content="_Secondary tier" Target="{Binding ElementName=SecondaryName}" Padding="0" />
+                            <TextBox x:Name="SecondaryName" Margin="0,3,0,8" MaxLength="64"
+                                     Text="{Binding Secondary, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="SecondaryTierNameInput" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding ReviewRows}" AutomationProperties.Name="Reviewed tier names"
+                                      Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,3">
+                                        <Run Text="{Binding Saved, Mode=OneWay}" /><Run Text="  →  " /><Run Text="{Binding Proposed, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Content="_Review names" IsDefault="True" Command="{Binding ReviewCommand}" Style="{StaticResource DialogAction}"
+                                    Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}"
+                                    AutomationProperties.AutomationId="ReviewTierNamesButton" ToolTip="Review the proposed tier names." />
+                            <Button x:Name="BackToTierNames" Content="_Back" Command="{Binding EditAgainCommand}" Style="{StaticResource DialogAction}"
+                                    Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}"
+                                    ToolTip="Return to the draft to edit the tier names." />
+                            <Button Content="_Apply names" Command="{Binding ApplyCommand}" Style="{StaticResource DialogAction}"
+                                    Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}"
+                                    AutomationProperties.AutomationId="ApplyTierNamesButton"
+                                    ToolTip="Use the reviewed tier names throughout this catalog." />
+                            <Button Content="_Discard names" Command="{Binding DiscardCommand}" Style="{StaticResource DialogAction}"
+                                    Visibility="{Binding HasChanges, Converter={StaticResource BooleanToVisibility}}"
+                                    ToolTip="Restore the last saved tier names in this tab." />
+                        </WrapPanel>
+                    </StackPanel>
                 </ScrollViewer>
-            </DockPanel>
-        </Grid>
+            </TabItem>
 
-        <StackPanel Grid.Column="2" IsEnabled="{Binding CanInteract}"
-                    Visibility="{Binding IsDeleting, Converter={StaticResource BooleanToVisibility}}">
-            <TextBlock Text="{Binding DraftTitle}" FontWeight="SemiBold" Margin="0,0,0,10" />
-            <Label Content="For tracks in this genre, _choose a destination"
-                   Target="{Binding ElementName=DeleteDestinationPicker}" />
-            <ComboBox x:Name="DeleteDestinationPicker" ItemsSource="{Binding DeleteDestinations}" DisplayMemberPath="Label"
-                      SelectedItem="{Binding DeleteDestination, Mode=TwoWay}" IsSynchronizedWithCurrentItem="False"
-                      AutomationProperties.AutomationId="DeleteGenreDestinationPicker" />
-        </StackPanel>
+            <TabItem Header="Genres" Tag="{x:Static viewModels:GenreManagementTab.Genres}"
+                     IsEnabled="{Binding CanOpenGenres}" AutomationProperties.AutomationId="ManageGenreListTab">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="228" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <WrapPanel>
+                                <Button Content="_Add" Style="{StaticResource DialogAction}" Command="{Binding AddCommand}"
+                                        AutomationProperties.AutomationId="AddGenreButton" ToolTip="Start a new genre draft." />
+                                <Button Content="_Edit" Style="{StaticResource DialogAction}" Command="{Binding EditCommand}"
+                                        AutomationProperties.AutomationId="EditGenreButton" ToolTip="Edit the selected genre and its folders." />
+                                <Button Content="_Delete" Style="{StaticResource DialogAction}" Command="{Binding DeleteCommand}"
+                                        AutomationProperties.AutomationId="DeleteGenreButton" ToolTip="Choose a destination for tracks in the selected genre." />
+                            </WrapPanel>
+                            <StackPanel IsEnabled="{Binding CanManage}">
+                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                    <Button Content="_Export CSV…" Style="{StaticResource DialogAction}" Click="OnExportConfiguration"
+                                            AutomationProperties.AutomationId="ExportGenreConfigurationButton"
+                                            ToolTip="Export the active source paths with their tier and genre names." />
+                                    <Button Content="_Import CSV…" Style="{StaticResource DialogAction}" Margin="0" Click="OnImportConfiguration"
+                                            AutomationProperties.AutomationId="ImportGenreConfigurationButton"
+                                            ToolTip="Import the source folder list and review additions and removals." />
+                                </UniformGrid>
+                                <Button Content="_Reset to default" Style="{StaticResource DialogAction}" Margin="0,8,0,0" Click="OnResetConfiguration"
+                                        AutomationProperties.AutomationId="ResetGenreConfigurationButton"
+                                        ToolTip="Review restoring the original tier names, navigation, and historical F: paths." />
+                            </StackPanel>
+                        </StackPanel>
+                        <local:GenreOrderList x:Name="GenreList" DataContext="{Binding Navigation}"
+                                              IsEnabled="{Binding DataContext.CanArrangeGenres, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    </DockPanel>
 
-        <DockPanel Grid.Column="2"
-                   Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}">
-            <TextBlock DockPanel.Dock="Top" Text="Review changes" FontWeight="SemiBold" Margin="0,0,0,10" />
-            <ListBox x:Name="ReviewList" ItemsSource="{Binding ReviewDetails}" BorderThickness="0"
-                     AutomationProperties.Name="Genre change details" AutomationProperties.AutomationId="GenreChangeReview"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2,0,6" />
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </DockPanel>
+                    <Grid Grid.Column="2">
+                        <DockPanel Visibility="{Binding ShowSavedOverview, Converter={StaticResource BooleanToVisibility}}">
+                            <StackPanel DockPanel.Dock="Top" DataContext="{Binding Navigation}" Margin="0,0,0,12">
+                                <TextBlock Text="Drag genres and spacers to reorder them. Music stays first." TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <WrapPanel>
+                                    <Button Content="Move _up" Command="{Binding MoveUpCommand}" Style="{StaticResource DialogAction}" Margin="0,0,8,4"
+                                            ToolTip="Move the selected item up. Shortcut: Alt+Up." />
+                                    <Button Content="Move _down" Command="{Binding MoveDownCommand}" Style="{StaticResource DialogAction}" Margin="0,0,8,4"
+                                            ToolTip="Move the selected item down. Shortcut: Alt+Down." />
+                                    <Button Content="Add _spacer" Command="{Binding AddSpacerCommand}" Style="{StaticResource DialogAction}" Margin="0,0,8,4"
+                                            AutomationProperties.AutomationId="AddGenreSpacerButton" ToolTip="Insert a spacer below the selected item." />
+                                    <Button Content="Remove spacer" Command="{Binding RemoveSpacerCommand}" Style="{StaticResource DialogAction}" Margin="0,0,0,4"
+                                            ToolTip="Remove the selected spacer." />
+                                </WrapPanel>
+                                <WrapPanel Margin="0,4,0,0" Visibility="{Binding HasChanges, Converter={StaticResource BooleanToVisibility}}">
+                                    <Button Content="_Apply order" Command="{Binding ApplyCommand}" Style="{StaticResource DialogAction}"
+                                            AutomationProperties.AutomationId="ApplyGenreOrderButton" ToolTip="Use the displayed order in the view selector." />
+                                    <Button Content="Discard order" Command="{Binding DiscardCommand}" Style="{StaticResource DialogAction}"
+                                            ToolTip="Restore the last saved genre order." />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          Visibility="{Binding HasSelectedGenre, Converter={StaticResource BooleanToVisibility}}">
+                                <StackPanel Grid.IsSharedSizeScope="True">
+                                    <TextBlock Text="{Binding SavedHeading}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"
+                                               AutomationProperties.AutomationId="ManageGenresSavedHeading" />
+                                    <TextBlock Text="{Binding SavedDetails}" TextWrapping="Wrap" />
+                                    <StackPanel Margin="0,12,0,0"
+                                                Visibility="{Binding HasSavedSources, Converter={StaticResource BooleanToVisibility}}">
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="TierColumn" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Tier" FontWeight="SemiBold" Margin="0,0,16,0" />
+                                            <TextBlock Grid.Column="1" Text="Source folder" FontWeight="SemiBold" />
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding SavedSourceRows}" AutomationProperties.Name="Active source folders"
+                                                      AutomationProperties.AutomationId="ManageGenresSavedSources">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="TierColumn" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Tier}" Margin="0,0,16,0" MaxWidth="140" TextWrapping="Wrap" />
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock Text="{Binding Folder}" TextWrapping="Wrap" />
+                                                            <TextBlock Text="Folder unavailable" Foreground="DarkRed" TextWrapping="Wrap"
+                                                                       Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <TextBlock Text="No active source folders." Margin="0,12,0,0"
+                                               Visibility="{Binding ShowNoSavedSources, Converter={StaticResource BooleanToVisibility}}" />
+                                    <Expander Header="Inactive source history" Margin="0,14,0,0"
+                                              Visibility="{Binding HasInactiveSourceHistory, Converter={StaticResource BooleanToVisibility}}">
+                                        <TextBlock Text="{Binding InactiveSourceHistory}" TextWrapping="Wrap" Margin="12,5,0,0" />
+                                    </Expander>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
 
-        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
+                        <Grid
+                              Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{Binding DraftTitle}" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <Grid Grid.Row="1" Visibility="{Binding IsEditingGenre, Converter={StaticResource BooleanToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Label Content="_Name" Target="{Binding ElementName=GenreName}" />
+                                <TextBox x:Name="GenreName" Grid.Column="1" Margin="0,0,0,6"
+                                         AutomationProperties.AutomationId="GenreNameInput"
+                                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Label Grid.Row="1" Content="_Type" Target="{Binding ElementName=GenreTypePicker}" />
+                                <ComboBox x:Name="GenreTypePicker" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                                          AutomationProperties.AutomationId="GenreTypePicker" IsSynchronizedWithCurrentItem="False"
+                                          SelectedValue="{Binding Type, Mode=TwoWay}" SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Composition" Tag="{x:Static genres:GenreType.Composition}" />
+                                    <ComboBoxItem Content="Disc" Tag="{x:Static genres:GenreType.Disc}" />
+                                </ComboBox>
+                                <Label Grid.Row="2" Content="_Validation" Target="{Binding ElementName=GenreCreditPicker}" />
+                                <ComboBox x:Name="GenreCreditPicker" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"
+                                          AutomationProperties.AutomationId="GenreValidationPicker" IsSynchronizedWithCurrentItem="False"
+                                          SelectedValue="{Binding CreditPolicy, Mode=TwoWay}" SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Require composer or performer" Tag="{x:Static genres:GenreCreditPolicy.RequireComposerOrPerformer}" />
+                                    <ComboBoxItem Content="Composer and performer may both be blank" Tag="{x:Static genres:GenreCreditPolicy.AllowBlank}" />
+                                </ComboBox>
+                            </Grid>
+                            <ContentControl Grid.Row="2" Margin="0,10,0,0" Template="{StaticResource SourceFolderEditor}" />
+                        </Grid>
+
+                        <StackPanel
+                                    Visibility="{Binding IsDeleting, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="{Binding DraftTitle}" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <Label Content="For tracks in this genre, _choose a destination"
+                                   Target="{Binding ElementName=DeleteDestinationPicker}" />
+                            <ComboBox x:Name="DeleteDestinationPicker" ItemsSource="{Binding DeleteDestinations}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding DeleteDestination, Mode=TwoWay}" IsSynchronizedWithCurrentItem="False"
+                                      AutomationProperties.AutomationId="DeleteGenreDestinationPicker" />
+                        </StackPanel>
+
+                        <ContentControl x:Name="GenreReviewPane" Template="{StaticResource GenreChangeReviewPane}"
+                                        Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Folders without genre" Tag="{x:Static viewModels:GenreManagementTab.FoldersWithoutGenre}"
+                     IsEnabled="{Binding CanOpenFoldersWithoutGenre}" AutomationProperties.AutomationId="ManageFoldersWithoutGenreTab">
+                <Grid Margin="12">
+                    <DockPanel Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}">
+                        <TextBlock DockPanel.Dock="Top" Text="Recognized discs keep their catalog genre." TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <Expander DockPanel.Dock="Bottom" Header="Inactive source history" Margin="0,8,0,0"
+                                  Visibility="{Binding HasInactiveSourcesWithoutGenre, Converter={StaticResource BooleanToVisibility}}">
+                            <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding InactiveSourcesWithoutGenre}" TextWrapping="Wrap" Margin="12,5,0,0" />
+                            </ScrollViewer>
+                        </Expander>
+                        <ContentControl Template="{StaticResource SourceFolderEditor}" />
+                    </DockPanel>
+                    <ContentControl x:Name="FolderReviewPane" Template="{StaticResource GenreChangeReviewPane}"
+                                    Visibility="{Binding IsReviewing, Converter={StaticResource BooleanToVisibility}}" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <StackPanel Grid.Row="1" Margin="0,8,0,0">
             <ProgressBar Height="4" IsIndeterminate="{Binding IsBusy}"
-                         AutomationProperties.Name="Preparing or applying the genre change"
+                         AutomationProperties.Name="Preparing or applying changes"
                          Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
             <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ManageGenresError" />
             <TextBlock Text="{Binding ConfigurationStatus}" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
+                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ManageGenresSavedStatus" />
         </StackPanel>
-        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button x:Name="ReloadSavedConfiguration" Content="_Reload saved settings" Style="{StaticResource DialogAction}"
+                    Command="{Binding ReloadSavedConfigurationCommand}"
+                    ToolTip="Reload the saved genre settings and source folders from the catalog."
+                    Visibility="{Binding NeedsRefresh, Converter={StaticResource BooleanToVisibility}}" />
             <Button Content="_Discard draft" Style="{StaticResource DialogAction}" Command="{Binding CancelDraftCommand}"
-                    ToolTip="Return to the saved genre list."
+                    ToolTip="Restore the saved values for this tab."
                     Visibility="{Binding HasDraft, Converter={StaticResource BooleanToVisibility}}" />
             <Button Content="_Review change" Style="{StaticResource DialogAction}" Command="{Binding ReviewCommand}"
                     AutomationProperties.AutomationId="ReviewGenreChangeButton" IsDefault="True"

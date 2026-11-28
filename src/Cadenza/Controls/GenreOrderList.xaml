@@ -1,0 +1,25 @@
+<UserControl x:Class="Cadenza.GenreOrderList"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <Grid>
+        <ListBox x:Name="Rows" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                 IsSynchronizedWithCurrentItem="False" AllowDrop="True"
+                 AutomationProperties.AutomationId="ManageGenresList" AutomationProperties.Name="Genre navigation order"
+                 PreviewMouseLeftButtonDown="OnDragStart" PreviewMouseMove="OnDragMove"
+                 PreviewKeyDown="OnListKeyDown" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding Name}" Padding="4,2" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Canvas x:Name="DropOverlay" IsHitTestVisible="False" ClipToBounds="True">
+            <Border x:Name="DropLine" Height="2" Background="#0F6CBD" Visibility="Collapsed" />
+        </Canvas>
+    </Grid>
+</UserControl>

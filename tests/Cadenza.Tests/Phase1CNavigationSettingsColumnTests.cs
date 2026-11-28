@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using FluentAssertions;
 using Cadenza.Application.Abstractions;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
@@ -76,6 +77,56 @@ public sealed class Phase1CNavigationSettingsColumnTests
         browser.SelectedView.Name.Should().Be("index");
         browser.NavigationItems.Single(item => item.DisplayName == "Early music").Children
             .Select(item => item.DisplayName).Should().Equal("index", "folder tree", "performed by");
+    }
+
+    [Fact]
+    public async Task Tier_navigation_uses_assigned_sources_and_restores_a_visible_music_view()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var layout = new[]
+        {
+            GenreNavigationEntry.ForGenre(TrackGenre.Folk),
+            GenreNavigationEntry.ForSpacer(Guid.NewGuid()),
+            GenreNavigationEntry.ForGenre(TrackGenre.Baroque)
+        };
+        var settings = new FakeUserSettingsStore
+        {
+            UiState = new StoredUiState
+            {
+                SelectedView = new StoredSelectedView("Music: Heavy Metal", "folder tree", "HeavyMetal")
+            }
+        };
+        AudioStorageRoot[] roots =
+        [
+            new AudioStorageRoot("BaroqueMusic", "PRIME", @"D:\Music\Baroque", AudioStorageRootRole.Curated, 0)
+                { LastFailedScanUtc = DateTime.UtcNow },
+            new AudioStorageRoot("folk-1", "PRIME", @"F:\Folk", AudioStorageRootRole.Curated, 0)
+                { GenreKey = TrackGenre.Folk },
+            new AudioStorageRoot("folk-2", "PRIME", @"G:\Folk", AudioStorageRootRole.Curated, 0)
+                { GenreKey = TrackGenre.Folk },
+            new AudioStorageRoot("metal-dump", "DUMP", @"D:\Dump\Heavy Metal", AudioStorageRootRole.Secondary, 1)
+                { GenreKey = TrackGenre.HeavyMetal },
+            new("intake", "NEW", @"D:\Intake", AudioStorageRootRole.Staging, 2)
+        ];
+        var browser = CreateBrowser(new FakeQueryService(), settings, dataScope: LibraryDataScope.Prime,
+            catalog: catalog.WithNavigation(layout), enabledRoots: roots);
+
+        browser.NavigationItems.Where(item => !item.IsSeparator).Select(item => item.DisplayName)
+            .Should().Equal("Music", "Folk", "Baroque");
+        browser.SelectedView.Should().Match<LibraryViewOption>(view => view.CategoryName == "Music" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.SecondSort);
+        browser.NavigationItems.Where(item => !item.IsSeparator).Select(item => item.DisplayName)
+            .Should().Equal("Music", "Heavy Metal");
+        browser.SelectedView = browser.ViewOptions.Single(view => view.GenreFilter == "HeavyMetal" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.New);
+        browser.NavigationItems.Should().ContainSingle().Which.DisplayName.Should().Be("Music");
+        browser.SelectedView.Should().Match<LibraryViewOption>(view => view.CategoryName == "Music" && view.Name == "folder tree");
+
+        await browser.SetDataScopeAsync(LibraryDataScope.All);
+        browser.NavigationItems.Should().Contain(item => item.DisplayName == "Heavy Metal")
+            .And.Contain(item => item.DisplayName == "Techno");
     }
 
     [Fact]
@@ -613,7 +664,10 @@ public sealed class Phase1CNavigationSettingsColumnTests
     private static LibraryBrowserViewModel CreateBrowser(
         ICadenzaQueryService queryService,
         FakeUserSettingsStore? settingsStore = null,
-        Func<bool>? canRunCommand = null)
+        Func<bool>? canRunCommand = null,
+        LibraryDataScope dataScope = LibraryDataScope.All,
+        GenreCatalogSnapshot? catalog = null,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         var rowsLoader = new LibraryRowsLoader(queryService, ImmediateUiRenderScheduler.Instance);
 
@@ -623,7 +677,10 @@ public sealed class Phase1CNavigationSettingsColumnTests
             async action => await action(),
             canRunCommand ?? (() => true),
             _ => { },
-            _ => { });
+            _ => { },
+            dataScope,
+            catalog,
+            enabledRoots);
     }
 
     private static LibraryViewOption FindView(string categoryName, string name, string? genreFilter)

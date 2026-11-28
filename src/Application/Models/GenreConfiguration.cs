@@ -4,7 +4,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Models;
 
-// Describes the complete active configuration requested by an import or preset.
+// Describes the complete desired configuration for a reviewed change or preset.
 public sealed record GenreConfiguration(
     AudioTierLabels TierLabels,
     IReadOnlyList<GenreDefinition> Genres,
@@ -15,7 +15,7 @@ public sealed record GenreConfiguration(
 // Identifies a requested folder by its tier and optional genre, independently of the observation key.
 public sealed record GenreConfigurationSource(TrackGenre? Genre, GenreSourceDraft Folder);
 
-// Supplies committed definitions and bindings for export and review, including inactive history.
+// Supplies the committed catalog and bindings so export and review can select the active set.
 public sealed record GenreConfigurationInventory(GenreCatalogSnapshot Catalog, IReadOnlyList<AudioStorageBinding> Bindings);
 
 // Captures the revisions of tracks whose credit or assignment the requested configuration can affect.
@@ -48,8 +48,15 @@ public sealed record GenreRetirement(GenreDefinition Genre, int Tracks, int Disc
 public sealed record GenreConfigurationApproval(
     GenreConfigurationReview Review, IReadOnlyDictionary<TrackGenre, TrackGenre> Reassignments, string Signature);
 
-// Carries an import fingerprint so a replaced or edited file requires a fresh review.
-public sealed record GenreConfigurationImport(GenreConfiguration Configuration, string Fingerprint);
+// Holds one source folder row before its names are resolved against the receiving catalog.
+public sealed record GenreConfigurationImportRow(long Line, string TierName, string GenreName, string SourcePath);
+
+// Carries the parsed rows and fingerprint so a changed file requires a fresh review.
+public sealed record GenreConfigurationImport(IReadOnlyList<GenreConfigurationImportRow> Rows, string Fingerprint);
+
+// Binds a file and its unresolved tier names to the catalog that supplies the available choices.
+public sealed record GenreConfigurationImportDraft(string Path, GenreConfigurationImport File,
+    GenreCatalogSnapshot Catalog, IReadOnlyList<string> UnmatchedTierNames);
 
 // Keeps the file identity with the preview so the approved contents can be checked at apply time.
 public sealed record GenreConfigurationFileReview(GenreConfigurationReview Review, string Path, string Fingerprint);

@@ -121,16 +121,100 @@ public sealed class GenreConfigurationStoreTests
             var path = Path.Combine(directory.FullName, "configuration.csv");
             await workflow.ExportAsync(path, token);
             var exported = await File.ReadAllTextAsync(path, token);
-            await File.WriteAllTextAsync(path, exported.Replace("\"PRIME\"", "\"PRIMARY\""), token);
+            const string previous = @"F:\MUSIC\BAROQUE";
+            const string firstEdit = @"D:\First edit\BAROQUE";
+            await File.WriteAllTextAsync(path, exported.Replace(previous, firstEdit), token);
 
-            var review = await workflow.ReviewImportAsync(path, token);
+            var draft = await workflow.ReadImportAsync(path, token);
+            var review = await workflow.ReviewImportAsync(draft, new Dictionary<string, AudioStorageRootRole>(), token);
             review.Review.HasChanges.Should().BeTrue();
-            review.Review.Desired.TierLabels.Curated.Should().Be("PRIMARY");
+            review.Review.AddedSources.Should().ContainSingle().Which.Folder.Path.Should().Be(firstEdit);
             var approved = GenreConfigurationPlanner.Confirm(review.Review, new Dictionary<TrackGenre, TrackGenre>());
-            await File.WriteAllTextAsync(path, exported.Replace("\"PRIME\"", "\"MAIN\""), token);
+            await File.WriteAllTextAsync(path, exported.Replace(previous, @"D:\Second edit\BAROQUE"), token);
             var apply = () => workflow.ApplyImportAsync(review, approved, token);
             await apply.Should().ThrowAsync<InvalidOperationException>().WithMessage("*file has changed*");
-            (await store.ReadInventoryAsync(token)).Catalog.TierLabels.Should().Be(AudioTierLabels.Default);
+            (await store.ReadInventoryAsync(token)).Bindings.Should()
+                .Contain(binding => binding.IsEnabled && binding.Root.RootPath == previous);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(CancellationToken.None);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Import_maps_to_current_tiers_and_preserves_saved_layout_and_tracks_when_folders_are_removed()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var factory = CreateFactory();
+        await using var db = factory.CreateDbContext();
+        var directory = Directory.CreateTempSubdirectory("Cadenza-GenreMapping-");
+        try
+        {
+            await db.Database.MigrateAsync(token);
+            var store = new GenreConfigurationStore(factory);
+            var workflow = CreateWorkflow(factory, store, directory.FullName);
+            var genreStore = new GenreStore(factory);
+            var original = await genreStore.ReadCatalogAsync(token);
+            var layout = original.NavigationLayout.Reverse().ToArray();
+            await genreStore.SetNavigationAsync(original.NavigationLayout, layout, token);
+            var disc = new Disc { DiscIndex = 763, Title = "Track in a genre whose folders are omitted" };
+            disc.Tracks.Add(new Track { TrackIndex = 1, Title = "Folk song", Genre = TrackGenre.Folk });
+            db.Discs.Add(disc);
+            await db.SaveChangesAsync(token);
+
+            var path = Path.Combine(directory.FullName, "ordered.csv");
+            await File.WriteAllTextAsync(path, """
+                TierName,GenreName,SourcePath
+                PORTABLE,Classical,D:\Music\Classical
+                PRIME,Baroque,D:\Music\Baroque
+                PORTABLE,,D:\Intake
+                """, token);
+            var mappings = new Dictionary<string, AudioStorageRootRole> { ["PORTABLE"] = AudioStorageRootRole.Secondary };
+            var stale = await workflow.ReadImportAsync(path, token);
+            var renamedTiers = stale.Catalog.TierLabels with { Secondary = "ARCHIVE" };
+            await genreStore.SetTierLabelsAsync(stale.Catalog.TierLabels, renamedTiers, token);
+            var reviewStale = () => workflow.ReviewImportAsync(stale, mappings, token);
+            await reviewStale.Should().ThrowAsync<InvalidOperationException>().WithMessage("*configuration has changed*");
+
+            var draft = await workflow.ReadImportAsync(path, token);
+            draft.UnmatchedTierNames.Should().Equal("PORTABLE");
+            var reviewed = await workflow.ReviewImportAsync(draft, mappings, token);
+            reviewed.Review.Desired.TierLabels.Should().Be(renamedTiers);
+            reviewed.Review.ChangedGenres.Should().BeEmpty();
+            reviewed.Review.Retirements.Should().BeEmpty();
+            reviewed.Review.AffectedTracks.Should().BeEmpty();
+            reviewed.Review.ReleasedSources.Should().Contain(root => root.GenreKey == TrackGenre.Folk);
+
+            var destinations = new Dictionary<TrackGenre, TrackGenre>();
+            var approved = GenreConfigurationPlanner.Confirm(reviewed.Review, destinations);
+            await workflow.ApplyImportAsync(reviewed, approved, token);
+
+            var saved = await store.ReadInventoryAsync(token);
+            saved.Catalog.TierLabels.Should().Be(renamedTiers);
+            saved.Catalog.HasSameDefinitions(original).Should().BeTrue();
+            saved.Catalog.CustomLayout.Should().Equal(layout);
+            saved.Bindings.Should().Contain(binding => binding.IsEnabled && binding.Root.Role == AudioStorageRootRole.Secondary
+                && binding.Root.GenreKey == TrackGenre.Classical && binding.Root.RootPath == @"D:\Music\Classical");
+            saved.Bindings.Should().Contain(binding => binding.IsEnabled && binding.Root.Role == AudioStorageRootRole.Secondary
+                && binding.Root.GenreKey == null && binding.Root.RootPath == @"D:\Intake");
+            (await db.Tracks.AsNoTracking().SingleAsync(token)).Genre.Should().Be(TrackGenre.Folk);
+
+            await File.WriteAllLinesAsync(path, ["TierName,GenreName,SourcePath", "", ",,"], token);
+            var empty = await workflow.ReadImportAsync(path, token);
+            var clear = await workflow.ReviewImportAsync(empty, new Dictionary<string, AudioStorageRootRole>(), token);
+            clear.Review.ReleasedSources.Should().BeEquivalentTo(saved.Bindings.Where(binding => binding.IsEnabled)
+                .Select(binding => binding.Root));
+            clear.Review.Retirements.Should().BeEmpty();
+            (await store.ReadInventoryAsync(token)).Bindings.Should().Contain(binding => binding.IsEnabled);
+            await workflow.ApplyImportAsync(clear, GenreConfigurationPlanner.Confirm(clear.Review, destinations), token);
+            var cleared = await store.ReadInventoryAsync(token);
+            cleared.Bindings.Should().OnlyContain(binding => !binding.IsEnabled);
+            cleared.Catalog.HasSameDefinitions(original).Should().BeTrue();
+            cleared.Catalog.CustomLayout.Should().Equal(layout);
+            cleared.Catalog.TierLabels.Should().Be(renamedTiers);
+            (await db.Tracks.AsNoTracking().SingleAsync(token)).Genre.Should().Be(TrackGenre.Folk);
         }
         finally
         {

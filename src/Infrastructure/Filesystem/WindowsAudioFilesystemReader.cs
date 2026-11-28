@@ -66,7 +66,7 @@ public sealed class WindowsAudioFilesystemReader : IAudioFilesystemReader
                 }
 
                 issues.Add(new AudioLocationScanIssue(
-                    "unavailable-root",
+                    AudioLocationScanIssue.MissingRootCode,
                     rootPath,
                     AudioLocationStatus.UnavailableRoot,
                     "The configured audio storage root is unavailable."));

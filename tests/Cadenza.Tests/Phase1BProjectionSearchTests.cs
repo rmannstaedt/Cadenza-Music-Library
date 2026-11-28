@@ -52,11 +52,16 @@ public sealed class Phase1BProjectionSearchTests
             AudioStorageRootRole.Curated, 0);
         var offline = new AudioStorageRoot("ClassicalMusicLessGood", "LESS GOOD", @"D:\Archives\CLASSICAL",
             AudioStorageRootRole.Secondary, 1, LastFailedScanUtc: now);
+        var unused = new AudioStorageRoot("source-unused", "LESS GOOD", @"D:\Archives\Empty",
+            AudioStorageRootRole.Secondary, 1, LastFailedScanUtc: now);
+        var offlineDisc = new AudioDiscLocationObservation(offline.Key, "0037 Saved", 37, null,
+            AudioFolderNamingFormat.Leading, AudioLocationStatus.Known, 37, now, now);
+        var offlineFile = new AudioFileLocationObservation(offlineDisc, "01 - Saved.flac", 1, AudioLocationStatus.Known, now, now);
         var folder = new AudioGenreMoveFolder(prime.Key, prime.RootPath, "0654 Dawn Chorus");
         var move = new AudioGenreMoveEvidence(42, 654, TrackGenre.Baroque, [folder], DestinationStillBound: true);
         var issue = new CatalogRepairIssue("Baroque requires a composer or performer for this track.", 654, 1,
             "Baroque", prime.Key, folder.RelativeFolderPath, 42, 70, IsGenreMove: true);
-        var loaded = new AudioLocationSnapshotState(now, [prime, offline], [], [], [])
+        var loaded = new AudioLocationSnapshotState(now, [prime, offline, unused], [], [offlineDisc], [offlineFile])
         {
             GenreMoves = [move],
             RepairIssues = [issue, issue with { TrackIndex = 2, TrackId = 71 }]
@@ -99,7 +104,7 @@ public sealed class Phase1BProjectionSearchTests
         await WaitUntilAsync(() => viewModel.PersistentErrors == offlineMessage);
         viewModel.HasPersistentErrors.Should().BeTrue();
 
-        snapshot.Publish(loaded with { Roots = [prime], RepairIssues = [], GenreMoves = [] });
+        snapshot.Publish(loaded with { AudioFileLocations = [], RepairIssues = [], GenreMoves = [] });
         await WaitUntilAsync(() => !viewModel.HasPersistentErrors);
         viewModel.PersistentErrors.Should().BeNull();
     }
@@ -269,6 +274,87 @@ public sealed class Phase1BProjectionSearchTests
         selectedFile!.FilePath.Should().Be(
             "05 - Brandenburg Concerto no. 2 in F major - I Allegro.flac");
         selectedFile.Location!.DiscLocation.RootKey.Should().Be(root.Key);
+    }
+
+    [Fact]
+    public void List_files_from_a_source_without_a_genre_opens_the_combined_folder_tree() =>
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var row = Row(810, 810, "Concertos", "Bach");
+            var root = new AudioStorageRoot("prime-inbox", "PRIME", @"D:\Prime\Intake", AudioStorageRootRole.Curated, 0);
+            var now = DateTime.UtcNow;
+            var location = new AudioDiscLocationObservation(root.Key, "Concertos #0810", 810, null,
+                AudioFolderNamingFormat.TrailingHash, AudioLocationStatus.Known, row.DiscId, now, now);
+            var file = new AudioFileLocationObservation(location, "01 - Concertos.flac", 1, AudioLocationStatus.Known, now, now);
+            var snapshot = new FixedAudioSnapshot(new AudioLocationSnapshotState(now, [root],
+                [new AudioCatalogTrack(row.DiscId, row.DiscIndex, row.DiscTitle, row.TrackId!.Value, 1, row.Title, row.Genre, "Bach")],
+                [location], [file]));
+            var settings = new FakeUserSettingsStore(new StoredUiState { SelectedDataScope = nameof(LibraryDataScope.Prime) });
+            var viewModel = new MainWindowViewModel(new FakeQueryService([row]), new FakeEditingService(new DiscEditorModel()),
+                settings, audioLocations: CreateAudioPresentationService(snapshot),
+                storage: new AudioSourceStartupState([new(root, true)]));
+            await viewModel.InitializeAsync();
+            viewModel.SelectRows([row]);
+
+            viewModel.Browser.NavigationItems.Should().ContainSingle().Which.DisplayName.Should().Be("Music");
+            viewModel.ListDiscFilesCommand.CanExecute(null).Should().BeTrue();
+            viewModel.ListDiscFilesCommand.Execute(null);
+            await WaitUntilAsync(() => viewModel.IsFolderTreeActive
+                && viewModel.FolderTree!.SelectedPane?.TryGetPendingSelection(out _, out _) == true);
+
+            viewModel.Browser.SelectedView.CategoryName.Should().Be("Music");
+            var pane = viewModel.FolderTree!.SelectedPane!;
+            pane.TryGetPendingSelection(out var selectedFile, out var requestId).Should().BeTrue();
+            selectedFile!.Location!.DiscLocation.RootKey.Should().Be(root.Key);
+            selectedFile.FilePath.Should().Be(file.RelativeFilePath);
+            pane.CompletePendingSelection(requestId, success: true);
+            await WaitUntilAsync(() => viewModel.StatusMessage == "Showing files for Disc ID 0810");
+        });
+
+    [Fact]
+    public async Task Genre_management_updates_the_selected_tier_from_committed_roots_without_a_filepath_snapshot()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var primeOther = new AudioStorageRoot("early", "PRIME", @"D:\Baroque", AudioStorageRootRole.Curated, 0)
+            { GenreKey = TrackGenre.Baroque };
+        var primeMetal = new AudioStorageRoot("prime-metal", "PRIME", @"D:\Metal", AudioStorageRootRole.Curated, 0)
+            { GenreKey = TrackGenre.HeavyMetal };
+        var secondaryMetal = new AudioStorageRoot("dump-metal", "DUMP", @"E:\Metal", AudioStorageRootRole.Secondary, 1)
+            { GenreKey = TrackGenre.HeavyMetal };
+        var storage = new AudioSourceStartupState([new(primeOther, true), new(primeMetal, true), new(secondaryMetal, true)]);
+        var state = new StoredUiState
+        {
+            SelectedDataScope = nameof(LibraryDataScope.Prime),
+            SelectedView = new StoredSelectedView("Music: Heavy Metal", "folder tree", "HeavyMetal")
+        };
+        var settings = new FakeUserSettingsStore(state);
+        var result = new GenreManagementResult(catalog, [primeOther, secondaryMetal]);
+        var shell = new MainWindowViewModel(new FakeQueryService([]), settings,
+            new MainWindowWorkspaceFactory(new FolderTreeWorkspaceFactory(settings),
+                new DiscEditorWorkspaceFactory(new FakeEditingService(new DiscEditorModel()))),
+            availableDataScopes: AudioGenreStorageCatalog.GetEnabledDataScopes(storage.EffectiveRoots), storage: storage,
+            catalog: catalog, genreManagement: new SavedGenreManagementActions(() => result));
+
+        shell.SelectedDataScope.Should().Be(LibraryDataScope.Prime);
+        shell.Browser.SelectedView.GenreFilter.Should().Be("HeavyMetal");
+        shell.ManageGenresCommand.Execute(null);
+        await WaitUntilAsync(() => !shell.IsBusy && shell.StatusMessage == "Genre changes saved");
+
+        shell.SelectedDataScope.Should().Be(LibraryDataScope.Prime);
+        shell.Browser.NavigationItems.Should().NotContain(item => item.DisplayName == "Heavy Metal");
+        shell.Browser.SelectedView.Should().Match<LibraryViewOption>(view => view.CategoryName == "Music" && view.Name == "folder tree");
+        shell.Browser.SelectedNavigationItem!.ViewOption.Should().Be(shell.Browser.SelectedView);
+        state.SelectedView!.CategoryName.Should().Be("Music");
+
+        await shell.SelectDataScopeAsync(LibraryDataScope.SecondSort);
+        shell.Browser.NavigationItems.Should().Contain(item => item.DisplayName == "Heavy Metal");
+        await shell.SelectDataScopeAsync(LibraryDataScope.Prime);
+        result = new GenreManagementResult(catalog, [secondaryMetal]);
+        shell.ManageGenresCommand.Execute(null);
+        await WaitUntilAsync(() => !shell.IsBusy && shell.SelectedDataScope == LibraryDataScope.All);
+
+        shell.IsPrimeDataScopeAvailable.Should().BeFalse();
+        shell.Browser.NavigationItems.Should().Contain(item => item.DisplayName == "Heavy Metal");
     }
 
     [Fact]
@@ -3389,6 +3475,12 @@ public sealed class Phase1BProjectionSearchTests
     }
 
     // Carries chosen fixture preferences for initial view and tier restoration.
+    // Supplies the committed management result independently of the filepath publication pipeline.
+    private sealed class SavedGenreManagementActions(Func<GenreManagementResult> readResult) : IGenreManagementActions
+    {
+        public Task<GenreManagementResult?> ShowManageGenresAsync() => Task.FromResult<GenreManagementResult?>(readResult());
+    }
+
     private sealed class FakeUserSettingsStore : IUserSettingsStore
     {
         private readonly StoredUiState? state;

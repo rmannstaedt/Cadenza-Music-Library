@@ -16,7 +16,7 @@ public enum CatalogDiscAudioTargetResolution
 public sealed record CatalogDiscAudioTarget(
     int DiscId,
     int DiscIndex,
-    string GenreFilter,
+    string? GenreFilter,
     string RootKey,
     string FolderPath,
     string RelativeFolderPath,
@@ -57,7 +57,8 @@ public static class CatalogDiscAudioTargetResolver
         AudioLocationSnapshotState state,
         int discId,
         int? trackId,
-        LibraryDataScope dataScope = LibraryDataScope.All)
+        LibraryDataScope dataScope = LibraryDataScope.All,
+        bool includeSourcesWithoutGenre = false)
     {
         var rootsByKey = BuildRootsByKey(state);
         var discSpansActiveStorageRoles = DiscSpansActiveStorageRolesCore(
@@ -65,7 +66,7 @@ public static class CatalogDiscAudioTargetResolver
             discId,
             rootsByKey);
         var locations = ResolveEligibleLocations(state, discId, dataScope, rootsByKey)
-            .Select(location => CreateResolvedLocation(location, rootsByKey))
+            .Select(location => CreateResolvedLocation(location, rootsByKey, includeSourcesWithoutGenre))
             .Where(location => location is not null)
             .Select(location => location!)
             .ToArray();
@@ -186,7 +187,8 @@ public static class CatalogDiscAudioTargetResolver
 
     private static ResolvedLocation? CreateResolvedLocation(
         AudioDiscLocationObservation location,
-        IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey)
+        IReadOnlyDictionary<string, AudioStorageRoot> rootsByKey,
+        bool includeSourcesWithoutGenre = false)
     {
         var root = rootsByKey[location.RootKey];
         var genre = root.GenreKey?.Key;
@@ -195,7 +197,7 @@ public static class CatalogDiscAudioTargetResolver
             genre = legacy?.GenreFilter;
         }
 
-        return genre is null ? null : new ResolvedLocation(location, root, genre);
+        return genre is null && !includeSourcesWithoutGenre ? null : new ResolvedLocation(location, root, genre);
     }
 
     private static CatalogDiscAudioTarget CreateTarget(
@@ -224,7 +226,7 @@ public static class CatalogDiscAudioTargetResolver
     private sealed record ResolvedLocation(
         AudioDiscLocationObservation Location,
         AudioStorageRoot Root,
-        string GenreFilter);
+        string? GenreFilter);
 
     // Keeps a file candidate tied to its occurrence while matching across multiple folders or roles.
     private sealed record ResolvedFileCandidate(

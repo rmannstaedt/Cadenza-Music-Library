@@ -2,35 +2,43 @@ using Cadenza.Application.Abstractions;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
+using Cadenza.Domain.Enums;
 using Cadenza.Presentation.Services;
 using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
 // Supplies test-only catalog state to the real Manage Genres window when FlaUI starts the fixture host.
-internal sealed class UiTestGenreManagementActions(IUserSettingsStore userSettings, IGenreConfigurationFile file) : IGenreManagementActions
+internal sealed class UiTestGenreManagementActions(IUserSettingsStore userSettings, IGenreConfigurationFile file,
+    UiTestAudioLocationState locations) : IGenreManagementActions
 {
     private GenreCatalogSnapshot catalog = GenreCatalogSnapshot.Default;
-    private IReadOnlyList<AudioStorageBinding> bindings = [];
+    private IReadOnlyList<AudioStorageBinding> bindings = locations.Current.Roots.Select(root =>
+        new AudioStorageBinding(AudioGenreStorageCatalog.TryGetByRootKey(root.Key, out var scope)
+            ? root with { GenreKey = new TrackGenre(scope!.GenreFilter) } : root, true)).ToArray();
 
-    public Task<GenreCatalogSnapshot?> ShowManageGenresAsync()
+    public Task<GenreManagementResult?> ShowManageGenresAsync()
     {
-        var editor = new ManageGenresViewModel(catalog, bindings, PrepareAsync, ApplyAsync);
-        var window = new ManageGenresWindow(editor, userSettings, System.Windows.Application.Current.MainWindow,
+        var editor = new ManageGenresViewModel(ReadInventory(), PrepareAsync, ApplyAsync, () => Task.FromResult(ReadInventory()),
             (_, labels) => Task.FromResult(catalog = catalog.WithTierLabels(labels)),
-            (_, layout) => Task.FromResult(catalog = catalog.WithNavigation(layout)),
+            (_, layout) => Task.FromResult(catalog = catalog.WithNavigation(layout)));
+        var window = new ManageGenresWindow(editor, userSettings, System.Windows.Application.Current.MainWindow,
             new WpfGenreConfigurationActions(
-                path => file.WriteAsync(path, new GenreConfigurationInventory(catalog, bindings), CancellationToken.None),
-                ReviewImportAsync, ApplyImportAsync, desired => Task.FromResult(ReviewReplacement(desired)), ApplyReplacementAsync));
-        return Task.FromResult(window.ShowDialog() == true ? editor.CommittedCatalog : null);
+                path => file.WriteAsync(path, ReadInventory(), CancellationToken.None),
+                ReadImportAsync, ReviewImportAsync, ApplyImportAsync,
+                desired => Task.FromResult(ReviewReplacement(desired)), ApplyReplacementAsync));
+        window.ShowDialog();
+        return Task.FromResult(editor.CommittedResult);
     }
 
-    private async Task<GenreConfigurationFileReview> ReviewImportAsync(string path)
-    {
-        var imported = await file.ReadAsync(path, CancellationToken.None);
-        var review = ReviewReplacement(imported.Configuration);
-        return new GenreConfigurationFileReview(review, path, imported.Fingerprint);
-    }
+    private GenreConfigurationInventory ReadInventory() => new(catalog, bindings);
+
+    private async Task<GenreConfigurationImportDraft> ReadImportAsync(string path) =>
+        GenreConfigurationImportPlanner.Prepare(path, await file.ReadAsync(path, CancellationToken.None), catalog);
+
+    private Task<GenreConfigurationFileReview> ReviewImportAsync(GenreConfigurationImportDraft draft,
+        IReadOnlyDictionary<string, AudioStorageRootRole> mappings) => Task.FromResult(new GenreConfigurationFileReview(
+            ReviewReplacement(GenreConfigurationImportPlanner.Resolve(draft, mappings)), draft.Path, draft.File.Fingerprint));
 
     private GenreConfigurationReview ReviewReplacement(GenreConfiguration desired) =>
         GenreConfigurationPlanner.Prepare(Guid.NewGuid(), desired, new(catalog, bindings), []);

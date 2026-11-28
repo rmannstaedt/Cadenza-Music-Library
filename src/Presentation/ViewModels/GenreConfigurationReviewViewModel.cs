@@ -67,7 +67,7 @@ public sealed class GenreConfigurationReviewViewModel : ObservableObject
         {
             if (await export() is { } path)
             {
-                Status = $"Configuration exported to '{path}'.";
+                Status = $"Source folders exported to '{path}'.";
             }
         }
         catch (Exception exception)
@@ -110,12 +110,17 @@ public sealed class GenreConfigurationReviewViewModel : ObservableObject
         var desired = new GenreCatalogSnapshot(review.Desired.Genres, review.Desired.TierLabels, review.Desired.Layout);
         if (!review.HasChanges)
         {
-            yield return "The configuration matches the saved catalog.";
+            yield return showAllFolders ? "The configuration matches the saved catalog." : "The CSV matches the saved source folders.";
         }
         else
         {
-            yield return $"{review.ChangedGenres.Count} genre changes, {review.Retirements.Count} genre removals, "
-                + $"{review.AddedSources.Count} folder additions, {review.ReleasedSources.Count} folder removals.";
+            var folders = $"Add {review.AddedSources.Count} and deactivate {review.ReleasedSources.Count} source folders.";
+            yield return showAllFolders
+                ? $"{review.ChangedGenres.Count} genre changes, {review.Retirements.Count} genre removals. {folders}" : folders;
+            if (review.Desired.Sources.Count == 0 && review.ReleasedSources.Count > 0)
+            {
+                yield return "Applying this review will deactivate all saved source folders.";
+            }
         }
 
         foreach (var role in AudioTierLabels.Roles.Where(role => previous.TierLabels.For(role) != desired.TierLabels.For(role)))
@@ -125,7 +130,8 @@ public sealed class GenreConfigurationReviewViewModel : ObservableObject
         if (showAllFolders || !previous.NavigationLayout.SequenceEqual(desired.NavigationLayout))
         {
             yield return "Navigation order  " + string.Join(" → ", desired.NavigationLayout
-                .Select(entry => entry.GenreKey is { } key ? desired.Display(new TrackGenre(key)) : "*").Prepend("Music"));
+                .Select(entry => entry.GenreKey is { } key ? desired.Display(new TrackGenre(key)) : entry.GetSpacerCharacter())
+                .Prepend("Music"));
         }
         if (showAllFolders)
         {

@@ -173,7 +173,7 @@
                                Grid.Column="1"
                                Margin="7,0"
                                Foreground="#64748B"
-                               Text="*" />
+                               Text="{Binding DisplayName}" />
                     <Border Grid.Column="2"
                             Height="1"
                             VerticalAlignment="Center"
@@ -352,19 +352,23 @@
                             BorderThickness="1"
                             Background="#FFF7F7"
                             Visibility="{Binding HasPersistentErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <ScrollViewer x:Name="PersistentErrorScrollViewer"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled"
-                                      Focusable="True"
-                                      AutomationProperties.AutomationId="PersistentStorageErrors"
-                                      AutomationProperties.Name="Application errors">
-                            <TextBlock Margin="5,3"
-                                       Foreground="DarkRed"
-                                       FontSize="{DynamicResource TextSize.Body}"
-                                       TextWrapping="Wrap"
-                                       AutomationProperties.LiveSetting="Polite"
-                                       Text="{Binding PersistentErrors}" />
-                        </ScrollViewer>
+                        <TextBox x:Name="PersistentErrorTextBox"
+                                 Padding="5,3"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 Foreground="DarkRed"
+                                 FontSize="{DynamicResource TextSize.Body}"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 Focusable="True"
+                                 IsReadOnly="True"
+                                 IsReadOnlyCaretVisible="True"
+                                 AcceptsReturn="True"
+                                 AutomationProperties.AutomationId="PersistentStorageErrors"
+                                 AutomationProperties.Name="Application errors"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 Text="{Binding PersistentErrors, Mode=OneWay}" />
                     </Border>
                 </DockPanel>
 

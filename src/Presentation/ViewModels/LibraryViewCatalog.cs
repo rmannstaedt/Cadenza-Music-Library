@@ -6,7 +6,7 @@ using Cadenza.Domain.Enums;
 
 namespace Cadenza.Presentation.ViewModels;
 
-// Derives navigation from committed genres while preserving the keys used by saved views.
+// Derives tier navigation from committed genres and sources while preserving the keys used by saved views.
 public static class LibraryViewCatalog
 {
     private static readonly (string Name, LibraryViewMode Mode)[] CommonViews =
@@ -43,13 +43,22 @@ public static class LibraryViewCatalog
     ];
 
     // Creates a stable view key for every view supplied by the genre type.
-    public static ObservableCollection<LibraryViewOption> BuildViewOptions(GenreCatalogSnapshot? catalog = null)
+    public static ObservableCollection<LibraryViewOption> BuildViewOptions(GenreCatalogSnapshot? catalog = null,
+        LibraryDataScope dataScope = LibraryDataScope.All, IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         var options = new ObservableCollection<LibraryViewOption>(
             MusicViews.Select(view => new LibraryViewOption(view.Name, view.Mode, "Music")));
+        var scopedRoots = enabledRoots is not null && LibraryDataScopeClassifier.GetSelectedRootRole(dataScope) is { } role
+            ? enabledRoots.Where(root => root.Role == role).ToArray()
+            : null;
         foreach (var genre in GenreNavigationLayout.InDefaultOrder((catalog ?? GenreCatalogSnapshot.Default).Active))
         {
             var scope = AudioGenreStorageCatalog.ForGenre(genre);
+            if (scopedRoots is not null && !scopedRoots.Any(scope.Includes))
+            {
+                continue;
+            }
+
             var views = genre.Type == GenreType.Composition ? CompositionViews : DiscViews;
             foreach (var view in views)
             {
@@ -75,9 +84,9 @@ public static class LibraryViewCatalog
         var items = new ObservableCollection<LibraryNavigationItem> { BuildCategory(music) };
         foreach (var entry in layout)
         {
-            if (entry.SpacerId is { } spacer)
+            if (entry.SpacerId is { } spacer && genres.Count > 0)
             {
-                items.Add(new LibraryNavigationItem($"spacer-{spacer:N}", isSeparator: true, displayName: "*"));
+                items.Add(new LibraryNavigationItem($"spacer-{spacer:N}", isSeparator: true, displayName: entry.GetSpacerCharacter()));
             }
             else if (entry.GenreKey is { } key && genres.Contains(key))
             {

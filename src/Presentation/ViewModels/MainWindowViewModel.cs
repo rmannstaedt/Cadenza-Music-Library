@@ -175,7 +175,8 @@ public sealed class MainWindowViewModel : ObservableObject
             SetStatusMessage,
             SetErrorMessage,
             selectedDataScope,
-            catalog);
+            catalog,
+            storage?.EffectiveRoots);
         ColumnLayout = new LibraryColumnLayoutViewModel(Browser.SelectedView, userSettingsStore, SetErrorMessage);
         folderTreeWorkspaces = workspaceFactory.CreateFolderTreeWorkspaces(EditFolderTreeCatalogEntryAsync, catalog);
         foreach (var workspace in folderTreeWorkspaces.Values)
@@ -300,12 +301,14 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public event EventHandler? FolderTreeWorkspacesChanged;
 
-    // Connects the committed definitions to the existing browser and physical workspaces in one refresh.
-    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
+    // Refreshes the browser and physical workspaces from the committed catalog and enabled sources.
+    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         var labelsChanged = catalog.TierLabels != TierLabels;
         var labelsOnly = labelsChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog)
-            && catalog.NavigationLayout.SequenceEqual(currentGenreCatalog.NavigationLayout);
+            && catalog.NavigationLayout.SequenceEqual(currentGenreCatalog.NavigationLayout)
+            && (enabledRoots is null || Browser.HasSameSourceBindings(enabledRoots));
         currentGenreCatalog = catalog;
         if (labelsChanged)
         {
@@ -314,9 +317,9 @@ public sealed class MainWindowViewModel : ObservableObject
             UpdatePersistentErrors();
         }
         workspaceFactory.UpdateFolderTreeWorkspaces(folderTreeWorkspaces, catalog, EditFolderTreeCatalogEntryAsync);
-        if (audioLocations?.Current is { Version: > 0 } effective)
+        if (enabledRoots is not null)
         {
-            var scopes = AudioGenreStorageCatalog.GetEnabledDataScopes(effective.Roots);
+            var scopes = AudioGenreStorageCatalog.GetEnabledDataScopes(enabledRoots);
             if (!availableDataScopes.SetEquals(scopes))
             {
                 availableDataScopes.Clear();
@@ -340,7 +343,7 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
         Editor.ApplyGenreCatalog(catalog);
-        await Browser.ApplyGenreCatalogAsync(catalog, catalogReplaced);
+        await Browser.ApplyGenreCatalogAsync(catalog, catalogReplaced, enabledRoots);
         OnBrowserSelectedViewChanged(Browser, Browser.SelectedView);
     }
 
@@ -449,7 +452,7 @@ public sealed class MainWindowViewModel : ObservableObject
         try
         {
             var folderTreeTasks = folderTreeWorkspaces.Values
-                .Select(workspace => workspace.SetDataScopeAsync(scope));
+                .Select(workspace => workspace.SetDataScopeAsync(scope)).ToArray();
             await Task.WhenAll(
                 folderTreeTasks.Append(Browser.SetDataScopeAsync(scope)));
         }
@@ -634,12 +637,14 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var previousSnapshotVersion = audioLocations?.ChangeVersion ?? 0;
         if (await backupActions.ReplaceLibraryFromBackupAsync())
         {
             SelectRows(Array.Empty<LibraryViewRow>());
             if (getGenres is not null)
             {
-                await ApplyGenreCatalogAsync(getGenres(), catalogReplaced: true);
+                await ApplyGenreCatalogAsync(getGenres(), catalogReplaced: true,
+                    enabledRoots: GetPublishedRootsSince(previousSnapshotVersion));
             }
             else
             {
@@ -660,13 +665,14 @@ public sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var previousSnapshotVersion = audioLocations?.ChangeVersion ?? 0;
         var result = await backupActions.ImportNewOrModifiedLibraryBackupAsync();
 
         if (result is not null)
         {
             if (result.AddedGenreCount > 0 && getGenres is not null)
             {
-                await ApplyGenreCatalogAsync(getGenres());
+                await ApplyGenreCatalogAsync(getGenres(), enabledRoots: GetPublishedRootsSince(previousSnapshotVersion));
             }
             else
             {
@@ -739,13 +745,19 @@ public sealed class MainWindowViewModel : ObservableObject
 
         await RunBusyAsync(async () =>
         {
-            if (await genreManagement.ShowManageGenresAsync() is { } catalog)
+            var previousSnapshotVersion = audioLocations?.ChangeVersion ?? 0;
+            if (await genreManagement.ShowManageGenresAsync() is { } saved)
             {
-                await ApplyGenreCatalogAsync(catalog);
+                await ApplyGenreCatalogAsync(saved.Catalog,
+                    enabledRoots: saved.EnabledRoots ?? GetPublishedRootsSince(previousSnapshotVersion));
                 StatusMessage = "Genre changes saved";
             }
         });
     }
+
+    // A snapshot published before the operation may still describe the previous source configuration.
+    private IReadOnlyCollection<AudioStorageRoot>? GetPublishedRootsSince(long version) =>
+        audioLocations?.Current is { } current && current.Version > version ? current.Roots : null;
 
     private async Task PlayDiscAsync()
     {
@@ -828,17 +840,22 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private async Task ListDiscFilesAsync()
     {
-        var target = ResolvePlayableDiscTarget();
-        if (target is null
-            || !folderTreeWorkspaces.TryGetValue(target.GenreFilter, out var workspace))
+        var target = ResolvePlayableDiscTarget(includeSourcesWithoutGenre: true);
+        if (target is null)
         {
             SetStatusMessage("Select one catalog row with retained physical files first");
             return;
         }
 
-        var folderTreeView = Browser.ViewOptions.Single(option =>
+        var folderTreeView = Browser.ViewOptions.SingleOrDefault(option =>
             string.Equals(option.GenreFilter, target.GenreFilter, StringComparison.OrdinalIgnoreCase)
-            && LibraryViewCatalog.IsFolderTreeView(option));
+            && LibraryViewCatalog.IsFolderTreeView(option))
+            ?? Browser.ViewOptions.Single(option => option.GenreFilter is null && LibraryViewCatalog.IsFolderTreeView(option));
+        if (ResolveFolderTreeWorkspace(folderTreeView) is not { } workspace)
+        {
+            return;
+        }
+
         Browser.SelectedView = folderTreeView;
         SetStatusMessage($"Opening files for Disc ID {target.DiscIndex:D4}…");
         if (target.SelectedRelativeFilePath is null
@@ -858,7 +875,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private bool CanListDiscFiles() =>
         IsCatalogViewActive
         && !IsBusy
-        && ResolvePlayableDiscTarget() is not null;
+        && ResolvePlayableDiscTarget(includeSourcesWithoutGenre: true) is not null;
 
     private CatalogDiscAudioTarget? ResolveDiscFolderTarget() =>
         audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
@@ -868,13 +885,14 @@ public sealed class MainWindowViewModel : ObservableObject
                 SelectedDataScope)
             : null;
 
-    private CatalogDiscAudioTarget? ResolvePlayableDiscTarget() =>
+    private CatalogDiscAudioTarget? ResolvePlayableDiscTarget(bool includeSourcesWithoutGenre = false) =>
         audioLocations is not null && GetSingleSelectedCatalogRow() is { } row
             ? CatalogDiscAudioTargetResolver.ResolvePlayable(
                 audioLocations.Current,
                 row.DiscId,
                 row.TrackId,
-                SelectedDataScope)
+                SelectedDataScope,
+                includeSourcesWithoutGenre)
             : null;
 
     private LibraryViewRow? GetSingleSelectedCatalogRow() =>
@@ -955,9 +973,9 @@ public sealed class MainWindowViewModel : ObservableObject
     private void UpdatePersistentErrors()
     {
         var current = audioLocations?.Current;
-        var roots = current is { Version: > 0 } ? current.Roots : storage?.EffectiveRoots ?? [];
         var messages = new List<string>();
-        if (AudioStorageMessages.BuildPersistentErrors(storage, roots, TierLabels) is { } storageErrors)
+        if (AudioStorageMessages.BuildPersistentErrors(storage, current is { Version: > 0 } ? current : null, TierLabels)
+            is { } storageErrors)
         {
             messages.Add(storageErrors);
         }

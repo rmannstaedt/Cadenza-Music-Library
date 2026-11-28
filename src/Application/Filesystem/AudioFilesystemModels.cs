@@ -195,7 +195,10 @@ public sealed record AudioLocationScanIssue(
     string Code,
     string Path,
     AudioLocationStatus Status,
-    string Message);
+    string Message)
+{
+    public const string MissingRootCode = "unavailable-root";
+}
 
 // Reports lightweight inventory counts and the current path while a root is being scanned.
 public sealed record AudioLocationScanProgress(

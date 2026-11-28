@@ -55,9 +55,9 @@
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <StackPanel Grid.Row="3" Margin="0,8,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="ExportCurrentButton" Content="_Export current CSV…" Click="OnExportCurrent"
+            <Button x:Name="ExportCurrentButton" Content="_Export source folders…" Click="OnExportCurrent"
                     IsEnabled="{Binding CanClose}" Margin="0,0,8,0" Padding="10,4"
-                    ToolTip="Save the current configuration before applying the reset." />
+                    ToolTip="Save the current source folder assignments before applying the reset." />
             <Button Content="_Apply configuration" Command="{Binding ApplyCommand}" Margin="0,0,8,0" Padding="10,4"
                     AutomationProperties.AutomationId="ApplyGenreConfigurationButton"
                     ToolTip="Commit the reviewed configuration and track assignments together." />

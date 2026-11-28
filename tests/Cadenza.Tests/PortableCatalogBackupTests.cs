@@ -30,7 +30,7 @@ public sealed class PortableCatalogBackupTests
         var sourceGenres = new GenreStore(source.Factory);
         var before = await sourceGenres.ReadCatalogAsync(token);
         var labels = new AudioTierLabels("Primary", "Intake", "Archive");
-        var layout = before.NavigationLayout.Reverse().Prepend(GenreNavigationEntry.ForSpacer(Guid.NewGuid())).ToArray();
+        var layout = before.NavigationLayout.Reverse().Prepend(GenreNavigationEntry.ForSpacer(Guid.NewGuid(), "◇")).ToArray();
         await sourceGenres.SetTierLabelsAsync(before.TierLabels, labels, token);
         await sourceGenres.SetNavigationAsync(before.NavigationLayout, layout, token);
         await source.Service.ExportAsync(source.BackupPath, token);

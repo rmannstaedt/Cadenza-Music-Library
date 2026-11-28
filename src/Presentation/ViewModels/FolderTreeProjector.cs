@@ -62,7 +62,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre, AudioTi
                 FolderTreePaneKind.Unknown => ProjectUnknown(pane, roots, state.UnmatchedLocations),
                 FolderTreePaneKind.Missing => ProjectMissing(pane, roots, files, catalog),
                 FolderTreePaneKind.Errors => ProjectErrors(state, dataScope, catalog, rootsByKey, movesByDisc),
-                _ => ProjectFiles(pane, roots, folders, files, catalog, repairsByDisc, movesByDisc)
+                _ => ProjectFiles(state, pane, roots, folders, files, catalog, repairsByDisc, movesByDisc)
             };
             projections.Add(pane.Key, projection with
             {
@@ -75,8 +75,9 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre, AudioTi
         return projections;
     }
 
-    // Builds FILES from current roots and substitutes an unavailable-root warning for that root's prior rows.
+    // Builds FILES and reports unavailability when it affects saved audio or the scan encountered an error.
     private FolderTreePaneProjection ProjectFiles(
+        AudioLocationSnapshotState state,
         FolderTreePaneProjectionInput pane,
         IEnumerable<AudioStorageRoot> roots,
         ILookup<string, AudioDiscLocationObservation> folders,
@@ -94,8 +95,11 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre, AudioTi
             var unavailableIssue = FindUnavailableRootIssue(root, issues);
             if (unavailableIssue is not null)
             {
-                unavailable++;
-                rows.Add(BuildIssueRow(root, unavailableIssue, pane.IsCombined));
+                if (AudioStorageMessages.ShouldReportScanIssue(state, root.Key, unavailableIssue))
+                {
+                    unavailable++;
+                    rows.Add(BuildIssueRow(root, unavailableIssue, pane.IsCombined));
+                }
                 continue;
             }
 
@@ -268,7 +272,7 @@ internal sealed class FolderTreeProjector(AudioGenreStorageScope? genre, AudioTi
         IReadOnlyCollection<AudioLocationScanIssue> issues) =>
         issues.FirstOrDefault(issue => issue.Status == AudioLocationStatus.UnavailableRoot)
         ?? (root.IsUnavailable
-            ? new AudioLocationScanIssue("unavailable-root", root.RootPath, AudioLocationStatus.UnavailableRoot,
+            ? new AudioLocationScanIssue(AudioLocationScanIssue.MissingRootCode, root.RootPath, AudioLocationStatus.UnavailableRoot,
                 "The configured audio storage root is unavailable.")
             : null);
 

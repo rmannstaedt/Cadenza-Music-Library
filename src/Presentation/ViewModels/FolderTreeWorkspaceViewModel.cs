@@ -1342,8 +1342,8 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
             AudioLocationStartupScanPhase.Running =>
                 $"Startup scan in progress — {startupState.CompletedRootCount} of "
                 + $"{startupState.TotalRootCount} roots scanned; showing last-known SQL rows",
-            AudioLocationStartupScanPhase.CompletedWithIssues =>
-                $"Startup scan completed with {StartupIssueCount(startupState)} issue(s); {baseStatus}",
+            AudioLocationStartupScanPhase.CompletedWithIssues when StartupIssueCount(startupState, locations.Current) is var issues && issues > 0 =>
+                $"Startup scan completed with {issues} issue(s); {baseStatus}",
             AudioLocationStartupScanPhase.Cancelled =>
                 $"Startup scan cancelled; {baseStatus}",
             AudioLocationStartupScanPhase.Failed =>
@@ -1366,11 +1366,11 @@ public sealed class FolderTreeWorkspaceViewModel : ObservableObject, IDisposable
         return startupState.SnapshotWarning is null ? status : $"{status}. {startupState.SnapshotWarning}";
     }
 
-    private static int StartupIssueCount(AudioLocationStartupScanState state) =>
+    private static int StartupIssueCount(AudioLocationStartupScanState state, AudioLocationSnapshotState snapshot) =>
         state.Failures.Count
         + state.RepairGenreDiscCount
         + (state.GenreOutcomeWarning is null ? 0 : 1)
-        + state.Results.Sum(result => result.Issues.Count)
+        + state.Results.Sum(result => result.Issues.Count(issue => AudioStorageMessages.ShouldReportScanIssue(snapshot, result.RootKey, issue)))
         + state.Results.Count(result => !result.RootEnumerationSucceeded && result.Issues.Count == 0);
 
     private void LoadStoredState()

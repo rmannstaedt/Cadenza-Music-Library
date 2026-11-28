@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
@@ -15,28 +17,22 @@ public partial class ManageGenresWindow : Window
 {
     private readonly ManageGenresViewModel viewModel;
     private readonly IUserSettingsStore userSettings;
-    private readonly Func<AudioTierLabels, AudioTierLabels, Task<GenreCatalogSnapshot>> applyTierNames;
-    private readonly Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task<GenreCatalogSnapshot>> applyNavigation;
     private readonly WpfGenreConfigurationActions configuration;
 
     internal ManageGenresWindow(ManageGenresViewModel viewModel, IUserSettingsStore userSettings, Window owner,
-        Func<AudioTierLabels, AudioTierLabels, Task<GenreCatalogSnapshot>> applyTierNames,
-        Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task<GenreCatalogSnapshot>> applyNavigation,
         WpfGenreConfigurationActions configuration)
     {
         this.viewModel = viewModel;
         this.userSettings = userSettings;
-        this.applyTierNames = applyTierNames;
-        this.applyNavigation = applyNavigation;
         this.configuration = configuration;
         InitializeComponent();
         Owner = owner;
         RestoreSize(owner);
         DataContext = viewModel;
         WindowResizeHitTarget.Attach(this);
-        viewModel.ChangeCommitted += OnChangeCommitted;
         viewModel.PropertyChanged += OnStageChanged;
-        Loaded += (_, _) => GenreList.Focus();
+        viewModel.TierNames.PropertyChanged += OnTierReviewChanged;
+        Loaded += (_, _) => GenreList.FocusSelection();
     }
 
     protected override void OnClosing(CancelEventArgs args)
@@ -52,39 +48,26 @@ public partial class ManageGenresWindow : Window
     protected override void OnClosed(EventArgs args)
     {
         viewModel.PropertyChanged -= OnStageChanged;
-        viewModel.ChangeCommitted -= OnChangeCommitted;
+        viewModel.TierNames.PropertyChanged -= OnTierReviewChanged;
         base.OnClosed(args);
-    }
-
-    private void OnChangeCommitted(object? sender, EventArgs args) => DialogResult = true;
-
-    private void OnEditTierNames(object sender, RoutedEventArgs args)
-    {
-        var editor = new TierNamesViewModel(viewModel.TierLabels, applyTierNames);
-        if (new TierNamesWindow(editor, this).ShowDialog() == true && editor.CommittedCatalog is { } saved)
-        {
-            viewModel.CompleteConfigurationChange(saved);
-        }
-    }
-
-    private void OnArrangeGenres(object sender, RoutedEventArgs args)
-    {
-        var editor = new GenreLayoutViewModel(viewModel.Catalog, applyNavigation);
-        if (new GenreLayoutWindow(editor, this).ShowDialog() == true && editor.CommittedCatalog is { } saved)
-        {
-            viewModel.CompleteConfigurationChange(saved);
-        }
     }
 
     private async void OnExportConfiguration(object sender, RoutedEventArgs args) =>
         await viewModel.RunConfigurationActionAsync(async () =>
-            (null, await configuration.ExportAsync(this) is { } path ? $"Configuration exported to '{path}'." : null));
+            (null, await configuration.ExportAsync(this) is { } path ? $"Source folders exported to '{path}'." : null));
 
     private async void OnImportConfiguration(object sender, RoutedEventArgs args) =>
-        await viewModel.RunConfigurationActionAsync(async () => (await configuration.ImportAsync(this), null));
+        await RunConfigurationChangeAsync(() => configuration.ImportAsync(this), "Source folders imported.");
 
     private async void OnResetConfiguration(object sender, RoutedEventArgs args) =>
-        await viewModel.RunConfigurationActionAsync(async () => (await configuration.ResetAsync(this), null));
+        await RunConfigurationChangeAsync(() => configuration.ResetAsync(this), "Original configuration restored.");
+
+    private Task RunConfigurationChangeAsync(Func<Task<GenreCatalogSnapshot?>> show, string status) =>
+        viewModel.RunConfigurationActionAsync(async () =>
+        {
+            var saved = await show();
+            return (saved, saved is null ? null : status);
+        });
 
     private void RestoreSize(Window owner)
     {
@@ -120,24 +103,61 @@ public partial class ManageGenresWindow : Window
 
     private void OnStageChanged(object? sender, PropertyChangedEventArgs args)
     {
-        FrameworkElement? target = args.PropertyName switch
+        Action? focus = args.PropertyName switch
         {
-            nameof(ManageGenresViewModel.IsEditing) when viewModel.IsEditing => viewModel.IsEditingGenre ? GenreName : AddSourceFolder,
-            nameof(ManageGenresViewModel.IsDeleting) when viewModel.IsDeleting => DeleteDestinationPicker,
-            nameof(ManageGenresViewModel.IsReviewing) when viewModel.IsReviewing => ReviewList,
-            nameof(ManageGenresViewModel.IsBrowsing) when viewModel.IsBrowsing => GenreList,
+            nameof(ManageGenresViewModel.IsEditingGenre) when viewModel.IsEditingGenre => () => FocusWhenVisible(GenreName),
+            nameof(ManageGenresViewModel.IsDeleting) when viewModel.IsDeleting => () => FocusWhenVisible(DeleteDestinationPicker),
+            nameof(ManageGenresViewModel.IsReviewing) when viewModel.IsReviewing => FocusChangeReview,
+            nameof(ManageGenresViewModel.IsBrowsing) or nameof(ManageGenresViewModel.IsBusy)
+                when viewModel.IsBrowsing && !viewModel.IsBusy => FocusCommittedSection,
             _ => null
         };
-        if (target is not null)
+        if (focus is not null)
         {
             // Bindings may still be switching panels when the stage notification arrives.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, focus);
+        }
+    }
+
+    private void OnTierReviewChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(TierNamesViewModel.IsReviewing))
+        {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+                FocusWhenVisible(viewModel.TierNames.IsReviewing ? BackToTierNames : CuratedName)));
+        }
+    }
+
+    private void FocusCommittedSection()
+    {
+        if (viewModel.NeedsRefresh)
+        {
+            FocusWhenVisible(ReloadSavedConfiguration);
+        }
+        else if (viewModel.ShowSavedOverview && Keyboard.FocusedElement is not TabItem)
+        {
+            GenreList.FocusSelection();
+        }
+    }
+
+    private void FocusChangeReview()
+    {
+        var pane = viewModel.SelectedTab == GenreManagementTab.FoldersWithoutGenre ? FolderReviewPane : GenreReviewPane;
+        if (pane.IsVisible)
+        {
+            pane.ApplyTemplate();
+            if (pane.Template.FindName("ReviewList", pane) is FrameworkElement list)
             {
-                if (IsVisible && target.IsVisible && target.IsEnabled)
-                {
-                    target.Focus();
-                }
-            }));
+                FocusWhenVisible(list);
+            }
+        }
+    }
+
+    private static void FocusWhenVisible(FrameworkElement element)
+    {
+        if (element.IsVisible && element.IsEnabled)
+        {
+            element.Focus();
         }
     }
 
@@ -150,7 +170,7 @@ public partial class ManageGenresWindow : Window
 
         var dialog = new OpenFolderDialog
         {
-            Title = "Choose a genre source folder",
+            Title = "Choose a source folder",
             InitialDirectory = AudioStorageRootBinding.TryNormalizeAbsolutePath(row.Path, out var path) ? path : null
         };
         if (dialog.ShowDialog(this) == true)

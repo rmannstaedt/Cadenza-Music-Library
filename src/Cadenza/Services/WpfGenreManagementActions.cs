@@ -5,30 +5,33 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
-// Opens the modal editor with committed source bindings and returns after an approved change.
+// Returns the latest committed catalog and source bindings when Manage Genres closes.
 public sealed class WpfGenreManagementActions(GenreCatalog genres, IUserSettingsStore userSettings,
     GenreConfigurationWorkflow workflow)
     : IGenreManagementActions
 {
-    public async Task<GenreCatalogSnapshot?> ShowManageGenresAsync()
+    public async Task<GenreManagementResult?> ShowManageGenresAsync()
     {
-        var inventory = await workflow.LoadForManagementAsync(CancellationToken.None);
-        var viewModel = new ManageGenresViewModel(inventory.Catalog, inventory.Bindings,
+        Task<GenreConfigurationInventory> LoadInventoryAsync() => workflow.LoadForManagementAsync(CancellationToken.None);
+
+        var viewModel = new ManageGenresViewModel(await LoadInventoryAsync(),
             request => genres.PreviewAsync(request, CancellationToken.None),
             async approved =>
             {
                 await genres.ApplyAsync(approved, CancellationToken.None);
                 return genres.Current;
-            });
-        var window = new ManageGenresWindow(viewModel, userSettings, System.Windows.Application.Current.MainWindow,
+            }, LoadInventoryAsync,
             (expected, desired) => genres.SetTierLabelsAsync(expected, desired, CancellationToken.None),
-            (expected, desired) => genres.SetNavigationAsync(expected, desired, CancellationToken.None),
+            (expected, desired) => genres.SetNavigationAsync(expected, desired, CancellationToken.None));
+        var window = new ManageGenresWindow(viewModel, userSettings, System.Windows.Application.Current.MainWindow,
             new WpfGenreConfigurationActions(
                 path => workflow.ExportAsync(path, CancellationToken.None),
-                path => workflow.ReviewImportAsync(path, CancellationToken.None),
+                path => workflow.ReadImportAsync(path, CancellationToken.None),
+                (draft, mappings) => workflow.ReviewImportAsync(draft, mappings, CancellationToken.None),
                 (file, approved) => workflow.ApplyImportAsync(file, approved, CancellationToken.None),
                 desired => workflow.ReviewAsync(desired, CancellationToken.None),
                 approved => workflow.ApplyAsync(approved, CancellationToken.None)));
-        return window.ShowDialog() == true ? viewModel.CommittedCatalog : null;
+        window.ShowDialog();
+        return viewModel.CommittedResult;
     }
 }

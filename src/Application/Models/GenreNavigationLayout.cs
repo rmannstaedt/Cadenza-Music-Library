@@ -1,13 +1,27 @@
+using System.Text;
+using System.Text.Json.Serialization;
 using Cadenza.Domain.Entities;
 using Cadenza.Domain.Enums;
 
 namespace Cadenza.Application.Models;
 
-// Identifies either a genre by its catalog key or a movable spacer by its own persistent key.
+// Identifies a genre by its catalog key or a movable spacer by its own key and optional character.
 public sealed record GenreNavigationEntry(string? GenreKey, Guid? SpacerId)
 {
+    public const string DefaultSpacerCharacter = "*";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SpacerCharacter { get; init; }
+
     public static GenreNavigationEntry ForGenre(TrackGenre key) => new(key.Key, null);
-    public static GenreNavigationEntry ForSpacer(Guid id) => new(null, id);
+    public static GenreNavigationEntry ForSpacer(Guid id, string character = DefaultSpacerCharacter) =>
+        new(null, id) { SpacerCharacter = character == DefaultSpacerCharacter ? null : character };
+
+    public string GetSpacerCharacter() => SpacerCharacter ?? DefaultSpacerCharacter;
+
+    // Keeps a saved spacer to one visible character.
+    public static bool IsSpacerCharacter(string value) => value.Length > 0 && Rune.TryGetRuneAt(value, 0, out var character)
+        && character.Utf16SequenceLength == value.Length && !Rune.IsWhiteSpace(character) && !Rune.IsControl(character);
 }
 
 // Keeps the original ordering as the default and reconciles saved layouts when genres are added or retired.
@@ -62,7 +76,9 @@ public static class GenreNavigationLayout
             {
                 entries.Add(GenreNavigationEntry.ForGenre(genre.Key));
             }
-            else if (entry is { GenreKey: null, SpacerId: { } spacer } && spacer != Guid.Empty && spacers.Add(spacer))
+            else if (entry is { GenreKey: null, SpacerId: { } spacer } && spacer != Guid.Empty
+                && (entry.SpacerCharacter is null || GenreNavigationEntry.IsSpacerCharacter(entry.SpacerCharacter))
+                && spacers.Add(spacer))
             {
                 entries.Add(entry);
             }

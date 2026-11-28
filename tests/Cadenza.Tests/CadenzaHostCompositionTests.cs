@@ -91,7 +91,7 @@ public sealed class CadenzaHostCompositionTests
             var workspace = interactive.Services.GetRequiredService<MainWindowViewModel>();
             workspace.IsPrimeDataScopeAvailable.Should().BeFalse();
             workspace.IsNewDataScopeAvailable.Should().BeTrue();
-            workspace.PersistentErrors.Should().Contain("An older source still needs review.").And.Contain(newSource);
+            workspace.PersistentErrors.Should().Be("An older source still needs review.");
             interactive.Services.GetRequiredService<IAudioSourceAdoption>().Should().BeOfType<AudioSourceAdoptionStore>();
             interactive.Services.GetRequiredService<IAudioLocationStartupScanService>().Should()
                 .BeOfType<OutOfProcessAudioLocationStartupScanService>();

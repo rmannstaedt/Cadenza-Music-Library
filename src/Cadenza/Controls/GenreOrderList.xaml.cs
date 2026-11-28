@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -6,38 +5,32 @@ using Cadenza.Presentation.ViewModels;
 
 namespace Cadenza;
 
-// Routes a WPF drag to the same draft that handles keyboard moves and shows the insertion line.
-public partial class GenreLayoutWindow : Window
+// Shows the genre order and translates WPF drag and keyboard gestures into draft moves.
+public partial class GenreOrderList : UserControl
 {
-    private readonly GenreLayoutViewModel editor;
     private Point dragStart;
     private GenreLayoutRow? dragRow;
 
-    public GenreLayoutWindow(GenreLayoutViewModel editor, Window owner)
+    public GenreOrderList() => InitializeComponent();
+
+    private GenreLayoutViewModel Editor => (GenreLayoutViewModel)DataContext;
+
+    // Returns focus to the selected row after the manager reloads the saved settings.
+    internal void FocusSelection()
     {
-        this.editor = editor;
-        InitializeComponent();
-        Owner = owner;
-        DataContext = editor;
-        Loaded += (_, _) => LayoutList.Focus();
-        editor.Committed += OnCommitted;
+        if (!IsVisible || !IsEnabled)
+        {
+            return;
+        }
+
+        if (Editor.SelectedItem is { } item)
+        {
+            Rows.ScrollIntoView(item);
+        }
+        Rows.Focus();
     }
 
-    protected override void OnClosing(CancelEventArgs args)
-    {
-        base.OnClosing(args);
-        args.Cancel |= !editor.CanEdit;
-    }
-
-    protected override void OnClosed(EventArgs args)
-    {
-        editor.Committed -= OnCommitted;
-        base.OnClosed(args);
-    }
-
-    private void OnCommitted(object? sender, EventArgs args) => DialogResult = true;
-
-    private void OnLayoutKeyDown(object sender, KeyEventArgs args)
+    private void OnListKeyDown(object sender, KeyEventArgs args)
     {
         if (Keyboard.Modifiers != ModifierKeys.Alt)
         {
@@ -45,8 +38,8 @@ public partial class GenreLayoutWindow : Window
         }
         var command = (args.Key == Key.System ? args.SystemKey : args.Key) switch
         {
-            Key.Up => editor.MoveUpCommand,
-            Key.Down => editor.MoveDownCommand,
+            Key.Up => Editor.MoveUpCommand,
+            Key.Down => Editor.MoveDownCommand,
             _ => null
         };
         if (command is not null)
@@ -55,14 +48,14 @@ public partial class GenreLayoutWindow : Window
             if (command.CanExecute(null))
             {
                 command.Execute(null);
-                LayoutList.ScrollIntoView(editor.SelectedItem);
+                Rows.ScrollIntoView(Editor.SelectedItem);
             }
         }
     }
 
     private void OnDragStart(object sender, MouseButtonEventArgs args)
     {
-        dragStart = args.GetPosition(LayoutList);
+        dragStart = args.GetPosition(Rows);
         dragRow = GetContainer(args.OriginalSource)?.DataContext as GenreLayoutRow;
     }
 
@@ -77,7 +70,7 @@ public partial class GenreLayoutWindow : Window
             return;
         }
 
-        var offset = args.GetPosition(LayoutList) - dragStart;
+        var offset = args.GetPosition(Rows) - dragStart;
         if (Math.Abs(offset.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(offset.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
@@ -85,7 +78,7 @@ public partial class GenreLayoutWindow : Window
         }
 
         dragRow = null;
-        DragDrop.DoDragDrop(LayoutList, row, DragDropEffects.Move);
+        DragDrop.DoDragDrop(Rows, row, DragDropEffects.Move);
         HideDropLine();
     }
 
@@ -100,7 +93,7 @@ public partial class GenreLayoutWindow : Window
         }
 
         args.Effects = DragDropEffects.Move;
-        RevealNeighborAtEdge(drop.Target, args.GetPosition(LayoutList).Y);
+        RevealNeighborAtEdge(drop.Target, args.GetPosition(Rows).Y);
         var position = drop.Container.TranslatePoint(new Point(0, drop.After ? drop.Container.ActualHeight : 0), DropOverlay);
         Canvas.SetLeft(DropLine, 2);
         Canvas.SetTop(DropLine, position.Y - 1);
@@ -110,11 +103,11 @@ public partial class GenreLayoutWindow : Window
 
     private void RevealNeighborAtEdge(GenreLayoutRow target, double pointerY)
     {
-        var offset = pointerY < 18 ? -1 : pointerY > LayoutList.ActualHeight - 18 ? 1 : 0;
-        var index = editor.Items.IndexOf(target) + offset;
-        if (offset != 0 && index >= 0 && index < editor.Items.Count)
+        var offset = pointerY < 18 ? -1 : pointerY > Rows.ActualHeight - 18 ? 1 : 0;
+        var index = Editor.Items.IndexOf(target) + offset;
+        if (offset != 0 && index >= 0 && index < Editor.Items.Count)
         {
-            LayoutList.ScrollIntoView(editor.Items[index]);
+            Rows.ScrollIntoView(Editor.Items[index]);
         }
     }
 
@@ -126,14 +119,14 @@ public partial class GenreLayoutWindow : Window
         args.Handled = true;
         if (GetDrop(args) is { } drop)
         {
-            editor.Move(drop.Source, drop.Target, drop.After);
-            LayoutList.ScrollIntoView(drop.Source);
+            Editor.Move(drop.Source, drop.Target, drop.After);
+            Rows.ScrollIntoView(drop.Source);
         }
     }
 
     private (GenreLayoutRow Source, GenreLayoutRow Target, ListBoxItem Container, bool After)? GetDrop(DragEventArgs args)
     {
-        if (args.Data.GetData(typeof(GenreLayoutRow)) is not GenreLayoutRow source || !editor.Items.Contains(source)
+        if (args.Data.GetData(typeof(GenreLayoutRow)) is not GenreLayoutRow source || !Editor.Items.Contains(source)
             || GetContainer(args.OriginalSource) is not { DataContext: GenreLayoutRow target } container || source == target)
         {
             return null;
@@ -143,7 +136,7 @@ public partial class GenreLayoutWindow : Window
     }
 
     private ListBoxItem? GetContainer(object originalSource) => originalSource is DependencyObject element
-        ? ItemsControl.ContainerFromElement(LayoutList, element) as ListBoxItem : null;
+        ? ItemsControl.ContainerFromElement(Rows, element) as ListBoxItem : null;
 
     private void HideDropLine() => DropLine.Visibility = Visibility.Collapsed;
 }

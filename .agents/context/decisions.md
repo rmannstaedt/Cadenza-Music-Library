@@ -1216,6 +1216,17 @@ Normal scans reconcile loose FLACs and unmatched numbered paths together with kn
 
 Tier labels and navigation order belong to the SQL catalog. Stable storage roles, genre keys, and spacer identities survive display edits. Music stays first. The workstation stores the Manage Genres size with its UI state.
 
-A configuration CSV supplies the complete active configuration with explicit positions. The review covers every removed source and retiring genre. Tracks in each retiring genre require a surviving destination or Unassigned. The original preset uses the three fixed F: base paths and the ordinary NEW intake. Import and reset use the same reviewed transaction and preserve displaced source history.
+A configuration CSV supplies the complete active source folder list through TierName, GenreName, and SourcePath. The receiving catalog supplies genre and tier definitions. Unfamiliar tier names require an explicit mapping before review. Arrange Genres sets menu order independently of the file. Import reviews folder additions, reassignments, and deactivations. The original preset uses the three fixed F: base paths and the ordinary NEW intake. Reset covers the complete configuration and requires a surviving destination or Unassigned for tracks in each retiring genre. Import and reset preserve displaced source history.
 
 Full native backup replacement can restore optional version 8 presentation settings. A readable backup with missing or unusable settings can still restore its catalog. Incremental import preserves the receiving presentation choices.
+
+
+## Genre Navigation Follows Tier Sources (2026-11-28)
+
+Music is available in each enabled tier. ALL shows every active genre. A limiting tier lists the genres with an enabled assigned source there, including offline sources. The saved Arrange Genres order continues to place the visible genres and spacers.
+
+Startup uses the verified source bindings already loaded before the window opens. Closing Manage Genres refreshes from the committed inventory after an edit or CSV import. If an open view disappears, Music opens the equivalent view or Index. Music Folder Tree carries files from sources without a genre.
+
+## Actionable Audio Folder Warnings (2026-11-28)
+
+An automatic missing-source warning requires a saved audio-file reference under that source, including unmatched audio files. The main-window error panel, Folder Tree FILES, and the startup issue count use the same condition. Explicit refresh and configuration review display their availability details. The persistent error panel uses read-only text that supports native selection and copy.

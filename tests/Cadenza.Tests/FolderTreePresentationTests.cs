@@ -748,7 +748,7 @@ public sealed class FolderTreePresentationTests
         await workspace.EnsurePreparedAsync();
 
         workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES", "MISSING");
-        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current.Roots).Should()
+        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current).Should()
             .Contain("PRIME audio folder unavailable");
         workspace.SelectedPane!.Rows.Should().ContainSingle()
             .Which.LocationStatus.Should().Be(AudioLocationStatus.UnavailableRoot);
@@ -773,11 +773,44 @@ public sealed class FolderTreePresentationTests
 
         fixture.Snapshot.Current = initial;
         await workspace.ReloadRowsAsync();
-        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current.Roots).Should().BeNull();
+        AudioStorageMessages.BuildPersistentErrors(null, fixture.Snapshot.Current).Should().BeNull();
         workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES");
         workspace.SelectedPane!.Kind.Should().Be(FolderTreePaneKind.Files);
         workspace.SelectedPane!.Rows.Should().HaveCount(2)
             .And.OnlyContain(row => row.Status == "known");
+    }
+
+    [Fact]
+    public async Task Empty_unavailable_source_stays_quiet_in_files_and_startup_status_but_scan_errors_show()
+    {
+        var fixture = CreateFixture();
+        var initial = fixture.Snapshot.Current;
+        var root = initial.Roots.Single(candidate => candidate.Key == "NeoclassicalMusic") with { LastFailedScanUtc = DateTime.UtcNow };
+        fixture.Snapshot.Current = initial with
+        {
+            Roots = initial.Roots.Select(candidate => candidate.Key == root.Key ? root : candidate).ToArray(),
+            AudioFileLocations = []
+        };
+        fixture.Snapshot.Current.DiscLocations.Should().Contain(folder => folder.RootKey == root.Key);
+        var missing = new AudioLocationScanIssue(AudioLocationScanIssue.MissingRootCode, root.RootPath,
+            AudioLocationStatus.UnavailableRoot, "The configured audio storage root is unavailable.");
+        var startupScan = new MutableStartupScanService(new AudioLocationStartupScanState(
+            AudioLocationStartupScanPhase.CompletedWithIssues, 1, 1, null,
+            [new AudioLocationStartupRootSummary(root.Key, false, 0, 0, [missing])], [], null));
+        var locations = new AudioLocationPresentationService(fixture.Snapshot, fixture.ScanService, startupScanService: startupScan);
+        var workspace = new FolderTreeWorkspaceViewModel(locations, fixture.Settings);
+        await workspace.SetDataScopeAsync(LibraryDataScope.Prime);
+        await workspace.EnsurePreparedAsync();
+
+        var files = workspace.SelectedPane!;
+        files.Rows.Should().BeEmpty();
+        files.StatusText.Should().Be("0 audio files from the last successful scan");
+        workspace.DockedPanes.Select(pane => pane.Header).Should().Equal("FILES");
+
+        files.SetLastScanIssues(root.Key, [new AudioLocationScanIssue("root-enumeration-failed", root.RootPath,
+            AudioLocationStatus.UnavailableRoot, "Access denied.")]);
+        await workspace.ReloadRowsAsync();
+        files.Rows.Should().ContainSingle().Which.FilePath.Should().Be("Access denied.");
     }
 
     [Fact]

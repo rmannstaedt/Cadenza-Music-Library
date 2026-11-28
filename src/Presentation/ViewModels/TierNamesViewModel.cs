@@ -6,8 +6,8 @@ namespace Cadenza.Presentation.ViewModels;
 // Keeps the catalog-wide name draft and its approval independent of the single-genre editor.
 public sealed class TierNamesViewModel : ObservableObject
 {
-    private readonly AudioTierLabels saved;
-    private readonly Func<AudioTierLabels, AudioTierLabels, Task<GenreCatalogSnapshot>> apply;
+    private AudioTierLabels saved;
+    private readonly Func<AudioTierLabels, AudioTierLabels, Task> apply;
     private AudioTierLabels? reviewed;
     private string curated;
     private string staging;
@@ -15,27 +15,26 @@ public sealed class TierNamesViewModel : ObservableObject
     private string? error;
     private bool isBusy;
 
-    public TierNamesViewModel(AudioTierLabels saved, Func<AudioTierLabels, AudioTierLabels, Task<GenreCatalogSnapshot>> apply)
+    public TierNamesViewModel(AudioTierLabels saved, Func<AudioTierLabels, AudioTierLabels, Task> apply)
     {
         this.saved = saved;
         this.apply = apply;
         curated = saved.Curated;
         staging = saved.Staging;
         secondary = saved.Secondary;
-        ReviewCommand = new RelayCommand(Review, () => IsEditing);
+        ReviewCommand = new RelayCommand(Review, () => IsEditing && HasChanges && !IsBusy);
         EditAgainCommand = new RelayCommand(() => SetReview(null), () => IsReviewing && !IsBusy);
+        DiscardCommand = new RelayCommand(() => LoadSaved(saved), () => HasChanges && !IsBusy);
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => IsReviewing && !IsBusy);
     }
 
-    public event EventHandler? Committed;
-    public GenreCatalogSnapshot? CommittedCatalog { get; private set; }
-    public string Curated { get => curated; set => SetProperty(ref curated, value); }
-    public string Staging { get => staging; set => SetProperty(ref staging, value); }
-    public string Secondary { get => secondary; set => SetProperty(ref secondary, value); }
+    public string Curated { get => curated; set => SetName(ref curated, value, nameof(Curated)); }
+    public string Staging { get => staging; set => SetName(ref staging, value, nameof(Staging)); }
+    public string Secondary { get => secondary; set => SetName(ref secondary, value, nameof(Secondary)); }
     public string? Error { get => error; private set => SetProperty(ref error, value); }
     public bool IsReviewing => reviewed is not null;
     public bool IsEditing => !IsReviewing;
-    public bool CanClose => !IsBusy;
+    public bool HasChanges => IsReviewing || Curated != saved.Curated || Staging != saved.Staging || Secondary != saved.Secondary;
     public bool IsBusy
     {
         get => isBusy;
@@ -43,7 +42,6 @@ public sealed class TierNamesViewModel : ObservableObject
         {
             if (SetProperty(ref isBusy, value))
             {
-                OnPropertyChanged(nameof(CanClose));
                 RefreshCommands();
             }
         }
@@ -51,7 +49,27 @@ public sealed class TierNamesViewModel : ObservableObject
     public IReadOnlyList<TierNameChange> ReviewRows { get; private set; } = [];
     public RelayCommand ReviewCommand { get; }
     public RelayCommand EditAgainCommand { get; }
+    public RelayCommand DiscardCommand { get; }
     public AsyncRelayCommand ApplyCommand { get; }
+
+    // Rebases later reviews on the names confirmed by the catalog.
+    internal void LoadSaved(AudioTierLabels labels)
+    {
+        saved = labels;
+        Curated = labels.Curated;
+        Staging = labels.Staging;
+        Secondary = labels.Secondary;
+        SetReview(null);
+    }
+
+    private void SetName(ref string field, string value, string property)
+    {
+        if (SetProperty(ref field, value, property))
+        {
+            Error = null;
+            NotifyDraft();
+        }
+    }
 
     private void Review()
     {
@@ -81,7 +99,7 @@ public sealed class TierNamesViewModel : ObservableObject
         OnPropertyChanged(nameof(ReviewRows));
         OnPropertyChanged(nameof(IsReviewing));
         OnPropertyChanged(nameof(IsEditing));
-        RefreshCommands();
+        NotifyDraft();
     }
 
     private async Task ApplyAsync()
@@ -94,7 +112,7 @@ public sealed class TierNamesViewModel : ObservableObject
         Error = null;
         try
         {
-            CommittedCatalog = await apply(saved, approved);
+            await apply(saved, approved);
         }
         catch (Exception exception)
         {
@@ -104,16 +122,19 @@ public sealed class TierNamesViewModel : ObservableObject
         {
             IsBusy = false;
         }
-        if (CommittedCatalog is not null)
-        {
-            Committed?.Invoke(this, EventArgs.Empty);
-        }
+    }
+
+    private void NotifyDraft()
+    {
+        OnPropertyChanged(nameof(HasChanges));
+        RefreshCommands();
     }
 
     private void RefreshCommands()
     {
         ReviewCommand.RaiseCanExecuteChanged();
         EditAgainCommand.RaiseCanExecuteChanged();
+        DiscardCommand.RaiseCanExecuteChanged();
         ApplyCommand.RaiseCanExecuteChanged();
     }
 }

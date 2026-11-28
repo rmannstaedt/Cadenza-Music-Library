@@ -730,7 +730,7 @@ namespace Cadenza
                 return;
             }
 
-            if (IsTextEntryControl(originalSource) || PersistentErrorScrollViewer.IsKeyboardFocusWithin)
+            if (IsTextEntryControl(originalSource) || PersistentErrorTextBox.IsKeyboardFocusWithin)
             {
                 return;
             }

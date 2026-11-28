@@ -15,6 +15,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 {
     private AudioTierLabels tierLabels;
     private GenreCatalogSnapshot currentGenreCatalog;
+    private IReadOnlyCollection<AudioStorageRoot>? enabledRoots;
     private readonly LibraryRowsLoader rowsLoader;
     private readonly IUserSettingsStore userSettingsStore;
     private readonly Func<Func<Task>, Task> runBusyAsync;
@@ -55,7 +56,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         Action<string> setStatusMessage,
         Action<string> setErrorMessage,
         LibraryDataScope dataScope = LibraryDataScope.All,
-        GenreCatalogSnapshot? catalog = null)
+        GenreCatalogSnapshot? catalog = null,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
         this.rowsLoader = rowsLoader;
         this.userSettingsStore = userSettingsStore;
@@ -64,16 +66,15 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         this.setStatusMessage = setStatusMessage;
         this.setErrorMessage = setErrorMessage;
         this.dataScope = dataScope;
+        this.enabledRoots = enabledRoots;
         currentGenreCatalog = catalog ?? GenreCatalogSnapshot.Default;
         tierLabels = currentGenreCatalog.TierLabels;
         uiSynchronizationContext = SynchronizationContext.Current;
 
-        ViewOptions = LibraryViewCatalog.BuildViewOptions(catalog);
+        ViewOptions = LibraryViewCatalog.BuildViewOptions(currentGenreCatalog, dataScope, enabledRoots);
         NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, currentGenreCatalog.NavigationLayout,
             OnNavigationItemPropertyChanged);
-        selectedView = LoadSavedView() ?? ViewOptions.Single(option =>
-            option.CategoryName == "Music"
-            && option.Name == "index");
+        selectedView = LoadSavedView() ?? FindMusicView();
         activeSortColumnName = GetDefaultSortColumnName(selectedView);
         libraryRows = new ObservableCollection<LibraryViewRow>();
         libraryRowsView = CollectionViewSource.GetDefaultView(libraryRows);
@@ -100,22 +101,47 @@ public sealed class LibraryBrowserViewModel : ObservableObject
 
     internal void UpdateTierLabels(AudioTierLabels labels) => tierLabels = labels;
 
-    // Keeps the selected view by key when a label changes, then reloads rows from the new definitions.
-    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false)
+    internal bool HasSameSourceBindings(IReadOnlyCollection<AudioStorageRoot> roots) =>
+        enabledRoots is { } previous && AudioStorageRootBinding.HaveSameBindings(previous, roots)
+        && previous.Select(root => (root.Key.ToUpperInvariant(), root.GenreKey)).ToHashSet()
+            .SetEquals(roots.Select(root => (root.Key.ToUpperInvariant(), root.GenreKey)));
+
+    // Reconciles view eligibility with committed source and genre changes, then refreshes the selected view.
+    public async Task ApplyGenreCatalogAsync(GenreCatalogSnapshot catalog, bool catalogReplaced = false,
+        IReadOnlyCollection<AudioStorageRoot>? enabledRoots = null)
     {
-        var before = SelectedView;
+        var previousView = SelectedView;
         var layoutChanged = !currentGenreCatalog.NavigationLayout.SequenceEqual(catalog.NavigationLayout);
-        var presentationOnly = layoutChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog);
+        var sourcesChanged = enabledRoots is not null && !HasSameSourceBindings(enabledRoots);
+        var presentationOnly = layoutChanged && !sourcesChanged && !catalogReplaced && catalog.HasSameDefinitions(currentGenreCatalog);
         currentGenreCatalog = catalog;
+        this.enabledRoots = enabledRoots ?? this.enabledRoots;
         UpdateTierLabels(catalog.TierLabels);
-        var revisedOptions = LibraryViewCatalog.BuildViewOptions(catalog);
+        RebuildNavigation(layoutChanged);
+        if (!presentationOnly)
+        {
+            if (catalogReplaced)
+            {
+                await ReloadRowsAfterCatalogReplacementAsync();
+            }
+            else
+            {
+                await ReloadRowsAsync(preserveExistingRows: previousView.CategoryName == SelectedView.CategoryName
+                    && previousView.Name == SelectedView.Name);
+            }
+        }
+    }
+
+    private void RebuildNavigation(bool layoutChanged = false)
+    {
+        var revisedOptions = LibraryViewCatalog.BuildViewOptions(currentGenreCatalog, dataScope, enabledRoots);
         var viewsChanged = !revisedOptions.SequenceEqual(ViewOptions);
         if (!viewsChanged && !layoutChanged)
         {
-            await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
             return;
         }
 
+        var before = SelectedView;
         var sort = (activeSortColumnName, activeSortDirection);
         var expansion = NavigationItems.ToDictionary(item => item.Name, item => item.IsExpanded, StringComparer.OrdinalIgnoreCase);
         foreach (var item in LibraryViewCatalog.Flatten(NavigationItems))
@@ -128,20 +154,23 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             ViewOptions = revisedOptions;
             OnPropertyChanged(nameof(ViewOptions));
         }
-        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, catalog.NavigationLayout, OnNavigationItemPropertyChanged);
-        var next = ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == before.Name)
-            ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == "index")
-            ?? ViewOptions.Single(option => option.CategoryName == "Music" && option.Name == "index");
-        SelectView(next, requestLoad: false);
-        if (next.CategoryName == before.CategoryName && next.Name == before.Name && next.GenreType == before.GenreType)
-        {
-            (activeSortColumnName, activeSortDirection) = sort;
-            OnPropertyChanged(nameof(ActiveSortColumnName));
-            OnPropertyChanged(nameof(ActiveSortDirection));
-        }
+        NavigationItems = LibraryViewCatalog.BuildNavigationItems(ViewOptions, currentGenreCatalog.NavigationLayout,
+            OnNavigationItemPropertyChanged);
         suppressNavigationSelectionChanges = true;
         try
         {
+            var next = ViewOptions.FirstOrDefault(option => option == before)
+                ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == before.Name)
+                ?? ViewOptions.FirstOrDefault(option => option.CategoryName == before.CategoryName && option.Name == "index")
+                ?? FindMusicView(before.Name);
+            if (SelectView(next, requestLoad: false) && next.CategoryName == before.CategoryName
+                && next.Name == before.Name && next.GenreType == before.GenreType)
+            {
+                (activeSortColumnName, activeSortDirection) = sort;
+                OnPropertyChanged(nameof(ActiveSortColumnName));
+                OnPropertyChanged(nameof(ActiveSortDirection));
+            }
+
             SelectNavigationItemForView(next);
             foreach (var item in NavigationItems)
             {
@@ -154,14 +183,11 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         {
             suppressNavigationSelectionChanges = false;
         }
-        if (!presentationOnly)
-        {
-            await ReloadAfterGenreCatalogChangeAsync(catalogReplaced);
-        }
     }
 
-    private Task ReloadAfterGenreCatalogChangeAsync(bool catalogReplaced) =>
-        catalogReplaced ? ReloadRowsAfterCatalogReplacementAsync() : ReloadRowsAsync(preserveExistingRows: true);
+    private LibraryViewOption FindMusicView(string name = "index") =>
+        ViewOptions.FirstOrDefault(option => option.GenreFilter is null && option.Name == name)
+        ?? ViewOptions.Single(option => option.GenreFilter is null && option.Name == "index");
 
     public ObservableCollection<LibraryViewRow> LibraryRows
     {
@@ -594,7 +620,7 @@ public sealed class LibraryBrowserViewModel : ObservableObject
         _ = LoadRowsAfterSearchTextInputAsync(requestVersion);
     }
 
-    // Captures the outgoing row and keeps the view and search while loading the destination tier.
+    // Captures the outgoing row, updates view eligibility and restores the selection in the destination tier.
     public async Task SetDataScopeAsync(LibraryDataScope scope)
     {
         if (dataScope == scope)
@@ -602,11 +628,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return;
         }
 
+        var before = SelectedView;
         var scopeChangeAnchor = CaptureScopeChangeAnchor();
         CancelActiveRowsLoad();
         RememberSelectedRow(SelectedView, dataScope);
+        ClearSelectedRow();
         dataScope = scope;
         OnPropertyChanged(nameof(DataScope));
+        RebuildNavigation();
         PrepareSelectedRowRestoreForView(SelectedView);
         if (scopeChangeAnchor is not null)
         {
@@ -615,12 +644,14 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             isScopeChangeSelectionRestore = true;
         }
 
-        ClearSelectedRow();
         rowsLoader.InvalidateScopeMembership();
 
         if (IsFolderTreeView)
         {
-            ShowFolderTreePlaceholder();
+            if (SelectedView == before)
+            {
+                ShowFolderTreePlaceholder();
+            }
             return;
         }
 
@@ -1166,7 +1197,8 @@ public sealed class LibraryBrowserViewModel : ObservableObject
             return ViewOptions.SingleOrDefault(option =>
                 option.CategoryName == categoryName
                 && option.Name == state.SelectedView.Name
-                && option.GenreFilter == genreFilter);
+                && option.GenreFilter == genreFilter)
+                ?? FindMusicView(state.SelectedView.Name);
         }
         catch (Exception)
         {

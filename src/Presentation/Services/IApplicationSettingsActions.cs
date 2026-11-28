@@ -1,5 +1,6 @@
 namespace Cadenza.Presentation.Services;
 
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 
 // Lets the workspace invoke native-backup UI flows without depending on WPF dialogs.
@@ -24,11 +25,14 @@ public interface IWorkstationSettingsActions
 
 }
 
-// Opens the catalog-wide genre editor and returns its committed definitions for the workspace.
+// Opens the catalog-wide genre editor and returns the saved state for the view selector.
 public interface IGenreManagementActions
 {
-    Task<GenreCatalogSnapshot?> ShowManageGenresAsync();
+    Task<GenreManagementResult?> ShowManageGenresAsync();
 }
+
+// Carries the confirmed catalog and the enabled roots when the saved inventory was reloaded.
+public sealed record GenreManagementResult(GenreCatalogSnapshot Catalog, IReadOnlyCollection<AudioStorageRoot>? EnabledRoots);
 
 // Keeps help and application information actions independent of the shell's view-model state.
 public interface IApplicationHelpActions

@@ -47,10 +47,11 @@ public sealed class ManageGenresViewModelTests
         {
             GenreKey = TrackGenre.Baroque
         };
-        var editor = new ManageGenresViewModel(catalog, [new(root, true)], _ => throw new NotSupportedException(),
-            _ => throw new NotSupportedException());
+        var inventory = new GenreConfigurationInventory(catalog, [new(root, true)]);
+        var editor = CreateManager(inventory, _ => throw new NotSupportedException(),
+            _ => throw new NotSupportedException(), () => Task.FromResult(inventory));
 
-        editor.SelectedGenre = catalog.FindActive(TrackGenre.Baroque);
+        SelectGenre(editor, TrackGenre.Baroque);
 
         editor.SavedDetails.Should().NotContain(root.RootPath);
         editor.SavedSourceRows.Should().ContainSingle().Which.Should()
@@ -58,6 +59,34 @@ public sealed class ManageGenresViewModelTests
         editor.TierOptions.Should().Contain(new GenreTierOption(AudioStorageRootRole.Secondary, "SECONDARY"));
         editor.EditCommand.Execute(null);
         editor.SourceRows.Should().ContainSingle().Which.Tier.Should().Be(AudioStorageRootRole.Secondary);
+    }
+
+    [Fact]
+    public void Inactive_history_groups_case_and_separator_variants_within_one_tier_and_genre()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var intake = new AudioStorageRoot("intake", "NEW", @"F:\CD-RIP\-incoming-", AudioStorageRootRole.Staging, 2);
+        var inventory = new GenreConfigurationInventory(catalog,
+        [
+            new(intake, true),
+            new(intake with { Key = "intake-1" }, false),
+            new(intake with { Key = "intake-2", RootPath = @"f:\cd-rip\-Incoming-\" }, false),
+            new(intake with { Key = "intake-3", Role = AudioStorageRootRole.Secondary }, false),
+            new(intake with { Key = "genre-1", GenreKey = TrackGenre.Baroque }, false),
+            new(intake with { Key = "genre-2", GenreKey = TrackGenre.Baroque }, false)
+        ]);
+        var editor = CreateManager(inventory, _ => throw new NotSupportedException(),
+            _ => throw new NotSupportedException(), () => Task.FromResult(inventory));
+
+        editor.SelectedTab = GenreManagementTab.FoldersWithoutGenre;
+        editor.InactiveSourcesWithoutGenre.Split(Environment.NewLine).Should().Equal(
+            $"NEW '{intake.RootPath}'", $"2nd SORT '{intake.RootPath}'");
+        editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(intake.RootPath);
+
+        editor.SelectedTab = GenreManagementTab.Genres;
+        SelectGenre(editor, TrackGenre.Baroque);
+        editor.InactiveSourceHistory.Should().Be($"NEW '{intake.RootPath}'");
+        inventory.Bindings.Count(binding => !binding.IsEnabled).Should().Be(5);
     }
 
     [Fact]
@@ -88,7 +117,7 @@ public sealed class ManageGenresViewModelTests
     }
 
     [Fact]
-    public void Folders_without_a_genre_review_and_reopen_without_changing_the_genre_list()
+    public void Folders_without_a_genre_can_be_viewed_saved_and_edited_again_in_one_session()
     {
         var catalog = GenreCatalogSnapshot.Default;
         var saved = new AudioStorageRoot("intake", "NEW", @"F:\CD-RIP\-incoming-", AudioStorageRootRole.Staging, 2);
@@ -97,43 +126,66 @@ public sealed class ManageGenresViewModelTests
             GenreKey = TrackGenre.Baroque
         };
         var installed = saved;
+        var history = new List<AudioStorageBinding>();
         var applied = 0;
-        ManageGenresViewModel Open() => new(catalog, [new(installed, true), new(genre, true)],
+        GenreConfigurationInventory ReadSaved() => new(catalog, [new(installed, true), new(genre, true), .. history]);
+        ManageGenresViewModel Open() => CreateManager(ReadSaved(),
             request => Task.FromResult(GenreChangePlanner.Prepare(Guid.NewGuid(), request,
                 new GenreChangeState(catalog, [], [installed], [genre]))), preview =>
             {
                 preview.Request.Definition.Should().BeNull();
-                installed = installed with { RootPath = preview.AddedSources.Single().Path };
+                history.Add(new AudioStorageBinding(installed, false));
+                installed = installed with { Key = $"intake-{applied}", RootPath = preview.AddedSources.Single().Path };
                 applied++;
                 return Task.FromResult(catalog);
-            });
+            }, () => Task.FromResult(ReadSaved()));
 
         var editor = Open();
-        editor.EditSourcesWithoutGenreCommand.Execute(null);
+        editor.SelectedTab = GenreManagementTab.FoldersWithoutGenre;
+        editor.IsEditing.Should().BeTrue();
+        editor.HasDraft.Should().BeFalse();
+        editor.ReviewCommand.CanExecute(null).Should().BeFalse();
+        editor.DeleteCommand.CanExecute(null).Should().BeFalse();
+        editor.EditCommand.CanExecute(null).Should().BeFalse();
         editor.IsEditingGenre.Should().BeFalse();
         editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(saved.RootPath);
         editor.SourceRows[0].Path = @"F:\Unfiled";
+        editor.CanOpenGenres.Should().BeFalse();
+        editor.SelectedTab = GenreManagementTab.Genres;
+        editor.SelectedTab.Should().Be(GenreManagementTab.FoldersWithoutGenre);
         editor.ReviewCommand.Execute(null);
         editor.ReviewDetails.Should().Contain(line => line.Contains(@"F:\Unfiled"));
         editor.CancelDraftCommand.Execute(null);
         applied.Should().Be(0);
+        editor.CanOpenGenres.Should().BeTrue();
+        editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(saved.RootPath);
 
-        editor = Open();
-        editor.EditSourcesWithoutGenreCommand.Execute(null);
         editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(saved.RootPath);
         editor.SourceRows[0].Path = @"F:\Unfiled";
         editor.ReviewCommand.Execute(null);
         editor.ApplyCommand.Execute(null);
         applied.Should().Be(1);
-
-        editor = Open();
-        editor.EditSourcesWithoutGenreCommand.Execute(null);
+        editor.SelectedTab.Should().Be(GenreManagementTab.FoldersWithoutGenre);
+        editor.IsEditing.Should().BeTrue();
+        editor.HasDraft.Should().BeFalse();
+        editor.CanManage.Should().BeTrue();
         editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(@"F:\Unfiled");
-        editor.Genres.Should().HaveCount(catalog.Active.Count);
-        editor.CancelDraftCommand.Execute(null);
-        editor.SelectedGenre = catalog.FindActive(TrackGenre.Baroque);
+        editor.InactiveSourcesWithoutGenre.Should().Contain(saved.RootPath);
+        editor.ConfigurationStatus.Should().Be("Folders without a genre saved.");
+        editor.ApplyCommand.CanExecute(null).Should().BeFalse();
+
+        editor.SelectedTab = GenreManagementTab.Genres;
+        SelectGenre(editor, TrackGenre.Baroque);
+        editor.SavedSourceRows.Should().ContainSingle().Which.Folder.Should().Be(genre.RootPath);
         editor.EditCommand.Execute(null);
         editor.SourceRows.Should().ContainSingle().Which.Path.Should().Be(genre.RootPath);
+        editor.CancelDraftCommand.Execute(null);
+        editor.CommittedCatalog.Should().BeSameAs(catalog);
+
+        var reopened = Open();
+        reopened.SelectedTab = GenreManagementTab.FoldersWithoutGenre;
+        reopened.Navigation.Items.Count(item => item.Entry.GenreKey is not null).Should().Be(catalog.Active.Count);
+        reopened.SourceRows.Should().ContainSingle().Which.Path.Should().Be(@"F:\Unfiled");
     }
 
     [Fact]
@@ -150,13 +202,14 @@ public sealed class ManageGenresViewModelTests
             GenreKey = TrackGenre.Classical
         };
         var commits = 0;
-        var viewModel = new ManageGenresViewModel(catalog, [new(saved, true), new(other, true)],
+        var inventory = new GenreConfigurationInventory(catalog, [new(saved, true), new(other, true)]);
+        var viewModel = CreateManager(inventory,
             request => Task.FromResult(GenreChangePlanner.Prepare(Guid.NewGuid(), request,
                 new GenreChangeState(catalog, [], [saved], [other]))
                 with { SourceAvailability = new GenreSourceAvailabilityCheck(DateTime.UtcNow,
                     new HashSet<string> { other.RootPath }) }),
-            _ => { commits++; return Task.FromResult(catalog); });
-        viewModel.SelectedGenre = baroque;
+            _ => { commits++; return Task.FromResult(catalog); }, () => Task.FromResult(inventory));
+        SelectGenre(viewModel, baroque.Key);
         viewModel.EditCommand.Execute(null);
         viewModel.Name = "Early works";
         viewModel.AddSourceCommand.Execute(null);
@@ -193,17 +246,15 @@ public sealed class ManageGenresViewModelTests
         var track = new GenreChangeTrack(13, 4, DateTime.UtcNow, string.Empty, null);
         GenreChangePreview? reviewed = null;
         GenreChangePreview? applied = null;
-        var viewModel = new ManageGenresViewModel(catalog, [],
+        var viewModel = CreateManager(new(catalog, []),
             request => Task.FromResult(reviewed = GenreChangePlanner.Prepare(Guid.NewGuid(), request,
                 new GenreChangeState(catalog, [track], [], []))),
             preview =>
             {
                 applied = preview;
                 return Task.FromResult(remaining);
-            });
-        var completed = 0;
-        viewModel.ChangeCommitted += (_, _) => completed++;
-        viewModel.SelectedGenre = genre;
+            }, () => Task.FromResult(new GenreConfigurationInventory(remaining, [])));
+        SelectGenre(viewModel, genre.Key);
         viewModel.DeleteCommand.Execute(null);
         viewModel.DeleteDestination.Should().BeNull();
         viewModel.ReviewCommand.CanExecute(null).Should().BeFalse();
@@ -218,17 +269,20 @@ public sealed class ManageGenresViewModelTests
         applied.Should().BeSameAs(reviewed);
         applied!.Request.ReassignTo.Should().Be(TrackGenre.Unassigned);
         viewModel.CommittedCatalog.Should().BeSameAs(remaining);
-        completed.Should().Be(1);
+        viewModel.ShowSavedOverview.Should().BeTrue();
+        viewModel.Navigation.Items.Should().NotContain(item => item.Entry.GenreKey == genre.Key.Key);
+        viewModel.SelectedGenre!.Key.Key.Should().Be(viewModel.Navigation.Items[0].Entry.GenreKey);
     }
 
     [Fact]
     public void An_expired_review_stays_open_without_reporting_a_commit()
     {
         var catalog = GenreCatalogSnapshot.Default;
-        var viewModel = new ManageGenresViewModel(catalog, [],
+        var viewModel = CreateManager(new(catalog, []),
             request => Task.FromResult(GenreChangePlanner.Prepare(Guid.NewGuid(), request,
                 new GenreChangeState(catalog, [], [], []))),
-            _ => Task.FromException<GenreCatalogSnapshot>(new InvalidOperationException("The affected tracks changed. Review again.")));
+            _ => Task.FromException<GenreCatalogSnapshot>(new InvalidOperationException("The affected tracks changed. Review again.")),
+            () => throw new NotSupportedException());
         viewModel.AddCommand.Execute(null);
         viewModel.Name = "Blues";
         viewModel.ReviewCommand.Execute(null);
@@ -240,4 +294,122 @@ public sealed class ManageGenresViewModelTests
         viewModel.BackCommand.Execute(null);
         viewModel.Name.Should().Be("Blues");
     }
+
+    [Fact]
+    public async Task Saved_child_changes_refresh_the_overview_and_keep_the_selected_genre_by_key()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var selected = catalog.FindActive(TrackGenre.Baroque)!;
+        var root = new AudioStorageRoot("early", "2nd SORT", @"D:\Audio\Early", AudioStorageRootRole.Secondary, 1)
+        {
+            GenreKey = selected.Key
+        };
+        var saved = new GenreConfigurationInventory(catalog, [new(root, true)]);
+        var renamedTier = catalog.WithTierLabels(catalog.TierLabels with { Secondary = "SECONDARY" });
+        var editor = CreateManager(saved, _ => throw new NotSupportedException(),
+            _ => throw new NotSupportedException(), () => Task.FromResult(saved), (expected, desired) =>
+            {
+                expected.Should().Be(catalog.TierLabels);
+                desired.Should().Be(renamedTier.TierLabels);
+                saved = saved with { Catalog = renamedTier };
+                return Task.FromResult(saved.Catalog);
+            }, (expected, desired) =>
+            {
+                expected.Should().Equal(saved.Catalog.NavigationLayout);
+                saved = saved with { Catalog = saved.Catalog.WithNavigation(desired) };
+                return Task.FromResult(saved.Catalog);
+            });
+        SelectGenre(editor, selected.Key);
+        editor.SelectedTab = GenreManagementTab.Tiers;
+        editor.TierNames.Secondary = "SECONDARY";
+        editor.CanOpenGenres.Should().BeFalse();
+        editor.TierNames.ReviewCommand.Execute(null);
+        editor.TierNames.ApplyCommand.Execute(null);
+
+        editor.SelectedTab.Should().Be(GenreManagementTab.Tiers);
+        editor.TierNames.HasChanges.Should().BeFalse();
+        editor.Navigation.SelectedItem.Should().BeSameAs(editor.Navigation.Items.Single(item => item.Entry.GenreKey == selected.Key.Key));
+        editor.SavedSourceRows.Should().ContainSingle().Which.Tier.Should().Be("SECONDARY");
+        editor.ConfigurationStatus.Should().Be("Tier names saved.");
+        editor.SelectedTab = GenreManagementTab.Genres;
+        var folk = editor.Navigation.Items.Single(item => item.Entry.GenreKey == TrackGenre.Folk.Key);
+        editor.Navigation.Move(folk, editor.Navigation.Items[0], after: false);
+        saved.Catalog.NavigationLayout[0].GenreKey.Should().Be(selected.Key.Key);
+        editor.AddCommand.CanExecute(null).Should().BeFalse();
+        editor.Navigation.DiscardCommand.Execute(null);
+        editor.Navigation.Items[0].Entry.GenreKey.Should().Be(selected.Key.Key);
+        folk = editor.Navigation.Items.Single(item => item.Entry.GenreKey == TrackGenre.Folk.Key);
+        editor.Navigation.Move(folk, editor.Navigation.Items[0], after: false);
+        editor.Navigation.ApplyCommand.Execute(null);
+        editor.Navigation.HasChanges.Should().BeFalse();
+        editor.SelectedGenre!.Key.Should().Be(TrackGenre.Folk);
+        editor.ConfigurationStatus.Should().Be("Genre order saved.");
+        editor.AddCommand.CanExecute(null).Should().BeTrue();
+        var ordered = saved.Catalog.NavigationLayout;
+        SelectGenre(editor, selected.Key);
+
+        var renamedGenre = saved.Catalog.WithDefinitions(saved.Catalog.Definitions.Select(genre =>
+            genre.Key == selected.Key ? genre with { Name = "Early works" } : genre));
+        saved = new GenreConfigurationInventory(renamedGenre, [new(root with { RootPath = @"D:\Audio\Early works" }, true)]);
+
+        await editor.RunConfigurationActionAsync(() => Task.FromResult<(GenreCatalogSnapshot?, string?)>((renamedGenre, "Configuration imported.")));
+        await editor.RunConfigurationActionAsync(() => Task.FromResult<(GenreCatalogSnapshot?, string?)>((null, null)));
+
+        editor.CanManage.Should().BeTrue();
+        editor.SelectedGenre.Should().BeSameAs(renamedGenre.FindActive(selected.Key));
+        editor.SavedHeading.Should().Be("Early works");
+        editor.SavedSourceRows.Should().ContainSingle().Which.Folder.Should().Be(@"D:\Audio\Early works");
+        editor.Navigation.Items.Select(item => item.Entry).Should().Equal(ordered);
+        editor.CommittedCatalog.Should().BeSameAs(renamedGenre);
+        editor.CommittedResult!.EnabledRoots.Should().ContainSingle().Which.RootPath.Should().Be(@"D:\Audio\Early works");
+    }
+
+    [Fact]
+    public async Task Failed_overview_reload_preserves_the_commit_and_reloads_without_applying_again()
+    {
+        var catalog = GenreCatalogSnapshot.Default;
+        var committed = catalog.WithTierLabels(catalog.TierLabels with { Secondary = "SECONDARY" });
+        var reads = 0;
+        var editor = CreateManager(new(catalog, []), _ => throw new NotSupportedException(),
+            _ => throw new NotSupportedException(), () => ++reads == 1
+                ? Task.FromException<GenreConfigurationInventory>(new InvalidOperationException("The catalog is temporarily unavailable."))
+                : Task.FromResult(new GenreConfigurationInventory(committed, [])));
+        editor.SelectedTab = GenreManagementTab.FoldersWithoutGenre;
+        var writes = 0;
+
+        await editor.RunConfigurationActionAsync(() =>
+        {
+            writes++;
+            return Task.FromResult<(GenreCatalogSnapshot?, string?)>((committed, "Tier names saved."));
+        });
+
+        editor.CommittedCatalog.Should().BeSameAs(committed);
+        editor.CommittedResult!.EnabledRoots.Should().BeNull();
+        editor.ConfigurationStatus.Should().Be("Tier names saved.");
+        editor.Error.Should().Contain("Could not reload the saved settings");
+        editor.ShowSavedOverview.Should().BeFalse();
+        editor.EditCommand.CanExecute(null).Should().BeFalse();
+        editor.ReloadSavedConfigurationCommand.CanExecute(null).Should().BeTrue();
+
+        editor.ReloadSavedConfigurationCommand.Execute(null);
+
+        writes.Should().Be(1);
+        reads.Should().Be(2);
+        editor.CanManage.Should().BeTrue();
+        editor.SelectedTab.Should().Be(GenreManagementTab.FoldersWithoutGenre);
+        editor.IsEditing.Should().BeTrue();
+        editor.Error.Should().BeNull();
+        editor.TierLabels.Secondary.Should().Be("SECONDARY");
+    }
+
+    private static void SelectGenre(ManageGenresViewModel editor, TrackGenre genre) =>
+        editor.Navigation.SelectedItem = editor.Navigation.Items.Single(item => item.Entry.GenreKey == genre.Key);
+
+    private static ManageGenresViewModel CreateManager(GenreConfigurationInventory inventory,
+        Func<GenreChangeRequest, Task<GenreChangePreview>> prepare, Func<GenreChangePreview, Task<GenreCatalogSnapshot>> apply,
+        Func<Task<GenreConfigurationInventory>> load,
+        Func<AudioTierLabels, AudioTierLabels, Task<GenreCatalogSnapshot>>? applyTierNames = null,
+        Func<IReadOnlyList<GenreNavigationEntry>, IReadOnlyList<GenreNavigationEntry>, Task<GenreCatalogSnapshot>>? applyOrder = null) =>
+        new(inventory, prepare, apply, load, applyTierNames ?? ((_, _) => throw new NotSupportedException()),
+            applyOrder ?? ((_, _) => throw new NotSupportedException()));
 }

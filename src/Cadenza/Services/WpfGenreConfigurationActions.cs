@@ -1,4 +1,5 @@
 using System.Windows;
+using Cadenza.Application.Filesystem;
 using Cadenza.Application.Models;
 using Cadenza.Application.Services;
 using Cadenza.Presentation.ViewModels;
@@ -9,7 +10,8 @@ namespace Cadenza;
 // Opens the configuration file pickers and routes approved changes through the modal review.
 internal sealed class WpfGenreConfigurationActions(
     Func<string, Task> export,
-    Func<string, Task<GenreConfigurationFileReview>> reviewImport,
+    Func<string, Task<GenreConfigurationImportDraft>> readImport,
+    Func<GenreConfigurationImportDraft, IReadOnlyDictionary<string, AudioStorageRootRole>, Task<GenreConfigurationFileReview>> reviewImport,
     Func<GenreConfigurationFileReview, GenreConfigurationApproval, Task<GenreCatalogSnapshot>> applyImport,
     Func<GenreConfiguration, Task<GenreConfigurationReview>> reviewReplacement,
     Func<GenreConfigurationApproval, Task<GenreCatalogSnapshot>> applyReplacement)
@@ -18,10 +20,10 @@ internal sealed class WpfGenreConfigurationActions(
     {
         var dialog = new SaveFileDialog
         {
-            Title = "Export Genre Configuration",
+            Title = "Export Source Folders",
             Filter = "CSV files (*.csv)|*.csv",
             DefaultExt = ".csv",
-            FileName = "cadenza-genres.csv"
+            FileName = "cadenza-source-folders.csv"
         };
         if (dialog.ShowDialog(owner) != true)
         {
@@ -35,7 +37,7 @@ internal sealed class WpfGenreConfigurationActions(
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Import Genre Configuration",
+            Title = "Import Source Folders",
             Filter = "CSV files (*.csv)|*.csv",
             CheckFileExists = true
         };
@@ -43,9 +45,20 @@ internal sealed class WpfGenreConfigurationActions(
         {
             return null;
         }
-        var fileReview = await reviewImport(dialog.FileName);
+        var import = await readImport(dialog.FileName);
+        IReadOnlyDictionary<string, AudioStorageRootRole> mappings = new Dictionary<string, AudioStorageRootRole>();
+        if (import.UnmatchedTierNames.Count > 0)
+        {
+            var mappingEditor = new GenreImportTierMappingViewModel(import);
+            if (new GenreImportTierMappingWindow(mappingEditor, owner).ShowDialog() != true || mappingEditor.Mappings is not { } matched)
+            {
+                return null;
+            }
+            mappings = matched;
+        }
+        var fileReview = await reviewImport(import, mappings);
         var editor = new GenreConfigurationReviewViewModel(fileReview.Review, approved => applyImport(fileReview, approved));
-        return new GenreConfigurationReviewWindow(editor, owner, "Review Genre Configuration Import").ShowDialog() == true
+        return new GenreConfigurationReviewWindow(editor, owner, "Review Source Folder Import").ShowDialog() == true
             ? editor.CommittedCatalog : null;
     }
 
