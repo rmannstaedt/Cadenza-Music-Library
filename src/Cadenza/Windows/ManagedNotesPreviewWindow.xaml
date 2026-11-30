@@ -9,10 +9,11 @@
         Height="760"
         MinWidth="840"
         MinHeight="560"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        Background="#F8FAFC">
+        Background="{DynamicResource Cadenza.PanelBrush}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -21,15 +22,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Padding="16,12" Background="#111827">
+        <Border Grid.Row="0" Padding="16,12" Background="{DynamicResource Cadenza.HeaderBrush}">
             <StackPanel>
                 <TextBlock FontSize="{DynamicResource TextSize.Heading}"
                            FontWeight="SemiBold"
-                           Foreground="White"
+                           Foreground="{DynamicResource Cadenza.HeaderTextBrush}"
                            Text="Preview managed notes" />
                 <TextBlock Margin="0,4,0,0"
                            AutomationProperties.AutomationId="ManagedNotesPreviewSummary"
-                           Foreground="#BAE6FD"
+                           Foreground="{DynamicResource Cadenza.HeaderAccentBrush}"
                            Text="{Binding Summary}" />
             </StackPanel>
         </Border>
@@ -83,13 +84,13 @@
             </GroupBox>
         </Grid>
 
-        <Border Grid.Row="3" Padding="12" Background="White" BorderBrush="#CBD5E1" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Padding="12" Background="{DynamicResource Cadenza.SurfaceBrush}" BorderBrush="{DynamicResource Cadenza.BorderBrush}" BorderThickness="0,1,0,0">
             <Grid>
                 <TextBlock Margin="0,0,260,0"
                            VerticalAlignment="Center"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
-                           Foreground="#475569"
+                           Foreground="{DynamicResource Cadenza.MutedBrush}"
                            Text="Review every target and the complete generated document. Ready entries are revalidated and written atomically; unmanaged filename collisions are never overwritten." />
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button MinWidth="128"

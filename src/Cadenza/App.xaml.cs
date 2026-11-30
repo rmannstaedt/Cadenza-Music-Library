@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Data.SqlClient;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -28,6 +29,7 @@ namespace Cadenza
         private readonly CadenzaHostRole role;
         private IHost? host;
         private Task? startupWork;
+        private ResourceDictionary? highContrastPalette;
 
         // Selects the process role and acquires the appropriate session gate before host initialization.
         public App()
@@ -70,6 +72,9 @@ namespace Cadenza
                 Shutdown();
                 return;
             }
+
+            ApplyHighContrastPalette();
+            SystemParameters.StaticPropertyChanged += OnSystemAppearanceChanged;
 
             while (true)
             {
@@ -257,8 +262,39 @@ namespace Cadenza
             }
         }
 
+        private void OnSystemAppearanceChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            {
+                _ = Dispatcher.InvokeAsync(ApplyHighContrastPalette);
+            }
+        }
+
+        // The contrast palette takes precedence over the brand palette while Windows contrast themes are active.
+        private void ApplyHighContrastPalette()
+        {
+            if (SystemParameters.HighContrast == (highContrastPalette is not null))
+            {
+                return;
+            }
+
+            if (highContrastPalette is null)
+            {
+                highContrastPalette = new ResourceDictionary
+                {
+                    Source = new Uri("/Cadenza;component/Themes/CadenzaHighContrastPalette.xaml", UriKind.Relative)
+                };
+                Resources.MergedDictionaries.Add(highContrastPalette);
+                return;
+            }
+
+            Resources.MergedDictionaries.Remove(highContrastPalette);
+            highContrastPalette = null;
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
+            SystemParameters.StaticPropertyChanged -= OnSystemAppearanceChanged;
             try
             {
                 if (host is not null)

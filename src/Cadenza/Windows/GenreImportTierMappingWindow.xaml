@@ -3,6 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Match CSV Tier Names" Width="550" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+        Background="{DynamicResource Cadenza.WindowBrush}"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         AutomationProperties.AutomationId="GenreImportTierMappingWindow">
     <Grid Margin="16">

@@ -7,9 +7,10 @@
         Width="540"
         MinHeight="360"
         MinWidth="420"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
-        Background="#F3F4F6">
+        Background="{DynamicResource Cadenza.WindowBrush}">
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />

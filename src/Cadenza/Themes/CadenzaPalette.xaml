@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Cadenza.WindowBrush" Color="#FAF6ED" />
+    <SolidColorBrush x:Key="Cadenza.ActiveCaptionBrush" Color="#F7EFE5" />
+    <SolidColorBrush x:Key="Cadenza.InactiveCaptionBrush" Color="#FAF6EF" />
+    <SolidColorBrush x:Key="Cadenza.PanelBrush" Color="#EDF3EE" />
+    <SolidColorBrush x:Key="Cadenza.ViewSelectorBrush" Color="#F3F8F3" />
+    <SolidColorBrush x:Key="Cadenza.SurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Cadenza.InkBrush" Color="#17373D" />
+    <SolidColorBrush x:Key="Cadenza.MutedBrush" Color="#47626A" />
+    <SolidColorBrush x:Key="Cadenza.AccentTextBrush" Color="#005967" />
+    <SolidColorBrush x:Key="Cadenza.BorderBrush" Color="#C2CEC4" />
+    <SolidColorBrush x:Key="Cadenza.ControlBorderBrush" Color="#74857B" />
+    <SolidColorBrush x:Key="Cadenza.HeaderBrush" Color="#06454E" />
+    <SolidColorBrush x:Key="Cadenza.HeaderTextBrush" Color="#FFF2DC" />
+    <SolidColorBrush x:Key="Cadenza.HeaderAccentBrush" Color="#FFB751" />
+    <SolidColorBrush x:Key="Cadenza.BronzeBrush" Color="#82512E" />
+    <SolidColorBrush x:Key="Cadenza.ToolbarButtonBrush" Color="#F2D4AC" />
+    <SolidColorBrush x:Key="Cadenza.HoverBrush" Color="#D9E9E1" />
+    <SolidColorBrush x:Key="Cadenza.SelectionBrush" Color="#005967" />
+    <SolidColorBrush x:Key="Cadenza.SelectionTextBrush" Color="#FFF8E9" />
+    <SolidColorBrush x:Key="Cadenza.ContentSelectionBrush" Color="#F3DDBA" />
+    <SolidColorBrush x:Key="Cadenza.ContentSelectionTextBrush" Color="#17373D" />
+    <SolidColorBrush x:Key="Cadenza.DangerTextBrush" Color="#8D2931" />
+    <SolidColorBrush x:Key="Cadenza.DangerBorderBrush" Color="#AA5256" />
+    <SolidColorBrush x:Key="Cadenza.DangerSurfaceBrush" Color="#FFF2EF" />
+</ResourceDictionary>

@@ -3,8 +3,43 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Cadenza">
     <Application.Resources>
-        <Style TargetType="{x:Type Button}">
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/CadenzaPalette.xaml" />
+                <ResourceDictionary Source="Themes/CadenzaGridStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="{x:Type Button}">
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            </Style>
+            <Style TargetType="{x:Type TextBox}">
+                <Setter Property="SelectionBrush" Value="{DynamicResource Cadenza.ContentSelectionBrush}" />
+                <Setter Property="SelectionTextBrush" Value="{DynamicResource Cadenza.ContentSelectionTextBrush}" />
+            </Style>
+            <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="MinWidth" Value="86" />
+                <Setter Property="Margin" Value="3,2" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="Background" Value="{DynamicResource Cadenza.ToolbarButtonBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.BronzeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
+                <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
+            </Style>
+            <Style x:Key="CadenzaGridRow" TargetType="{x:Type DataGridRow}">
+                <Style.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource Cadenza.ContentSelectionBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource Cadenza.ContentSelectionTextBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style TargetType="{x:Type DataGrid}">
+                <Setter Property="CellStyle" Value="{StaticResource CadenzaGridCell}" />
+                <Setter Property="RowStyle" Value="{StaticResource CadenzaGridRow}" />
+                <Setter Property="Background" Value="{DynamicResource Cadenza.SurfaceBrush}" />
+                <Setter Property="RowBackground" Value="{DynamicResource Cadenza.SurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.ControlBorderBrush}" />
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -306,9 +306,8 @@ namespace Cadenza
 
         private void SetFolderTreeDropHighlight(bool isVisible)
         {
-            FolderTreeTabs.BorderBrush = isVisible
-                ? new SolidColorBrush(Color.FromRgb(14, 165, 233))
-                : SystemColors.ControlDarkBrush;
+            FolderTreeTabs.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty,
+                isVisible ? "Cadenza.BronzeBrush" : "Cadenza.ControlBorderBrush");
             FolderTreeTabs.BorderThickness = isVisible ? new Thickness(3) : new Thickness(1);
         }
 

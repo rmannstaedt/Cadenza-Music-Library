@@ -7,33 +7,34 @@
         MinWidth="680"
         MinHeight="520"
         Icon="/Cadenza;component/Assets/Icons/Cadenza.ico"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        Background="#F4F6F8"
+        Background="{DynamicResource Cadenza.WindowBrush}"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
         <Style x:Key="SectionHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Heading}" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#102A43" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.AccentTextBrush}" />
             <Setter Property="Margin" Value="0,24,0,8" />
         </Style>
         <Style x:Key="Subheading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#334E68" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.MutedBrush}" />
             <Setter Property="Margin" Value="0,14,0,5" />
         </Style>
         <Style x:Key="BodyText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
-            <Setter Property="Foreground" Value="#243B53" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="LineHeight" Value="18" />
             <Setter Property="Margin" Value="0,0,0,7" />
         </Style>
         <Style x:Key="ShortcutRow" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#D9E2EC" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.BorderBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="0,6" />
         </Style>
@@ -41,34 +42,34 @@
             <Setter Property="Grid.Column" Value="0" />
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#006D8F" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.AccentTextBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,0,12,0" />
         </Style>
         <Style x:Key="ShortcutAction" TargetType="TextBlock">
             <Setter Property="Grid.Column" Value="1" />
-            <Setter Property="Foreground" Value="#243B53" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Window.Resources>
 
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#111827" Padding="24,16">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Cadenza.HeaderBrush}" Padding="24,16">
             <StackPanel>
                 <TextBlock Text="Quick Reference"
-                           Foreground="White"
+                           Foreground="{DynamicResource Cadenza.HeaderTextBrush}"
                            FontSize="{DynamicResource TextSize.Title}"
                            FontWeight="SemiBold" />
                 <TextBlock Text="Cadenza"
-                           Foreground="#7DD3FC"
+                           Foreground="{DynamicResource Cadenza.HeaderAccentBrush}"
                            FontSize="{DynamicResource TextSize.Body}"
                            Margin="0,3,0,0" />
             </StackPanel>
         </Border>
 
         <Border DockPanel.Dock="Bottom"
-                Background="White"
-                BorderBrush="#CBD5E1"
+                Background="{DynamicResource Cadenza.SurfaceBrush}"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="16,10">
             <Button Content="Close"
@@ -262,9 +263,9 @@
                 <TextBlock Text="Playing and locating physical files"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Catalog tracks identify the disc, not an individual FLAC. The top selector limits catalog actions to MUSIC (PRIME), INCOMING (NEW), or LESS GOOD (2nd SORT); ALL retains the MUSIC, LESS GOOD, then INCOMING preference. Whether later files are queued is controlled by the Windows default music player." />
+                           Text="Play disc and List files compare composer, title, and opus with eligible filenames in the selected tier. When the match is inconclusive, they use the first eligible FLAC. ALL compares files across tiers and uses curated, secondary, then staging order for ties and fallback." />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="List files opens the matching Folder Tree view and selects the disc's first retained physical file. Open folder uses the Windows-configured file manager. In Folder Tree, Play acts on the exact selected FLAC." />
+                           Text="List files opens Folder Tree at the suggested starting file. In Folder Tree, Play hands the exact selected FLAC to the Windows default player, which controls playback and its queue. Open folder uses the Windows-configured file manager." />
 
                 <TextBlock Text="Editing several rows"
                            Style="{StaticResource SectionHeading}" />

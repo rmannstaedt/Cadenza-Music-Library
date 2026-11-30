@@ -229,6 +229,9 @@ public sealed class MainWindowViewModel : ObservableObject
         ShowQuickReferenceCommand = new AsyncRelayCommand(
             ShowQuickReferenceAsync,
             () => CanRunCommand() && this.helpActions is not null);
+        OpenUserGuideCommand = new AsyncRelayCommand(
+            () => this.helpActions?.OpenUserGuideAsync() ?? Task.CompletedTask,
+            () => CanRunCommand() && this.helpActions is not null);
         ShowAboutCommand = new AsyncRelayCommand(
             ShowAboutAsync,
             () => CanRunCommand() && this.helpActions is not null);
@@ -383,6 +386,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public AsyncRelayCommand ShowQuickReferenceCommand { get; }
 
+    public AsyncRelayCommand OpenUserGuideCommand { get; }
+
     public AsyncRelayCommand ShowAboutCommand { get; }
 
     public bool IsBusy
@@ -406,6 +411,7 @@ public sealed class MainWindowViewModel : ObservableObject
                 SelectSqlServerCommand.RaiseCanExecuteChanged();
                 ManageGenresCommand.RaiseCanExecuteChanged();
                 ShowQuickReferenceCommand.RaiseCanExecuteChanged();
+                OpenUserGuideCommand.RaiseCanExecuteChanged();
                 ShowAboutCommand.RaiseCanExecuteChanged();
             }
         }

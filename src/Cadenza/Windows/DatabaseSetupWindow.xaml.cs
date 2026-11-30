@@ -3,7 +3,6 @@ using Microsoft.Data.SqlClient;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace Cadenza;
 
@@ -70,11 +69,11 @@ public partial class DatabaseSetupWindow : Window
 
         if (string.IsNullOrWhiteSpace(initialErrorMessage))
         {
-            SetStatus("Enter the SQL Server connection details, then test and save.", Brushes.Black);
+            SetStatus("Enter the SQL Server connection details, then test and save.", "Cadenza.InkBrush");
         }
         else
         {
-            SetStatus(initialErrorMessage, Brushes.DarkRed);
+            SetStatus(initialErrorMessage, "Cadenza.DangerTextBrush");
         }
     }
 
@@ -150,7 +149,7 @@ public partial class DatabaseSetupWindow : Window
 
             DatabaseComboBox.Text = string.IsNullOrWhiteSpace(currentText) ? "Cadenza" : currentText;
             DatabaseComboBox.IsDropDownOpen = names.Count > 0;
-            SetStatus("Database list loaded.", Brushes.DarkGreen);
+            SetStatus("Database list loaded.", "Cadenza.AccentTextBrush");
         });
 
     private void UpdateAuthenticationFields()
@@ -182,7 +181,7 @@ public partial class DatabaseSetupWindow : Window
             }
             else
             {
-                SetStatus("Connection succeeded. Cadenza will create or migrate the selected database at startup if the login has permission.", Brushes.DarkGreen);
+                SetStatus("Connection succeeded. Cadenza will create or migrate the selected database at startup if the login has permission.", "Cadenza.AccentTextBrush");
             }
         });
 
@@ -199,7 +198,7 @@ public partial class DatabaseSetupWindow : Window
         try
         {
             SetBusy(true);
-            SetStatus(pendingStatus, Brushes.Black);
+            SetStatus(pendingStatus, "Cadenza.InkBrush");
             var result = await probe(cancellation.Token);
             if (!closing && !cancellation.IsCancellationRequested)
             {
@@ -213,7 +212,7 @@ public partial class DatabaseSetupWindow : Window
         {
             if (!closing)
             {
-                SetStatus(WpfDatabaseSetup.DescribeFailure(exception), Brushes.DarkRed);
+                SetStatus(WpfDatabaseSetup.DescribeFailure(exception), "Cadenza.DangerTextBrush");
             }
         }
         finally
@@ -283,9 +282,9 @@ public partial class DatabaseSetupWindow : Window
         SaveButton.IsEnabled = !value;
     }
 
-    private void SetStatus(string message, Brush color)
+    private void SetStatus(string message, string brushKey)
     {
-        StatusTextBlock.Foreground = color;
+        StatusTextBlock.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
         StatusTextBlock.Text = message;
     }
 

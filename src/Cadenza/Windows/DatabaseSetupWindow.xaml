@@ -7,6 +7,8 @@
         Height="430"
         MinWidth="520"
         MinHeight="390"
+        Background="{DynamicResource Cadenza.WindowBrush}"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize">
@@ -128,7 +130,7 @@
         </Grid>
 
         <Border Grid.Row="2"
-                BorderBrush="#DDDDDD"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="1"
                 Padding="10"
                 Margin="0,10,0,14">

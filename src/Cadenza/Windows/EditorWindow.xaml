@@ -8,23 +8,14 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.EditorMinimumWidth}"
         Height="676"
         Width="1120"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
-        Background="#F3F4F6"
+        Background="{DynamicResource Cadenza.WindowBrush}"
         PreviewKeyDown="OnEditorPreviewKeyDown">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <GridLength x:Key="FieldActionColumnWidth">22</GridLength>
         <GridLength x:Key="FieldActionGapWidth">4</GridLength>
-        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="MinWidth" Value="86" />
-            <Setter Property="Margin" Value="3,2" />
-            <Setter Property="Padding" Value="8,3" />
-            <Setter Property="Background" Value="#39BDFC" />
-            <Setter Property="BorderBrush" Value="#0878AA" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
-        </Style>
         <Style x:Key="InlineSecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MaxWidth" Value="112" />
@@ -32,10 +23,10 @@
             <Setter Property="Padding" Value="5,0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="#F8FAFC" />
-            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="Background" Value="{DynamicResource Cadenza.PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#111827" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Small}" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
@@ -43,15 +34,15 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="FieldBox" TargetType="TextBox">
-            <Setter Property="BorderBrush" Value="#9CA3AF" />
+        <Style x:Key="FieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="5,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Emphasis}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                    <Setter Property="BorderBrush" Value="#DC2626" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.DangerBorderBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
             </Style.Triggers>
@@ -76,11 +67,11 @@
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center"
                       Data="M 0 0 L 4 4 L 8 0 Z"
-                      Fill="Black" />
+                      Fill="{DynamicResource Cadenza.InkBrush}" />
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter TargetName="Root" Property="Background" Value="#F3F4F6" />
+                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource Cadenza.WindowBrush}" />
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -110,7 +101,7 @@
                               Template="{StaticResource TransparentComboBoxToggleButtonTemplate}" />
                 <ToggleButton x:Name="ToggleButton"
                               Grid.Column="1"
-                              Background="#F3F4F6"
+                              Background="{DynamicResource Cadenza.WindowBrush}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="1,0,0,0"
                               ClickMode="Press"
@@ -134,6 +125,8 @@
                          BorderThickness="0"
                          Focusable="True"
                          IsReadOnly="{TemplateBinding IsReadOnly}"
+                         SelectionBrush="{DynamicResource Cadenza.ContentSelectionBrush}"
+                         SelectionTextBrush="{DynamicResource Cadenza.ContentSelectionTextBrush}"
                          Style="{x:Null}"
                          Template="{StaticResource ComboBoxTextBoxTemplate}"
                          Visibility="Hidden" />
@@ -145,8 +138,8 @@
                        PopupAnimation="Slide">
                     <Grid MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                           MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                        <Border Background="White"
-                                BorderBrush="#707070"
+                        <Border Background="{DynamicResource Cadenza.SurfaceBrush}"
+                                BorderBrush="{DynamicResource Cadenza.ControlBorderBrush}"
                                 BorderThickness="1" />
                         <ScrollViewer Margin="2"
                                       SnapsToDevicePixels="True">
@@ -162,8 +155,8 @@
                     <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="#6B7280" />
-                    <Setter Property="Background" Value="#F3F4F6" />
+                    <Setter Property="Foreground" Value="{DynamicResource Cadenza.MutedBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource Cadenza.WindowBrush}" />
                     <Setter TargetName="FieldClickButton" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="ToggleButton" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="ContentSite" Property="Grid.ColumnSpan" Value="2" />
@@ -172,8 +165,8 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
         <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="Background" Value="{DynamicResource Cadenza.SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="4,2" />
             <Setter Property="MinHeight" Value="24" />
@@ -182,24 +175,24 @@
             <Setter Property="Template" Value="{StaticResource FieldComboBoxTemplate}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                    <Setter Property="BorderBrush" Value="#DC2626" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.DangerBorderBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="SectionBorder" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#6B7280" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.MutedBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8" />
             <Setter Property="Margin" Value="0,0,0,16" />
         </Style>
         <Style x:Key="EditorStatusText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsEditorStatusWarning}" Value="True">
-                    <Setter Property="Foreground" Value="Red" />
+                    <Setter Property="Foreground" Value="{DynamicResource Cadenza.DangerTextBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -222,7 +215,7 @@
 
     <DockPanel>
         <Grid DockPanel.Dock="Top"
-              Background="Black"
+              Background="{DynamicResource Cadenza.HeaderBrush}"
               MinHeight="34">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -289,10 +282,10 @@
         </Grid>
 
         <Border DockPanel.Dock="Bottom"
-                BorderBrush="#D1D5DB"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="8,3"
-                Background="#F3F4F6">
+                Background="{DynamicResource Cadenza.WindowBrush}">
             <TextBlock AutomationProperties.AutomationId="EditorStatusText"
                        Style="{StaticResource EditorStatusText}"
                        TextWrapping="Wrap"
@@ -323,7 +316,7 @@
                         Grid.ColumnSpan="3"
                         Style="{StaticResource SectionBorder}"
                         Margin="0,0,0,16"
-                        Background="#F9FAFB">
+                        Background="{DynamicResource Cadenza.SurfaceBrush}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
@@ -403,7 +396,7 @@
                         Grid.Column="0"
                         Style="{StaticResource SectionBorder}"
                         VerticalAlignment="Top"
-                        Background="#F9FAFB">
+                        Background="{DynamicResource Cadenza.SurfaceBrush}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
@@ -453,7 +446,7 @@
                 <Border Grid.Row="1"
                         Grid.Column="2"
                         Style="{StaticResource SectionBorder}"
-                        Background="#F9FAFB">
+                        Background="{DynamicResource Cadenza.SurfaceBrush}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
@@ -510,7 +503,7 @@
                 <Border Grid.Row="2"
                         Grid.Column="0"
                         Style="{StaticResource SectionBorder}"
-                        Background="#F9FAFB"
+                        Background="{DynamicResource Cadenza.SurfaceBrush}"
                         Visibility="{Binding SelectedDisc.HasAudioFormatMetadata, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid x:Name="AudioFormatLeftFields">
                             <Grid.ColumnDefinitions>
@@ -563,7 +556,7 @@
                 <Border Grid.Row="2"
                         Grid.Column="2"
                         Style="{StaticResource SectionBorder}"
-                        Background="#F9FAFB"
+                        Background="{DynamicResource Cadenza.SurfaceBrush}"
                         Visibility="{Binding SelectedDisc.HasSelectedAudioFormat, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid x:Name="AudioFormatRightFields">
                             <Grid.ColumnDefinitions>
@@ -651,7 +644,7 @@
                         Grid.ColumnSpan="3"
                         Height="0.5"
                         Margin="0,6,0,20"
-                        Background="Black" />
+                        Background="{DynamicResource Cadenza.BorderBrush}" />
 
                 <Border Grid.Row="4"
                         Grid.Column="0"
@@ -833,7 +826,7 @@
                             Grid.ColumnSpan="3">
                     <Border Style="{StaticResource SectionBorder}"
                             Margin="0,0,0,16"
-                            Background="#F9FAFB">
+                            Background="{DynamicResource Cadenza.SurfaceBrush}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -846,7 +839,7 @@
                             <TextBlock Grid.Row="0"
                                        AutomationProperties.AutomationId="DiscFilepathsHeading"
                                        Style="{StaticResource FieldLabel}"
-                                       Foreground="#000080"
+                                       Foreground="{DynamicResource Cadenza.AccentTextBrush}"
                                        Text="Disc filepaths" />
                             <Button Grid.Row="0"
                                     Grid.Column="1"
@@ -926,13 +919,13 @@
                                         Margin="100,0,8,0"
                                         Orientation="Horizontal"
                                         HorizontalAlignment="Right">
-                                <TextBlock Foreground="#6B7280"
+                                <TextBlock Foreground="{DynamicResource Cadenza.MutedBrush}"
                                            Text="{Binding FileLocationStatus}" />
                             </StackPanel>
                         </Grid>
                     </Border>
                     <TextBlock Style="{StaticResource FieldLabel}"
-                               Foreground="#000080"
+                               Foreground="{DynamicResource Cadenza.AccentTextBrush}"
                                Text="Music notes" />
                     <TextBox AutomationProperties.AutomationId="TrackNotesBox"
                              Style="{StaticResource FieldBox}"
@@ -944,7 +937,7 @@
                              VerticalScrollBarVisibility="Auto"
                              Text="{Binding SelectedTrack.NotesMarkdown, UpdateSourceTrigger=PropertyChanged}" />
                     <TextBlock Style="{StaticResource FieldLabel}"
-                               Foreground="#000080"
+                               Foreground="{DynamicResource Cadenza.AccentTextBrush}"
                                Text="Disc notes" />
                     <TextBox AutomationProperties.AutomationId="DiscNotesBox"
                              Style="{StaticResource FieldBox}"

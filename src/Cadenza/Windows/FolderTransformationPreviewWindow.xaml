@@ -9,10 +9,11 @@
         Height="760"
         MinWidth="820"
         MinHeight="560"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        Background="#F8FAFC">
+        Background="{DynamicResource Cadenza.PanelBrush}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -23,15 +24,15 @@
 
         <Border Grid.Row="0"
                 Padding="16,12"
-                Background="#111827">
+                Background="{DynamicResource Cadenza.HeaderBrush}">
             <StackPanel>
                 <TextBlock FontSize="{DynamicResource TextSize.Heading}"
                            FontWeight="SemiBold"
-                           Foreground="White"
+                           Foreground="{DynamicResource Cadenza.HeaderTextBrush}"
                            Text="{Binding Title}" />
                 <TextBlock Margin="0,4,0,0"
                            AutomationProperties.AutomationId="FolderTransformationPreviewSummary"
-                           Foreground="#BAE6FD"
+                           Foreground="{DynamicResource Cadenza.HeaderAccentBrush}"
                            Text="{Binding Summary}" />
             </StackPanel>
         </Border>
@@ -66,8 +67,8 @@
         <Border Grid.Row="2"
                 Margin="12,0,12,12"
                 Padding="12"
-                Background="White"
-                BorderBrush="#CBD5E1"
+                Background="{DynamicResource Cadenza.SurfaceBrush}"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="1">
             <Grid DataContext="{Binding SelectedEntry}">
                 <Grid.ColumnDefinitions>
@@ -86,7 +87,7 @@
                       Grid.Column="0"
                       Margin="0,0,12,0">
                     <TextBlock VerticalAlignment="Top"
-                               Foreground="#475569"
+                               Foreground="{DynamicResource Cadenza.MutedBrush}"
                                TextWrapping="Wrap"
                                AutomationProperties.AutomationId="FolderTransformationPreviewNoSelectionGuidance"
                                Text="All affected files are shown. Select a folder above to inspect its planning checks and execution details.">
@@ -192,8 +193,8 @@
 
         <Border Grid.Row="3"
                 Padding="12"
-                Background="White"
-                BorderBrush="#CBD5E1"
+                Background="{DynamicResource Cadenza.SurfaceBrush}"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="0,1,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -204,12 +205,12 @@
                             Grid.Column="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
-                    <TextBlock Foreground="#475569"
+                    <TextBlock Foreground="{DynamicResource Cadenza.MutedBrush}"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                Text="Review the folders carefully. Perform rename revalidates every ready folder, renames them one at a time, never overwrites a target, and stops at the first failure. Blocked folders are not changed." />
                     <TextBlock Margin="0,3,0,0"
-                               Foreground="#475569"
+                               Foreground="{DynamicResource Cadenza.MutedBrush}"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                Text="A recovery/reversal journal is written. Pause FreeFileSync and close programs using these folders before continuing." />
