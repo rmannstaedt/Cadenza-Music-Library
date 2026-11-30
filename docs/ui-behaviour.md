@@ -305,6 +305,8 @@ For this document, “editor window” means the separate window used to edit th
 - UI-32.2 Keyboard shortcuts are the first Quick Reference section.
 - UI-32.3 Quick Reference also summarizes browsing and search, editor use, new tracks and discs, multi-row editing, deletion, backups and data transfer, database selection, updates, and application information.
 - UI-32.4 Reopening Quick Reference activates the existing window instead of creating duplicates.
+- UI-32.5 Settings places **User Guide...** beside **Quick Reference...**. It opens the installed illustrated PDF in the Windows default reader and explains how to recover when the file or handoff is unavailable.
+- UI-32.6 The playback reference describes **List files** and **Play disc** choosing a credible filename match and falling back to the first eligible FLAC.
 
 ## UI-33 — Folder Tree displays disc-owned physical inventory
 
@@ -414,3 +416,10 @@ For this document, “editor window” means the separate window used to edit th
 - UI-42.5 The manager restores its last normal size within the owner's current display work area. The genre overview separates the credit rule from the aligned tier and path columns. Folders without genre opens the editable path and tier list directly. Genre and unassigned source history each show a single row per storage role and normalized Windows path. The path and tier text are vertically centered beside the source row buttons.
 - UI-42.6 Tiers edits and reviews names in place. These names update the selector, source picker, and diagnostics across the catalog. The Genres list supports drag with an insertion line, keyboard moves, and `*` spacers. Apply order saves the draft with Music pinned and the main view selection preserved.
 - UI-42.7 CSV import asks the user to map each unfamiliar tier name to a saved tier before showing the folder review. Each choice starts empty. The review lists additions, reassignments, and folder deactivations. Reset shows the complete preset, offers export of the current source folders, and requires a track destination for each retiring genre with tracks. Cancel returns to Manage Genres without applying the draft.
+
+## UI-43 — Cadenza uses the application palette
+
+- UI-43.1 The catalog, editor, Folder Tree, dialogs, and Quick Reference use shared petrol green, bronze, and light surfaces. Selected rows and the active tier have a distinct fill and readable text. Selection remains visible when focus moves away.
+- UI-43.2 Repair messages and validation errors retain text and a distinct warning treatment. Windows contrast themes supply the application colors while active.
+- UI-43.3 The view selector uses pale green at a similar lightness to the pale bronze around the results. Grids use white for unselected rows, with soft-gold highlights for selected rows and sorted column headers. Text selections in Edit Music use the same gold. The sorted header marks the sort direction and retains column resizing.
+- UI-43.4 The tier and toolbar buttons fill the same row directly below the title bar and grow together to fit longer labels. On Windows 11, the main window uses a pale warm title bar that lightens further when inactive. Windows contrast themes and earlier Windows versions use the system title bar colours.

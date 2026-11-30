@@ -7,28 +7,36 @@
              Unloaded="OnUnloaded"
              PreviewKeyDown="OnPanePreviewKeyDown">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-        <Style x:Key="PaneButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Padding" Value="8,3" />
-            <Setter Property="MinWidth" Value="88" />
-        </Style>
-        <Style x:Key="FolderTreeStatusCellText" TargetType="TextBlock">
-            <Setter Property="ToolTip" Value="{Binding StatusExplanation}" />
-            <Setter Property="AutomationProperties.HelpText" Value="{Binding StatusExplanation}" />
-            <Setter Property="ToolTipService.ShowDuration" Value="30000" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding HasRepairIssue}" Value="True">
-                    <Setter Property="Foreground" Value="DarkRed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Cadenza;component/Themes/CadenzaGridStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+            <Style x:Key="PaneButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Margin" Value="0,0,6,0" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="MinWidth" Value="88" />
+            </Style>
+            <Style x:Key="FolderTreeStatusCellText" TargetType="TextBlock">
+                <Setter Property="ToolTip" Value="{Binding StatusExplanation}" />
+                <Setter Property="AutomationProperties.HelpText" Value="{Binding StatusExplanation}" />
+                <Setter Property="ToolTipService.ShowDuration" Value="30000" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasRepairIssue}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource Cadenza.DangerTextBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource Cadenza.ContentSelectionTextBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
-    <DockPanel Background="White">
+    <DockPanel Background="{DynamicResource Cadenza.WindowBrush}">
         <Border DockPanel.Dock="Top"
                 Padding="8,6"
-                Background="#F8FAFC"
-                BorderBrush="#CBD5E1"
+                Background="{DynamicResource Cadenza.PanelBrush}"
+                BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                 BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.RowDefinitions>
@@ -74,7 +82,7 @@
                                Margin="8,0"
                                VerticalAlignment="Center"
                                AutomationProperties.AutomationId="FolderTreeStatusText"
-                               Foreground="#475569"
+                               Foreground="{DynamicResource Cadenza.MutedBrush}"
                                Text="{Binding StatusText}"
                                TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
@@ -155,7 +163,7 @@
                            AutomationProperties.AutomationId="FolderTreeScopeText"
                            FontSize="{DynamicResource TextSize.Emphasis}"
                            FontWeight="SemiBold"
-                           Foreground="#334155"
+                           Foreground="{DynamicResource Cadenza.MutedBrush}"
                            Text="{Binding ScopeText}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding ScopeText}" />
@@ -181,14 +189,14 @@
         </Border>
 
         <Border DockPanel.Dock="Bottom"
-                Background="#FFF7F7"
-                BorderBrush="#E5CACA"
+                Background="{DynamicResource Cadenza.DangerSurfaceBrush}"
+                BorderBrush="{DynamicResource Cadenza.DangerBorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="8,4"
                 Visibility="{Binding HasSelectedRepairReason, Converter={StaticResource BooleanToVisibilityConverter}}">
             <TextBlock Text="{Binding SelectedRepairReason}"
                        TextWrapping="Wrap"
-                       Foreground="DarkRed"
+                       Foreground="{DynamicResource Cadenza.DangerTextBrush}"
                        AutomationProperties.LiveSetting="Polite"
                        AutomationProperties.AutomationId="FolderTreeSelectedRepairReason" />
         </Border>
@@ -240,7 +248,7 @@
                 </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.CellStyle>
-                <Style TargetType="DataGridCell">
+                <Style TargetType="DataGridCell" BasedOn="{StaticResource CadenzaGridCell}">
                     <Setter Property="BorderThickness" Value="0" />
                     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                 </Style>
@@ -251,7 +259,7 @@
                         <DataTemplate>
                             <TextBlock Margin="4,4,0,2"
                                        FontWeight="Bold"
-                                       Foreground="#8B0000"
+                                       Foreground="{DynamicResource Cadenza.BronzeBrush}"
                                        Text="{Binding Name}" />
                         </DataTemplate>
                     </GroupStyle.HeaderTemplate>
@@ -276,7 +284,7 @@
                             <TextBlock Margin="14,0,0,2"
                                        FontSize="{DynamicResource TextSize.Small}"
                                        FontWeight="SemiBold"
-                                       Foreground="#334155"
+                                       Foreground="{DynamicResource Cadenza.MutedBrush}"
                                        Text="{Binding Name}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">

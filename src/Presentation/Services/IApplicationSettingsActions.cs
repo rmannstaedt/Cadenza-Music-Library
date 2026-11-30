@@ -40,6 +40,9 @@ public interface IApplicationHelpActions
     // Opens the keyboard and workflow reference alongside the active workspace.
     Task ShowQuickReferenceAsync();
 
+    // Opens the illustrated guide shipped with the application.
+    Task OpenUserGuideAsync();
+
     // Shows details about the application version running in the current process.
     Task ShowAboutAsync();
 

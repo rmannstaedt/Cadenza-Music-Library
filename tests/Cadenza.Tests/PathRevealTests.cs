@@ -59,6 +59,19 @@ public sealed class PathRevealTests
     }
 
     [Fact]
+    public async Task User_guide_uses_the_packaged_pdf_and_windows_file_association()
+    {
+        var guide = Path.Combine(AppContext.BaseDirectory, "Documentation", "Cadenza-User-Guide-Illustrated.pdf");
+        File.Exists(guide).Should().BeTrue("the application supplies the same help file to build output");
+        var launcher = new RecordingProcessLauncher();
+
+        await new WpfApplicationHelpActions(launcher).OpenUserGuideAsync();
+
+        launcher.Requests.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new ExternalProcessRequest(guide, [], ExternalProcessLaunchMode.ShellOpen));
+    }
+
+    [Fact]
     public async Task Missing_target_is_reported_without_launching_the_file_manager()
     {
         using var temp = new TemporaryDirectory();

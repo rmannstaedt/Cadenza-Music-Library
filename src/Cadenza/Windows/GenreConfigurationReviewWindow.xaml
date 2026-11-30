@@ -3,6 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="780" Height="570" MinWidth="550" MinHeight="420"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Cadenza.WindowBrush}"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         AutomationProperties.AutomationId="GenreConfigurationReviewWindow">
     <Window.Resources>
@@ -51,7 +53,7 @@
         <StackPanel Grid.Row="2" Margin="0,8,0,0">
             <ProgressBar Height="4" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource Show}}"
                          AutomationProperties.Name="Applying the configuration" />
-            <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Cadenza.DangerTextBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <StackPanel Grid.Row="3" Margin="0,8,0,0" Orientation="Horizontal" HorizontalAlignment="Right">

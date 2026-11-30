@@ -21,6 +21,7 @@ The root Directory.Build.props still supplies the shared version metadata to all
 - `README.md`: short repository overview, structure, and build command.
 - `AGENTS.md`: concise entry point for coding agents.
 - `docs/PROJECT_GUIDE.md`: human-facing project guide.
+- [Architecture guide](ARCHITECTURE.md) for project boundaries, the catalog model, and runtime workflows.
 - `docs/USER_GUIDE.md`: end-user guide for browsing, searching, editing, deleting, importing, and database setup.
 - `docs/INSTALLATION.md`: installation guide, SQL Server setup notes, and installer build instructions.
 - `docs/business-rules.md`: stable catalog, persistence, import/export, and delete rules.

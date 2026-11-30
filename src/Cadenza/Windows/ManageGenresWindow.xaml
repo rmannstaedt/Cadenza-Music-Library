@@ -8,6 +8,8 @@
         AutomationProperties.AutomationId="ManageGenresWindow"
         Icon="/Cadenza;component/Assets/Icons/Cadenza.ico"
         Width="920" Height="550" MinWidth="710" MinHeight="420"
+        Background="{DynamicResource Cadenza.WindowBrush}"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
@@ -69,7 +71,7 @@
                                         <Button Grid.Column="3" Content="Remove" Style="{StaticResource DialogAction}"
                                                 AutomationProperties.Name="Remove this source from the draft" Command="{Binding RemoveCommand}"
                                                 ToolTip="Remove this source from the draft." />
-                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,3,0,0" Foreground="DarkRed"
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,3,0,0" Foreground="{DynamicResource Cadenza.DangerTextBrush}"
                                                    Text="This folder was unavailable when last checked."
                                                    Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
                                     </Grid>
@@ -142,7 +144,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Cadenza.DangerTextBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                         <WrapPanel Margin="0,8,0,0">
                             <Button Content="_Review names" IsDefault="True" Command="{Binding ReviewCommand}" Style="{StaticResource DialogAction}"
                                     Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}"
@@ -218,7 +220,7 @@
                                     <Button Content="Discard order" Command="{Binding DiscardCommand}" Style="{StaticResource DialogAction}"
                                             ToolTip="Restore the last saved genre order." />
                                 </WrapPanel>
-                                <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Cadenza.DangerTextBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                           Visibility="{Binding HasSelectedGenre, Converter={StaticResource BooleanToVisibility}}">
@@ -248,7 +250,7 @@
                                                         <TextBlock Text="{Binding Tier}" Margin="0,0,16,0" MaxWidth="140" TextWrapping="Wrap" />
                                                         <StackPanel Grid.Column="1">
                                                             <TextBlock Text="{Binding Folder}" TextWrapping="Wrap" />
-                                                            <TextBlock Text="Folder unavailable" Foreground="DarkRed" TextWrapping="Wrap"
+                                                            <TextBlock Text="Folder unavailable" Foreground="{DynamicResource Cadenza.DangerTextBrush}" TextWrapping="Wrap"
                                                                        Visibility="{Binding IsUnavailable, Converter={StaticResource BooleanToVisibility}}" />
                                                         </StackPanel>
                                                     </Grid>
@@ -345,7 +347,7 @@
             <ProgressBar Height="4" IsIndeterminate="{Binding IsBusy}"
                          AutomationProperties.Name="Preparing or applying changes"
                          Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding Error}" Foreground="DarkRed" TextWrapping="Wrap"
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Cadenza.DangerTextBrush}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ManageGenresError" />
             <TextBlock Text="{Binding ConfigurationStatus}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ManageGenresSavedStatus" />

@@ -23,6 +23,11 @@
   <ItemGroup>
     <None Remove="Assets\Icons\Cadenza.ico" />
     <Resource Include="Assets\Icons\Cadenza.ico" />
+    <Content Include="..\..\docs\Cadenza-User-Guide-Illustrated.pdf"
+             Link="Documentation\Cadenza-User-Guide-Illustrated.pdf"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>

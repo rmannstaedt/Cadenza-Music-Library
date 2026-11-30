@@ -10,17 +10,18 @@
         Height="680"
         MinWidth="720"
         MinHeight="420"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStyle="None"
         ResizeMode="CanResizeWithGrip"
-        Background="White"
+        Background="{DynamicResource Cadenza.SurfaceBrush}"
         LocationChanged="OnLocationChanged"
         Closing="OnClosing">
-    <Border BorderBrush="#64748B" BorderThickness="1">
+    <Border BorderBrush="{DynamicResource Cadenza.ControlBorderBrush}" BorderThickness="1">
         <DockPanel>
             <Border DockPanel.Dock="Top"
                     MinHeight="32"
-                    Background="#111827"
+                    Background="{DynamicResource Cadenza.HeaderBrush}"
                     MouseLeftButtonDown="OnTitleBarMouseLeftButtonDown">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -31,7 +32,7 @@
                     <TextBlock Grid.Column="0"
                                Margin="10,0"
                                VerticalAlignment="Center"
-                               Foreground="White"
+                               Foreground="{DynamicResource Cadenza.HeaderTextBrush}"
                                Text="{Binding Header, StringFormat=Folder Tree — {0}}" />
                     <Button Grid.Column="1"
                             Margin="4"

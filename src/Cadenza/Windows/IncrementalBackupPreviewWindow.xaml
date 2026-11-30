@@ -6,6 +6,8 @@
         Icon="/Cadenza;component/Assets/Icons/Cadenza.ico"
         Width="900" Height="560"
         MinWidth="620" MinHeight="360"
+        Background="{DynamicResource Cadenza.WindowBrush}"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">

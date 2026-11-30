@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using System.Xml.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -246,6 +248,17 @@ public sealed class WpfViewPaneMechanicsTests
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
         var selector = ElementForName(document, "LibraryDataScopeSelector");
         selector.Name.LocalName.Should().Be(nameof(TierSelectorPanel));
+        var toolbar = document.Descendants(PresentationNamespace + "Style")
+            .Single(style => (string?)style.Attribute(XamlNamespace + "Key") == "CatalogToolbarButton");
+        var toolbarMargin = toolbar.Elements(PresentationNamespace + "Setter")
+            .Single(setter => (string?)setter.Attribute("Property") == "Margin");
+        var margins = new ThicknessConverter();
+        var tierInset = (Thickness)margins.ConvertFromInvariantString(selector.Attribute("Margin")!.Value)!;
+        var buttonInset = (Thickness)margins.ConvertFromInvariantString(toolbarMargin.Attribute("Value")!.Value)!;
+        tierInset.Top.Should().Be(0);
+        tierInset.Bottom.Should().Be(0);
+        tierInset.Top.Should().Be(buttonInset.Top);
+        tierInset.Bottom.Should().Be(buttonInset.Bottom);
         selector.Attributes().Should().Contain(attribute =>
             attribute.Name.LocalName == "AutomationProperties.Name"
             && attribute.Value == "Library data selector");
@@ -342,6 +355,243 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
+    public void Checked_tier_uses_the_brand_palette_and_reacts_to_the_contrast_palette()
+    {
+        WpfTestThread.Run(() =>
+        {
+            var (selector, buttons) = CreateTierSelector();
+            var normal = LoadTheme("CadenzaPalette");
+            var contrast = LoadTheme("CadenzaHighContrastPalette");
+            selector.Resources.MergedDictionaries.Add(normal);
+            var selected = buttons[1];
+            selected.IsChecked = true;
+            ArrangeTierSelector(selector, 300);
+
+            var face = (Border)selected.Template.FindName("ScopeButtonBorder", selected);
+            var caption = (TextBlock)face.Child;
+            var brandFill = ((SolidColorBrush)normal["Cadenza.SelectionBrush"]).Color;
+            var brandText = ((SolidColorBrush)normal["Cadenza.SelectionTextBrush"]).Color;
+            ((SolidColorBrush)face.Background).Color.Should().Be(brandFill);
+            ((SolidColorBrush)caption.Foreground).Color.Should().Be(brandText);
+            ((SolidColorBrush)selector.FindResource(SystemColors.ControlTextBrushKey)).Color.Should().Be(SystemColors.ControlTextColor);
+
+            selector.Resources.MergedDictionaries.Add(contrast);
+            ((SolidColorBrush)face.Background).Color.Should().Be(SystemColors.HighlightColor);
+            ((SolidColorBrush)caption.Foreground).Color.Should().Be(SystemColors.HighlightTextColor);
+            ((SolidColorBrush)selector.FindResource(SystemColors.ControlTextBrushKey)).Color.Should().Be(SystemColors.ControlTextColor);
+
+            selector.Resources.MergedDictionaries.Remove(contrast);
+            ((SolidColorBrush)face.Background).Color.Should().Be(brandFill);
+            ((SolidColorBrush)caption.Foreground).Color.Should().Be(brandText);
+        });
+    }
+
+    [Fact]
+    public void Main_window_uses_the_paler_caption_by_default_and_switches_when_active()
+    {
+        var main = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var markup = new XElement(main.Root!.Element(PresentationNamespace + "Window.Style")!
+            .Element(PresentationNamespace + "Style")!);
+        markup.SetAttributeValue(XNamespace.Xmlns + "x", XamlNamespace.NamespaceName);
+        markup.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Cadenza;assembly=Cadenza");
+
+        WpfTestThread.Run(() =>
+        {
+            var style = (Style)XamlReader.Parse(markup.ToString());
+            var active = style.Triggers.OfType<Trigger>().Single(trigger => trigger.Property == Window.IsActiveProperty);
+            active.Value.Should().Be(true);
+            active.Setters.OfType<Setter>().Single(setter => setter.Property == WindowCaption.BackgroundProperty).Value
+                .Should().BeOfType<DynamicResourceExtension>().Which.ResourceKey.Should().Be("Cadenza.ActiveCaptionBrush");
+
+            var palette = LoadTheme("CadenzaPalette");
+            var window = new Window();
+            try
+            {
+                window.Resources.MergedDictionaries.Add(palette);
+                window.Style = style;
+                window.IsActive.Should().BeFalse();
+                WindowCaption.GetBackground(window)!.Color.Should().Be(((SolidColorBrush)palette["Cadenza.InactiveCaptionBrush"]).Color);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Tier_and_toolbar_buttons_share_both_edges_when_a_tier_label_wraps()
+    {
+        var main = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
+        var content = main.Root!.Element(PresentationNamespace + "Grid")!;
+        content.Attribute("Grid.IsSharedSizeScope")!.Value.Should().Be("True");
+        var tiers = ElementForName(main, "LibraryDataScopeSelector");
+        var toolbar = ElementForAutomationId(main, "PlayDiscButton").Parent!.Parent!;
+        var tierRow = SharedRow(tiers.Parent!);
+        var toolbarRow = SharedRow(toolbar);
+        var sharedGroup = (string?)tierRow.Attribute("SharedSizeGroup");
+        sharedGroup.Should().NotBeNullOrWhiteSpace().And.Be((string?)toolbarRow.Attribute("SharedSizeGroup"));
+        var app = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "App.xaml")));
+
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var (selector, buttons) = CreateTierSelector();
+            selector.Margin = (Thickness)new ThicknessConverter().ConvertFromInvariantString(tiers.Attribute("Margin")!.Value)!;
+            var style = ReadToolbarStyle(main, "CatalogToolbarButton");
+            style.BasedOn = ReadToolbarStyle(app, "ToolbarButton");
+            var command = new Button { Content = "Play disc", Style = style, IsEnabled = false };
+            var toolbarButtons = new StackPanel { Orientation = Orientation.Horizontal };
+            toolbarButtons.Children.Add(command);
+            var surface = new Grid();
+            Grid.SetIsSharedSizeScope(surface, true);
+            TypographyResources.Apply(surface.Resources, 0);
+            surface.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(247) });
+            surface.ColumnDefinitions.Add(new ColumnDefinition());
+            AddSide(selector, tierRow, 0);
+            AddSide(toolbarButtons, toolbarRow, 1);
+
+            await ArrangeAsync();
+            AgreeOnEdges();
+            var singleLineHeight = command.ActualHeight;
+            singleLineHeight.Should().BeGreaterThan(30);
+
+            buttons[^1].Content = new string('W', 64);
+            command.IsEnabled = true;
+            await ArrangeAsync();
+            command.ActualHeight.Should().BeGreaterThan(singleLineHeight);
+            AgreeOnEdges();
+
+            void AddSide(UIElement child, XElement row, int column)
+            {
+                var side = new Grid { VerticalAlignment = VerticalAlignment.Top };
+                side.RowDefinitions.Add(new RowDefinition
+                {
+                    Height = GridLength.Auto,
+                    MinHeight = (double?)row.Attribute("MinHeight") ?? 0,
+                    SharedSizeGroup = (string?)row.Attribute("SharedSizeGroup")
+                });
+                side.Children.Add(child);
+                Grid.SetColumn(side, column);
+                surface.Children.Add(side);
+            }
+
+            async Task ArrangeAsync()
+            {
+                surface.Measure(new Size(500, 200));
+                surface.Arrange(new Rect(0, 0, 500, 200));
+                surface.UpdateLayout();
+                await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                surface.UpdateLayout();
+            }
+
+            void AgreeOnEdges()
+            {
+                var tierTop = buttons[0].TranslatePoint(new Point(), surface).Y;
+                var toolbarTop = command.TranslatePoint(new Point(), surface).Y;
+                tierTop.Should().Be(0);
+                tierTop.Should().Be(toolbarTop);
+                (tierTop + buttons[0].ActualHeight).Should().Be(toolbarTop + command.ActualHeight);
+            }
+        });
+
+        static XElement SharedRow(XElement grid) =>
+            grid.Element(PresentationNamespace + "Grid.RowDefinitions")!
+                .Element(PresentationNamespace + "RowDefinition")!;
+
+        static Style ReadToolbarStyle(XDocument document, string name)
+        {
+            var markup = new XElement(document.Descendants(PresentationNamespace + "Style")
+                .Single(item => (string?)item.Attribute(XamlNamespace + "Key") == name));
+            markup.Attribute(XamlNamespace + "Key")!.Remove();
+            markup.Attribute("BasedOn")!.Remove();
+            return (Style)XamlReader.Parse(markup.ToString());
+        }
+    }
+
+    [Fact]
+    public void Catalog_header_shows_both_sort_directions_in_gold_and_can_still_resize()
+    {
+        WpfTestThread.RunWithDispatcher(async () =>
+        {
+            var normal = LoadTheme("CadenzaPalette");
+            var contrast = LoadTheme("CadenzaHighContrastPalette");
+            var grid = new DataGrid
+            {
+                AutoGenerateColumns = false,
+                CanUserAddRows = false,
+                HeadersVisibility = DataGridHeadersVisibility.Column,
+                ItemsSource = new[] { "Schubert" }
+            };
+            grid.Resources.MergedDictionaries.Add(normal);
+            grid.Resources.MergedDictionaries.Add(LoadTheme("CadenzaGridStyles"));
+            var column = new DataGridTextColumn { Header = "Track title", Width = 120 };
+            grid.Columns.Add(column);
+            grid.Columns.Add(new DataGridTextColumn { Header = "Conductor", Width = 120 });
+            var surface = new Border { Child = grid };
+            surface.Measure(new Size(400, 160));
+            surface.Arrange(new Rect(0, 0, 400, 160));
+            surface.UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+
+            var header = Visuals(grid).OfType<DataGridColumnHeader>().Single(item => item.Column == column);
+            var arrow = (System.Windows.Shapes.Path)header.Template.FindName("SortGlyph", header);
+            arrow.Visibility.Should().Be(Visibility.Collapsed);
+            var gripper = (Thumb)header.Template.FindName("PART_RightHeaderGripper", header);
+            header.Template.FindName("PART_LeftHeaderGripper", header).Should().BeOfType<Thumb>();
+            gripper.Visibility.Should().Be(Visibility.Visible);
+
+            column.SortDirection = ListSortDirection.Ascending;
+            arrow.Visibility.Should().Be(Visibility.Visible);
+            var ascending = arrow.Data;
+            ((SolidColorBrush)header.Background).Color.Should().Be(((SolidColorBrush)normal["Cadenza.ContentSelectionBrush"]).Color);
+
+            column.SortDirection = ListSortDirection.Descending;
+            arrow.Visibility.Should().Be(Visibility.Visible);
+            arrow.Data.ToString().Should().NotBe(ascending.ToString());
+
+            gripper.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+            gripper.RaiseEvent(new DragDeltaEventArgs(16, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+            gripper.RaiseEvent(new DragCompletedEventArgs(16, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+            column.Width.Value.Should().BeGreaterThan(120);
+            column.SortDirection.Should().Be(ListSortDirection.Descending);
+
+            grid.Resources.MergedDictionaries.Add(contrast);
+            ((SolidColorBrush)header.Background).Color.Should().Be(SystemColors.HighlightColor);
+            ((SolidColorBrush)arrow.Fill).Color.Should().Be(SystemColors.HighlightTextColor);
+        });
+    }
+
+    [Fact]
+    public void Editor_text_selection_uses_gold_for_fields_and_editable_lookups()
+    {
+        var app = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "App.xaml")));
+        var selectionStyle = new XElement(app.Descendants(PresentationNamespace + "Style")
+            .Single(style => (string?)style.Attribute("TargetType") == "{x:Type TextBox}"));
+        selectionStyle.SetAttributeValue(XNamespace.Xmlns + "x", XamlNamespace.NamespaceName);
+        var markup = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "EditorWindow.xaml")));
+        var fieldStyle = markup.Descendants(PresentationNamespace + "Style")
+            .Single(style => (string?)style.Attribute(XamlNamespace + "Key") == "FieldBox");
+        fieldStyle.Attribute("BasedOn")!.Value.Should().Be("{StaticResource {x:Type TextBox}}");
+        var lookupPart = ElementForName(markup, "PART_EditableTextBox");
+        lookupPart.Attribute("SelectionBrush")!.Value.Should().Be("{DynamicResource Cadenza.ContentSelectionBrush}");
+        lookupPart.Attribute("SelectionTextBrush")!.Value.Should().Be("{DynamicResource Cadenza.ContentSelectionTextBrush}");
+
+        WpfTestThread.Run(() =>
+        {
+            var normal = LoadTheme("CadenzaPalette");
+            var text = new TextBox { Text = "Symphony No. 8", Style = (Style)XamlReader.Parse(selectionStyle.ToString()) };
+            text.Resources.MergedDictionaries.Add(normal);
+            text.SelectAll();
+            text.SelectedText.Should().Be("Symphony No. 8");
+            ((SolidColorBrush)text.SelectionBrush).Color.Should().Be(((SolidColorBrush)normal["Cadenza.ContentSelectionBrush"]).Color);
+            ((SolidColorBrush)text.SelectionTextBrush).Color.Should().Be(((SolidColorBrush)normal["Cadenza.ContentSelectionTextBrush"]).Color);
+            text.Resources.MergedDictionaries.Add(LoadTheme("CadenzaHighContrastPalette"));
+            ((SolidColorBrush)text.SelectionBrush).Color.Should().Be(SystemColors.HighlightColor);
+            ((SolidColorBrush)text.SelectionTextBrush).Color.Should().Be(SystemColors.HighlightTextColor);
+        });
+    }
+
+    [Fact]
     public void Persistent_application_errors_wrap_scroll_and_support_read_only_copy_beside_settings()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
@@ -363,7 +613,7 @@ public sealed class WpfViewPaneMechanicsTests
         text.Attribute("AutomationProperties.Name")!.Value.Should().Be("Application errors");
         text.Attribute("IsReadOnly")!.Value.Should().Be("True");
         text.Attribute("TextWrapping")!.Value.Should().Be("Wrap");
-        text.Attribute("Foreground")!.Value.Should().Be("DarkRed");
+        text.Attribute("Foreground")!.Value.Should().Be("{DynamicResource Cadenza.DangerTextBrush}");
         text.Attribute("Text")!.Value.Should().Be("{Binding PersistentErrors, Mode=OneWay}");
 
         WpfTestThread.RunWithDispatcher(async () =>
@@ -605,7 +855,7 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Editor_enabled_combo_boxes_use_white_field_background()
+    public void Editor_enabled_combo_boxes_use_the_field_surface_background()
     {
         var document = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "EditorWindow.xaml")));
         var comboBoxStyle = document
@@ -618,7 +868,7 @@ public sealed class WpfViewPaneMechanicsTests
         comboBoxStyle
             .Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "Background")
-            .Attribute("Value")?.Value.Should().Be("White");
+            .Attribute("Value")?.Value.Should().Be("{DynamicResource Cadenza.SurfaceBrush}");
         comboBoxStyle
             .Descendants(PresentationNamespace + "Setter")
             .Single(element => element.Attribute("Property")?.Value == "Template")
@@ -769,10 +1019,10 @@ public sealed class WpfViewPaneMechanicsTests
             .Attribute("Value")?.Value.Should().Be("5,0");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "Background")
-            .Attribute("Value")?.Value.Should().Be("#F8FAFC");
+            .Attribute("Value")?.Value.Should().Be("{DynamicResource Cadenza.PanelBrush}");
         inlineButtonStyle.Descendants(PresentationNamespace + "Setter")
             .Single(setter => setter.Attribute("Property")?.Value == "BorderBrush")
-            .Attribute("Value")?.Value.Should().Be("#CBD5E1");
+            .Attribute("Value")?.Value.Should().Be("{DynamicResource Cadenza.BorderBrush}");
         discIndexText.Attribute("VerticalAlignment")?.Value.Should().Be("Center");
         discIndexText.Attribute("Margin")?.Value.Should().Be("0,4,0,0");
         icon.Attribute("FontSize")?.Value.Should().Be("9");
@@ -961,12 +1211,13 @@ public sealed class WpfViewPaneMechanicsTests
     }
 
     [Fact]
-    public void Settings_menu_exposes_keyboard_first_quick_reference()
+    public void Settings_menu_groups_the_user_guide_with_keyboard_first_quick_reference()
     {
         var mainWindow = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "MainWindow.xaml")));
         var quickReferenceItem = mainWindow
             .Descendants(PresentationNamespace + "MenuItem")
             .Single(element => element.Attribute("Header")?.Value == "Quick Reference...");
+        var userGuideItem = ElementForAutomationId(mainWindow, "UserGuideMenuItem");
         var quickReference = XDocument.Load(FindRepositoryFile(Path.Combine("src", "Cadenza", "Windows", "QuickReferenceWindow.xaml")));
         var headings = quickReference
             .Descendants(PresentationNamespace + "TextBlock")
@@ -976,10 +1227,17 @@ public sealed class WpfViewPaneMechanicsTests
 
         quickReferenceItem.Attribute("Command")?.Value.Should().Contain("ShowQuickReferenceCommand");
         GetAutomationId(quickReferenceItem).Should().Be("QuickReferenceMenuItem");
+        quickReferenceItem.ElementsAfterSelf().First().Should().BeSameAs(userGuideItem);
+        userGuideItem.Attribute("Header")?.Value.Should().Be("User Guide...");
+        userGuideItem.Attribute("Command")?.Value.Should().Contain("OpenUserGuideCommand");
         headings.Select(element => element.Attribute("Text")?.Value)
             .Should().StartWith("Keyboard shortcuts", "Browsing and finding music");
         quickReference.ToString().Should().Contain("Ctrl+N");
         quickReference.ToString().Should().Contain("Backups and data transfer");
+        quickReference.ToString().Should()
+            .Contain("Play disc and List files compare composer, title, and opus")
+            .And.Contain("first eligible FLAC")
+            .And.NotContain("first retained physical file");
     }
 
     [Fact]
@@ -1076,16 +1334,17 @@ public sealed class WpfViewPaneMechanicsTests
             }
         });
 
-        static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    }
+
+    private static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
         {
-            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            var child = VisualTreeHelper.GetChild(root, index);
+            yield return child;
+            foreach (var descendant in Visuals(child))
             {
-                var child = VisualTreeHelper.GetChild(root, index);
-                yield return child;
-                foreach (var descendant in Visuals(child))
-                {
-                    yield return descendant;
-                }
+                yield return descendant;
             }
         }
     }
@@ -1276,6 +1535,10 @@ public sealed class WpfViewPaneMechanicsTests
         source.Should().Contain("RowsViewportResetRequested -= OnBrowserRowsViewportResetRequested;");
         source.Should().Contain("libraryRowsGridViewManager.ScheduleViewportReset();");
     }
+
+    private static ResourceDictionary LoadTheme(string name) =>
+        (ResourceDictionary)System.Windows.Application.LoadComponent(
+            new Uri($"/Cadenza;component/Themes/{name}.xaml", UriKind.Relative));
 
     private static (TierSelectorPanel Selector, RadioButton[] Buttons) CreateTierSelector()
     {

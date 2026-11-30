@@ -19,7 +19,7 @@
             </ListBox.ItemTemplate>
         </ListBox>
         <Canvas x:Name="DropOverlay" IsHitTestVisible="False" ClipToBounds="True">
-            <Border x:Name="DropLine" Height="2" Background="#0F6CBD" Visibility="Collapsed" />
+            <Border x:Name="DropLine" Height="2" Background="{DynamicResource Cadenza.BronzeBrush}" Visibility="Collapsed" />
         </Canvas>
     </Grid>
 </UserControl>

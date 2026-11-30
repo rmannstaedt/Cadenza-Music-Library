@@ -13,25 +13,24 @@
         MinWidth="{x:Static services:WindowBoundsPlacement.MinimumWidth}"
         Height="780"
         Width="1280"
+        Foreground="{DynamicResource Cadenza.InkBrush}"
         FontSize="{DynamicResource TextSize.Body}"
-        Background="White"
+        Background="{DynamicResource Cadenza.SurfaceBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown"
         PreviewTextInput="OnViewNavigationPreviewTextInput">
+    <Window.Style>
+        <Style TargetType="{x:Type Window}">
+            <Setter Property="local:WindowCaption.Background" Value="{DynamicResource Cadenza.InactiveCaptionBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsActive" Value="True">
+                    <Setter Property="local:WindowCaption.Background" Value="{DynamicResource Cadenza.ActiveCaptionBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Style>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#0078D7" />
-        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="White" />
         <viewModels:BindingProxy x:Key="ViewModelProxy" Data="{Binding}" />
-        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="MinWidth" Value="86" />
-            <Setter Property="Margin" Value="3,2" />
-            <Setter Property="Padding" Value="8,3" />
-            <Setter Property="Background" Value="#39BDFC" />
-            <Setter Property="BorderBrush" Value="#0878AA" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="{DynamicResource TextSize.Body}" />
-        </Style>
         <Style x:Key="SettingsButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="28" />
@@ -39,20 +38,23 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="#E5E7EB" />
-            <Setter Property="BorderBrush" Value="#9CA3AF" />
+            <Setter Property="Background" Value="{DynamicResource Cadenza.ViewSelectorBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style x:Key="CatalogToolbarButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Margin" Value="3,0" />
         </Style>
         <Style x:Key="DataScopeSelectorButton" TargetType="RadioButton">
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="Padding" Value="2,4" />
-            <Setter Property="Background" Value="#E5E7EB" />
-            <Setter Property="BorderBrush" Value="#94A3B8" />
+            <Setter Property="Background" Value="{DynamicResource Cadenza.ViewSelectorBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Cadenza.ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#172033" />
+            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
             <Setter Property="FontSize" Value="{DynamicResource TextSize.Small}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -70,16 +72,17 @@
                                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Border>
-                            <Border x:Name="ScopeButtonFocus" BorderBrush="Black" BorderThickness="2"
+                            <Border x:Name="ScopeButtonFocus" BorderBrush="{DynamicResource Cadenza.BronzeBrush}" BorderThickness="2"
                                     Visibility="Hidden" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ScopeButtonBorder" Property="Background" Value="#DBEAFE" />
+                                <Setter TargetName="ScopeButtonBorder" Property="Background" Value="{DynamicResource Cadenza.HoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="ScopeButtonBorder" Property="Background" Value="#0F6CBD" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="ScopeButtonBorder" Property="Background" Value="{DynamicResource Cadenza.SelectionBrush}" />
+                                <Setter TargetName="ScopeButtonFocus" Property="BorderBrush" Value="{DynamicResource Cadenza.HeaderAccentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Cadenza.SelectionTextBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="ScopeButtonFocus" Property="Visibility" Value="Visible" />
@@ -125,7 +128,7 @@
             <Setter Property="Margin" Value="{Binding Data.ColumnLayout.RowGenreMargin, Source={StaticResource ViewModelProxy}}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style TargetType="TextBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Padding" Value="6,3" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -138,21 +141,21 @@
             <Grid Background="Transparent"
                   HorizontalAlignment="Stretch">
                 <TextBlock Text="{Binding DisplayName}"
-                           Background="Transparent"
                            HorizontalAlignment="Stretch"
                            Padding="0,1">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="Black" />
+                            <Setter Property="Foreground" Value="{DynamicResource Cadenza.InkBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsView}" Value="True">
-                                    <Setter Property="Foreground" Value="#0F4C81" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Cadenza.AccentTextBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
-                                    <Setter Property="Foreground" Value="White" />
+                                    <Setter Property="Background" Value="{DynamicResource Cadenza.SelectionBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Cadenza.SelectionTextBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -168,16 +171,16 @@
                     <Border Grid.Column="0"
                             Height="1"
                             VerticalAlignment="Center"
-                            Background="#94A3B8" />
+                            Background="{DynamicResource Cadenza.ControlBorderBrush}" />
                     <TextBlock x:Name="NavigationSectionDividerIcon"
                                Grid.Column="1"
                                Margin="7,0"
-                               Foreground="#64748B"
+                               Foreground="{DynamicResource Cadenza.MutedBrush}"
                                Text="{Binding DisplayName}" />
                     <Border Grid.Column="2"
                             Height="1"
                             VerticalAlignment="Center"
-                            Background="#94A3B8" />
+                            Background="{DynamicResource Cadenza.ControlBorderBrush}" />
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -207,7 +210,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Grid.IsSharedSizeScope="True">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="300" MinWidth="260" />
             <ColumnDefinition Width="4" />
@@ -215,63 +218,67 @@
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0"
-                BorderBrush="#9CA3AF"
+                BorderBrush="{DynamicResource Cadenza.ControlBorderBrush}"
                 BorderThickness="0,0,1,0"
-                Background="#F8FAFC">
+                Background="{DynamicResource Cadenza.ViewSelectorBrush}">
             <DockPanel>
-                <local:TierSelectorPanel x:Name="LibraryDataScopeSelector"
-                                         DockPanel.Dock="Top"
-                                         Margin="6,5,6,3"
-                                         AutomationProperties.Name="Library data selector">
-                    <RadioButton x:Name="AllDataScopeButton"
-                                 GroupName="LibraryDataScope"
-                                 AutomationProperties.AutomationId="AllDataScopeButton"
-                                 AutomationProperties.Name="ALL library data"
-                                 Content="ALL"
-                                 ToolTip="Show the complete catalog."
-                                 IsChecked="{Binding IsAllDataScopeSelected, Mode=OneWay}"
-                                 Command="{Binding SelectAllDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}" />
-                    <RadioButton x:Name="PrimeDataScopeButton"
-                                 GroupName="LibraryDataScope"
-                                 AutomationProperties.AutomationId="PrimeDataScopeButton"
-                                 AutomationProperties.Name="{Binding TierLabels.Curated, StringFormat={}{0} library data}"
-                                 Content="{Binding TierLabels.Curated}"
-                                 Visibility="{Binding IsPrimeDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 IsChecked="{Binding IsPrimeDataScopeSelected, Mode=OneWay}"
-                                 Command="{Binding SelectPrimeDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}">
-                        <RadioButton.ToolTip>
-                            <TextBlock Text="{Binding TierLabels.Curated, StringFormat='Show discs assigned to {0}.'}" />
-                        </RadioButton.ToolTip>
-                    </RadioButton>
-                    <RadioButton x:Name="NewDataScopeButton"
-                                 GroupName="LibraryDataScope"
-                                 AutomationProperties.AutomationId="NewDataScopeButton"
-                                 AutomationProperties.Name="{Binding TierLabels.Staging, StringFormat={}{0} library data}"
-                                 Content="{Binding TierLabels.Staging}"
-                                 Visibility="{Binding IsNewDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 IsChecked="{Binding IsNewDataScopeSelected, Mode=OneWay}"
-                                 Command="{Binding SelectNewDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}">
-                        <RadioButton.ToolTip>
-                            <TextBlock Text="{Binding TierLabels.Staging, StringFormat='Show discs assigned to {0}, plus discs without an active location.'}" />
-                        </RadioButton.ToolTip>
-                    </RadioButton>
-                    <RadioButton x:Name="SecondSortDataScopeButton"
-                                 GroupName="LibraryDataScope"
-                                 AutomationProperties.AutomationId="SecondSortDataScopeButton"
-                                 AutomationProperties.Name="{Binding TierLabels.Secondary, StringFormat={}{0} library data}"
-                                 Content="{Binding TierLabels.Secondary}"
-                                 Visibility="{Binding IsSecondSortDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 IsChecked="{Binding IsSecondSortDataScopeSelected, Mode=OneWay}"
-                                 Command="{Binding SelectSecondSortDataScopeCommand}"
-                                 Style="{StaticResource DataScopeSelectorButton}">
-                        <RadioButton.ToolTip>
-                            <TextBlock Text="{Binding TierLabels.Secondary, StringFormat='Show discs assigned to {0}.'}" />
-                        </RadioButton.ToolTip>
-                    </RadioButton>
-                </local:TierSelectorPanel>
+                <Grid DockPanel.Dock="Top">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" MinHeight="34" SharedSizeGroup="CatalogCommandRow" />
+                    </Grid.RowDefinitions>
+                    <local:TierSelectorPanel x:Name="LibraryDataScopeSelector"
+                                             Margin="6,0"
+                                             AutomationProperties.Name="Library data selector">
+                        <RadioButton x:Name="AllDataScopeButton"
+                                     GroupName="LibraryDataScope"
+                                     AutomationProperties.AutomationId="AllDataScopeButton"
+                                     AutomationProperties.Name="ALL library data"
+                                     Content="ALL"
+                                     ToolTip="Show the complete catalog."
+                                     IsChecked="{Binding IsAllDataScopeSelected, Mode=OneWay}"
+                                     Command="{Binding SelectAllDataScopeCommand}"
+                                     Style="{StaticResource DataScopeSelectorButton}" />
+                        <RadioButton x:Name="PrimeDataScopeButton"
+                                     GroupName="LibraryDataScope"
+                                     AutomationProperties.AutomationId="PrimeDataScopeButton"
+                                     AutomationProperties.Name="{Binding TierLabels.Curated, StringFormat={}{0} library data}"
+                                     Content="{Binding TierLabels.Curated}"
+                                     Visibility="{Binding IsPrimeDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                     IsChecked="{Binding IsPrimeDataScopeSelected, Mode=OneWay}"
+                                     Command="{Binding SelectPrimeDataScopeCommand}"
+                                     Style="{StaticResource DataScopeSelectorButton}">
+                            <RadioButton.ToolTip>
+                                <TextBlock Text="{Binding TierLabels.Curated, StringFormat='Show discs assigned to {0}.'}" />
+                            </RadioButton.ToolTip>
+                        </RadioButton>
+                        <RadioButton x:Name="NewDataScopeButton"
+                                     GroupName="LibraryDataScope"
+                                     AutomationProperties.AutomationId="NewDataScopeButton"
+                                     AutomationProperties.Name="{Binding TierLabels.Staging, StringFormat={}{0} library data}"
+                                     Content="{Binding TierLabels.Staging}"
+                                     Visibility="{Binding IsNewDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                     IsChecked="{Binding IsNewDataScopeSelected, Mode=OneWay}"
+                                     Command="{Binding SelectNewDataScopeCommand}"
+                                     Style="{StaticResource DataScopeSelectorButton}">
+                            <RadioButton.ToolTip>
+                                <TextBlock Text="{Binding TierLabels.Staging, StringFormat='Show discs assigned to {0}, plus discs without an active location.'}" />
+                            </RadioButton.ToolTip>
+                        </RadioButton>
+                        <RadioButton x:Name="SecondSortDataScopeButton"
+                                     GroupName="LibraryDataScope"
+                                     AutomationProperties.AutomationId="SecondSortDataScopeButton"
+                                     AutomationProperties.Name="{Binding TierLabels.Secondary, StringFormat={}{0} library data}"
+                                     Content="{Binding TierLabels.Secondary}"
+                                     Visibility="{Binding IsSecondSortDataScopeAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                     IsChecked="{Binding IsSecondSortDataScopeSelected, Mode=OneWay}"
+                                     Command="{Binding SelectSecondSortDataScopeCommand}"
+                                     Style="{StaticResource DataScopeSelectorButton}">
+                            <RadioButton.ToolTip>
+                                <TextBlock Text="{Binding TierLabels.Secondary, StringFormat='Show discs assigned to {0}.'}" />
+                            </RadioButton.ToolTip>
+                        </RadioButton>
+                    </local:TierSelectorPanel>
+                </Grid>
 
                 <DockPanel DockPanel.Dock="Bottom">
                     <Button x:Name="SettingsButton"
@@ -304,6 +311,9 @@
                                 <MenuItem Header="Quick Reference..."
                                           AutomationProperties.AutomationId="QuickReferenceMenuItem"
                                           Command="{Binding ShowQuickReferenceCommand}" />
+                                <MenuItem Header="User Guide..."
+                                          AutomationProperties.AutomationId="UserGuideMenuItem"
+                                          Command="{Binding OpenUserGuideCommand}" />
                                 <Separator />
                                 <MenuItem Header="{Binding TextSize.MenuHeader}"
                                           AutomationProperties.AutomationId="TextSizeMenuItem">
@@ -348,15 +358,15 @@
                             VerticalAlignment="Bottom"
                             MaxWidth="240"
                             MaxHeight="135"
-                            BorderBrush="#B91C1C"
+                            BorderBrush="{DynamicResource Cadenza.DangerBorderBrush}"
                             BorderThickness="1"
-                            Background="#FFF7F7"
+                            Background="{DynamicResource Cadenza.DangerSurfaceBrush}"
                             Visibility="{Binding HasPersistentErrors, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBox x:Name="PersistentErrorTextBox"
                                  Padding="5,3"
                                  BorderThickness="0"
                                  Background="Transparent"
-                                 Foreground="DarkRed"
+                                 Foreground="{DynamicResource Cadenza.DangerTextBrush}"
                                  FontSize="{DynamicResource TextSize.Body}"
                                  TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto"
@@ -374,7 +384,7 @@
 
                 <TreeView BorderThickness="0"
                           AutomationProperties.AutomationId="NavigationTree"
-                          Background="#F8FAFC"
+                          Background="{DynamicResource Cadenza.ViewSelectorBrush}"
                           FontSize="{DynamicResource TextSize.Body}"
                           HorizontalContentAlignment="Stretch"
                           Padding="4,6,4,0"
@@ -387,9 +397,9 @@
         <GridSplitter Grid.Column="1"
                       Width="4"
                       HorizontalAlignment="Stretch"
-                      Background="#D1D5DB" />
+                      Background="{DynamicResource Cadenza.BorderBrush}" />
 
-        <Grid Grid.Column="2">
+        <Grid Grid.Column="2" Background="{DynamicResource Cadenza.WindowBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -399,7 +409,10 @@
 
             <Grid Grid.Row="0"
                   Visibility="{Binding IsCatalogViewActive, Converter={StaticResource BooleanToVisibilityConverter}}"
-                  Background="Black">
+                  Background="{DynamicResource Cadenza.HeaderBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" SharedSizeGroup="CatalogCommandRow" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -408,41 +421,41 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Button AutomationProperties.AutomationId="PlayDiscButton"
                             AutomationProperties.Name="Play disc"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Content="Play disc"
                             ToolTip="Play the best filename match for this catalog entry, or the disc's first file when no confident match is available.&#x0a;Shortcut: Ctrl+P"
                             Command="{Binding PlayDiscCommand}" />
                     <Button AutomationProperties.AutomationId="ListDiscFilesButton"
                             AutomationProperties.Name="List files"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Content="List files"
                             ToolTip="Show this disc in Folder Tree and select the same best filename match, or the disc's first file when no confident match is available.&#x0a;Shortcut: Ctrl+L"
                             Command="{Binding ListDiscFilesCommand}" />
                     <Button AutomationProperties.AutomationId="OpenDiscFolderButton"
                             AutomationProperties.Name="Open folder"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Content="Open folder"
                             ToolTip="Open this disc's folder in the Windows file manager.&#x0a;Shortcut: Ctrl+O"
                             Command="{Binding OpenDiscFolderCommand}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button AutomationProperties.AutomationId="StartNewDiscButton"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Content="New disc"
                             ToolTip="Create a new disc and its first track.&#x0a;Shortcut: Ctrl+D"
                             Command="{Binding Editor.StartNewDiscCommand}" />
                     <Button AutomationProperties.AutomationId="StartNewTrackButton"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Content="New track"
                             ToolTip="Add a new catalog track to the selected disc.&#x0a;Shortcut: Ctrl+T"
                             Command="{Binding Editor.StartNewTrackCommand}" />
                     <Button AutomationProperties.AutomationId="EditSelectionButton"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Command="{Binding Editor.EditSelectionCommand}"
                             Content="Editor"
                             ToolTip="Open the selected track in the editor.&#x0a;Shortcut: Ctrl+E" />
                     <Button AutomationProperties.AutomationId="EditSelectionMenu"
-                            Style="{StaticResource ToolbarButton}"
+                            Style="{StaticResource CatalogToolbarButton}"
                             Command="{Binding OpenSelectionEditorCommand}"
                             Content="Edit selection..."
                             ToolTip="Open the selected catalog rows for single- or multi-track editing." />
@@ -526,10 +539,9 @@
                           HeadersVisibility="Column"
                           RowHeaderWidth="0"
                           FontSize="{DynamicResource TextSize.Body}"
-                          RowHeight="{DynamicResource LibraryGridRowHeight}"
-                          AlternationCount="2">
+                          RowHeight="{DynamicResource LibraryGridRowHeight}">
                     <DataGrid.CellStyle>
-                        <Style TargetType="{x:Type DataGridCell}">
+                        <Style TargetType="{x:Type DataGridCell}" BasedOn="{StaticResource CadenzaGridCell}">
                             <Setter Property="BorderThickness" Value="0" />
                             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                         </Style>
@@ -540,7 +552,7 @@
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}"
                                                FontWeight="Bold"
-                                               Foreground="#8B0000"
+                                               Foreground="{DynamicResource Cadenza.BronzeBrush}"
                                                Margin="4,2,0,1" />
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
@@ -565,7 +577,7 @@
                                     <TextBlock Text="{Binding Name}"
                                                FontSize="{DynamicResource TextSize.Small}"
                                                FontWeight="SemiBold"
-                                               Foreground="#0046B8"
+                                               Foreground="{DynamicResource Cadenza.AccentTextBrush}"
                                                Margin="18,0,0,2">
                                         <TextBlock.Style>
                                             <Style TargetType="{x:Type TextBlock}">
@@ -643,6 +655,7 @@
                   Visibility="{Binding IsFolderTreeActive, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <TabControl x:Name="FolderTreeTabs"
                             Margin="8,6,8,4"
+                            BorderBrush="{DynamicResource Cadenza.ControlBorderBrush}"
                             AutomationProperties.AutomationId="FolderTreeTabs"
                             AutomationProperties.Name="Folder Tree tabs"
                             ItemsSource="{Binding FolderTree.DockedPanes}"
@@ -671,8 +684,8 @@
                     </TabControl.ContentTemplate>
                 </TabControl>
                 <Border Margin="8,6,8,4"
-                        Background="#F8FAFC"
-                        BorderBrush="#CBD5E1"
+                        Background="{DynamicResource Cadenza.PanelBrush}"
+                        BorderBrush="{DynamicResource Cadenza.BorderBrush}"
                         BorderThickness="1"
                         Visibility="{Binding FolderTree.IsPreparing, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <StackPanel HorizontalAlignment="Center"
@@ -682,7 +695,7 @@
                                    AutomationProperties.LiveSetting="Polite"
                                    FontSize="{DynamicResource TextSize.Large}"
                                    FontWeight="SemiBold"
-                                   Foreground="#334155"
+                                   Foreground="{DynamicResource Cadenza.MutedBrush}"
                                    Text="{Binding FolderTree.PreparationStatus}" />
                         <ProgressBar Width="260"
                                      Height="6"
@@ -699,11 +712,11 @@
                 <TextBlock DockPanel.Dock="Left"
                            AutomationProperties.AutomationId="StatusMessage"
                            Text="{Binding StatusMessage}"
-                           Foreground="#374151" />
+                           Foreground="{DynamicResource Cadenza.MutedBrush}" />
                 <TextBlock DockPanel.Dock="Right"
                            AutomationProperties.AutomationId="ErrorMessage"
                            Text="{Binding ErrorMessage}"
-                           Foreground="#B42318"
+                           Foreground="{DynamicResource Cadenza.DangerTextBrush}"
                            TextWrapping="Wrap" />
             </DockPanel>
         </Grid>
