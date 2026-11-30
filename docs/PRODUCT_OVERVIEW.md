@@ -4,6 +4,8 @@
 
 A Windows catalog for classical and modern music. Keep your CD collection and FLAC locations together.
 
+[Open the two-page product flyer (PDF)](Cadenza-Product-Sheet.pdf)
+
 ### Catalog each recording
 
 Record disc details, track credits, and notes. Search the current view by composer, performer, work title, or opus.
