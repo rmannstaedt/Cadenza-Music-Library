@@ -23,6 +23,12 @@
   <ItemGroup>
     <None Remove="Assets\Icons\Cadenza.ico" />
     <Resource Include="Assets\Icons\Cadenza.ico" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="Cadenza.License" />
+    <Content Include="..\..\LICENSE"
+             Link="Cadenza-LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
     <Content Include="..\..\docs\Cadenza-User-Guide-Illustrated.pdf"
              Link="Documentation\Cadenza-User-Guide-Illustrated.pdf"
              CopyToOutputDirectory="PreserveNewest"

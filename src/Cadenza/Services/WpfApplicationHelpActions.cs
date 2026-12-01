@@ -76,11 +76,11 @@ public sealed class WpfApplicationHelpActions(IExternalProcessLauncher processLa
             .Copyright
             ?? string.Empty;
 
-        MessageBox.Show(
-            $"Cadenza\n\nVersion {version}\n{copyright}",
-            "About Cadenza",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        var window = new AboutWindow(version, copyright)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        window.ShowDialog();
         return Task.CompletedTask;
     }
 

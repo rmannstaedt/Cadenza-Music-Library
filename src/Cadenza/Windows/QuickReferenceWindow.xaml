@@ -285,7 +285,7 @@
                 <TextBlock Text="Database, updates, and application information"
                            Style="{StaticResource SectionHeading}" />
                 <TextBlock Style="{StaticResource BodyText}"
-                           Text="Select SQL server stores a per-user database connection; restart Cadenza after changing it. About Cadenza shows the installed version." />
+                           Text="Select SQL server stores a per-user database connection; restart Cadenza after changing it. About Cadenza shows the installed version and opens the MIT license." />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

@@ -567,7 +567,7 @@ For a catalog-linked file in Folder Tree, double-click or **Enter** opens **Edit
 
 Cadenza remembers window position, view, tier, double-click action, media-key mode, Folder Tree pane state, text size, and column widths in the Windows user profile. Local settings are under `%APPDATA%\visualtech.dk\Cadenza`. Windows stores the `.flac` player association. A catalog backup and a copy of local settings serve different purposes.
 
-Choose **Settings → About Cadenza** to see the installed version. **Settings → Quick Reference...** opens a reference window you can keep beside Cadenza. Choose **Settings → User Guide...** to open the illustrated PDF in your default Windows PDF viewer.
+Choose **Settings → About Cadenza** to see the installed version. Choose **MIT License** there to read or copy the license text. **Settings → Quick Reference...** opens a reference window you can keep beside Cadenza. Choose **Settings → User Guide...** to open the illustrated PDF in your default Windows PDF viewer.
 
 ## Keyboard Browsing
 
