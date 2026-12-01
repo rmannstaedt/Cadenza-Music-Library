@@ -4,7 +4,7 @@ Cadenza is a WPF .NET 11 desktop application for managing a large personal music
 
 The solution, source projects, namespaces, assets, and executable use Cadenza. On upgrade, missing settings are copied from the former MusicLibrary profile into %APPDATA%\visualtech.dk\Cadenza, preserving the configured SQL database and preferences. Legacy configuration keys, .musiclibrary.json backups, and existing managed notes remain supported; new exports use .cadenza.json.
 
-The main window displays Cadenza Music Library. The current source version is 2.6.9. The latest built installer is recorded in `.agents/context/progress.md`.
+The main window displays Cadenza Music Library. The current source version is 2.7.0. The latest built installer is recorded in `.agents/context/progress.md`.
 
 The main-window selector begins with `ALL`, followed by each enabled limiting tier in the order `PRIME | NEW | 2nd SORT`. Each tier uses its configured sources. `NEW` also includes unlocated catalog discs, and `ALL` shows the complete catalog. Within a limiting tier, an ordinary track confidently found only in another enabled tier is omitted. Uncertain tracks stay visible. Cadenza remembers the selection and uses last-known SQL filepath data to determine tier membership. Editing, lookup, backup, import, settings, and editor file-location details remain global.
 
@@ -42,6 +42,7 @@ Build output (bin and obj) lives beside each project inside src or tests. The hi
 Human-facing documentation:
 
 * [Product overview](docs/PRODUCT_OVERVIEW.md)
+* [Engineering case study](docs/CADENZA_ENGINEERING_CASE_STUDY.md)
 * [Architecture guide](docs/ARCHITECTURE.md)
 * [User guide](docs/USER_GUIDE.md) for setup, daily workflows, and recovery.
 * `docs/INSTALLATION.md`: installation, database setup, and installer build guide.
@@ -62,6 +63,10 @@ AI-assisted development documentation:
 * `.agents/skills/`: reusable local workflows used by AI coding tools.
 
 Agents and AI coding tools should read `AGENTS.md` before making changes.
+
+## License
+
+Cadenza is licensed under the [MIT License](LICENSE). Open **Settings → About Cadenza → MIT License** to read the license in the app.
 
 ## Build
 
