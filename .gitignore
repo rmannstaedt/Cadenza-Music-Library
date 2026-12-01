@@ -364,3 +364,5 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /datasources/music-export.csv
+/docs/Cadenza Engineering Case Study.docx
+*.docx#
