@@ -1,6 +1,6 @@
 ---
 name: refactor-planning
-description: Evaluate and plan behavior-preserving structural changes before editing: moving responsibilities, splitting or consolidating classes, changing abstractions, altering dependency flow, or reducing design drift. Creates persistent plans when warranted.
+description: "Evaluate and plan behavior-preserving structural changes before editing: moving responsibilities, splitting or consolidating classes, changing abstractions, altering dependency flow, or reducing design drift. Creates persistent plans when warranted."
 ---
 
 # Refactor Planning
